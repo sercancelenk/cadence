@@ -26,7 +26,7 @@ import { useAppDataSelector } from '../AppDataContext';
 import { hasUsableConnection } from '../lib/ai/connections';
 import { openAiTool, type AiToolId } from '../lib/ai/launcher';
 import { useFeatures } from '../lib/features';
-import { isNoteEffectivelyArchived } from '../model';
+import { noteArchiveLens } from '../model';
 import { brandIconUrl } from '../lib/appBranding';
 import { useMobileWeb } from '../lib/runtime';
 import {
@@ -201,8 +201,9 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
   const notesSummary = useMemo(() => {
     let total = 0;
     let locked = 0;
+    const isArchived = noteArchiveLens(sidebarData.noteGroups);
     for (const n of sidebarData.notes) {
-      if (isNoteEffectivelyArchived(n, sidebarData.noteGroups)) continue;
+      if (isArchived(n)) continue;
       total += 1;
       if (n.locked) locked += 1;
     }

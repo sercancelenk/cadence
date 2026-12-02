@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useToast } from './ui/Toast';
 import { Link, NavLink, useLocation, useNavigate, useMatch } from 'react-router-dom';
 import {
   IcArrowRight,
@@ -94,6 +95,7 @@ export function TopBar({ navCollapsed, onToggleNav }: TopBarProps) {
     [topBarData.teams, topBarData.people, location.pathname],
   );
   const { user, logout } = useAccount();
+  const toast = useToast();
   const { theme, toggle } = useTheme();
   const { pinEnabled, lockSession } = useSession();
   const profile = topBarData.profile;
@@ -324,7 +326,18 @@ export function TopBar({ navCollapsed, onToggleNav }: TopBarProps) {
                 // in the main process backstops this if something else
                 // bypasses the flow.
                 try { await flushPendingSave(); } catch { /* best effort */ }
-                await logout();
+                try {
+                  // `logout` flushes again and rejects when that write fails;
+                  // then the session stays open so the unsaved edits are kept.
+                  await logout();
+                } catch (err) {
+                  console.error('[cadence] sign out did not complete', err);
+                  toast.showError(
+                    'Not signed out',
+                    'Your latest changes could not be saved, so you are still signed in. Fix the save problem or try again.',
+                  );
+                  return;
+                }
                 navigate('/login');
               }}
             >

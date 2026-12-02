@@ -128,3 +128,55 @@ export function archivedRootGroupIds(groups: readonly GroupLike[]): string[] {
     )
     .map((g) => g.id);
 }
+
+/**
+ * Ids of every list that is archived itself or sits inside an archived list —
+ * exactly the lists for which {@link isGroupEffectivelyArchived} is true, but
+ * computed once for the whole forest (O(lists)) instead of once per query.
+ * Read-only and derived: nothing stored is touched.
+ */
+export function effectivelyArchivedGroupIds(groups: readonly GroupLike[]): Set<string> {
+  const index = indexGroups(groups);
+  // `effectiveParent` detaches every list that is part of a cycle, so the
+  // effective-parent links form a forest and results can be memoised safely.
+  const memo = new Map<string, boolean>();
+  for (const id of index.keys()) {
+    if (memo.has(id)) continue;
+    const chain: string[] = [];
+    const seen = new Set<string>();
+    let cur: string | undefined = id;
+    let inherited = false;
+    while (cur !== undefined) {
+      const known = memo.get(cur);
+      if (known !== undefined) {
+        inherited = known;
+        break;
+      }
+      if (seen.has(cur)) break;
+      seen.add(cur);
+      chain.push(cur);
+      cur = effectiveParent(index, cur);
+    }
+    // Walk back from the top of the chain: a list is archived if it is flagged
+    // or its parent is.
+    let above = inherited;
+    for (let i = chain.length - 1; i >= 0; i -= 1) {
+      above = above || index.get(chain[i])?.archived === true;
+      memo.set(chain[i], above);
+    }
+  }
+  const out = new Set<string>();
+  for (const [id, archived] of memo) if (archived) out.add(id);
+  return out;
+}
+
+/**
+ * {@link isNoteEffectivelyArchived} bound to one forest: build it once per
+ * `groups` value and call it for every note.
+ */
+export function noteArchiveLens(
+  groups: readonly GroupLike[],
+): (note: Pick<Note, 'archived' | 'groupId'>) => boolean {
+  const archivedGroups = effectivelyArchivedGroupIds(groups);
+  return (note) => note.archived === true || (!!note.groupId && archivedGroups.has(note.groupId));
+}

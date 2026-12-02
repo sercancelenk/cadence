@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_PREFIX } from '../lib/appBranding';
+import { PersistBlockedError } from '../lib/pendingSaveFlush';
 
 const ui = vi.hoisted(() => ({
   confirm: vi.fn(async (_o: unknown) => true),
@@ -11,6 +12,7 @@ const ui = vi.hoisted(() => ({
   reload: vi.fn(async () => undefined),
   flush: vi.fn(async () => undefined),
 }));
+const workspace = vi.hoisted(() => ({ unreadable: false }));
 vi.mock('../components/ui/ConfirmProvider', () => ({ useConfirm: () => ({ confirm: ui.confirm }) }));
 vi.mock('../components/ui/Toast', () => ({
   useToast: () => ({
@@ -21,7 +23,7 @@ vi.mock('../components/ui/Toast', () => ({
   }),
 }));
 vi.mock('../AppDataContext', () => ({
-  useAppData: () => ({ data: { version: 3 }, reload: ui.reload, flushPendingSave: ui.flush }),
+  useAppData: () => ({ data: { version: 3 }, reload: ui.reload, flushPendingSave: ui.flush, isWorkspaceUnreadable: () => workspace.unreadable }),
 }));
 vi.mock('../lib/syncApplyGuard', () => ({ prepareForRemoteApply: async () => undefined }));
 
@@ -91,6 +93,7 @@ describe('Settings → Backup & recovery', () => {
     Object.values(ui).forEach((f) => f.mockClear());
     Object.values(handlers).forEach((f) => f.mockClear());
     ui.confirm.mockResolvedValue(true);
+    workspace.unreadable = false;
   });
   afterEach(() => {
     cleanup();
@@ -206,6 +209,33 @@ describe('Settings → Backup & recovery', () => {
       expect(screen.getByText(/Loaded: 1 team, 4 tasks, 7 notes/)).toBeTruthy();
     });
 
+    it('refreshes without writing the workspace it is replacing, and shows success', async () => {
+      cadence.dataRestoreFromSource!.mockResolvedValue({ ok: true, restoredFrom: SNAP.name, attachmentsRestored: 0, attachmentsFailed: 0 });
+      mount();
+      fireEvent.click(await restoreButton());
+      expect(await screen.findByText(/Loaded: 1 team, 4 tasks, 7 notes/)).toBeTruthy();
+      expect(ui.reload).toHaveBeenCalledWith({ afterExternalReplace: true });
+      expect(screen.queryByText(/could not be saved/)).toBeNull();
+    });
+
+    it('restores over a workspace that became blocked while saving, because replacing it is how the block is cleared', async () => {
+      ui.flush.mockRejectedValueOnce(new PersistBlockedError());
+      cadence.dataRestoreFromSource!.mockResolvedValue({ ok: true, restoredFrom: SNAP.name, attachmentsRestored: 0, attachmentsFailed: 0 });
+      mount();
+      fireEvent.click(await restoreButton());
+      expect(await screen.findByText(/Loaded: 1 team, 4 tasks, 7 notes/)).toBeTruthy();
+      expect(cadence.dataRestoreFromSource).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not restore over edits that could not be saved', async () => {
+      ui.flush.mockRejectedValueOnce(new Error('disk full'));
+      mount();
+      fireEvent.click(await restoreButton());
+      expect(await screen.findByText(/nothing was restored/)).toBeTruthy();
+      expect(cadence.dataRestoreFromSource).not.toHaveBeenCalled();
+      expect(ui.reload).not.toHaveBeenCalled();
+    });
+
     it('still reloads, and says it is incomplete, when some images could not be copied', async () => {
       cadence.dataRestoreFromSource!.mockResolvedValue({ ok: true, restoredFrom: SNAP.name, attachmentsRestored: 1, attachmentsFailed: 2 });
       mount();
@@ -260,6 +290,27 @@ describe('Settings → Backup & recovery', () => {
       mount();
       fireEvent.click(await screen.findByRole('button', { name: 'Backup now' }));
       await waitFor(() => expect(ui.showError).toHaveBeenCalledWith('Daily backup', 'Disk is full'));
+      expect(ui.showSuccess).not.toHaveBeenCalled();
+    });
+
+    it('lets the main process decide "Backup now" when this screen could not open the workspace: main reads the disk and the backup runs', async () => {
+      workspace.unreadable = true;
+      cadence.backupMirrorGet!.mockResolvedValue(MIRROR_ON);
+      cadence.backupMirrorRunNow!.mockResolvedValue({ ok: true, path: '/mirror/today', prefs: MIRROR_ON.prefs });
+      mount();
+      fireEvent.click(await screen.findByRole('button', { name: 'Backup now' }));
+      await waitFor(() => expect(ui.showSuccess).toHaveBeenCalledWith('Daily backup written', '/mirror/today'));
+      expect(cadence.backupMirrorRunNow).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the main process\'s refusal for "Backup now" when it cannot read the file either', async () => {
+      workspace.unreadable = true;
+      cadence.backupMirrorGet!.mockResolvedValue(MIRROR_ON);
+      const message = 'Your workspace could not be opened, so nothing was exported or backed up. Your data file on disk was not changed. Open Settings → Backup & recovery to restore a snapshot.';
+      cadence.backupMirrorRunNow!.mockResolvedValue({ ok: false, error: message, code: 'workspace-unreadable' });
+      mount();
+      fireEvent.click(await screen.findByRole('button', { name: 'Backup now' }));
+      await waitFor(() => expect(ui.showError).toHaveBeenCalledWith('Daily backup', message));
       expect(ui.showSuccess).not.toHaveBeenCalled();
     });
 

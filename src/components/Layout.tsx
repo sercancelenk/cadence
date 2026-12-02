@@ -34,7 +34,10 @@ export function Layout() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!isSaveNowShortcut(e)) return;
       e.preventDefault();
-      void flushPendingSave();
+      flushPendingSave().catch((err: unknown) => {
+        // The save banner already shows the failure; nothing else to do here.
+        console.error('[cadence] save now failed', err);
+      });
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

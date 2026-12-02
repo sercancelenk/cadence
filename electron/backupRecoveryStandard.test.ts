@@ -85,6 +85,31 @@ describe('backup & recovery standard (static guards)', () => {
     },
   );
 
+  it('B13: the shared refusal also covers a file from a newer build', () => {
+    const fn = main.slice(main.indexOf('function refuseWhenWorkspaceUnreadable'));
+    expect(fn.slice(0, 600)).toMatch(/isFutureDataVersion\(r\.data\)/);
+  });
+
+  it.each(['data:exportBundle', 'backupArchive:export'])(
+    'B13: %s refuses a renderer payload when the workspace file exists but cannot be read',
+    (channel) => {
+      expect(handlerBody(channel)).toMatch(/refuseWhenWorkspaceUnreadable\(uid\)/);
+    },
+  );
+
+  it('B13: "Backup now" reads the disk result and refuses when it is not ok, before any payload fallback', () => {
+    const body = handlerBody('backupMirror:runNow');
+    const refuse = body.search(/readUserDataResult\(uid\)/);
+    expect(refuse).toBeGreaterThan(-1);
+    expect(body).toMatch(/!diskRead\.ok/);
+    expect(body.search(/payload &&/)).toBeGreaterThan(refuse);
+  });
+
+  it('B13: the daily folder retention ranks materially empty folders apart from folders that hold data', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'persistence', 'retentionPolicy.cjs'), 'utf8');
+    expect(src.slice(src.indexOf('function planMirrorPrune'))).toMatch(/filter\(\(f\) => !f\.empty\)/);
+  });
+
   it('B11: apply only accepts a file that open() saw, for the same account, unchanged, and only once', () => {
     const body = handlerBody('backupArchive:apply');
     expect(body).toMatch(/opened\.uid !== uid/);

@@ -22,8 +22,6 @@ import {
   NotesLockedView,
   NotesSidebar,
   NotesVersionHistoryPanel,
-  filterNotesForView,
-  flatSidebarNoteIds,
   notePlainText,
   prefetchRichTextEditor,
   useNoteGroupExpand,
@@ -41,6 +39,7 @@ import {
   useSidebarResize,
   type NoteRevisionCapture,
 } from '../features/notes';
+import { buildGroupForest, flattenForestNoteIds } from '../features/notes/noteGroupForest';
 import { addTodoItem as appendTodoItem, moveNoteToGroup } from '../core/actions';
 import {
   importDroppedFile,
@@ -59,7 +58,7 @@ import { movableGroups } from '../features/notes/noteGroupForest';
 import { useFlushOnNoteSwitch } from '../features/notes/useFlushOnNoteSwitch';
 import { defaultTodoGroupId } from '../lib/todoGroupPick';
 import type { AppData } from '../model';
-import { isNoteEffectivelyArchived } from '../model';
+import { isNoteEffectivelyArchived, noteArchiveLens } from '../model';
 
 const AITaskExtractorDialog = lazy(() =>
   import('../components/AITaskExtractorDialog').then((m) => ({ default: m.AITaskExtractorDialog })),
@@ -140,14 +139,20 @@ export function NotesPage() {
     () => [...notesWorkspace.noteGroups].sort((a, b) => a.sortOrder - b.sortOrder),
     [notesWorkspace.noteGroups],
   );
-  const archivedCount = useMemo(
-    () => filterNotesForView(notesWorkspace.notes, 'archived', notesWorkspace.noteGroups).length,
-    [notesWorkspace.notes, notesWorkspace.noteGroups],
-  );
-  const visibleNotes = useMemo(
-    () => filterNotesForView(notesWorkspace.notes, viewMode, notesWorkspace.noteGroups),
-    [notesWorkspace.notes, notesWorkspace.noteGroups, viewMode],
-  );
+  // One pass over the notes against a lens built once per forest: the archived
+  // count and the visible list come from the same derivation.
+  const { archivedCount, visibleNotes } = useMemo(() => {
+    const isArchived = noteArchiveLens(notesWorkspace.noteGroups);
+    const wantArchived = viewMode === 'archived';
+    const visible: typeof notesWorkspace.notes = [];
+    let archived = 0;
+    for (const n of notesWorkspace.notes) {
+      const a = isArchived(n);
+      if (a) archived += 1;
+      if (a === wantArchived) visible.push(n);
+    }
+    return { archivedCount: archived, visibleNotes: visible };
+  }, [notesWorkspace.notes, notesWorkspace.noteGroups, viewMode]);
 
   useEffect(() => {
     prefetchRichTextEditor();
@@ -165,7 +170,9 @@ export function NotesPage() {
   // layout effect below.
   const [heldSortNoteId, setHeldSortNoteId] = useState<string | null>(null);
   const { sortMode, setSortMode, notes } = useNotesSort(visibleNotes, user?.id, heldSortNoteId);
-  const orderedNoteIds = useMemo(() => flatSidebarNoteIds(groups, notes, viewMode), [groups, notes, viewMode]);
+  // Built once and shared: the sidebar draws it, bulk selection orders by it.
+  const forest = useMemo(() => buildGroupForest({ groups, notes, viewMode }), [groups, notes, viewMode]);
+  const orderedNoteIds = useMemo(() => flattenForestNoteIds(forest), [forest]);
   const bulkSelection = useNotesBulkSelection(orderedNoteIds);
   const { selectedId, setSelectedId, selected } = useNotesSelection(
     notes,
@@ -599,7 +606,7 @@ export function NotesPage() {
     >
       <NotesSidebar
         groups={groups}
-        notes={notes}
+        forest={forest}
         allNotes={notesWorkspace.notes}
         viewMode={viewMode}
         onViewModeChange={setViewMode}

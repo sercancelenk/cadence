@@ -1668,6 +1668,31 @@ function readUserData(userId) {
 }
 
 /**
+ * What an export or manual backup says when the workspace file exists but cannot be read.
+ * The renderer holds an empty scaffold in that state; writing it out as the user's data
+ * would produce a backup that looks real (images and history still come from disk).
+ */
+const WORKSPACE_UNREADABLE_EXPORT_ERROR =
+  'Your workspace could not be opened, so nothing was exported or backed up. Your data file on disk was not changed. ' +
+  'Open Settings → Backup & recovery to restore a snapshot.';
+
+/**
+ * Defence in depth for every handler that would write a renderer-supplied workspace into a
+ * backup: when the file on disk exists but cannot be read (or is from a newer build), the renderer
+ * payload is not the user's data and must not stand in for it. "No file yet" and "file read fine
+ * (even if empty)" pass. Not used by "Backup now", which never takes the payload when a file exists.
+ *
+ * @returns an error reply to return as-is, or null when the handler may go on.
+ */
+function refuseWhenWorkspaceUnreadable(userId) {
+  const r = readUserDataResult(userId);
+  // A file written by a newer build is read (`ok`) but this build cannot open it, so the renderer holds a
+  // scaffold for it as well.
+  if (r.ok && !isFutureDataVersion(r.data)) return null;
+  return { ok: false, error: WORKSPACE_UNREADABLE_EXPORT_ERROR, code: 'workspace-unreadable' };
+}
+
+/**
  * Snapshot the user's current on-disk data file into `backups/<userId>/` so a
  * subsequent write can never silently destroy unreadable contents.
  *
@@ -3416,7 +3441,23 @@ ipcMain.handle('backupMirror:runNow', async (_evt, { data: payload } = {}) => {
     }
     // Prefer on-disk workspace (post-flush) over the renderer snapshot so a
     // stale/empty client payload cannot clobber today's good daily folder.
-    const disk = readUserData(uid);
+    // A workspace file that exists but cannot be read is not "no data": the renderer payload is then
+    // an empty scaffold and must never be written as a backup (it would also push good folders out
+    // of the retention window).
+    const diskRead = readUserDataResult(uid);
+    if (!diskRead.ok) {
+      return { ok: false, error: WORKSPACE_UNREADABLE_EXPORT_ERROR, code: 'workspace-unreadable' };
+    }
+    const disk = diskRead.data;
+    // A file that exists, reads, and decodes to something that is not a workspace (null, a string, a commit
+    // envelope with no workspace) is not "no file yet" either. No release is known to write one, but the
+    // safe side of a backup is to say so rather than to write the renderer's scaffold in its place.
+    if (
+      !(disk && typeof disk === 'object') &&
+      (fs.existsSync(dataPathForUser(uid)) || listMonthlyShardPathsForUser(uid).length > 0)
+    ) {
+      return { ok: false, error: WORKSPACE_UNREADABLE_EXPORT_ERROR, code: 'workspace-unreadable' };
+    }
     const workspacePayload =
       disk && typeof disk === 'object'
         ? disk
@@ -4215,6 +4256,8 @@ ipcMain.handle('data:exportBundle', async (_evt, { data: payload } = {}) => {
   const uid = readSessionUserId();
   if (!uid) return { ok: false, error: 'Not signed in.' };
   if (!payload || typeof payload !== 'object') return { ok: false, error: 'data required' };
+  const unreadable = refuseWhenWorkspaceUnreadable(uid);
+  if (unreadable) return unreadable;
   const win = BrowserWindow.getFocusedWindow() || mainWindow;
   const pick = await dialog.showOpenDialog(win, {
     title: 'Choose folder for full backup',
@@ -4269,6 +4312,8 @@ ipcMain.handle('backupArchive:export', async (_evt, { data: payload } = {}) => {
   const uid = readSessionUserId();
   if (!uid) return { ok: false, error: 'Not signed in.' };
   if (!payload || typeof payload !== 'object') return { ok: false, error: 'data required' };
+  const unreadable = refuseWhenWorkspaceUnreadable(uid);
+  if (unreadable) return unreadable;
   const win = BrowserWindow.getFocusedWindow() || mainWindow;
   const stamp = new Date().toISOString().slice(0, 10);
   const pick = await dialog.showSaveDialog(win, {

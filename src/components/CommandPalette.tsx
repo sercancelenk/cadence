@@ -40,7 +40,7 @@ import {
 import { plainTextFromBodyFields } from '../lib/richTextBody';
 import { teamBase, teamPeople, teamPersonWorkspacePath, withItemFocus } from '../lib/teamPaths';
 import type { AppData, Item, Note, NoteGroup, Person, Team, TodoItem } from '../model';
-import { isNoteEffectivelyArchived, isTodoItemArchived } from '../model';
+import { isTodoItemArchived, noteArchiveLens } from '../model';
 import { openQuickAdd, openQuickAddMenu } from '../lib/quickAddEvents';
 import { availableAiActions } from '../lib/ai/entryPoints';
 import { isAiToolId, openAiTool, type AiToolId } from '../lib/ai/launcher';
@@ -572,8 +572,9 @@ export function buildCommands(
   // that note on mount and strips the query so a refresh doesn't keep
   // re-selecting. To-do hits use /todos?focus=<id> for the same deep-link
   // scroll + highlight behaviour TodosPage already implements for backlinks.
+  const isNoteArchived = noteArchiveLens(data.noteGroups);
   for (const n of data.notes) {
-    if (isNoteEffectivelyArchived(n, data.noteGroups)) continue;
+    if (isNoteArchived(n)) continue;
     const title = (n.title || '').trim();
     if (!title && n.locked) continue; // nothing to search/show
     cmds.push({

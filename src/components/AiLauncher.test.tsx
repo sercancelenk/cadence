@@ -9,8 +9,8 @@ const actions = vi.hoisted(() => ({
 }));
 
 vi.mock('../AppDataContext', () => ({
-  useAppData: () => ({
-    data: { aiSettings: state.ai },
+  useAppDataSelector: (select: (d: { aiSettings: unknown }) => unknown) => select({ aiSettings: state.ai }),
+  useAppDataActions: () => ({
     createNoteWithContent: actions.createNoteWithContent,
     upsertUtilitySketchDocument: actions.upsertUtilitySketchDocument,
   }),

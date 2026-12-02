@@ -10,7 +10,7 @@
 
 'use strict';
 
-const { isCatastrophicEmptyOverwrite } = require('./persistence/dataIntegrity.cjs');
+const { isCatastrophicEmptyOverwrite, materialContentCount } = require('./persistence/dataIntegrity.cjs');
 const {
   MIRROR_KEEP_CHOICES,
   DEFAULT_NEW_MIRROR_KEEP,
@@ -71,19 +71,33 @@ function shouldRunDailyMirror(mirrorDir, lastDailyDate, todayKey) {
  * @param {{ fs: typeof import('fs'); path: typeof import('path'); mirrorDir: string; appSlug: string; userId: string; dateKey: string }} opts
  */
 function isDailyFolderComplete(opts) {
+  return inspectDailyFolder(opts).complete;
+}
+
+/**
+ * One read and one parse of a daily folder: whether it is complete (see isDailyFolderComplete) and, when it
+ * is, whether its data.json holds no notes, tasks or items.
+ *
+ * @param {{ fs: typeof import('fs'); path: typeof import('path'); mirrorDir: string; appSlug: string; userId: string; dateKey: string }} opts
+ * @returns {{ complete: boolean; empty: boolean }}
+ */
+function inspectDailyFolder(opts) {
   const { fs, path, mirrorDir, appSlug, userId, dateKey } = opts;
-  if (!mirrorDir || typeof mirrorDir !== 'string') return false;
+  const no = { complete: false, empty: false };
+  if (!mirrorDir || typeof mirrorDir !== 'string') return no;
   const finalPath = path.join(mirrorDir, dailyFolderName(appSlug, userId, dateKey));
   try {
     const dataPath = path.join(finalPath, 'data.json');
     const manPath = path.join(finalPath, 'manifest.json');
-    if (!fs.existsSync(dataPath) || !fs.existsSync(manPath)) return false;
+    if (!fs.existsSync(dataPath) || !fs.existsSync(manPath)) return no;
     const man = JSON.parse(fs.readFileSync(manPath, 'utf8'));
-    if (!man || typeof man !== 'object' || man.format !== 'cadence-bundle-v2') return false;
+    if (!man || typeof man !== 'object' || man.format !== 'cadence-bundle-v2') return no;
     const data = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
-    return Boolean(data && typeof data === 'object');
+    if (!data || typeof data !== 'object') return no;
+    return { complete: true, empty: materialContentCount(data) === 0 };
   } catch {
-    return false;
+    // Unreadable is neither complete nor empty: when in doubt a folder is not touched by the empty rule.
+    return no;
   }
 }
 
@@ -157,7 +171,7 @@ function writePrefs(deps, prefs) {
  * entirely: they must neither push today's real backup out of the ranking nor be deleted.
  *
  * @param {{ fs: typeof import('fs'); path: typeof import('path'); mirrorDir: string; appSlug: string; userId: string; todayKey?: string }} opts
- * @returns {{ folders: { name: string; dateKey: string; complete: boolean }[]; strays: string[] }}
+ * @returns {{ folders: { name: string; dateKey: string; complete: boolean; empty: boolean }[]; strays: string[] }}
  */
 function listDailyMirrorFolders(opts) {
   const { fs, path, mirrorDir, appSlug, userId } = opts;
@@ -183,11 +197,14 @@ function listDailyMirrorFolders(opts) {
     }
     const dateKey = modern[3];
     if (!parseDateKey(dateKey) || dateKey > todayKey) continue;
+    const { complete, empty } = inspectDailyFolder({ fs, path, mirrorDir, appSlug, userId, dateKey });
     folders.push({
       name,
       dateKey,
       // Existence alone is not a backup; see isDailyFolderComplete.
-      complete: isDailyFolderComplete({ fs, path, mirrorDir, appSlug, userId, dateKey }),
+      complete,
+      // A folder that holds no notes and no tasks must not take the place of one that does (planMirrorPrune).
+      empty,
     });
   }
   return { folders, strays };

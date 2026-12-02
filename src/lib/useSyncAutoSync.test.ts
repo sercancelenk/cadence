@@ -696,3 +696,94 @@ describe('runSyncCycle (additional branches)', () => {
   });
 
 });
+
+describe('runSyncCycle (a block that appears after the flush)', () => {
+  const recordFor = async (local: AppData) => {
+    const { computeLocalEtag } = await import('./syncFingerprint');
+    return {
+      etag: 'rev-1',
+      localFingerprint: await computeLocalEtag(local),
+      lastSyncedAt: '2026-05-19T00:00:00.000Z',
+    };
+  };
+
+  it('does not apply the remote copy when writes become blocked after the flush', async () => {
+    const local = makeData('local');
+    const fake = makeFakeBackend(await recordFor(local), {
+      pull: { kind: 'ok', data: makeData('remote'), etag: 'rev-2' },
+    });
+    const applied: AppData[] = [];
+    let blocked = false;
+
+    await expect(
+      runSyncCycle({
+        backend: fake.backend,
+        localData: local,
+        flushLocal: async () => {
+          blocked = true;
+        },
+        isBlocked: () => blocked,
+        applyRemote: (d) => applied.push(d),
+      }),
+    ).rejects.toThrow(/not being saved/);
+
+    expect(applied).toHaveLength(0);
+  });
+
+  it('does not push when writes become blocked after the flush', async () => {
+    const local = makeData('local');
+    let current = local;
+    let blocked = false;
+    const fake = makeFakeBackend(await recordFor(local), { push: { kind: 'ok', etag: 'rev-2' } });
+
+    await expect(
+      runSyncCycle({
+        backend: fake.backend,
+        localData: local,
+        getLocalData: () => current,
+        flushLocal: async () => {
+          current = makeData('local-edited');
+          blocked = true;
+        },
+        isBlocked: () => blocked,
+        applyRemote: () => {},
+      }),
+    ).rejects.toThrow(/not being saved/);
+
+    expect(fake.calls.some((c) => c.method === 'push')).toBe(false);
+  });
+
+  it('does not seed the remote when writes become blocked after the flush', async () => {
+    let blocked = false;
+    const fake = makeFakeBackend(null, { pull: { kind: 'no-snapshot' }, push: { kind: 'ok', etag: 'rev-1' } });
+
+    await expect(
+      runSyncCycle({
+        backend: fake.backend,
+        localData: makeData('local'),
+        flushLocal: async () => {
+          blocked = true;
+        },
+        isBlocked: () => blocked,
+        applyRemote: () => {},
+      }),
+    ).rejects.toThrow(/not being saved/);
+
+    expect(fake.calls.some((c) => c.method === 'push')).toBe(false);
+  });
+
+  it('still applies and pushes when nothing is blocked', async () => {
+    const local = makeData('local');
+    const fake = makeFakeBackend(await recordFor(local), {
+      pull: { kind: 'ok', data: makeData('remote'), etag: 'rev-2' },
+    });
+    const applied: AppData[] = [];
+    await runSyncCycle({
+      backend: fake.backend,
+      localData: local,
+      isBlocked: () => false,
+      applyRemote: (d) => applied.push(d),
+    });
+    expect(applied).toHaveLength(1);
+  });
+});

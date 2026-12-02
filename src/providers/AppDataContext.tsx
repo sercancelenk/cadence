@@ -11,7 +11,13 @@ import {
 } from 'react';
 import { useAccount } from './AccountContext';
 import { STORAGE_PREFIX } from '../lib/appBranding';
-import { registerFlushPendingSave, runBeforeFlushHooks, unregisterFlushPendingSave } from '../lib/pendingSaveFlush';
+import {
+  isPersistBlockedError,
+  PersistBlockedError,
+  registerFlushPendingSave,
+  runBeforeFlushHooks,
+  unregisterFlushPendingSave,
+} from '../lib/pendingSaveFlush';
 import { revokeAttachmentBlobUrls } from '../lib/richTextAttachmentStore';
 import { planSaveTimer, type SaveKind } from '../lib/saveTiming';
 import { isReminderSlotNotified, reminderNotifyKey } from '../lib/reminderNotify';
@@ -143,7 +149,7 @@ type Api = {
    * without going through the in-memory state machine. Used by the Backups &
    * Recovery flow to refresh the UI after a restore.
    */
-  reload: () => Promise<void>;
+  reload: (opts?: SyncFromDiskOptions) => Promise<void>;
   /**
    * Replace the entire workspace from an import (JSON file or similar).
    * Waits for in-flight saves to finish, commits via the main process on
@@ -156,7 +162,7 @@ type Api = {
    * Re-read the workspace from disk after the main process wrote it (folder
    * import, restore). Discards pending debounced edits and clears save errors.
    */
-  syncFromDisk: () => Promise<void>;
+  syncFromDisk: (opts?: SyncFromDiskOptions) => Promise<void>;
   /** Adopt the write generation now on disk (after the main process committed the workspace itself, e.g. a password change) without reloading the data. */
   refreshWriteGeneration: () => Promise<void>;
   /** Returns false when persist is blocked (mutation is not applied). */
@@ -211,6 +217,19 @@ type Api = {
    * merge-import) can read the committed editor buffers instead of stale data.
    */
   getLatestSnapshot: () => AppData;
+  /**
+   * True while writes are refused (the workspace could not be loaded, or a write
+   * conflicted). What is in memory then is not necessarily what is on disk, so
+   * flows that would copy it elsewhere (sync) must not act on it.
+   */
+  isPersistBlocked: () => boolean;
+  /**
+   * True when the workspace could not be opened (unsupported version, wrong or missing key, damaged or
+   * unreadable file) and what is in memory is an empty scaffold, not the user's data. Anything that
+   * would write the in-memory workspace out as a backup or export must refuse while this is true.
+   * Cleared by a successful reload, restore or import.
+   */
+  isWorkspaceUnreadable: () => boolean;
   rememberTeam: (teamId: string) => void;
   addTeam: (name: string) => void;
   updateTeam: (teamId: string, patch: Partial<Pick<Team, 'name' | 'status'>>) => void;
@@ -581,6 +600,27 @@ async function persist(
   }
 }
 
+/** One queued write: the payload travels with the account it was made for. */
+export type SyncFromDiskOptions = {
+  /**
+   * The main process has just replaced the workspace file (restore, folder or
+   * archive import) and the caller already flushed before starting it. Skips any
+   * write of the in-memory pre-replace workspace; pending edits are discarded.
+   */
+  afterExternalReplace?: boolean;
+};
+
+type PersistJob = { uid: string; data: AppData };
+
+/** Result of a write that was skipped because an earlier write blocked persistence. */
+const PERSIST_BLOCKED = 'persist-blocked';
+
+function logBackgroundFlushFailure(err: unknown): void {
+  // A blocked workspace already shows its banner; do not repeat it on every blur.
+  if (isPersistBlockedError(err)) return;
+  console.error('[cadence] background flush failed', err);
+}
+
 type LoadInitialResult = {
   data: AppData;
   writeGeneration: number;
@@ -724,14 +764,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     saveDueAt.current = null;
   }, []);
   const persistBlockedRef = useRef(false);
+  // Set only by a failed LOAD (the in-memory workspace is a scaffold); a write conflict or an integrity
+  // suspicion block persistence too, but there the memory holds data that was read from disk.
+  const workspaceUnreadableRef = useRef(false);
   // The most recent payload pending a debounced save, kept so we can flush it
   // synchronously on tab close / unmount.
   const pendingSave = useRef<AppData | null>(null);
+  /** The account `pendingSave` belongs to; `userIdRef` may already point at someone else. */
+  const pendingSaveUid = useRef<string | null>(null);
   const writeGenerationRef = useRef(0);
   /** Ignore stale main-process save errors briefly after import/restore sync. */
   const suppressSaveErrorsUntilRef = useRef(0);
-  const persistWriteRef = useRef<(payload: AppData) => Promise<PersistResult>>(async () => ({ ok: true }));
-  const persistQueueRef = useRef(createPersistQueue<AppData>(async (p) => persistWriteRef.current(p)));
+  const persistWriteRef = useRef<(job: PersistJob) => Promise<PersistResult>>(async () => ({ ok: true }));
+  const persistQueueRef = useRef(createPersistQueue<PersistJob>(async (j) => persistWriteRef.current(j)));
   const snapshotStoreRef = useRef(createAppDataSnapshotStore());
   const persistStoreRef = useRef(
     createPersistStatusStore({
@@ -852,17 +897,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const recreatePersistQueue = useCallback(() => {
-    persistQueueRef.current = createPersistQueue((payload) => persistWriteRef.current(payload));
+    persistQueueRef.current = createPersistQueue((job) => persistWriteRef.current(job));
   }, []);
 
   const shouldSurfacePersistError = useCallback((reason: string | undefined) => {
-    return reason !== 'import-in-progress';
+    return reason !== 'import-in-progress' && reason !== PERSIST_BLOCKED;
   }, []);
 
   useEffect(() => {
-    persistWriteRef.current = async (payload) => {
-      const uid = userIdRef.current;
+    persistWriteRef.current = async ({ uid, data: payload }) => {
       if (!uid) return { ok: false, reason: 'no-user' };
+      // A job queued behind one that hit a blocking outcome must not commit:
+      // that outcome means disk holds something this session has not seen.
+      if (persistBlockedRef.current) return { ok: false, reason: PERSIST_BLOCKED };
       const gen = writeGenerationRef.current;
       const r = await persist(uid, payload, gen);
       if (r.ok) {
@@ -876,21 +923,38 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           writeGenerationRef.current = gen + 1;
           writeLocalGeneration(uid, writeGenerationRef.current);
         }
-      } else if (typeof r.writeGeneration === 'number') {
-        writeGenerationRef.current = r.writeGeneration;
+      } else {
+        if (typeof r.writeGeneration === 'number') {
+          writeGenerationRef.current = r.writeGeneration;
+        }
+        // Block and surface here, not only in `runPersist`: the queue reports a
+        // superseded job as ok, which would hide this outcome and let the next
+        // queued job overwrite what the other writer put on disk.
+        if (r.reason === 'write-conflict' || r.reason === 'suspicious-empty-overwrite') {
+          persistBlockedRef.current = true;
+          setLastSaveError({
+            reason: r.reason,
+            error:
+              r.reason === 'write-conflict'
+                ? (r.error ??
+                  'Another device or tab updated your workspace. Reload from disk to continue editing.')
+                : r.error,
+            at: Date.now(),
+          });
+        }
       }
       return r;
     };
     recreatePersistQueue();
   }, [userId, recreatePersistQueue]);
 
-  const runPersist = useCallback(async (uid: string, payload: AppData) => {
-    if (persistBlockedRef.current) return;
+  const runPersist = useCallback(async (uid: string, payload: AppData): Promise<PersistResult> => {
+    if (persistBlockedRef.current) return { ok: false, reason: PERSIST_BLOCKED };
     setSaving(true);
+    let r: PersistResult;
     try {
-      let r: PersistResult;
       try {
-        r = await persistQueueRef.current.enqueue(payload);
+        r = await persistQueueRef.current.enqueue({ uid, data: payload });
       } catch (err) {
         // The persist queue rejects if the underlying write throws (the real
         // write path catches internally, but guard defensively so a future
@@ -901,9 +965,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           error: err instanceof Error ? err.message : 'Unexpected error while saving.',
         };
       }
+      if (r.ok && r.cancelled) {
+        // Dropped before it started (the workspace is being replaced): nothing reached disk, so there is nothing to
+        // record as saved, no error to clear and no shape fingerprint to advance.
+        return r;
+      }
       if (r.ok) {
         setLastSavedAt(Date.now());
-        setLastSaveError(null);
+        // A superseded job reports ok even when a newer one was blocked; keep that error.
+        if (!persistBlockedRef.current) setLastSaveError(null);
         try { writeLastShape(uid, shapeOfData(payload)); } catch { /* best effort */ }
       } else {
         if (typeof r.writeGeneration === 'number') {
@@ -927,6 +997,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     } finally {
       setSaving(false);
     }
+    return r;
   }, [shouldSurfacePersistError]);
 
   const applyPersistOutcome = useCallback((uid: string, payload: AppData, r: ReturnType<typeof parseSaveDataResult>) => {
@@ -963,8 +1034,30 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
    * is waiting (note switch, blur) so an idle flush neither re-encrypts the
    * workspace nor flashes "saved"; a full flush (⌘S, quit, lock) always writes
    * the latest workspace.
+   *
+   * `exiting` marks the moments where the renderer is about to go away
+   * (pagehide / unload, app quit): only there is the blocking
+   * `flushPendingSaveSync` used, because nothing can await a write afterwards.
+   * Every in-session flush (note switch, ⌘S, lock, export, sync, ...) goes
+   * through the async persist queue so the window stays responsive while the
+   * workspace is encrypted and written; the returned promise still resolves
+   * only once the write result has been applied.
+   *
+   * Two outcomes are deliberately different:
+   *  - Persistence ALREADY blocked when the flush starts (the load failed, or an
+   *    earlier write conflicted): resolves quietly. While blocked `update()`
+   *    refuses edits, so there is nothing of the user's that this flush could
+   *    have saved; the block is already shown by its banner; and the ways out
+   *    (sign out, install an update, reload, restore, import) must stay open.
+   *  - The flush's OWN write fails, or persistence becomes blocked while it
+   *    drains or writes: the edits it was asked to land did not land, so it
+   *    rejects and callers that go on to something destructive must stop.
    */
-  const flushNow = useCallback(async (opts: { onlyIfPending: boolean }) => {
+  const flushNow = useCallback(async (opts: { onlyIfPending: boolean; exiting?: boolean }) => {
+    // Recorded BEFORE the hooks run: a block that was already there is the quiet case below, a
+    // block that appears while a hook awaits (a concurrent write conflicts) means the hook's edit
+    // was refused and this flush did not land what it was asked to.
+    const blockedAtStart = persistBlockedRef.current;
     await runBeforeFlushHooks();
     clearSaveTimer();
     // Never flush an empty/failed scaffold over disk while persist is blocked
@@ -974,12 +1067,30 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setHasPendingSave(false);
       persistQueueRef.current.cancelPending();
       await persistQueueRef.current.flush();
+      if (!blockedAtStart) throw new PersistBlockedError();
       return;
     }
-    const uid = userIdRef.current;
-    const next = pendingSave.current ?? (opts.onlyIfPending ? null : latestDataRef.current);
+
+    // Drain the writes already in flight FIRST, and only then choose what to
+    // write. Choosing earlier lets an edit (and its debounce timer) that lands
+    // during this wait enqueue a newer snapshot ahead of ours, so the older one
+    // would be the last to reach disk. From the pick below to the enqueue /
+    // sync write there is no await, so nothing newer can slip in between.
+    await persistQueueRef.current.flush();
+    if (persistBlockedRef.current) {
+      // A write in flight hit a conflict: our snapshot must not follow it.
+      pendingSave.current = null;
+      setHasPendingSave(false);
+      throw new PersistBlockedError();
+    }
+
+    const fromPending = pendingSave.current;
+    const uid = (fromPending ? pendingSaveUid.current : null) ?? userIdRef.current;
+    const next = fromPending ?? (opts.onlyIfPending ? null : latestDataRef.current);
     pendingSave.current = null;
+    pendingSaveUid.current = null;
     setHasPendingSave(false);
+    clearSaveTimer();
     // Keep the snapshot store in lockstep with the just-flushed state. Callers
     // (export / additive merge in Settings) read `getLatestSnapshot()` right
     // after awaiting this flush; without this the store still lags React by one
@@ -987,11 +1098,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     // overwrite the freshly-saved edits. Safe here — we're outside render.
     if (next) snapshotStoreRef.current.setSnapshot(next);
 
-    await persistQueueRef.current.flush();
+    if (!uid || !next) {
+      // Nothing to write, but a debounced write may have started meanwhile.
+      await persistQueueRef.current.flush();
+      return;
+    }
 
-    if (!uid || !next) return;
-
-    if (window.cadence?.flushPendingSaveSync) {
+    if (opts.exiting && window.cadence?.flushPendingSaveSync) {
       setSaving(true);
       try {
         const raw = window.cadence.flushPendingSaveSync(
@@ -1006,9 +1119,22 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    await runPersist(uid, next);
+    const result = await runPersist(uid, next);
     await persistQueueRef.current.flush();
-  }, [runPersist, applyPersistOutcome]);
+    // The caller awaited this flush to know its data is on disk; saying so after
+    // a failed write would let export / restore / key change go on regardless.
+    if (!result.ok) {
+      if (persistBlockedRef.current) throw new PersistBlockedError();
+      if (shouldSurfacePersistError(result.reason)) {
+        throw new Error(result.error ?? `Your latest changes could not be saved (${result.reason}).`);
+      }
+    } else if (result.cancelled) {
+      // Our own job was dropped before it started (a blocked flush or a workspace replace cancelled the queue):
+      // nothing was written, so this flush did not land what it was asked to.
+      if (persistBlockedRef.current) throw new PersistBlockedError();
+      throw new Error('Your latest changes were not saved because the workspace was replaced first.');
+    }
+  }, [runPersist, applyPersistOutcome, shouldSurfacePersistError]);
 
   const flushPendingSave = useCallback(() => flushNow({ onlyIfPending: false }), [flushNow]);
   const flushIfPending = useCallback(() => flushNow({ onlyIfPending: true }), [flushNow]);
@@ -1020,16 +1146,20 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const off = window.cadence?.onRequestFlush?.(() => {
-      void flushPendingSave().finally(() => {
-        window.cadence?.notifyFlushDone?.();
-      });
+      // Quit / update install: the main process waits for `notifyFlushDone`
+      // (8 s cap) and then exits, so keep the blocking write here.
+      void flushNow({ onlyIfPending: false, exiting: true })
+        .catch(logBackgroundFlushFailure)
+        .finally(() => {
+          window.cadence?.notifyFlushDone?.();
+        });
     });
     return () => {
       off?.();
     };
-  }, [flushPendingSave]);
+  }, [flushNow]);
 
-  // Best-effort: flush before the tab goes away (Electron uses sendSync after queue drain).
+  // Best-effort: flush before the tab goes away (pagehide/unload use sendSync after queue drain; visibility changes stay async).
   useEffect(() => {
     const syncLocalStorageBestEffort = () => {
       const uid = userIdRef.current;
@@ -1062,19 +1192,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
     const onPageHide = () => {
       syncLocalStorageBestEffort();
-      void flushPendingSave();
+      void flushNow({ onlyIfPending: false, exiting: true }).catch(logBackgroundFlushFailure);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         syncLocalStorageBestEffort();
-        void flushPendingSave();
+        void flushPendingSave().catch(logBackgroundFlushFailure);
       }
     };
     // Typing is written on a slow interval, so leaving the window (another app,
     // another window) must not wait for it. Skipped when nothing is pending so
     // plain focus changes never trigger a write.
     const onWindowBlur = () => {
-      void flushIfPending();
+      void flushIfPending().catch(logBackgroundFlushFailure);
     };
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('beforeunload', onPageHide);
@@ -1085,13 +1215,14 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('beforeunload', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
-      void flushPendingSave();
+      void flushPendingSave().catch(logBackgroundFlushFailure);
     };
-  }, [flushPendingSave, flushIfPending]);
+  }, [flushNow, flushPendingSave, flushIfPending]);
 
   useEffect(() => {
     if (!userId) {
       persistBlockedRef.current = false;
+      workspaceUnreadableRef.current = false;
       commitData(null);
       setReady(false);
       setDataLossSuspicion(null);
@@ -1105,6 +1236,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const loaded = await loadInitial(userId);
       if (cancelled) return;
       persistBlockedRef.current = shouldBlockPersistOnLoad(loaded.loadError?.reason);
+      workspaceUnreadableRef.current = persistBlockedRef.current;
       writeGenerationRef.current = loaded.writeGeneration;
       if (loaded.loadError) {
         setLastSaveError({
@@ -1168,6 +1300,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     const uid = userIdRef.current;
     if (!uid || persistBlockedRef.current) return;
     pendingSave.current = next;
+    pendingSaveUid.current = uid;
     setHasPendingSave(true);
     const plan = planSaveTimer(kind, Date.now(), saveDueAt.current);
     if (!plan) return;
@@ -1203,6 +1336,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     (next: AppData) => {
       const normalized = normalizeData(next);
       persistBlockedRef.current = false;
+      workspaceUnreadableRef.current = false;
       commitData(normalized);
       // A replaceAll is either a sync pull or a backup restore — both
       // are explicit "I want this snapshot" events. Clear any
@@ -1237,6 +1371,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const prepareForExternalWorkspaceReplace = useCallback(async () => {
     suppressSaveErrorsUntilRef.current = Date.now() + 10_000;
     setLastSaveError(null);
+    // Pending edits are dropped here by design. Drop them BEFORE the awaits: a save timer an editor hook
+    // scheduled a moment ago could otherwise fire while the disk generation is being read and write the
+    // pre-replace workspace.
+    clearSaveTimer();
+    pendingSave.current = null;
+    setHasPendingSave(false);
+    persistQueueRef.current.cancelPending();
     await syncWriteGenerationFromDisk();
     await discardPendingLocalEdits();
     setLastSaveError(null);
@@ -1253,6 +1394,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     persistBlockedRef.current = loaded.loadError
       ? shouldBlockPersistOnLoad(loaded.loadError.reason)
       : false;
+    workspaceUnreadableRef.current = persistBlockedRef.current;
     if (loaded.loadError) {
       setLastSaveError({
         reason: loaded.loadError.reason,
@@ -1277,21 +1419,37 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const syncFromDisk = useCallback(async () => {
+  const syncFromDisk = useCallback(async (opts?: SyncFromDiskOptions) => {
     const uid = userIdRef.current;
     if (!uid) return;
-    await flushPendingSave();
+    if (opts?.afterExternalReplace) {
+      // The main process just replaced the file and the caller flushed BEFORE it
+      // started. What is in memory is the pre-replace workspace: writing it would
+      // only be refused (or worse, accepted), so no write happens here. The
+      // editors are still drained so a late buffer cannot reach the new workspace.
+      await runBeforeFlushHooks();
+    } else {
+      // A reload for any other reason must not drop edits that are still pending.
+      // Only pending edits are written (never a blind rewrite of the whole
+      // workspace). A blocked workspace has nothing it can write; reloading is
+      // how that block is cleared, so that one outcome does not stop us.
+      try {
+        await flushIfPending();
+      } catch (err) {
+        if (!isPersistBlockedError(err)) throw err;
+      }
+    }
     await prepareForRemoteApply();
     await prepareForExternalWorkspaceReplace();
     setReady(false);
     const loaded = await loadInitial(uid);
     applyLoadedWorkspace(uid, loaded);
     recreatePersistQueue();
-  }, [applyLoadedWorkspace, flushPendingSave, prepareForExternalWorkspaceReplace, recreatePersistQueue]);
+  }, [applyLoadedWorkspace, flushIfPending, prepareForExternalWorkspaceReplace, recreatePersistQueue]);
 
   useEffect(() => {
     const off = window.cadence?.onRemoteUpdated?.(() => {
-      void syncFromDisk();
+      void syncFromDisk().catch(logBackgroundFlushFailure);
     });
     return () => {
       if (typeof off === 'function') off();
@@ -1307,7 +1465,18 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       if (!uid) return { ok: false, error: 'Not signed in.' };
 
       await prepareForRemoteApply();
-      await flushPendingSave();
+      try {
+        await flushPendingSave();
+      } catch (err) {
+        // Importing discards pending in-memory edits; never do that over a failed
+        // save. A blocked workspace is the exception: importing is how it is cleared.
+        if (!isPersistBlockedError(err)) {
+          return {
+            ok: false,
+            error: err instanceof Error ? err.message : 'Your latest changes could not be saved, so nothing was imported.',
+          };
+        }
+      }
       await prepareForExternalWorkspaceReplace();
 
       const payload = compactAppDataForPersist(normalized);
@@ -1355,8 +1524,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     [applyLoadedWorkspace, flushPendingSave, prepareForExternalWorkspaceReplace, recreatePersistQueue],
   );
 
-  const reload = useCallback(async () => {
-    await syncFromDisk();
+  const reload = useCallback(async (opts?: SyncFromDiskOptions) => {
+    await syncFromDisk(opts);
   }, [syncFromDisk]);
 
   // PWA multi-tab safety. The Electron backend routes concurrent writes through
@@ -1447,6 +1616,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       flushPendingSave,
       flushIfPending,
       getLatestSnapshot: () => latestDataRef.current ?? empty,
+      isPersistBlocked: () => persistBlockedRef.current,
+      isWorkspaceUnreadable: () => workspaceUnreadableRef.current,
       rememberTeam: (teamId) => update((x) => setLastTeamIdFn(x, teamId)),
       update,
       addTeam: (name) => update((x) => addTeamFn(x, name)),
@@ -1639,9 +1810,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const stableActions = useMemo(
     () => ({
       replaceAll: (next: AppData) => actionsBridgeRef.current.replaceAll(next),
-      reload: () => actionsBridgeRef.current.reload(),
+      reload: (opts?: SyncFromDiskOptions) => actionsBridgeRef.current.reload(opts),
       importWorkspace: (next: AppData) => actionsBridgeRef.current.importWorkspace(next),
-      syncFromDisk: () => actionsBridgeRef.current.syncFromDisk(),
+      syncFromDisk: (opts?: SyncFromDiskOptions) => actionsBridgeRef.current.syncFromDisk(opts),
       refreshWriteGeneration: () => actionsBridgeRef.current.refreshWriteGeneration(),
       update: (fn: (d: AppData) => AppData, kind?: SaveKind) => actionsBridgeRef.current.update(fn, kind),
       clearSaveError: () => actionsBridgeRef.current.clearSaveError(),
@@ -1649,6 +1820,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       flushPendingSave: () => actionsBridgeRef.current.flushPendingSave(),
       flushIfPending: () => actionsBridgeRef.current.flushIfPending(),
       getLatestSnapshot: () => actionsBridgeRef.current.getLatestSnapshot(),
+      isPersistBlocked: () => actionsBridgeRef.current.isPersistBlocked(),
+      isWorkspaceUnreadable: () => actionsBridgeRef.current.isWorkspaceUnreadable(),
       rememberTeam: (teamId: string) => actionsBridgeRef.current.rememberTeam(teamId),
       addTeam: (name: string) => actionsBridgeRef.current.addTeam(name),
       updateTeam: (teamId: string, patch: Parameters<Api['updateTeam']>[1]) =>

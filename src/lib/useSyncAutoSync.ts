@@ -215,9 +215,19 @@ export async function runSyncCycle(args: {
   getLocalData?: () => AppData;
   applyRemote: (data: AppData) => void;
   flushLocal?: () => Promise<void>;
+  /**
+   * True while local writes are refused. Checked immediately before every push and before the
+   * remote copy is applied: a block that appears after `flushLocal` returned (for example while the
+   * editor buffers are committed) must stop the cycle, because the apply clears the block and
+   * writes, and a push would copy a workspace that is not what is on disk.
+   */
+  isBlocked?: () => boolean;
   userId?: string;
 }): Promise<SyncCycleAction> {
   const { backend, localData, applyRemote, userId } = args;
+  const assertWritable = () => {
+    if (args.isBlocked?.()) throw new Error('Sync paused: this workspace is not being saved.');
+  };
   const getLocal = args.getLocalData ?? (() => localData);
   const flushLocal = args.flushLocal ?? (async () => {});
   const record = backend.getRecord();
@@ -279,6 +289,7 @@ export async function runSyncCycle(args: {
       });
       return 'empty-remote-skipped';
     }
+    assertWritable();
     applyRemote(unionNotifiedReminderIds(remote, getLocal()));
     return null;
   }
@@ -329,6 +340,7 @@ export async function runSyncCycle(args: {
       // Flush so the very first seeded snapshot includes any unsaved editing.
       await flushLocal();
       const freshLocal = getLocal();
+      assertWritable();
       const pushOutcome = await backend.push(freshLocal);
       if (pushOutcome.kind === 'ok') {
         const fp = await safeFingerprint(freshLocal);
@@ -356,6 +368,7 @@ export async function runSyncCycle(args: {
   const currentFingerprint = await safeFingerprint(freshLocal);
 
   if (currentFingerprint && currentFingerprint !== record.localFingerprint) {
+    assertWritable();
     const pushOutcome = await backend.push(freshLocal, record.etag);
     if (pushOutcome.kind === 'ok') {
       backend.setRecord({
@@ -422,7 +435,7 @@ export type UseSyncAutoSyncOptions = {
 export function useSyncAutoSync(opts: UseSyncAutoSyncOptions = {}) {
   const enabled = opts.enabled !== false;
   const { user } = useAccount();
-  const { replaceAll, data, flushPendingSave } = useAppData();
+  const { replaceAll, data, flushPendingSave, isPersistBlocked } = useAppData();
 
   // Mirror the latest `data` and `backend` into refs so the effect
   // doesn't tear down its listeners every time either changes. The
@@ -444,8 +457,21 @@ export function useSyncAutoSync(opts: UseSyncAutoSyncOptions = {}) {
   const lastAttemptAt = useRef(0);
   const inFlight = useRef(false);
 
+  // While writes are refused the workspace in memory may not match disk (the load
+  // failed, or another writer got there first). Sync must neither push it nor
+  // replace what is on disk with a remote copy, so every step that precedes a
+  // push or an apply checks this explicitly instead of relying on the flush.
+  const isPersistBlockedRef = useRef(isPersistBlocked);
+  isPersistBlockedRef.current = isPersistBlocked;
   const flushLocal = useCallback(async () => {
+    const stopIfBlocked = () => {
+      if (isPersistBlockedRef.current()) {
+        throw new Error('Sync paused: this workspace is not being saved.');
+      }
+    };
+    stopIfBlocked();
     await flushPendingSave();
+    stopIfBlocked();
   }, [flushPendingSave]);
 
   useEffect(() => {
@@ -459,6 +485,7 @@ export function useSyncAutoSync(opts: UseSyncAutoSyncOptions = {}) {
       const now = Date.now();
       if (!force && now - lastAttemptAt.current < MIN_GAP_MS) return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (isPersistBlockedRef.current()) return;
 
       inFlight.current = true;
       lastAttemptAt.current = now;
@@ -469,12 +496,16 @@ export function useSyncAutoSync(opts: UseSyncAutoSyncOptions = {}) {
             localData: dataRef.current,
             getLocalData: () => dataRef.current,
             flushLocal,
+            isBlocked: () => isPersistBlockedRef.current(),
             applyRemote: (next) => {
               if (!cancelled) replaceAll(next);
             },
             userId: userIdRef.current,
           });
         });
+      } catch (err) {
+        // A failed local flush stops the cycle before anything is pulled or pushed.
+        console.warn('[cadence] sync cycle stopped', err);
       } finally {
         if (!cancelled) inFlight.current = false;
       }

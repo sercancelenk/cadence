@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeData, type AppData } from '../../model';
+import { PersistBlockedError } from '../../lib/pendingSaveFlush';
 
 const TS = '2026-06-01T12:00:00.000Z';
 const note = (id: string, title: string) => ({ id, title, body: '', createdAt: TS, updatedAt: TS });
@@ -13,6 +14,7 @@ const h = vi.hoisted(() => ({
   latest: { current: null as unknown as AppData },
   exportZip: vi.fn(),
   openFile: vi.fn(),
+  unreadable: { current: false },
 }));
 vi.mock('../ui/Toast', () => ({ useToast: () => h.toast }));
 vi.mock('../../AccountContext', () => ({ useAccount: () => ({ user: { id: 'u1' } }) }));
@@ -22,6 +24,7 @@ vi.mock('../../AppDataContext', () => ({
     syncFromDisk: h.sync,
     importWorkspace: h.importWorkspace,
     getLatestSnapshot: () => h.latest.current,
+    isWorkspaceUnreadable: () => h.unreadable.current,
   }),
 }));
 vi.mock('../../lib/syncApplyGuard', () => ({ prepareForRemoteApply: async () => undefined }));
@@ -57,6 +60,7 @@ beforeEach(() => {
   h.flush.mockClear();
   h.sync.mockClear();
   h.latest.current = local();
+  h.unreadable.current = false;
   h.flush.mockImplementation(async () => undefined);
   h.sync.mockImplementation(async () => undefined);
   cad = {
@@ -238,6 +242,29 @@ describe('importing on the desktop app', () => {
     expect(sent).toMatchObject({ mode: 'replace', expectedGeneration: 3 });
   });
 
+  it('refreshes after an import without writing the workspace it replaced', async () => {
+    cad.backupArchiveOpen!.mockResolvedValue(openedOk());
+    const { result } = setup();
+    await act(() => result.current.startImport());
+    await act(() => result.current.confirmImport('replace'));
+    expect(h.sync).toHaveBeenCalledWith({ afterExternalReplace: true });
+  });
+
+  it('imports over a workspace that became blocked while saving, but will not export from one', async () => {
+    cad.backupArchiveOpen!.mockResolvedValue(openedOk());
+    const { result } = setup();
+    h.flush.mockRejectedValue(new PersistBlockedError());
+    await act(() => result.current.startImport());
+    expect(cad.backupArchiveOpen).toHaveBeenCalledTimes(1);
+    await act(() => result.current.confirmImport('replace'));
+    expect(cad.backupArchiveApply).toHaveBeenCalledTimes(1);
+
+    h.toast.showError.mockClear();
+    await act(() => result.current.exportBackup());
+    expect(h.exportZip).not.toHaveBeenCalled();
+    expect(h.toast.showError).toHaveBeenCalledWith('Export failed', expect.stringMatching(/could not be saved/));
+  });
+
   it('does not start when the latest edits could not be saved first', async () => {
     cad.backupArchiveOpen!.mockResolvedValue(openedOk());
     const { result } = setup();
@@ -316,6 +343,23 @@ describe('exporting on the desktop app', () => {
     const { result } = setup();
     await act(() => result.current.exportBackup());
     expect(h.toast.showError).toHaveBeenCalledWith('Export failed', expect.stringMatching(/too many files.*Advanced/s));
+  });
+});
+
+describe('exporting when the workspace could not be opened', () => {
+  it.each(['desktop', 'browser'])('refuses on the %s, says nothing was exported, and writes nothing', async (where) => {
+    h.unreadable.current = true;
+    if (where === 'browser') window.cadence = undefined;
+    const { result } = setup();
+    await act(() => result.current.exportBackup());
+    expect(h.toast.showError).toHaveBeenCalledWith(
+      'Nothing was exported',
+      expect.stringMatching(/could not be opened.*not changed.*Backup & recovery/s),
+    );
+    expect(h.toast.showSuccess).not.toHaveBeenCalled();
+    expect(h.flush).not.toHaveBeenCalled();
+    expect(cad.backupArchiveExport).not.toHaveBeenCalled();
+    expect(h.exportZip).not.toHaveBeenCalled();
   });
 });
 

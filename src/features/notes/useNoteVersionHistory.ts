@@ -152,6 +152,7 @@ export function useNoteVersionHistory(
     if (!note || !previewRevision) return;
     setBusy(true);
     setError(null);
+    let applied = false;
     try {
       // Commit any in-flight edits (e.g. a locked note still encrypting its
       // latest keystrokes) BEFORE we checkpoint and overwrite. Running the
@@ -185,10 +186,15 @@ export function useNoteVersionHistory(
       } else {
         patchNote(note.id, patch);
       }
+      applied = true;
       await flushPendingSave();
       setOpen(false);
     } catch {
-      setError('Could not restore this version.');
+      setError(
+        applied
+          ? 'The version is restored, but it could not be saved to disk yet. Press Cmd/Ctrl+S to try saving again.'
+          : 'Could not restore this version.',
+      );
     } finally {
       setBusy(false);
     }

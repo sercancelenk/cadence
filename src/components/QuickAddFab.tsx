@@ -9,7 +9,8 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from '../AccountContext';
-import { useAppData } from '../AppDataContext';
+import { useAppDataActions, useAppDataSelector } from '../AppDataContext';
+import type { AppData } from '../model';
 import {
   richBodyFieldsIsEmpty,
   richTextPayloadToBodyFields,
@@ -175,14 +176,22 @@ type DialogProps = {
 const LAST_LIST_KEY = 'cadence.quickadd.lastList';
 const NEW_LIST_TOKEN = '__new__';
 
+const selectQuickAddSlice = (d: AppData) => ({ todoGroups: d.todoGroups, hasNotesLock: !!d.notesLock });
+const quickAddSliceEqual = (
+  a: ReturnType<typeof selectQuickAddSlice>,
+  b: ReturnType<typeof selectQuickAddSlice>,
+) => a.todoGroups === b.todoGroups && a.hasNotesLock === b.hasNotesLock;
+
 function QuickAddDialog({ mode, onClose }: DialogProps) {
-  const { data, addTodoGroup, addTodoItem, addNote, patchNote, removeNote } = useAppData();
+  const { addTodoGroup, addTodoItem, addNote, patchNote, removeNote, getLatestSnapshot } =
+    useAppDataActions();
+  const { todoGroups, hasNotesLock } = useAppDataSelector(selectQuickAddSlice, quickAddSliceEqual);
   const { user } = useAccount();
   const navigate = useNavigate();
 
   const activeGroups = useMemo(
-    () => data.todoGroups.filter((g) => !g.archived).sort((a, b) => a.sortOrder - b.sortOrder),
-    [data.todoGroups],
+    () => todoGroups.filter((g) => !g.archived).sort((a, b) => a.sortOrder - b.sortOrder),
+    [todoGroups],
   );
 
   const initialGroupId = useMemo(() => {
@@ -192,8 +201,8 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
     } catch {
       /* ignore */
     }
-    return activeGroups[0]?.id ?? data.todoGroups[0]?.id ?? '';
-  }, [activeGroups, data.todoGroups]);
+    return activeGroups[0]?.id ?? todoGroups[0]?.id ?? '';
+  }, [activeGroups, todoGroups]);
 
   const [title, setTitle] = useState('');
   const [bodyFields, setBodyFields] = useState<RichTextBodyFields>(() => emptyBodyFields());
@@ -222,7 +231,8 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
     ) {
       return;
     }
-    const note = data.notes.find((n) => n.id === provisionalId);
+    // Read the note as it is now, without subscribing this dialog to every note edit.
+    const note = getLatestSnapshot().notes.find((n) => n.id === provisionalId);
     const stillPristine =
       note &&
       !(note.title ?? '').trim() &&
@@ -441,7 +451,7 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
                   )}
                 </Suspense>
               </label>
-              {data.notesLock ? (
+              {hasNotesLock ? (
                 <p className="quick-add-dialog__hint muted small">
                   Notes are encrypted. This note will be added unlocked; you can lock it from the Notes page
                   after it&apos;s created.

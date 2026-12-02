@@ -89,7 +89,33 @@ describe('createPersistQueue', () => {
     const p1 = queue.enqueue(1);
     queue.cancelPending();
     resolveFirst?.();
-    await expect(p1).resolves.toEqual({ ok: true });
+    await expect(p1).resolves.toMatchObject({ ok: true });
+  });
+
+  it('cancelPending stops a queued job that has not started from writing, and leaves later jobs alone', async () => {
+    let releaseFirst: (() => void) | undefined;
+    const firstGate = new Promise<void>((r) => {
+      releaseFirst = r;
+    });
+    const written: number[] = [];
+    const write = vi.fn(async (n: number) => {
+      written.push(n);
+      if (n === 1) await firstGate;
+      return { ok: true as const };
+    });
+    const queue = createPersistQueue(write);
+    const p1 = queue.enqueue(1);
+    await Promise.resolve();
+    const p2 = queue.enqueue(2); // queued behind the in-flight 1
+    queue.cancelPending();
+    const p3 = queue.enqueue(3); // a write made after the cancel is a normal write
+    releaseFirst?.();
+    const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
+    expect(written).toEqual([1, 3]);
+    // A job that never wrote says so, so nobody records its payload as saved.
+    expect(r2).toEqual({ ok: true, cancelled: true });
+    expect(r1).not.toHaveProperty('cancelled');
+    expect(r3).not.toHaveProperty('cancelled');
   });
 
   it('passes writeGeneration on failed writes', async () => {

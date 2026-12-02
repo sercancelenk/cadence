@@ -3,14 +3,18 @@
  * in-memory snapshot on disk (out-of-order IPC completion).
  */
 
-export type PersistOk = { ok: true };
+/** `cancelled`: the job was dropped by `cancelPending` before it started, so its payload never reached `write`. */
+export type PersistOk = { ok: true; cancelled?: true };
 export type PersistFail = { ok: false; reason: string; error?: string; writeGeneration?: number };
 export type PersistResult = PersistOk | PersistFail;
 
 export type PersistQueue<T> = {
   enqueue: (payload: T) => Promise<PersistResult>;
   flush: () => Promise<void>;
-  /** Drop queued results from in-flight jobs (does not cancel IPC already sent). */
+  /**
+   * Drop what is queued: jobs enqueued before this call that have not started never call `write`, and the
+   * results of jobs already in flight are dropped (IPC already sent cannot be recalled).
+   */
   cancelPending: () => void;
   /** Latest sequence number accepted (for tests/diagnostics). */
   latestSeq: () => number;
@@ -22,6 +26,8 @@ export function createPersistQueue<T>(
   let tail: Promise<void> = Promise.resolve();
   let seq = 0;
   let latestSeq = 0;
+  /** Jobs with a sequence number up to this were cancelled; one that has not started must not write. */
+  let cancelledUpTo = 0;
 
   return {
     latestSeq: () => latestSeq,
@@ -31,6 +37,7 @@ export function createPersistQueue<T>(
       latestSeq = jobSeq;
 
       const run = async (): Promise<PersistResult> => {
+        if (jobSeq <= cancelledUpTo) return { ok: true, cancelled: true };
         const result = await write(payload);
         if (jobSeq < latestSeq) {
           return { ok: true };
@@ -51,6 +58,7 @@ export function createPersistQueue<T>(
     },
 
     cancelPending(): void {
+      cancelledUpTo = seq;
       latestSeq = ++seq;
     },
   };

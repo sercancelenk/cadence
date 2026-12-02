@@ -13,7 +13,7 @@ import type { RichTextBodyFields } from '../../lib/richTextBody';
 import { NotesIconButton } from './NotesIconButton';
 import { NotesGroupTree } from './NotesGroupTree';
 import { NotesListRow } from './NotesListRow';
-import { buildGroupForest, describeGroupDeletion } from './noteGroupForest';
+import { describeGroupDeletion, type GroupForest } from './noteGroupForest';
 import {
   NOTE_VIEW_OPTIONS,
   SORT_OPTIONS,
@@ -23,8 +23,8 @@ import {
 
 export type NotesSidebarProps = {
   groups: NoteGroup[];
-  /** Notes in the current Active / Archived view. */
-  notes: Note[];
+  /** Lists and notes of the current Active / Archived view, built once by the page. */
+  forest: GroupForest;
   /** Every note, for the delete-list confirmation counts. */
   allNotes: Note[];
   viewMode: NoteViewMode;
@@ -72,7 +72,7 @@ export type NotesSidebarProps = {
  */
 export const NotesSidebar = memo(function NotesSidebar({
   groups,
-  notes,
+  forest,
   allNotes,
   viewMode,
   onViewModeChange,
@@ -117,11 +117,6 @@ export const NotesSidebar = memo(function NotesSidebar({
 
   const [newListOpen, setNewListOpen] = useState(false);
   const [newListName, setNewListName] = useState('');
-
-  const forest = useMemo(
-    () => buildGroupForest({ groups, notes, viewMode }),
-    [groups, notes, viewMode],
-  );
 
   const submitNewList = (e: FormEvent) => {
     e.preventDefault();

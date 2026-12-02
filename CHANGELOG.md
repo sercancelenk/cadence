@@ -18,6 +18,15 @@ rather than per build number.
 - **Support window.** Every change must keep working for data written by the current and the two previous releases: `docs/COMPATIBILITY.md`, frozen data folders made by those releases' own code (`electron/compat/`) opened by the current build in CI, and `npm run compat:downgrade -- <ref>` to see what an older build makes of newer data before a release.
 - `scripts/smoke-packaged.mjs` starts a packaged build against a throwaway data folder (`CADENCE_USER_DATA_DIR`) and checks it comes up.
 
+### Fixed (round after review)
+
+- **A workspace that could not be opened is never exported or backed up as an empty one.** Export backup, Export as a folder and Export JSON are refused with "Nothing was exported" (your data file on disk is not changed; restore from Settings → Backup & recovery) when the screen could not open the workspace, and the main process also refuses to use the screen's copy when the file on disk cannot be read or was written by a newer version of Cadence. "Backup now" is decided by the main process: it backs up the file on disk when it can read it, and refuses (with the same explanation) when it cannot, or when the file holds something that is not a workspace; it never uses the screen's copy when a file exists. A new account (no file yet) and a workspace that opened fine but is empty still export and back up.
+- **Empty daily backup folders no longer push folders with data out of the daily backup folder.** Folders with no notes, tasks or items are counted apart from the others when old daily folders are pruned, so up to N folders with data and N empty ones are kept; nothing that was kept before is deleted now.
+- **Opening a note no longer rewrites it.** Selecting a note (any body format, locked or not, with images) used to be able to replace its title with the first line of its text and bump its modified time without an edit; it now writes nothing until you type.
+- **Import of a backup folder saves your latest typing first**, like the other imports and restores, so the safety copy taken before it includes it.
+- **A restore or import no longer lets a save that was already queued write the old workspace over it.**
+- A flush (sign-out, password change) that finds the workspace blocked while the editor hands over its text now reports that the text was not saved instead of carrying on.
+
 ### Changed (backup)
 
 - **One export and one import.** Settings → Backup & recovery now has a single **Export backup** (one `.zip` with notes, tasks, settings, all images and, on desktop, note version history) and a single **Import backup**. Import first shows what is inside the file (counts, images, history, when it was made), then asks whether to **add it to what is here** (nothing overwritten or deleted, the default) or **replace what is here** (a safety copy is saved first). The old Full backup, Portable ZIP and Merge buttons are gone from the main view; the folder formats and text-only JSON stay under **Advanced**, and every backup made by older versions imports as before.

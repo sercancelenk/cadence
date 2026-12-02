@@ -134,6 +134,35 @@ describe('planMirrorPrune', () => {
     expect(planMirrorPrune([], 3).remove).toEqual([]);
   });
 
+  describe('materially empty folders', () => {
+    const withData = (day: number) => ({ ...folder(day), empty: false });
+    const empty = (day: number) => ({ ...folder(day), empty: true });
+
+    it('never lets newer empty folders push folders that hold data out of the window', () => {
+      const folders = [withData(1), withData(2), empty(3), empty(4), empty(5), empty(6)];
+      const { remove } = planMirrorPrune(folders, 3);
+      expect(remove).not.toContain(withData(1).name);
+      expect(remove).not.toContain(withData(2).name);
+      // the empty ones are bounded by the same number, among themselves
+      expect(remove).toEqual([empty(3).name]);
+    });
+
+    it('keeps every folder the single-ranking rule kept (superset)', () => {
+      const days = Array.from({ length: 12 }, (_, i) => i + 1);
+      for (let mask = 0; mask < 1 << 12; mask += 97) {
+        const folders = days.map((d) => ({ ...folder(d), empty: ((mask >> (d - 1)) & 1) === 1 }));
+        const before = planMirrorPrune(folders.map(({ empty: _e, ...f }) => f), 7).remove;
+        const after = planMirrorPrune(folders, 7).remove;
+        for (const name of after) expect(before).toContain(name);
+      }
+    });
+
+    it('treats folders without the flag as holding data, as before', () => {
+      const folders = [1, 2, 3, 4].map((d) => folder(d));
+      expect(planMirrorPrune(folders, 3).remove).toEqual([folder(1).name]);
+    });
+  });
+
   it('falls back to 30 for a value that is not an offered choice', () => {
     const folders = Array.from({ length: 31 }, (_, i) => ({
       name: `f${i}`,

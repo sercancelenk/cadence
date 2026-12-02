@@ -65,6 +65,7 @@ class StubWorker extends EventEmitter {
 
 let pickedFolder: { canceled: boolean; filePaths: string[] } = { canceled: true, filePaths: [] };
 let pickedSave: { canceled: boolean; filePath?: string } = { canceled: true };
+let dialogsOpened = 0;
 let crashWorkerAfterStaging = false;
 let holdWorkerReplies = false;
 let heldRequest: { id: number } | null = null;
@@ -114,8 +115,14 @@ const electronStub = {
     { isSupported: () => false },
   ),
   dialog: {
-    showOpenDialog: async () => pickedFolder,
-    showSaveDialog: async () => pickedSave,
+    showOpenDialog: async () => {
+      dialogsOpened += 1;
+      return pickedFolder;
+    },
+    showSaveDialog: async () => {
+      dialogsOpened += 1;
+      return pickedSave;
+    },
   },
   ipcMain: {
     handle: (channel: string, handler: Handler) => handlers.set(channel, handler),
@@ -187,6 +194,7 @@ afterEach(() => {
   heldRequest = null;
   pickedFolder = { canceled: true, filePaths: [] };
   pickedSave = { canceled: true };
+  dialogsOpened = 0;
 });
 
 function workspace(notes: { id: string; title: string; updatedAt: string }[]) {
@@ -2611,5 +2619,213 @@ describe('a password change that cannot be completed', () => {
     expect(notes()).toEqual(['n1', 'n2']);
     expect(change().ok).toBe(true);
     expect(notes()).toEqual(['n1', 'n2']);
+  });
+});
+
+describe('an unreadable workspace is never exported or backed up as an empty one', () => {
+  type Reply = { ok: boolean; error?: string; code?: string; path?: string; canceled?: boolean };
+
+  function call<T>(channel: string, payload?: unknown): T | Promise<T> {
+    const handler = handlers.get(channel);
+    if (!handler) throw new Error(`${channel} handler was never registered`);
+    return handler({}, payload) as T;
+  }
+
+  /** An account with a saved workspace, a chosen daily folder, and (optionally) a damaged data file. */
+  async function account(email: string, opts: { damage: boolean; withFile?: boolean }) {
+    const reg = call<{ ok: boolean; user?: { id: string } }>('account:register', { email, password: 'right-password-1' });
+    const uid = reg.user?.id as string;
+    if (opts.withFile !== false) {
+      const saved = handlers.get('data:save')?.({}, workspace([note('n1', 'Precious')]), uid, undefined) as SaveResult;
+      expect(saved.ok).toBe(true);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const mirror = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-unreadable-mirror-'));
+    fs.writeFileSync(path.join(userDataDir, `cadence-daily-backup-${uid}.json`), JSON.stringify({ mirrorDir: mirror }));
+    const live = path.join(userDataDir, `cadence-data-${uid}.json`);
+    const good = opts.withFile !== false ? fs.readFileSync(live, 'utf8') : null;
+    if (opts.damage && good) {
+      const damaged = JSON.parse(good) as { ct: string };
+      damaged.ct = `${damaged.ct.slice(0, -6)}AAAAAA`;
+      fs.writeFileSync(live, JSON.stringify(damaged));
+    }
+    return { uid, mirror, live, onDisk: () => (good ? fs.readFileSync(live, 'utf8') : null) };
+  }
+
+  const emptyScaffold = () => workspace([]);
+  const entries = (dir: string) => fs.readdirSync(dir);
+
+  it('"Backup now" refuses the renderer payload, writes no folder, and leaves the file alone', async () => {
+    const { mirror, live } = await account('unreadable-runnow@example.com', { damage: true });
+    const before = fs.readFileSync(live, 'utf8');
+
+    const r = (await call<Promise<Reply>>('backupMirror:runNow', { data: emptyScaffold() })) as Reply;
+
+    expect(r.ok).toBe(false);
+    expect(r.code).toBe('workspace-unreadable');
+    expect(r.error).toMatch(/could not be opened/);
+    expect(r.error).toMatch(/nothing was exported/i);
+    expect(r.error).toMatch(/not changed/);
+    expect(entries(mirror).filter((n) => n.includes('-daily-'))).toEqual([]);
+    expect(fs.readFileSync(live, 'utf8')).toBe(before);
+  });
+
+  it('the folder export refuses the renderer payload and writes nothing', async () => {
+    await account('unreadable-folder@example.com', { damage: true });
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-unreadable-export-'));
+    pickedFolder = { canceled: false, filePaths: [target] };
+    try {
+      const r = (await call<Promise<Reply>>('data:exportBundle', { data: emptyScaffold() })) as Reply;
+      expect(r.ok).toBe(false);
+      expect(r.code).toBe('workspace-unreadable');
+      expect(dialogsOpened).toBe(0);
+      expect(entries(target)).toEqual([]);
+    } finally {
+      fs.rmSync(target, { recursive: true, force: true });
+    }
+  });
+
+  it('the single-file backup refuses the renderer payload and writes nothing', async () => {
+    await account('unreadable-zip@example.com', { damage: true });
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-unreadable-zip-'));
+    const zip = path.join(out, 'backup.zip');
+    pickedSave = { canceled: false, filePath: zip };
+    try {
+      const r = (await call<Promise<Reply>>('backupArchive:export', { data: emptyScaffold() })) as Reply;
+      expect(r.ok).toBe(false);
+      expect(r.code).toBe('workspace-unreadable');
+      expect(dialogsOpened).toBe(0);
+      expect(fs.existsSync(zip)).toBe(false);
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  /** Seals the base data file like the app does, with the given key (or damages nothing). */
+  function sealBase(uid: string, workspaceJson: unknown, key: Buffer) {
+    const { encryptPayload } = require('./persistence/dataEnvelope.cjs') as {
+      encryptPayload: (plain: string, key: Buffer) => string;
+    };
+    fs.writeFileSync(path.join(userDataDir, `cadence-data-${uid}.json`), encryptPayload(JSON.stringify(workspaceJson), key));
+  }
+  const accountKey = (uid: string, password: string) => {
+    const accounts = JSON.parse(fs.readFileSync(path.join(userDataDir, 'cadence-accounts.json'), 'utf8')) as {
+      users: { id: string; encSalt: string }[];
+    };
+    const encSalt = accounts.users.find((u) => u.id === uid)?.encSalt as string;
+    return crypto.scryptSync(password, Buffer.from(encSalt, 'hex'), 32);
+  };
+
+  async function expectBothExportsRefuse(uid: string) {
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-refuse-folder-'));
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-refuse-zip-'));
+    try {
+      pickedFolder = { canceled: false, filePaths: [target] };
+      const folder = (await call<Promise<Reply>>('data:exportBundle', { data: emptyScaffold() })) as Reply;
+      pickedSave = { canceled: false, filePath: path.join(out, 'b.zip') };
+      const zip = (await call<Promise<Reply>>('backupArchive:export', { data: emptyScaffold() })) as Reply;
+      for (const r of [folder, zip]) {
+        expect(r.ok).toBe(false);
+        expect(r.code).toBe('workspace-unreadable');
+        expect(r.error).toMatch(/Backup & recovery/);
+      }
+      expect(dialogsOpened).toBe(0);
+      expect(entries(target)).toEqual([]);
+      expect(entries(out)).toEqual([]);
+    } finally {
+      fs.rmSync(target, { recursive: true, force: true });
+      fs.rmSync(out, { recursive: true, force: true });
+    }
+    return uid;
+  }
+
+  it('refuses both payload-writing exports for a file sealed under another key', async () => {
+    const reg = call<{ user?: { id: string } }>('account:register', { email: 'wrong-key@example.com', password: 'right-password-1' });
+    const uid = reg.user?.id as string;
+    sealBase(uid, workspace([note('n1', 'Precious')]), crypto.randomBytes(32));
+    await expectBothExportsRefuse(uid);
+  });
+
+  it('refuses both payload-writing exports when the account key is not in memory', async () => {
+    const reg = call<{ user?: { id: string } }>('account:register', { email: 'no-key@example.com', password: 'right-password-1' });
+    const uid = reg.user?.id as string;
+    const saved = handlers.get('data:save')?.({}, workspace([note('n1', 'Precious')]), uid, undefined) as SaveResult;
+    expect(saved.ok).toBe(true);
+    call('account:logout');
+    // The session file still names the account, the key is gone: a sealed file with no key.
+    fs.writeFileSync(path.join(userDataDir, 'cadence-session.json'), JSON.stringify({ userId: uid }));
+    await expectBothExportsRefuse(uid);
+  });
+
+  it('refuses both payload-writing exports for a file written by a newer build, but "Backup now" backs up that disk file', async () => {
+    const reg = call<{ user?: { id: string } }>('account:register', { email: 'future@example.com', password: 'right-password-1' });
+    const uid = reg.user?.id as string;
+    const future = { ...workspace([note('n1', 'Precious')]), version: 999 };
+    sealBase(uid, future, accountKey(uid, 'right-password-1'));
+    const mirror = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-future-mirror-'));
+    fs.writeFileSync(path.join(userDataDir, `cadence-daily-backup-${uid}.json`), JSON.stringify({ mirrorDir: mirror }));
+
+    await expectBothExportsRefuse(uid);
+
+    const run = (await call<Promise<Reply>>('backupMirror:runNow', { data: emptyScaffold() })) as Reply;
+    expect(run.ok, run.error).toBe(true);
+    const folder = entries(mirror).find((n) => n.includes('-daily-') && !n.endsWith('.partial')) as string;
+    expect(JSON.parse(fs.readFileSync(path.join(mirror, folder, 'data.json'), 'utf8')).notes[0].title).toBe('Precious');
+  });
+
+  it.each([
+    ['null', 'plain null'],
+    ['"a string"', 'plain string'],
+  ])('"Backup now" refuses a data file that decodes to %s instead of writing the scaffold', async (text) => {
+    const reg = call<{ user?: { id: string } }>('account:register', { email: `nonobject-${text.length}@example.com`, password: 'right-password-1' });
+    const uid = reg.user?.id as string;
+    const mirror = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-nonobject-mirror-'));
+    fs.writeFileSync(path.join(userDataDir, `cadence-daily-backup-${uid}.json`), JSON.stringify({ mirrorDir: mirror }));
+    fs.writeFileSync(path.join(userDataDir, `cadence-data-${uid}.json`), text);
+
+    const r = (await call<Promise<Reply>>('backupMirror:runNow', { data: emptyScaffold() })) as Reply;
+
+    expect(r.ok).toBe(false);
+    expect(r.code).toBe('workspace-unreadable');
+    expect(entries(mirror).filter((n) => n.includes('-daily-'))).toEqual([]);
+    expect(fs.readFileSync(path.join(userDataDir, `cadence-data-${uid}.json`), 'utf8')).toBe(text);
+  });
+
+  it('a workspace with no file yet still backs up and exports from the renderer payload', async () => {
+    const { mirror } = await account('fresh-account@example.com', { damage: false, withFile: false });
+    const run = (await call<Promise<Reply>>('backupMirror:runNow', { data: emptyScaffold() })) as Reply;
+    expect(run.ok, run.error).toBe(true);
+    expect(entries(mirror).some((n) => n.includes('-daily-') && !n.endsWith('.partial'))).toBe(true);
+
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-fresh-export-'));
+    pickedFolder = { canceled: false, filePaths: [target] };
+    try {
+      const r = (await call<Promise<Reply>>('data:exportBundle', { data: emptyScaffold() })) as Reply;
+      expect(r.ok, r.error).toBe(true);
+    } finally {
+      fs.rmSync(target, { recursive: true, force: true });
+    }
+  });
+
+  it('a readable workspace that is empty still exports', async () => {
+    const reg = call<{ user?: { id: string } }>('account:register', { email: 'empty-ok@example.com', password: 'right-password-1' });
+    const saved = handlers.get('data:save')?.({}, workspace([]), reg.user?.id as string, undefined) as SaveResult;
+    expect(saved.ok).toBe(true);
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-empty-export-'));
+    pickedFolder = { canceled: false, filePaths: [target] };
+    try {
+      const r = (await call<Promise<Reply>>('data:exportBundle', { data: emptyScaffold() })) as Reply;
+      expect(r.ok, r.error).toBe(true);
+    } finally {
+      fs.rmSync(target, { recursive: true, force: true });
+    }
+  });
+
+  it('a readable workspace is still backed up from disk, not from the payload', async () => {
+    const { mirror } = await account('readable-runnow@example.com', { damage: false });
+    const r = (await call<Promise<Reply>>('backupMirror:runNow', { data: emptyScaffold() })) as Reply;
+    expect(r.ok, r.error).toBe(true);
+    const folder = entries(mirror).find((n) => n.includes('-daily-') && !n.endsWith('.partial')) as string;
+    expect(JSON.parse(fs.readFileSync(path.join(mirror, folder, 'data.json'), 'utf8')).notes[0].title).toBe('Precious');
   });
 });

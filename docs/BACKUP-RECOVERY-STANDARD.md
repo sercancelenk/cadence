@@ -84,6 +84,28 @@ lies, a compression method or encryption we do not handle, and ZIP64 are refused
 never inflated past the size it declares. Image ids, note ids and revision ids are checked before they become file names. Entries must not overlap or claim more than compression can produce, and the total is capped.
 Enforced by: `persistence/zipReader.test.ts`, `mainSavePath.test.ts` › "never writes outside its own folders".
 
+**B13. An unreadable workspace is never exported or backed up as an empty one.**
+When the workspace could not be opened, the renderer holds an empty scaffold while the user's real file is still on disk.
+Each layer refuses what it can know:
+- Renderer: `isWorkspaceUnreadable()` is true after a failed load (unsupported version, wrong or missing key, damaged or
+  unreadable file) until a reload, restore, import or account change replaces it. "Export backup", "Export as a folder" and
+  "Export JSON" refuse while it is true ("Nothing was exported"; the file on disk is untouched; restore under Settings ->
+  Backup & recovery). "Backup now" does not refuse in the renderer: the main process decides.
+- Main, payload-writing exports (`data:exportBundle`, `backupArchive:export`): refuse the renderer's payload when the file
+  on disk cannot be read (`readUserDataResult` not ok: bad key, no key, damaged, unreadable month) or was written by a newer
+  build (`isFutureDataVersion`). No file yet, and a file that read fine and is empty, still export.
+- Main, `backupMirror:runNow`: refuses when the file cannot be read, and also when a data file (or monthly shard)
+  exists but decodes to something that is not a workspace (null, a string, a commit envelope with no workspace). When the
+  file reads as a workspace (including a newer-version one) it backs up the disk data and never the renderer's payload.
+  The payload is used only when there is no data file at all (a new account). `data:save` is more permissive about such a
+  file (it would replace it); the backup refuses because no release in the support window is known to write one and a
+  backup must not guess.
+- Daily-folder retention ranks complete folders in two groups, newest first, N each: folders with data, and materially
+  empty ones (a `data.json` with no `notes`, `todoItems` or `items`; a folder that holds only people, teams or groups counts
+  as empty). So at most 2N complete folders stay (N holding data and N empty), and empty folders cannot evict folders with data;
+  everything the old single ranking kept is still kept.
+Enforced by: `backupRecoveryStandard.test.ts`, `mainSavePath.test.ts` › "an unreadable workspace is never exported", `retentionPolicy.test.ts`, `dailyBackupMirror.test.ts`, `SettingsBackups.test.tsx`, `SettingsWorkspaceFiles.test.tsx`.
+
 ## Checklist for a new persisted artifact (a new file kind next to the workspace)
 
 1. Is it sealed? If yes: add it to key re-staging (`sidecarRekey`) and give its backup reader the earlier-key fallback (B2).

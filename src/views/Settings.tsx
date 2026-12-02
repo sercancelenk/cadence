@@ -13,6 +13,7 @@ import { hasUsableConnection } from '../lib/ai/connections';
 import { ConnectionForm } from '../components/settings/ConnectionForm';
 import { AiConnectionsSettings } from '../components/settings/AiConnectionsSettings';
 import { APP_SLUG } from '../lib/appBranding';
+import { isPersistBlockedError } from '../lib/pendingSaveFlush';
 import { formatAppVersion } from '../lib/appVersionLabel';
 import { resolveAppProfileLabel } from '../lib/appProfileLabel';
 import { AI_PROVIDER_OPTIONS, appDataToPersistJson, compactAppDataForPersist, normalizeData } from '../model';
@@ -42,6 +43,7 @@ import { useAppData } from '../AppDataContext';
 import { notesRecoveryIsForeign } from '../lib/notesRecovery';
 import { describeRestoreOutcome } from '../lib/backupOutcome';
 import { BACKUP_NOT_ENCRYPTED_NOTE, backupSavedDetail, skippedImagesNote } from '../lib/backupPrivacyCopy';
+import { WORKSPACE_UNREADABLE_DETAIL, WORKSPACE_UNREADABLE_TITLE } from '../lib/workspaceUnreadableCopy';
 import {
   PRESETS,
   PRESET_LABELS,
@@ -212,7 +214,7 @@ function useSnapshotKeep(): number | null {
 
 export function Settings() {
   const navigate = useNavigate();
-  const { data, importWorkspace, syncFromDisk, flushPendingSave, getLatestSnapshot } = useAppData();
+  const { data, importWorkspace, syncFromDisk, flushPendingSave, getLatestSnapshot, isWorkspaceUnreadable } = useAppData();
   const { user } = useAccount();
   const { pinEnabled, refresh: refreshSession, lockSession } = useSession();
   const toast = useToast();
@@ -246,7 +248,15 @@ export function Settings() {
     })();
   }, [refreshSession]);
 
+  /** An unreadable workspace is an empty scaffold in memory: it is never written out as the user's data. */
+  const refuseWhenUnreadable = () => {
+    if (!isWorkspaceUnreadable()) return false;
+    toast.showError(WORKSPACE_UNREADABLE_TITLE, WORKSPACE_UNREADABLE_DETAIL);
+    return true;
+  };
+
   const exportJson = async () => {
+    if (refuseWhenUnreadable()) return;
     try {
       await flushPendingSave();
       await prepareForRemoteApply();
@@ -269,6 +279,7 @@ export function Settings() {
   };
 
   const exportFullBundle = async () => {
+    if (refuseWhenUnreadable()) return;
     try {
       await flushPendingSave();
       await prepareForRemoteApply();
@@ -316,11 +327,34 @@ export function Settings() {
     }
     setImportBusy(true);
     try {
+      // Main takes its safety copy of the current workspace as the import starts, and the refresh that
+      // follows drops whatever is still pending: everything typed so far must be on disk first.
+      try {
+        try {
+          await flushPendingSave();
+        } catch (err) {
+          // Importing replaces the workspace, which is how a blocked one is cleared.
+          if (!isPersistBlockedError(err)) throw err;
+        }
+        await prepareForRemoteApply();
+      } catch {
+        toast.showError('Import failed', 'Your latest changes could not be saved, so nothing was imported. Try again in a moment.');
+        return;
+      }
       const keysBefore = getLatestSnapshot();
       const r = await window.cadence.importDataBundle();
       if (r?.canceled) return;
       if (r?.ok) {
-        await syncFromDisk();
+        await syncFromDisk({ afterExternalReplace: true });
+        // The refresh could not open what was just imported: memory holds an empty scaffold, and putting AI keys
+        // back would commit that scaffold over the imported data. The imported file on disk is left as it is.
+        if (isWorkspaceUnreadable()) {
+          toast.showWarning(
+            'Backup imported, but not opened',
+            'The imported data is saved on this device, but Cadence could not open it just now, so your AI keys were not put back. Restart Cadence; if it still does not open, restore a snapshot under Settings → Backup & recovery.',
+          );
+          return;
+        }
         // The backup carries no AI keys: put back the ones this device had (same address only).
         const loaded = getLatestSnapshot();
         const withKeys = restoreAiSecrets(loaded, keysBefore);
@@ -617,7 +651,7 @@ type UpdaterPhase =
 /** How many times the initial check auto-retries before showing an error. */
 const UPDATE_CHECK_MAX_ATTEMPTS = 3;
 
-function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { flushPendingSave } = useAppData();
   const [phase, setPhase] = useState<UpdaterPhase>({ kind: 'checking' });
   const [installing, setInstalling] = useState(false);
@@ -742,7 +776,13 @@ function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () => void }
     try {
       await flushPendingSave();
     } catch {
-      /* best effort — still attempt install */
+      // The app restarts into the new version; do not start that over edits that are not on disk.
+      setInstalling(false);
+      toast.showError(
+        'Update not installed',
+        'Your latest changes could not be saved, so the update was not started. Try again in a moment.',
+      );
+      return;
     }
     const r = await window.cadence?.installUpdate?.();
     if (!r?.ok) {
@@ -1094,10 +1134,17 @@ export function BackupsRecoverySection({
       : '';
     try {
       try {
-        await flushPendingSave();
+        try {
+          await flushPendingSave();
+        } catch (err) {
+          // Restoring replaces the workspace, which is how a blocked one is cleared.
+          if (!isPersistBlockedError(err)) throw err;
+        }
         await prepareForRemoteApply();
       } catch {
-        /* best effort */
+        // Restoring replaces the workspace and drops edits that never reached disk.
+        setMsg({ kind: 'error', text: 'Your latest changes could not be saved, so nothing was restored. Try again in a moment.' });
+        return;
       }
       const r = await window.cadence!.dataRestoreFromSource!({ filePath });
       if (r.ok) {
@@ -1112,7 +1159,7 @@ export function BackupsRecoverySection({
         const outcome = describeRestoreOutcome(r);
         const loaded = restoredShapeText ? `${headline} Loaded: ${restoredShapeText}.` : `${headline} Reloading…`;
         setMsg({ kind: outcome.incomplete ? 'error' : 'ok', text: `${loaded} ${outcome.detail}`.trim() });
-        await reload();
+        await reload({ afterExternalReplace: true });
         await refresh();
       } else {
         setMsg({ kind: 'error', text: r.error || 'Restore failed.' });
@@ -1299,9 +1346,17 @@ export function BackupsRecoverySection({
                       disabled={busy || importBusy || !data}
                       onClick={async () => {
                         if (!data) return;
+                        // No renderer-side refusal here: when this screen could not open the workspace, the main
+                        // process decides. It backs up the file on disk if it can read it, and refuses (with its own
+                        // message) if it cannot; it never uses this screen's copy when a file exists.
                         setBusy(true);
                         try {
-                          await flushPendingSave();
+                          try {
+                            await flushPendingSave();
+                          } catch {
+                            toast.showError('Daily backup', 'Your latest changes could not be saved, so no backup was written.');
+                            return;
+                          }
                           const r = await window.cadence!.backupMirrorRunNow!(data);
                           if (r.prefs) setMirrorPrefs(r.prefs);
                           if (!r.ok) {

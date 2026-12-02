@@ -297,6 +297,11 @@ export function RichTextEditor({
   /** Suppress duplicate parent writes when mount/hydration normalizes JSON without edits. */
   const lastEmittedSig = useRef<string | null>(null);
   /**
+   * True from the moment a real edit (a doc-changing, non-hydration transaction) is scheduled until the
+   * next flush. Lets `flushChange` tell "nothing was typed" from "typed before the baseline existed".
+   */
+  const hasUnflushedEdit = useRef(false);
+  /**
    * External value skipped while focused / debounce-pending. Applied at the
    * next blur/flush boundary so sync/restore cannot be dropped forever.
    * `queuedAtLocalGen` ties the queue to `localEditGen` so a later local emit
@@ -376,6 +381,16 @@ export function RichTextEditor({
     burstStartedAt.current = null;
     const payload = payloadFromEditor(ed);
     const sig = payload.docSignature;
+    const edited = hasUnflushedEdit.current;
+    hasUnflushedEdit.current = false;
+    if (lastEmittedSig.current === null && !edited) {
+      // Flushed before Tiptap's `create` event (a note switch flushes in the same commit that mounts the
+      // new editor) and nothing was typed: the open document is the stored one, so it becomes the baseline.
+      // Emitting here would rewrite the note's title and bump `updatedAt` just for opening it.
+      lastEmittedSig.current = sig;
+      onSaveStateChangeRef.current?.('idle');
+      return;
+    }
     if (sig === lastEmittedSig.current) {
       onSaveStateChangeRef.current?.('idle');
       return;
@@ -390,6 +405,7 @@ export function RichTextEditor({
 
   const scheduleChange = useCallback(
     (ed: Editor) => {
+      hasUnflushedEdit.current = true;
       onSaveStateChangeRef.current?.('pending');
       const ms = debounceMsRef.current;
       if (ms <= 0) {
@@ -749,7 +765,9 @@ export function RichTextEditor({
     },
     onCreate: ({ editor: ed }) => {
       editorRef.current = ed;
-      syncBaselineFromEditor(ed);
+      // An edit made before this event must still be emitted: taking the baseline from the already
+      // edited document would make the next flush see "nothing changed" and drop it.
+      if (!hasUnflushedEdit.current) syncBaselineFromEditor(ed);
       tryAutoFocus(ed);
       void fetchRichTextAttachmentUserId(attachmentUserIdRef.current).then((uid) => {
         attachmentUserIdRef.current = uid;

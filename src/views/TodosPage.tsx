@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from '../AccountContext';
 import { useAppDataActions, useAppDataSelector } from '../AppDataContext';
@@ -23,6 +23,8 @@ import {
   type InlineAddDraft,
 } from '../features/todos';
 import { noteDisplayTitle } from '../features/notes/noteDisplay';
+import { noteLinkOptions } from '../features/todos/todoNoteLinks';
+import { indexLinksByTodo } from '../lib/noteTodoLinks';
 import { stepsForTopInsert } from '../lib/ai/breakdownTasks';
 import { bodyRestorePatch } from '../features/todos/bodyUndo';
 import { appendChecklistToBodyFields, appendPlainTextToBodyFields } from '../lib/richTextBody';
@@ -155,9 +157,19 @@ export function TodosPage() {
     return m;
   }, [workspace.notes]);
 
-  const openSourceNote = (noteId: string) => {
-    navigate(`/notes?focus=${encodeURIComponent(noteId)}`);
-  };
+  const noteOptions = useMemo(() => noteLinkOptions(noteTitleById), [noteTitleById]);
+  const linksByTodo = useMemo(() => indexLinksByTodo(workspace.noteTodoLinks), [workspace.noteTodoLinks]);
+
+  // Stable identity: it is handed to every row, which is memoized.
+  const openSourceNote = useCallback(
+    (noteId: string) => {
+      navigate(`/notes?focus=${encodeURIComponent(noteId)}`);
+    },
+    [navigate],
+  );
+  // The input stays on `search` (instant); the filtering runs on the deferred
+  // value so a keystroke never waits for the list. Same matching, just later.
+  const deferredSearch = useDeferredValue(search);
 
   const focusedTaskId = useTodoFocus(
     location.search,
@@ -317,7 +329,7 @@ export function TodosPage() {
           group={g}
           sectionIndex={idx}
           list={itemsByGroup.get(g.id) ?? []}
-          searchQuery={search}
+          searchQuery={deferredSearch}
           statusFilter={statusFilter}
           hideDone={hideDone}
           itemsViewMode={itemViewMode}
@@ -336,7 +348,8 @@ export function TodosPage() {
           allGroupsSorted={allGroupsSorted}
           groupById={groupById}
           noteTitleById={noteTitleById}
-          noteTodoLinks={workspace.noteTodoLinks}
+          noteOptions={noteOptions}
+          linksByTodo={linksByTodo}
           attachmentUserId={user?.id ?? 'anonymous'}
           totalGroupCount={workspace.todoGroups.length}
           isGroupDragSrc={dragGroupId === g.id}

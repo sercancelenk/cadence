@@ -1164,3 +1164,11 @@
     max-width: none;
   }
 }
+
+/* Progressive row mounting: end-of-list "show more" control (also the scroll sentinel). */
+.todos-list__more {
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  padding: 10px 0;
+}

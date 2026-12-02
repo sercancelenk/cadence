@@ -1,5 +1,5 @@
 import type { Note, NoteGroup } from '../../model';
-import { isNoteEffectivelyArchived } from '../../model';
+import { noteArchiveLens } from '../../model';
 
 export const PLACEHOLDER_TITLE = 'New note';
 
@@ -27,7 +27,8 @@ export function noteViewModeKey(userId: string) {
  * list (or an enclosing list) is archived; pass `groups` to honour the latter.
  */
 export function filterNotesForView(notes: Note[], mode: NoteViewMode, groups: NoteGroup[] = []) {
-  return notes.filter((n) => isNoteEffectivelyArchived(n, groups) === (mode === 'archived'));
+  const isArchived = noteArchiveLens(groups);
+  return notes.filter((n) => isArchived(n) === (mode === 'archived'));
 }
 
 /** Notes in the selected list, after the active/archived lens. */

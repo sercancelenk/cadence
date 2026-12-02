@@ -1,14 +1,9 @@
-import { FormEvent, lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { FormEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { beforeItemIdAfterReorder, type DropPlacement } from '../../lib/listReorder';
 import { IcChevronDown, IcGrip, IcPlus, IcStar } from '../../components/icons';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
-import type { EntityLinkPillItem } from '../../components/ui/EntityLinkPills';
+import type { EntityLinkPickerOption } from '../../components/ui/EntityLinkPicker';
 import { richTextPayloadToBodyFields } from '../../lib/richTextBody';
-import {
-  linksForTodo,
-  noteIdsLinkedToTodo,
-  truncateEntityLinkLabel,
-} from '../../lib/noteTodoLinks';
 import { PRIORITY_OPTIONS, isTodoOpen } from '../../model';
 import type { NoteTodoLink, Priority, TodoGroup, TodoItem } from '../../model';
 import { prefetchRichTextEditor } from './prefetchRichTextEditor';
@@ -16,6 +11,8 @@ import { emptyInlineAddDraft, todoBodyPatchFromFields, type InlineAddDraft } fro
 import { matchesStatusFilter, isSectionOpen, type SortMode, type StatusFilter, type TodoItemViewMode } from './todoPreferences';
 import { todoMatchesSearchQuery } from './sortTodoItemsByGroup';
 import { TodoTaskRow } from './TodoTaskRow';
+import { TodoRowsLoadMore } from './TodoRowsLoadMore';
+import { DEFAULT_PROGRESSIVE, useProgressiveRows, type ProgressiveConfig } from './useProgressiveRows';
 
 const RichTextEditor = lazy(() =>
   import('../../components/ui/RichTextEditor').then((m) => ({ default: m.RichTextEditor })),
@@ -83,8 +80,13 @@ export type TodoListSectionProps = {
   onAddingOpenChange: (open: boolean) => void;
   allGroupsSorted: TodoGroup[];
   groupById: Map<string, TodoGroup>;
-  noteTitleById: Map<string, string>;
-  noteTodoLinks?: NoteTodoLink[];
+  noteTitleById: ReadonlyMap<string, string>;
+  /** Every note as a link-picker option (built once by the page). */
+  noteOptions: readonly EntityLinkPickerOption[];
+  /** Note links grouped by todo id (built once by the page). */
+  linksByTodo: ReadonlyMap<string, NoteTodoLink[]>;
+  /** How many rows mount first and per step; defaults suit the real page. */
+  progressive?: ProgressiveConfig;
   attachmentUserId: string;
   totalGroupCount: number;
   isGroupDragSrc: boolean;
@@ -124,7 +126,9 @@ export function TodoListSection(props: TodoListSectionProps) {
     allGroupsSorted,
     groupById,
     noteTitleById,
-    noteTodoLinks,
+    noteOptions,
+    linksByTodo,
+    progressive = DEFAULT_PROGRESSIVE,
     attachmentUserId,
     totalGroupCount,
     isGroupDragSrc: isDragSrc,
@@ -141,17 +145,6 @@ export function TodoListSection(props: TodoListSectionProps) {
     actions,
   } = props;
 
-  const notePickerOptions = useMemo(
-    () =>
-      [...noteTitleById.entries()]
-        .map(([id, title]) => ({
-          id,
-          label: title.trim() || 'Untitled note',
-        }))
-        .sort((a, b) => a.label.localeCompare(b.label)),
-    [noteTitleById],
-  );
-
   // Stamp the source id in a ref at dragstart (not only from props after paint).
   // Drop must not depend on React having committed `dragItemId` / `dragGroupId`.
   const dragItemIdRef = useRef(dragItemId);
@@ -162,24 +155,89 @@ export function TodoListSection(props: TodoListSectionProps) {
   const [dropPlacement, setDropPlacement] = useState<DropPlacement>('before');
 
   const archivedView = itemsViewMode === 'archived';
-  if (archivedView && list.length === 0) return null;
 
-  const matchedList = list.filter(
-    (it) => todoMatchesSearchQuery(it, q) && matchesStatusFilter(it.status, statusFilter),
+  // The full lists. Counts, search, status filter, hide-done and sort all run
+  // against these; progressive mounting below only limits what is in the DOM.
+  const matchedList = useMemo(
+    () => list.filter((it) => todoMatchesSearchQuery(it, q) && matchesStatusFilter(it.status, statusFilter)),
+    [list, q, statusFilter],
   );
+  const { active, closed } = useMemo(
+    () => ({
+      active: matchedList.filter((x) => isTodoOpen(x.status)),
+      closed: matchedList.filter((x) => !isTodoOpen(x.status)),
+    }),
+    [matchedList],
+  );
+  const rows = useMemo(() => (hideDone ? active : [...active, ...closed]), [hideDone, active, closed]);
+  const mounted = useProgressiveRows(rows, focusedTaskId, progressive);
+
+  // Latest values for the stable drag handlers below, so every row gets the
+  // same function identities on every render.
+  const latest = useRef({ list, groupId: g.id, actions, onItemDragStart, onItemDragOver, onItemDragEnd });
+  latest.current = { list, groupId: g.id, actions, onItemDragStart, onItemDragOver, onItemDragEnd };
+  const handleItemDragStart = useCallback((id: string) => {
+    dragItemIdRef.current = id;
+    latest.current.onItemDragStart(id);
+  }, []);
+  const handleItemDragOver = useCallback((targetId: string, placement: DropPlacement) => {
+    dropPlacementRef.current = placement;
+    setDropPlacement((prev) => (prev === placement ? prev : placement));
+    latest.current.onItemDragOver(targetId);
+  }, []);
+  const handleItemDrop = useCallback((targetId: string, placement: DropPlacement) => {
+    const { list: group, groupId, actions: act, onItemDragEnd: end } = latest.current;
+    const sourceId = dragItemIdRef.current;
+    if (sourceId && sourceId !== targetId) {
+      // The whole group, not the rows that survived the search / status filter
+      // (nor the rows currently mounted):
+      // `reorderTodoItem` positions the task among *every* peer in the group, so
+      // the order handed to it has to describe that same list. Computing against
+      // the visible subset resolves "dropped after the last visible row" to
+      // "append to the group", which parks the task behind tasks the filter is
+      // hiding — the user drops it below one row and it lands three rows further
+      // down as soon as they clear the search. Drag is only offered in manual sort
+      // mode, where `list` is already in `sortOrder`.
+      const draggableIds = group.map((it) => it.id);
+      const beforeId = beforeItemIdAfterReorder(
+        draggableIds,
+        sourceId,
+        targetId,
+        placement || dropPlacementRef.current,
+      );
+      if (beforeId !== undefined) act.reorderTodoItem(sourceId, groupId, beforeId);
+    }
+    end();
+  }, []);
+  const handleItemDragEnd = useCallback(() => {
+    dragItemIdRef.current = null;
+    latest.current.onItemDragEnd();
+  }, []);
+
+  // After "Show more" by button, move focus to the first newly mounted row so a
+  // keyboard / screen-reader user continues from the new content, not the button.
+  // Only the button sets the target; the scroll sentinel never moves focus.
+  // No deps: runs after the commit that follows the click even when that click
+  // mounted nothing new (the next row was already kept mounted), so a stale
+  // target can never fire on a later, unrelated render.
+  const focusAfterLoadRef = useRef<string | null>(null);
+  useEffect(() => {
+    const id = focusAfterLoadRef.current;
+    if (!id) return;
+    focusAfterLoadRef.current = null;
+    const row = Array.from(document.querySelectorAll<HTMLElement>('[data-todo-id]')).find(
+      (el) => el.dataset.todoId === id,
+    );
+    row?.querySelector<HTMLElement>('.todos-row__check')?.focus();
+  });
+  const loadMoreByButton = useCallback(() => {
+    focusAfterLoadRef.current = mounted.head.length < rows.length ? rows[mounted.head.length]?.id ?? null : null;
+    mounted.loadMore();
+  }, [mounted, rows]);
+
+  if (archivedView && list.length === 0) return null;
   if (q.trim() && matchedList.length === 0) return null;
 
-  const active = matchedList.filter((x) => isTodoOpen(x.status));
-  const closed = matchedList.filter((x) => !isTodoOpen(x.status));
-  // The whole group, not the rows that survived the search / status filter:
-  // `reorderTodoItem` positions the task among *every* peer in the group, so
-  // the order handed to it has to describe that same list. Computing against
-  // the visible subset resolves "dropped after the last visible row" to
-  // "append to the group", which parks the task behind tasks the filter is
-  // hiding — the user drops it below one row and it lands three rows further
-  // down as soon as they clear the search. Drag is only offered in manual sort
-  // mode, where `list` is already in `sortOrder`.
-  const draggableIds = list.map((it) => it.id);
   const totalActive = list.filter((x) => isTodoOpen(x.status)).length;
   const totalClosed = list.filter((x) => !isTodoOpen(x.status)).length;
   const sectionOpen = isSectionOpen(sectionOpenMap, g.id);
@@ -192,78 +250,42 @@ export function TodoListSection(props: TodoListSectionProps) {
   const canMoveUp = myIdx > 0;
   const canMoveDown = myIdx >= 0 && myIdx < peers.length - 1;
 
-  const linkedNotesFor = (todoId: string): EntityLinkPillItem[] =>
-    linksForTodo(noteTodoLinks, todoId).map((link) => {
-      const title = noteTitleById.get(link.noteId);
-      return {
-        id: link.noteId,
-        label: truncateEntityLinkLabel(title ?? 'Deleted note'),
-        orphan: title === undefined,
-      };
-    });
-
-  const rowProps = (it: TodoItem, allowDrag: boolean) => ({
-    item: it,
-    group: groupById.get(it.groupId) ?? g,
-    groups: allGroupsSorted,
-    compact,
-    aiEnabled: aiEnabled && !archivedView,
-    allowDrag: allowDrag && !archivedView,
-    isDragSrc: allowDrag && dragItemId === it.id,
-    isDropTgt: allowDrag && dropItemTargetId === it.id && dragItemId !== it.id,
-    dropPlacement,
-    linkedNotes: linkedNotesFor(it.id),
-    notePickerOptions: notePickerOptions.filter(
-      (n) => !noteIdsLinkedToTodo(noteTodoLinks, it.id).includes(n.id),
-    ),
-    isFocused: focusedTaskId === it.id,
-    attachmentUserId,
-    onAskAI: actions.onAskAI,
-    onBreakDown: actions.onBreakDown,
-    onOpenLinkedNote: actions.onOpenSourceNote,
-    onLinkNote: (noteId: string) => actions.onLinkNote(noteId, it.id),
-    onUnlinkNote: (noteId: string) => actions.onUnlinkNote(noteId, it.id),
-    onPatch: (id: string, patch: Parameters<typeof actions.updateTodoItem>[1]) =>
-      actions.updateTodoItem(id, patch),
-    onToggle: actions.toggleTodoItem,
-    onRemove: actions.removeTodoItem,
-    onDragStart: allowDrag
-      ? (id: string) => {
-          dragItemIdRef.current = id;
-          onItemDragStart(id);
-        }
-      : () => {},
-    onDragOver: allowDrag
-      ? (targetId: string, placement: DropPlacement) => {
-          dropPlacementRef.current = placement;
-          setDropPlacement((prev) => (prev === placement ? prev : placement));
-          onItemDragOver(targetId);
-        }
-      : () => {},
-    onDrop: allowDrag
-      ? (targetId: string, placement: DropPlacement) => {
-          const sourceId = dragItemIdRef.current;
-          if (sourceId && sourceId !== targetId) {
-            const beforeId = beforeItemIdAfterReorder(
-              draggableIds,
-              sourceId,
-              targetId,
-              placement || dropPlacementRef.current,
-            );
-            if (beforeId !== undefined) {
-              actions.reorderTodoItem(sourceId, g.id, beforeId);
-            }
-          }
-          onItemDragEnd();
-        }
-      : () => {},
-    onDragEnd: allowDrag
-      ? () => {
-          dragItemIdRef.current = null;
-          onItemDragEnd();
-        }
-      : () => {},
-  });
+  const renderRow = (it: TodoItem) => {
+    // Only open rows of a manual-sorted, non-archived list can be dragged.
+    const allowDrag = sortMode === 'manual' && !archivedView && isTodoOpen(it.status);
+    const isDropTgt = allowDrag && dropItemTargetId === it.id && dragItemId !== it.id;
+    return (
+      <TodoTaskRow
+        key={it.id}
+        item={it}
+        group={groupById.get(it.groupId) ?? g}
+        groups={allGroupsSorted}
+        compact={compact}
+        aiEnabled={aiEnabled && !archivedView}
+        allowDrag={allowDrag}
+        isDragSrc={allowDrag && dragItemId === it.id}
+        isDropTgt={isDropTgt}
+        dropPlacement={isDropTgt ? dropPlacement : 'before'}
+        links={linksByTodo.get(it.id)}
+        noteTitleById={noteTitleById}
+        noteOptions={noteOptions}
+        isFocused={focusedTaskId === it.id}
+        attachmentUserId={attachmentUserId}
+        onAskAI={actions.onAskAI}
+        onBreakDown={actions.onBreakDown}
+        onOpenLinkedNote={actions.onOpenSourceNote}
+        onLinkNote={actions.onLinkNote}
+        onUnlinkNote={actions.onUnlinkNote}
+        onPatch={actions.updateTodoItem}
+        onToggle={actions.toggleTodoItem}
+        onRemove={actions.removeTodoItem}
+        onDragStart={handleItemDragStart}
+        onDragOver={handleItemDragOver}
+        onDrop={handleItemDrop}
+        onDragEnd={handleItemDragEnd}
+      />
+    );
+  };
 
   return (
     <section
@@ -571,12 +593,23 @@ export function TodoListSection(props: TodoListSectionProps) {
             </p>
           ) : (
             <ul className="todos-list">
-              {active.map((it) => (
-                <TodoTaskRow key={it.id} {...rowProps(it, sortMode === 'manual')} />
-              ))}
-              {!hideDone && closed.map((it) => (
-                <TodoTaskRow key={it.id} {...rowProps(it, false)} />
-              ))}
+              {/* One keyed array, so a row that moves between the slice and the
+                  kept-mounted tail keeps its DOM node (and its drafts). */}
+              {[
+                ...mounted.head.map(renderRow),
+                ...(mounted.hidden > 0
+                  ? [
+                      <TodoRowsLoadMore
+                        key="__more__"
+                        hidden={mounted.hidden}
+                        step={mounted.step}
+                        onLoadMore={mounted.loadMore}
+                        onActivate={loadMoreByButton}
+                      />,
+                    ]
+                  : []),
+                ...mounted.extras.map(renderRow),
+              ]}
             </ul>
           )}
         </>

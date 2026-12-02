@@ -3,6 +3,28 @@
  * debounced saves before tearing the session down.
  */
 
+/**
+ * Thrown by an in-session flush when persistence is blocked (a write conflict or
+ * a refused empty overwrite): the edits it was asked to land are not on disk and
+ * will not be. Callers that go on to do something destructive on the strength of
+ * "my edits are saved" must stop. Callers whose job is to REPLACE the workspace
+ * (restore, import, reload from disk) are how a block is cleared, so they
+ * tolerate this one error and nothing else.
+ */
+export class PersistBlockedError extends Error {
+  constructor(message?: string) {
+    super(
+      message ??
+        'Your latest changes were not saved because saving is blocked. Reload from disk to continue.',
+    );
+    this.name = 'PersistBlockedError';
+  }
+}
+
+export function isPersistBlockedError(err: unknown): err is PersistBlockedError {
+  return err instanceof PersistBlockedError;
+}
+
 let flushFn: (() => Promise<void>) | null = null;
 
 /**

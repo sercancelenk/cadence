@@ -22,7 +22,7 @@ const {
   writeDailyFullExport,
   maybeRunDailyBackupMirror,
 } = require('./dailyBackupMirror.cjs');
-const { DEFAULT_MIRROR_KEEP } = require('./persistence/retentionPolicy.cjs');
+const { DEFAULT_MIRROR_KEEP, planMirrorPrune } = require('./persistence/retentionPolicy.cjs');
 
 const USER = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 
@@ -78,6 +78,24 @@ const prune = (root: string, keepFolders?: number | null, removeStrays?: boolean
   pruneDailyMirrorFolders({ fs, path, mirrorDir: root, appSlug: 'cadence', userId: USER, keepFolders, removeStrays });
 
 describe('pruneDailyMirrorFolders', () => {
+  it('does not let newer empty folders push folders that hold data out of the window', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-daily-empty-'));
+    const emptyFolder = (name: string) => {
+      makeCompleteFolder(root, name);
+      fs.writeFileSync(path.join(root, name, 'data.json'), JSON.stringify({ notes: [], todoItems: [], items: [] }));
+    };
+    for (const d of [1, 2]) makeCompleteFolder(root, day('aaaaaaaa', d));
+    for (const d of [3, 4, 5, 6]) emptyFolder(day('aaaaaaaa', d));
+
+    // keep 3: before the fix the four newest (empty) folders would have evicted both folders with data
+    prune(root, 3);
+
+    for (const d of [1, 2]) expect(fs.existsSync(path.join(root, day('aaaaaaaa', d)))).toBe(true);
+    expect(fs.existsSync(path.join(root, day('aaaaaaaa', 3)))).toBe(false);
+    for (const d of [4, 5, 6]) expect(fs.existsSync(path.join(root, day('aaaaaaaa', d)))).toBe(true);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
   it('keeps the newest N complete folders of this account and nothing else is touched', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-daily-prune-'));
     for (let d = 1; d <= 10; d += 1) makeCompleteFolder(root, day('aaaaaaaa', d));
@@ -94,6 +112,42 @@ describe('pruneDailyMirrorFolders', () => {
     expect(fs.existsSync(path.join(root, 'cadence-daily-2026-01-01'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'something-else.partial'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'unrelated-folder'))).toBe(true);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('treats a folder whose only content is teams, people and groups as empty, and never prunes it earlier than before', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-daily-structure-'));
+    const write = (name: string, data: unknown) => {
+      makeCompleteFolder(root, name);
+      fs.writeFileSync(path.join(root, name, 'data.json'), JSON.stringify(data));
+    };
+    write(day('aaaaaaaa', 1), { teams: [{ id: 't' }], people: [{ id: 'p' }], noteGroups: [{ id: 'g' }], notes: [], todoItems: [], items: [] });
+    for (const d of [2, 3, 4]) write(day('aaaaaaaa', d), { notes: [{ id: `n${d}` }] });
+    const listed = listDailyMirrorFolders({ fs, path, mirrorDir: root, appSlug: 'cadence', userId: USER, todayKey: '2026-07-30' }).folders;
+    expect(listed.find((f: { name: string }) => f.name === day('aaaaaaaa', 1))).toMatchObject({ complete: true, empty: true });
+
+    const before = planMirrorPrune(listed.map(({ empty: _e, ...f }: { empty: boolean }) => f), 3).remove;
+    const after = planMirrorPrune(listed, 3).remove;
+    for (const name of after) expect(before).toContain(name);
+    // 3 folders with data fill the window, and the structure-only folder is in its own (empty) group: it stays.
+    expect(after).toEqual([]);
+    expect(before).toEqual([day('aaaaaaaa', 1)]);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('reads and parses each folder\'s data.json once when listing', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-daily-once-'));
+    for (const d of [1, 2, 3]) makeCompleteFolder(root, day('aaaaaaaa', d));
+    const reads: string[] = [];
+    const countingFs = {
+      ...fs,
+      readFileSync: ((p: string, ...rest: unknown[]) => {
+        reads.push(String(p));
+        return (fs.readFileSync as (...a: unknown[]) => unknown)(p, ...rest);
+      }) as typeof fs.readFileSync,
+    };
+    listDailyMirrorFolders({ fs: countingFs, path, mirrorDir: root, appSlug: 'cadence', userId: USER, todayKey: '2026-07-30' });
+    expect(reads.filter((r) => r.endsWith('data.json'))).toHaveLength(3);
     fs.rmSync(root, { recursive: true, force: true });
   });
 

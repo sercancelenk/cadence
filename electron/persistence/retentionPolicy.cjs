@@ -113,21 +113,33 @@ function planSnapshotPrune(sets, limits = {}) {
 }
 
 /**
- * Only `complete` folders are backups: they are ranked newest-first by date and
- * everything past `keep` is removed. Incomplete folders are neither counted nor
- * removed, so a half-written or damaged folder can never cost a good one its
- * place, and is never deleted on a guess.
+ * Only `complete` folders are backups. Two groups are ranked separately, newest-first by date, and
+ * everything past `keep` in its own group is removed:
+ *  - folders that hold something (notes, tasks, items, or whose content is unknown), and
+ *  - folders flagged `empty` (complete, but no notes and no tasks).
+ * An empty folder therefore never takes a slot from a folder that holds data. Every folder the previous
+ * rule (one ranking over all complete folders) kept is still kept: its rank inside its own group can only
+ * be equal or better than its overall rank. Incomplete folders are neither counted nor removed, so a
+ * half-written or damaged folder can never cost a good one its place, and is never deleted on a guess.
  *
- * @param {{ name: string; dateKey: string; complete: boolean }[]} folders
+ * @param {{ name: string; dateKey: string; complete: boolean; empty?: boolean }[]} folders
  * @param {number} keep
  * @returns {{ remove: string[] }} folder names, oldest first
  */
 function planMirrorPrune(folders, keep) {
   const limit = normalizeMirrorKeep(keep);
-  const newestFirst = folders
-    .filter((f) => f.complete)
-    .sort((a, b) => (a.dateKey === b.dateKey ? (a.name < b.name ? 1 : -1) : a.dateKey < b.dateKey ? 1 : -1));
-  return { remove: newestFirst.slice(limit).reverse().map((f) => f.name) };
+  const newestFirst = (list) =>
+    list.sort((a, b) => (a.dateKey === b.dateKey ? (a.name < b.name ? 1 : -1) : a.dateKey < b.dateKey ? 1 : -1));
+  const complete = folders.filter((f) => f.complete);
+  const doomed = [
+    ...newestFirst(complete.filter((f) => !f.empty)).slice(limit),
+    ...newestFirst(complete.filter((f) => f.empty)).slice(limit),
+  ];
+  return {
+    remove: doomed
+      .sort((a, b) => (a.dateKey === b.dateKey ? (a.name < b.name ? -1 : 1) : a.dateKey < b.dateKey ? -1 : 1))
+      .map((f) => f.name),
+  };
 }
 
 module.exports = {

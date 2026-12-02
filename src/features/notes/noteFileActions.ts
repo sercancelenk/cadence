@@ -57,7 +57,17 @@ export async function saveNoteToDisk(deps: SaveNoteDeps): Promise<SaveNoteOutcom
 
   // Commit in-flight typing first, then read: the note we export must be the
   // one on screen, not the copy from before the editor buffer drained.
-  await deps.flush();
+  try {
+    await deps.flush();
+  } catch {
+    // The editor buffer has been handed over to the workspace by now, so the file
+    // below still holds what is on screen; only the write to disk failed. Writing
+    // the file is a way to rescue the text, so tell the user and carry on.
+    deps.notify.error(
+      'Changes not saved to your workspace',
+      'The note is still being written to the file you choose, but your latest changes could not be saved to Cadence.',
+    );
+  }
   const note = deps.getNote();
   if (!note) return 'none';
 

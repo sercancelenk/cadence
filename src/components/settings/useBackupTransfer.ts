@@ -11,6 +11,8 @@ import { backupSavedDetail, skippedImagesNote } from '../../lib/backupPrivacyCop
 import { exportPortableBackupZip, openPortableBackupFile } from '../../lib/backupBundle';
 import { parseRemoteSnapshot, snapshotParseErrorMessage } from '../../lib/syncSnapshotGuard';
 import { prepareForRemoteApply } from '../../lib/syncApplyGuard';
+import { isPersistBlockedError } from '../../lib/pendingSaveFlush';
+import { WORKSPACE_UNREADABLE_DETAIL, WORKSPACE_UNREADABLE_TITLE } from '../../lib/workspaceUnreadableCopy';
 import type { BackupImportMode } from './BackupImportDialog';
 
 type ApplyOutcome = { ok: true; counts: RestoreCounts } | { ok: false; error: string };
@@ -43,7 +45,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = {}) {
   const toast = useToast();
   const { user } = useAccount();
-  const { importWorkspace, syncFromDisk, flushPendingSave, getLatestSnapshot } = useAppData();
+  const { importWorkspace, syncFromDisk, flushPendingSave, getLatestSnapshot, isWorkspaceUnreadable } = useAppData();
   const [busy, setBusy] = useState(false);
   // State is read through a closure, so two calls in the same instant would both see `false`.
   const busyRef = useRef(false);
@@ -52,9 +54,15 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
   openedRef.current = opened;
 
   /** Everything typed so far is on disk before anything is read from or written over it. Throws if it is not. */
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (opts?: { replacing?: boolean }) => {
     try {
-      await flushPendingSave();
+      try {
+        await flushPendingSave();
+      } catch (err) {
+        // A blocked workspace has nothing left to save. Replace is how a block is cleared; add is refused further
+        // down when the current data cannot be read, so tolerating the block here never merges into a scaffold.
+        if (!(opts?.replacing && isPersistBlockedError(err))) throw err;
+      }
       await prepareForRemoteApply();
     } catch {
       throw new Error('Your latest changes could not be saved, so nothing was started. Try again in a moment.');
@@ -64,6 +72,11 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
   const exportBackup = useCallback(async () => {
     if (!user) {
       toast.showError('Not signed in', 'Sign in before exporting a backup.');
+      return;
+    }
+    // The workspace in memory is an empty scaffold when it could not be opened: never write it as a backup.
+    if (isWorkspaceUnreadable()) {
+      toast.showError(WORKSPACE_UNREADABLE_TITLE, WORKSPACE_UNREADABLE_DETAIL);
       return;
     }
     try {
@@ -104,7 +117,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
     } catch (err) {
       toast.showError('Export failed', err instanceof Error ? err.message : 'Could not build the backup.');
     }
-  }, [flush, getLatestSnapshot, toast, user]);
+  }, [flush, getLatestSnapshot, isWorkspaceUnreadable, toast, user]);
 
   const remember = useCallback(
     (o: OpenedBackup) => {
@@ -125,7 +138,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
       busyRef.current = true;
       setBusy(true);
       try {
-        await flush();
+        await flush({ replacing: true });
         if (window.cadence?.backupArchiveOpen) {
           const r = await window.cadence.backupArchiveOpen();
           if (r.canceled) return;
@@ -223,7 +236,8 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
       busyRef.current = true;
       setBusy(true);
       try {
-        await flush();
+        // Both modes tolerate a blocked workspace (see `flush`); "add" is refused just below when it is unreadable.
+        await flush({ replacing: true });
         const here = await readCurrent();
         if (mode === 'merge' && here.unreadable) {
           toast.showError(
@@ -253,7 +267,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
         const lead = summary ? describeMergeSummary(summary) : 'Your workspace now matches the backup.';
         const detail = `${lead} ${outcome.detail}`.trim();
         try {
-          await syncFromDisk();
+          await syncFromDisk({ afterExternalReplace: true });
         } catch {
           toast.showWarning(
             'Backup imported',

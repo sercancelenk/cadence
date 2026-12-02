@@ -61,6 +61,17 @@ describe('saveNoteToDisk', () => {
     expect(base.notify.success).toHaveBeenCalledTimes(1);
   });
 
+  it('tells the user, without throwing, when the flush fails, and still writes the file it was asked for', async () => {
+    const { base, saveFile } = deps({
+      flush: vi.fn(async () => {
+        throw new Error('disk full');
+      }),
+    });
+    await expect(saveNoteToDisk(base)).resolves.toBe('saved');
+    expect(base.notify.error).toHaveBeenCalledWith('Changes not saved to your workspace', expect.stringMatching(/could not be saved/));
+    expect(saveFile).toHaveBeenCalledTimes(1);
+  });
+
   it('sends every format, so the extension typed in the save dialog decides what is written', async () => {
     const { base, saveFile } = deps();
     await saveNoteToDisk(base);

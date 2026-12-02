@@ -6,6 +6,7 @@ import type { SyncBackend } from './syncBackends/types';
 const mocks = vi.hoisted(() => ({
   replaceAll: vi.fn(),
   flushPendingSave: vi.fn(async () => undefined),
+  blocked: false,
   backend: null as SyncBackend | null,
   backendSubscriber: null as (() => void) | null,
 }));
@@ -18,6 +19,7 @@ vi.mock('../AppDataContext', () => ({
   useAppData: () => ({
     replaceAll: mocks.replaceAll,
     flushPendingSave: mocks.flushPendingSave,
+    isPersistBlocked: () => mocks.blocked,
     data: { version: 3 } as AppData,
   }),
 }));
@@ -54,7 +56,9 @@ describe('useSyncAutoSync hook', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     mocks.replaceAll.mockReset();
-    mocks.flushPendingSave.mockClear();
+    mocks.flushPendingSave.mockReset();
+    mocks.flushPendingSave.mockResolvedValue(undefined);
+    mocks.blocked = false;
     const fake = makeBackend();
     mocks.backend = fake.backend;
   });
@@ -83,6 +87,59 @@ describe('useSyncAutoSync hook', () => {
     });
 
     expect(fake.pull).toHaveBeenCalled();
+  });
+
+  it('stops the cycle before pushing when the local flush fails', async () => {
+    const push = vi.fn(async () => ({ kind: 'ok' as const, etag: '1' }));
+    const fake = makeBackend();
+    mocks.backend = { ...fake.backend, push };
+    mocks.flushPendingSave.mockRejectedValue(new Error('disk full'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    renderHook(() => useSyncAutoSync({ enabled: true }));
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fake.pull).toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(mocks.replaceAll).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('does not run a cycle at all while persistence is blocked', async () => {
+    const push = vi.fn(async () => ({ kind: 'ok' as const, etag: '1' }));
+    const fake = makeBackend();
+    mocks.backend = { ...fake.backend, push };
+    mocks.blocked = true;
+    renderHook(() => useSyncAutoSync({ enabled: true }));
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fake.pull).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(mocks.replaceAll).not.toHaveBeenCalled();
+  });
+
+  it('does not push or apply when persistence becomes blocked mid-cycle, even though the flush resolves quietly', async () => {
+    const push = vi.fn(async () => ({ kind: 'ok' as const, etag: '1' }));
+    const fake = makeBackend();
+    mocks.backend = { ...fake.backend, push };
+    mocks.flushPendingSave.mockImplementation(async () => {
+      mocks.blocked = true;
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    renderHook(() => useSyncAutoSync({ enabled: true }));
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(push).not.toHaveBeenCalled();
+    expect(mocks.replaceAll).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('cleans up listeners on unmount', () => {

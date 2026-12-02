@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   IcArchive,
   IcCalendar,
@@ -9,14 +9,8 @@ import {
   IcSparkles,
   IcTrash,
 } from '../../components/icons';
-import {
-  EntityLinkPills,
-  type EntityLinkPillItem,
-} from '../../components/ui/EntityLinkPills';
-import {
-  EntityLinkPicker,
-  type EntityLinkPickerOption,
-} from '../../components/ui/EntityLinkPicker';
+import { EntityLinkPills } from '../../components/ui/EntityLinkPills';
+import { EntityLinkPicker, type EntityLinkPickerOption } from '../../components/ui/EntityLinkPicker';
 import { SchedulePopover } from '../../components/ui/SchedulePopover';
 import { formatDateShort, formatTimeOnly, isPast } from '../../lib/datetime';
 import {
@@ -25,7 +19,8 @@ import {
   type RichTextBodyFields,
 } from '../../lib/richTextBody';
 import { PRIORITY_OPTIONS, TODO_STATUS_OPTIONS, isTodoOpen } from '../../model';
-import type { Priority, TodoGroup, TodoItem } from '../../model';
+import type { NoteTodoLink, Priority, TodoGroup, TodoItem } from '../../model';
+import { availableNoteOptions, linkedNotePills } from './todoNoteLinks';
 import {
   itemToBodyFields,
   schedulePatchToTodoPatch,
@@ -46,10 +41,12 @@ export type TodoTaskRowProps = {
   allowDrag: boolean;
   isDragSrc: boolean;
   isDropTgt: boolean;
-  /** Linked notes for the pill strip (labels owned by parent). */
-  linkedNotes?: EntityLinkPillItem[];
-  /** Notes available to link (already-linked excluded by parent). */
-  notePickerOptions?: EntityLinkPickerOption[];
+  /** This task's note links (from the page-level index); labels resolved here. */
+  links?: readonly NoteTodoLink[];
+  /** Note titles by id, shared by every row. */
+  noteTitleById?: ReadonlyMap<string, string>;
+  /** Every note as a picker option, shared by every row; already-linked ones are removed only when the picker opens. */
+  noteOptions?: readonly EntityLinkPickerOption[];
   /**
    * When set, the row is rendered with a brief flash animation so a
    * user who arrived via "open this task" from another route can
@@ -61,8 +58,8 @@ export type TodoTaskRowProps = {
   onAskAI: (item: TodoItem) => void;
   onBreakDown: (item: TodoItem) => void;
   onOpenLinkedNote?: (noteId: string) => void;
-  onLinkNote?: (noteId: string) => void;
-  onUnlinkNote?: (noteId: string) => void;
+  onLinkNote?: (noteId: string, todoId: string) => void;
+  onUnlinkNote?: (noteId: string, todoId: string) => void;
   onPatch: (
     id: string,
     patch: Partial<
@@ -91,7 +88,11 @@ export type TodoTaskRowProps = {
   dropPlacement?: 'before' | 'after';
 };
 
-export function TodoTaskRow({
+/**
+ * `memo`: every prop is a primitive or an identity-stable value (see
+ * TodoListSection), so a change to one task re-renders only that task's row.
+ */
+export const TodoTaskRow = memo(function TodoTaskRow({
   item,
   group,
   groups,
@@ -100,8 +101,9 @@ export function TodoTaskRow({
   allowDrag,
   isDragSrc,
   isDropTgt,
-  linkedNotes = [],
-  notePickerOptions = [],
+  links,
+  noteTitleById,
+  noteOptions,
   isFocused,
   attachmentUserId,
   onAskAI,
@@ -118,6 +120,10 @@ export function TodoTaskRow({
   onDragEnd,
   dropPlacement = 'before',
 }: TodoTaskRowProps) {
+  const linkedNotes = useMemo(
+    () => linkedNotePills(links, noteTitleById ?? EMPTY_TITLES),
+    [links, noteTitleById],
+  );
   const [editing, setEditing] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -608,7 +614,7 @@ export function TodoTaskRow({
               ariaLabel="Linked notes"
               onOpen={(noteId) => onOpenLinkedNote?.(noteId)}
               onAdd={onLinkNote ? () => setLinkPickerOpen(true) : undefined}
-              onRemove={onUnlinkNote}
+              onRemove={onUnlinkNote ? (noteId) => onUnlinkNote(noteId, item.id) : undefined}
               addLabel="Link note"
               hideWhenEmpty={!onLinkNote}
             />
@@ -664,18 +670,44 @@ export function TodoTaskRow({
         ) : null}
 
       </div>
-      {onLinkNote ? (
-        <EntityLinkPicker
-          open={linkPickerOpen}
-          title="Link a note"
-          description="Choose a note to link with this task."
-          options={notePickerOptions}
+      {onLinkNote && linkPickerOpen ? (
+        <TodoLinkPicker
+          noteOptions={noteOptions}
+          links={links}
           onClose={() => setLinkPickerOpen(false)}
-          onPick={(noteId) => onLinkNote(noteId)}
-          searchPlaceholder="Search notes…"
-          emptyLabel="No more notes to link"
+          onPick={(noteId) => onLinkNote(noteId, item.id)}
         />
       ) : null}
     </li>
+  );
+});
+
+const EMPTY_TITLES: ReadonlyMap<string, string> = new Map();
+const NO_OPTIONS: readonly EntityLinkPickerOption[] = [];
+
+/** Mounted only while the picker is open, so the option list is built for one row at a time. */
+function TodoLinkPicker({
+  noteOptions = NO_OPTIONS,
+  links,
+  onClose,
+  onPick,
+}: {
+  noteOptions?: readonly EntityLinkPickerOption[];
+  links: readonly NoteTodoLink[] | undefined;
+  onClose: () => void;
+  onPick: (noteId: string) => void;
+}) {
+  const options = useMemo(() => availableNoteOptions(noteOptions, links), [noteOptions, links]);
+  return (
+    <EntityLinkPicker
+      open
+      title="Link a note"
+      description="Choose a note to link with this task."
+      options={options}
+      onClose={onClose}
+      onPick={onPick}
+      searchPlaceholder="Search notes…"
+      emptyLabel="No more notes to link"
+    />
   );
 }
