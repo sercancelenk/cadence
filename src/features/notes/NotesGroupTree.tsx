@@ -174,13 +174,18 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
               </span>
               <IcFolderGradient size={16} className="notes-page__group-folder" />
               {node.pathLabel ? <span className="notes-page__group-path">{node.pathLabel}</span> : null}
-              <span className="notes-page__group-name">{g.name}</span>
+              <span
+                className="notes-page__group-name"
+                title={archivedView ? undefined : `${g.name} · Double-click or press F2 to rename · right-click for more`}
+              >
+                {g.name}
+              </span>
               <span className="notes-page__group-count">{node.noteCount}</span>
             </button>
             {!archivedView ? (
               <button
                 type="button"
-                className="notes-page__group-add-note icon-btn"
+                className="notes-page__group-btn notes-page__group-add-note icon-btn"
                 title={`Add note to ${g.name}`}
                 aria-label={`Add note to ${g.name}`}
                 onClick={() => onCreateNote(g.id)}
@@ -188,32 +193,10 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                 <IcPlus size={14} />
               </button>
             ) : null}
-            {node.canAddSubList ? (
-              <button
-                type="button"
-                className="notes-page__group-action icon-btn"
-                title={`Add sub-list to ${g.name}`}
-                aria-label={`Add sub-list to ${g.name}`}
-                onClick={() => startCreate(g.id)}
-              >
-                <IcFolder size={14} />
-              </button>
-            ) : null}
-            {node.canArchive ? (
-              <button
-                type="button"
-                className="notes-page__group-action icon-btn"
-                title={`Archive ${g.name} with everything in it`}
-                aria-label={`Archive ${g.name}`}
-                onClick={() => onSetArchived(g.id, true)}
-              >
-                <IcArchive size={14} />
-              </button>
-            ) : null}
             {node.canRestore ? (
               <button
                 type="button"
-                className="notes-page__group-restore icon-btn"
+                className="notes-page__group-btn notes-page__group-restore icon-btn"
                 title={`Restore ${g.name} with everything in it`}
                 aria-label={`Restore ${g.name}`}
                 onClick={() => onSetArchived(g.id, false)}
@@ -221,18 +204,42 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                 <IcArchiveRestore size={14} />
               </button>
             ) : null}
-            <button
-              type="button"
-              className="notes-page__group-delete icon-btn"
-              title={`Delete ${g.name}`}
-              aria-label={`Delete ${g.name}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onRequestDelete(g.id);
-              }}
-            >
-              <IcTrash size={14} />
-            </button>
+            <div className="notes-page__group-tools">
+              {node.canAddSubList ? (
+                <button
+                  type="button"
+                  className="notes-page__group-btn notes-page__group-action icon-btn"
+                  title={`Add sub-list to ${g.name}`}
+                  aria-label={`Add sub-list to ${g.name}`}
+                  onClick={() => startCreate(g.id)}
+                >
+                  <IcFolder size={14} />
+                </button>
+              ) : null}
+              {node.canArchive ? (
+                <button
+                  type="button"
+                  className="notes-page__group-btn notes-page__group-action icon-btn"
+                  title={`Archive ${g.name} with everything in it`}
+                  aria-label={`Archive ${g.name}`}
+                  onClick={() => onSetArchived(g.id, true)}
+                >
+                  <IcArchive size={14} />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="notes-page__group-btn notes-page__group-delete icon-btn"
+                title={`Delete ${g.name}`}
+                aria-label={`Delete ${g.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRequestDelete(g.id);
+                }}
+              >
+                <IcTrash size={14} />
+              </button>
+            </div>
           </div>
         )}
         {expanded ? (

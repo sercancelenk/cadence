@@ -2252,14 +2252,30 @@
 }
 
 .notes-page__group-head {
+  --group-row-bg: var(--bg-elevated, var(--panel));
+  --group-btn-size: 22px;
+  --group-btn-gap: 4px;
   display: flex;
   align-items: center;
   gap: 2px;
   min-width: 0;
+  min-height: 36px;
+  padding-right: 6px;
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--bg-elevated, var(--panel));
+  background: var(--group-row-bg);
+}
+
+/* Highlight on hover or keyboard focus only. :focus-within would also match a button focused by a
+   mouse click and leave the row stuck highlighted after the pointer leaves. Kept as separate rules
+   so an engine without :has() still applies the :hover one. */
+.notes-page__group-head:hover {
+  --group-row-bg: var(--panel-hover, var(--panel));
+}
+
+.notes-page__group-head:has(:focus-visible) {
+  --group-row-bg: var(--panel-hover, var(--panel));
 }
 
 .notes-page__group-toggle {
@@ -2268,7 +2284,8 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 9px 10px 9px 10px;
+  align-self: stretch;
+  padding: 0 4px 0 10px;
   border: none;
   background: transparent;
   color: inherit;
@@ -2283,6 +2300,11 @@
 
 .notes-page__group-toggle:hover {
   background: var(--panel-hover, var(--surface-hover));
+}
+
+.notes-page__group-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .notes-page__group-chev {
@@ -2339,88 +2361,124 @@
   font-variant-numeric: tabular-nums;
 }
 
-.notes-page__group-add-note {
+/* Compact action buttons scoped to the group row. The :root prefix lifts specificity above
+   the theme-wide ":root:not([data-theme='light']) .icon-btn" rule in polish.css (no !important). */
+:root .notes-page__group-head .notes-page__group-btn.icon-btn {
+  position: relative;
   flex-shrink: 0;
-  margin-right: 2px;
-  opacity: 0.55;
-}
-
-.notes-page__group-delete {
-  flex-shrink: 0;
-  margin-right: 6px;
-  opacity: 0;
-  pointer-events: none;
+  width: var(--group-btn-size);
+  height: var(--group-btn-size);
+  border-color: transparent;
+  border-radius: 6px;
+  background: transparent;
   color: var(--muted);
   transition:
-    opacity 140ms ease,
     color 0.12s ease,
     background 0.12s ease;
 }
 
-.notes-page__group-head:hover .notes-page__group-add-note,
-.notes-page__group-holder--open .notes-page__group-add-note {
+:root .notes-page__group-head .notes-page__group-btn.icon-btn:hover {
+  border-color: transparent;
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+:root .notes-page__group-head .notes-page__group-btn.icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+:root .notes-page__group-head .notes-page__group-add-note.icon-btn {
+  opacity: 0.7;
+}
+
+:root .notes-page__group-head:hover .notes-page__group-add-note.icon-btn,
+:root .notes-page__group-holder--open .notes-page__group-head .notes-page__group-add-note.icon-btn {
   opacity: 1;
 }
 
-.notes-page__group-head:hover .notes-page__group-delete,
-.notes-page__group-head:focus-within .notes-page__group-delete {
+:root .notes-page__group-head:has(:focus-visible) .notes-page__group-add-note.icon-btn {
   opacity: 1;
-  pointer-events: auto;
 }
 
-.notes-page__group-delete:hover {
+:root .notes-page__group-head .notes-page__group-action.icon-btn:hover {
+  color: var(--accent);
+}
+
+:root .notes-page__group-head .notes-page__group-delete.icon-btn:hover {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
-@media (hover: none) {
-  .notes-page__group-delete {
-    opacity: 0.65;
-    pointer-events: auto;
-  }
+/* Restore is the one action an archived list exists for — never hide it. */
+:root .notes-page__group-head .notes-page__group-restore.icon-btn {
+  color: var(--accent);
 }
 
-.notes-page__group-action {
-  flex-shrink: 0;
-  margin-right: 2px;
+/* Secondary actions take no layout space: overlaid at the right edge (left of "+"), revealed on
+   hover or keyboard focus. They stay in the tab order (opacity only, never display/visibility).
+   The wrapper never takes pointer events, so its fade strip over the name still hits the toggle. */
+.notes-page__group-tools {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--group-btn-size) + var(--group-btn-gap) + 6px);
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 14px;
+  background: linear-gradient(to right, transparent, var(--group-row-bg) 12px);
   opacity: 0;
   pointer-events: none;
-  color: var(--muted);
-  transition:
-    opacity 140ms ease,
-    color 0.12s ease,
-    background 0.12s ease;
+  transition: opacity 140ms ease;
 }
 
-.notes-page__group-head:hover .notes-page__group-action,
-.notes-page__group-head:focus-within .notes-page__group-action {
+/* Archived view rows without restore (an archived list under an archived parent) have nothing
+   in flow at the right edge, so the tools sit at the row padding instead of leaving a gap. */
+.notes-page__group-head:not(:has(> .notes-page__group-add-note, > .notes-page__group-restore))
+  .notes-page__group-tools {
+  right: 6px;
+}
+
+.notes-page__group-head:hover .notes-page__group-tools {
   opacity: 1;
+}
+
+.notes-page__group-head:has(:focus-visible) .notes-page__group-tools {
+  opacity: 1;
+}
+
+.notes-page__group-head:hover .notes-page__group-tools > .notes-page__group-btn {
   pointer-events: auto;
 }
 
-.notes-page__group-action:hover {
-  color: var(--accent);
-}
-
+/* No hover on touch: keep the actions visible, compact and dimmed, in flow. */
 @media (hover: none) {
-  .notes-page__group-action {
+  .notes-page__group-tools {
+    position: static;
+    transform: none;
+    padding-left: 0;
+    background: none;
     opacity: 0.65;
+  }
+
+  .notes-page__group-tools > .notes-page__group-btn {
     pointer-events: auto;
   }
 }
 
-/* Restore is the one action an archived list exists for — never hide it. */
-.notes-page__group-restore {
-  flex-shrink: 0;
-  margin-right: 2px;
-  color: var(--accent);
+@media (prefers-reduced-motion: reduce) {
+  .notes-page__group-tools,
+  :root .notes-page__group-head .notes-page__group-btn.icon-btn {
+    transition: none;
+  }
 }
 
 /* Context for a list shown outside its parent (Archived view): "Parent / Child". */
 .notes-page__group-path {
   flex-shrink: 1;
   min-width: 0;
-  max-width: 45%;
+  max-width: 35%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2446,7 +2504,8 @@
 }
 
 .notes-page__group-children .notes-page__group-head {
-  position: static;
+  position: relative; /* anchors the overlaid actions; not sticky, so no stacking over the parent head */
+  z-index: auto;
 }
 
 /* Nested notes: clear tree indent + vertical rail (Linear / Finder-like) */

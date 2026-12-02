@@ -225,3 +225,97 @@ describe('NotesGroupTree list icon', () => {
     expect(new Set(ids).size).toBe(3);
   });
 });
+
+describe('NotesGroupTree row layout contract (structure the sidebar CSS depends on)', () => {
+  const LONG = 'An extremely long list name that would otherwise be truncated by the sidebar';
+  const head = (name: string) => {
+    const el = screen.getByRole('button', { name }).closest('.notes-page__group-head');
+    expect(el).not.toBeNull();
+    return el as HTMLElement;
+  };
+  const toolsOf = (row: HTMLElement) => {
+    const tools = row.querySelector<HTMLElement>('.notes-page__group-tools');
+    expect(tools).not.toBeNull();
+    return tools as HTMLElement;
+  };
+
+  it('active view: sub-list, archive and delete live inside the tools wrapper; add-note stays outside it in the same row', () => {
+    setup({ groups: [g('work')] });
+    const row = head('Add note to Work');
+    const tools = toolsOf(row);
+    for (const name of ['Add sub-list to Work', 'Archive Work', 'Delete Work']) {
+      expect(tools.contains(screen.getByRole('button', { name }))).toBe(true);
+    }
+    const add = screen.getByRole('button', { name: 'Add note to Work' });
+    expect(row.contains(add)).toBe(true);
+    expect(tools.contains(add)).toBe(false);
+    expect(row.querySelectorAll('.notes-page__group-tools')).toHaveLength(1);
+  });
+
+  it('archived view: restore stays outside the tools wrapper, delete is inside, and there is no add-note', () => {
+    setup({ groups: [g('p', { archived: true })], viewMode: 'archived' });
+    const restore = screen.getByRole('button', { name: 'Restore P' });
+    const row = restore.closest('.notes-page__group-head') as HTMLElement;
+    const tools = toolsOf(row);
+    expect(row.contains(restore)).toBe(true);
+    expect(tools.contains(restore)).toBe(false);
+    expect(tools.contains(screen.getByRole('button', { name: 'Delete P' }))).toBe(true);
+    expect(screen.queryByRole('button', { name: /Add note to/ })).toBeNull();
+  });
+
+  it('every action button in a row carries the compact-size hook class', () => {
+    setup({ groups: [g('work')] });
+    const row = head('Add note to Work');
+    const actions = [...row.querySelectorAll('button')].filter(
+      (b) => !b.classList.contains('notes-page__group-toggle'),
+    );
+    expect(actions.map((b) => b.getAttribute('aria-label')).sort()).toEqual([
+      'Add note to Work',
+      'Add sub-list to Work',
+      'Archive Work',
+      'Delete Work',
+    ]);
+    for (const b of actions) expect(b.classList.contains('notes-page__group-btn')).toBe(true);
+  });
+
+  it('archived restore button carries the compact-size hook class too', () => {
+    setup({ groups: [g('p', { archived: true })], viewMode: 'archived' });
+    expect(screen.getByRole('button', { name: 'Restore P' }).classList.contains('notes-page__group-btn')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Delete P' }).classList.contains('notes-page__group-btn')).toBe(true);
+  });
+
+  it('active view: the name span holds the full name and its title starts with it', () => {
+    setup({ groups: [g('long', { name: LONG })] });
+    const span = document.querySelector<HTMLElement>('.notes-page__group-name');
+    expect(span?.textContent).toBe(LONG);
+    expect(span?.getAttribute('title')?.startsWith(LONG)).toBe(true);
+    expect(span?.getAttribute('title')).toContain('F2');
+  });
+
+  it('archived view: the name span has no title and the toggle title is the full name', () => {
+    setup({ groups: [g('long', { name: LONG, archived: true })], viewMode: 'archived' });
+    const span = document.querySelector<HTMLElement>('.notes-page__group-name');
+    expect(span?.textContent).toBe(LONG);
+    expect(span?.hasAttribute('title')).toBe(false);
+    expect(span?.closest('.notes-page__group-toggle')?.getAttribute('title')).toBe(LONG);
+  });
+
+  it('hover-only tools stay keyboard reachable: enabled, tabbable, not aria-hidden', () => {
+    setup({ groups: [g('work')] });
+    const tools = toolsOf(head('Add note to Work'));
+    expect(tools.hasAttribute('aria-hidden')).toBe(false);
+    expect(tools.closest('[aria-hidden]')).toBeNull();
+    const buttons = [...tools.querySelectorAll('button')];
+    expect(buttons).toHaveLength(3);
+    for (const b of buttons) {
+      expect((b as HTMLButtonElement).disabled).toBe(false);
+      expect(b.hasAttribute('tabindex')).toBe(false);
+      expect(b.hasAttribute('aria-hidden')).toBe(false);
+    }
+    // Focus order is real: each tool can take focus.
+    for (const b of buttons) {
+      b.focus();
+      expect(document.activeElement).toBe(b);
+    }
+  });
+});
