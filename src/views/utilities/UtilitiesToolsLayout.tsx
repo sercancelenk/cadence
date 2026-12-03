@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   PATH_UTILITIES_TOOLS,
   PATH_UTILITIES_TOOLS_CODEGEN,
@@ -26,17 +26,23 @@ const TABS: Array<{ to: string; end?: boolean; label: string }> = [
  * Most tools are ephemeral; ERD / Sketch can Save named copies to the workspace.
  */
 export function UtilitiesToolsLayout() {
+  const { pathname } = useLocation();
+  // Sketch is a full-bleed board: drop the title block so the canvas gets the screen.
+  // The tab row stays because it is the navigation between tools.
+  const onSketch = pathname.startsWith(PATH_UTILITIES_TOOLS_SKETCH);
   return (
-    <div className="page page--wide utilities-tools-page">
-      <header className="utilities-doc-page__head">
-        <div>
-          <h1 className="utilities-doc-page__title">Tools</h1>
-          <p className="utilities-doc-page__lead muted">
-            Developer utilities. Encode/hash/text stay ephemeral; ERD and Sketch can Save named
-            copies to your workspace.
-          </p>
-        </div>
-      </header>
+    <div className={`page page--wide utilities-tools-page${onSketch ? ' utilities-tools-page--sketch' : ''}`}>
+      {onSketch ? null : (
+        <header className="utilities-doc-page__head">
+          <div>
+            <h1 className="utilities-doc-page__title">Tools</h1>
+            <p className="utilities-doc-page__lead muted">
+              Developer utilities. Encode/hash/text stay ephemeral; ERD and Sketch can Save named
+              copies to your workspace.
+            </p>
+          </div>
+        </header>
+      )}
 
       <nav className="utilities-tools-tabs" aria-label="Utility tools">
         {TABS.map((t) => (

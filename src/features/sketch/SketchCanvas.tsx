@@ -1,6 +1,15 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Excalidraw,
+  convertToExcalidrawElements,
   exportToBlob,
   loadFromBlob,
   serializeAsJSON,
@@ -8,13 +17,18 @@ import {
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
-import { IcMaximize, IcMinimize } from '../../components/icons';
+import { IcLayoutGrid, IcMaximize, IcMinimize } from '../../components/icons';
+import { SketchConnectHandles } from './SketchConnectHandles';
+import { buildSketchLibraryItems, mergeSketchLibraryItems } from '../../lib/sketch/sketchLibrary';
 import { useTheme } from '../../providers/ThemeContext';
 import {
   downloadBlob,
   downloadTextFile,
   parseSketchSceneJson,
 } from '../../lib/sketch/sketchExport';
+
+/** Boards whose Library already got the Cadence parts (per editor instance, so StrictMode and re-mounts cannot repeat it). */
+const preloadedApis = new WeakSet<ExcalidrawImperativeAPI>();
 
 export type SketchCanvasHandle = {
   getSceneJson: () => string | null;
@@ -27,10 +41,14 @@ export type SketchCanvasProps = {
   onDirty?: () => void;
   /** Gate destructive replaces (Import / Clear). Return false to cancel. */
   onBeforeReplace?: () => boolean | Promise<boolean>;
+  /** Rendered first in the single header row (board name, library, Save actions). */
+  toolbarLead?: ReactNode;
+  /** Rendered after the lead and before Export (page-level extras such as the AI actions). */
+  toolbarExtra?: ReactNode;
 };
 
 export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(function SketchCanvas(
-  { onDirty, onBeforeReplace },
+  { onDirty, onBeforeReplace, toolbarLead, toolbarExtra },
   ref,
 ) {
   const { theme } = useTheme();
@@ -91,6 +109,26 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
   const onApi = useCallback((api: ExcalidrawImperativeAPI) => {
     apiRef.current = api;
     setReady(true);
+    if (preloadedApis.has(api)) return;
+    preloadedApis.add(api);
+    // Merge into the session's library (never replace) once per editor instance. The library lives
+    // beside the scene: it emits no scene `onChange` and nothing enters undo. The parts are built
+    // inside the callback so a converter failure rejects this promise (caught below) instead of
+    // throwing here: Excalidraw calls this from its editor constructor.
+    void api
+      .updateLibrary({
+        libraryItems: (current) =>
+          mergeSketchLibraryItems(buildSketchLibraryItems(convertToExcalidrawElements), current),
+        merge: false,
+        defaultStatus: 'unpublished',
+      })
+      .catch(() => {
+        /* The palette is a convenience; a failed preload must never affect the board. */
+      });
+  }, []);
+
+  const toggleShapes = useCallback(() => {
+    apiRef.current?.toggleSidebar({ name: 'default', tab: 'library' });
   }, []);
 
   const markDirty = useCallback(() => {
@@ -263,10 +301,26 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
 
   return (
     <div
-      className={`sketch-workspace${fullscreen ? ' sketch-workspace--fullscreen' : ''}`}
+      className={`sketch-workspace${toolbarLead ? ' sketch-workspace--bar' : ''}${fullscreen ? ' sketch-workspace--fullscreen' : ''}`}
       data-fullscreen={fullscreen ? 'true' : undefined}
     >
       <div className="sketch-toolbar" role="toolbar" aria-label="Sketch tools">
+        {toolbarLead}
+        <button
+          type="button"
+          className="btn btn--ghost btn--small"
+          disabled={!ready}
+          title="Open the shape library: ready-made system design parts"
+          aria-label="Shapes: open the shape library"
+          // Excalidraw closes an undocked sidebar on any pointerdown outside it; without this the
+          // press closes the library and the click reopens it, so the button could never close it.
+          data-prevent-outside-click
+          onClick={toggleShapes}
+        >
+          <IcLayoutGrid size={14} aria-hidden />
+          Shapes
+        </button>
+        {toolbarExtra}
         <button type="button" className="btn btn--ghost btn--small" disabled={!ready} onClick={exportJson}>
           Export JSON
         </button>
@@ -308,12 +362,6 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
           <span>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
         </button>
       </div>
-      {fullscreen ? null : (
-        <p className="muted small sketch-hint">
-          Hand-drawn whiteboard for meeting sketches and system design. Use Save above to keep a named
-          copy in your workspace — Export for a file on disk. Fullscreen for meetings (Esc to exit).
-        </p>
-      )}
       <div className="sketch-canvas">
         <Excalidraw
           excalidrawAPI={onApi}
@@ -330,6 +378,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
             },
           }}
         />
+        <SketchConnectHandles api={ready ? apiRef.current : null} />
       </div>
     </div>
   );

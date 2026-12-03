@@ -32,6 +32,11 @@ export type UtilitySavedDocsPanelProps = {
   onSaveAs: () => void;
   onRename: (id: string) => void;
   onDelete: (id: string) => void;
+  /**
+   * `compact` is one thin row (board name, badge, Library popover, New / Save / Save as) for full-bleed
+   * canvases. The default keeps the collapsible card used by ERD.
+   */
+  variant?: 'default' | 'compact';
 };
 
 /** Two items plus padding; used only to decide whether the menu fits below the button. */
@@ -173,7 +178,11 @@ export function UtilitySavedDocsPanel({
   onSaveAs,
   onRename,
   onDelete,
+  variant = 'default',
 }: UtilitySavedDocsPanelProps) {
+  const compact = variant === 'compact';
+  const rootRef = useRef<HTMLElement | null>(null);
+  const [popoverOpen, setPopoverOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(() =>
     readUtilityLibraryOpen(libraryId, docs.length),
   );
@@ -209,68 +218,63 @@ export function UtilitySavedDocsPanel({
     writeUtilityLibraryOpen(libraryId, next);
   };
 
-  return (
-    <section
-      className={`utility-saved${libraryOpen ? ' is-open' : ' is-collapsed'}`}
-      aria-label={`Saved ${kindLabel}`}
-    >
-      <div className="utility-saved__head">
-        <div className="utility-saved__identity">
-          <button
-            type="button"
-            className="utility-saved__toggle"
-            aria-expanded={libraryOpen}
-            onClick={() => setOpen(!libraryOpen)}
-            title={libraryOpen ? 'Hide library' : 'Show library'}
-          >
-            <IcChevronDown
-              size={16}
-              className={`utility-saved__chevron${libraryOpen ? ' is-open' : ''}`}
-            />
-            <span className="utility-saved__title">
-              Library
-              <span className="utility-saved__count">{docs.length}</span>
-            </span>
-          </button>
-          {dirty ? <span className="utility-saved__dirty">Unsaved</span> : null}
-          {!libraryOpen && activeDoc ? (
-            <span className="utility-saved__active muted small" title={activeDoc.title}>
-              {activeDoc.title}
-            </span>
-          ) : null}
-          {!libraryOpen && !activeDoc && docs.length > 0 ? (
-            <span className="utility-saved__active muted small">Untitled draft</span>
-          ) : null}
-        </div>
-        <div className="utility-saved__actions">
-          <button
-            type="button"
-            className="btn btn--ghost btn--small"
-            onClick={onNew}
-            disabled={busy}
-          >
-            New
-          </button>
-          <button
-            type="button"
-            className="btn btn--primary btn--small"
-            onClick={onSave}
-            disabled={busy}
-          >
-            {busy ? 'Saving…' : 'Save'}
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost btn--small"
-            onClick={onSaveAs}
-            disabled={busy}
-          >
-            Save as…
-          </button>
-        </div>
-      </div>
+  // Compact library is a popover: it closes on an outside press or Escape. The row menu is portaled to
+  // <body>, so presses inside it must not count as outside or Rename / Delete would unmount before the click.
+  useEffect(() => {
+    if (!compact || !popoverOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t) return;
+      if (rootRef.current?.contains(t) || t.closest('.utility-saved__menu')) return;
+      setPopoverOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Either way this press is consumed here, so the Sketch fullscreen handler (window, bubble)
+      // sees `defaultPrevented` and stays in fullscreen.
+      e.preventDefault();
+      // An open row menu closes on this press (its own listener); the popover stays open.
+      if (document.querySelector('.utility-saved__menu')) return;
+      setPopoverOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [compact, popoverOpen]);
 
-      {libraryOpen ? (
+  const actionButtons = (
+    <>
+        <button
+          type="button"
+          className="btn btn--ghost btn--small"
+          onClick={onNew}
+          disabled={busy}
+        >
+          New
+        </button>
+        <button
+          type="button"
+          className="btn btn--primary btn--small"
+          onClick={onSave}
+          disabled={busy}
+        >
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost btn--small"
+          onClick={onSaveAs}
+          disabled={busy}
+        >
+          Save as…
+        </button>
+    </>
+  );
+
+  const libraryBody = (
         <div className="utility-saved__body">
           {docs.length === 0 ? (
             <p className="muted small utility-saved__empty">
@@ -313,7 +317,10 @@ export function UtilitySavedDocsPanel({
                         <button
                           type="button"
                           className="utility-saved__open"
-                          onClick={() => onOpen(d.id)}
+                          onClick={() => {
+                              if (compact) setPopoverOpen(false);
+                              onOpen(d.id);
+                            }}
                           title={d.title}
                         >
                           <span className="utility-saved__name">{d.title}</span>
@@ -334,7 +341,85 @@ export function UtilitySavedDocsPanel({
             </>
           )}
         </div>
-      ) : null}
+  );
+
+  if (compact) {
+    return (
+      <section
+        ref={rootRef}
+        className="utility-saved utility-saved--compact"
+        aria-label={`Saved ${kindLabel}`}
+      >
+        <span className="utility-saved__active utility-saved__active--compact" title={activeDoc?.title ?? 'Untitled'}>
+          {activeDoc?.title ?? 'Untitled'}
+        </span>
+        {dirty ? (
+          <span
+            className="utility-saved__dirty"
+            title="Unsaved changes. Unsaved work is only kept on this screen until you Save."
+            aria-label="Unsaved changes. Unsaved work is only kept on this screen until you Save."
+            role="status"
+          >
+            Unsaved
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className="btn btn--ghost btn--small utility-saved__library-btn"
+          aria-expanded={popoverOpen}
+          aria-haspopup="true"
+          title={popoverOpen ? 'Hide library' : 'Show library'}
+          onClick={() => setPopoverOpen((o) => !o)}
+        >
+          Library
+          <span className="utility-saved__count">{docs.length}</span>
+          <IcChevronDown size={14} className={`utility-saved__chevron${popoverOpen ? ' is-open' : ''}`} />
+        </button>
+        <div className="utility-saved__actions utility-saved__actions--compact">
+          {actionButtons}
+        </div>
+        {popoverOpen ? <div className="utility-saved__popover">{libraryBody}</div> : null}
+      </section>
+    );
+  }
+
+  return (
+    <section
+      className={`utility-saved${libraryOpen ? ' is-open' : ' is-collapsed'}`}
+      aria-label={`Saved ${kindLabel}`}
+    >
+      <div className="utility-saved__head">
+        <div className="utility-saved__identity">
+          <button
+            type="button"
+            className="utility-saved__toggle"
+            aria-expanded={libraryOpen}
+            onClick={() => setOpen(!libraryOpen)}
+            title={libraryOpen ? 'Hide library' : 'Show library'}
+          >
+            <IcChevronDown
+              size={16}
+              className={`utility-saved__chevron${libraryOpen ? ' is-open' : ''}`}
+            />
+            <span className="utility-saved__title">
+              Library
+              <span className="utility-saved__count">{docs.length}</span>
+            </span>
+          </button>
+          {dirty ? <span className="utility-saved__dirty">Unsaved</span> : null}
+          {!libraryOpen && activeDoc ? (
+            <span className="utility-saved__active muted small" title={activeDoc.title}>
+              {activeDoc.title}
+            </span>
+          ) : null}
+          {!libraryOpen && !activeDoc && docs.length > 0 ? (
+            <span className="utility-saved__active muted small">Untitled draft</span>
+          ) : null}
+        </div>
+        <div className="utility-saved__actions">{actionButtons}</div>
+      </div>
+
+      {libraryOpen ? libraryBody : null}
     </section>
   );
 }

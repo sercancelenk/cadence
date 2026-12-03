@@ -163,41 +163,35 @@ export function UtilitiesToolsSketchPage() {
     }
   };
 
+  const aiActions = aiEnabled ? (
+    <>
+      <button
+        type="button"
+        className="btn btn--ghost btn--small"
+        title="Describe a diagram in words and get it as a new sketch board"
+        onClick={() => openAiTool('draw-from-description', { format: 'sketch' })}
+      >
+        <IcSparkles size={14} aria-hidden />
+        Draw with AI
+      </button>
+      <button
+        type="button"
+        className="btn btn--ghost btn--small"
+        title="Turn this sketch into a Mermaid diagram you can edit as text"
+        onClick={() => {
+          const scene = canvasRef.current?.getSceneJson();
+          if (scene) setAiScene(scene);
+        }}
+      >
+        <IcSparkles size={14} aria-hidden />
+        Convert to Mermaid
+      </button>
+    </>
+  ) : null;
+
   return (
     <div className="utilities-tools-panels">
       <section className="utilities-tools-panel utilities-tools-panel--sketch">
-        <header className="utilities-tools-panel__head">
-          <h2>Sketch (whiteboard)</h2>
-          <p className="muted small">
-            Freehand boards for system design and meetings. Save a named copy to your workspace, or
-            Export for a file. Unsaved work stays on this screen until you Save.
-          </p>
-          {aiEnabled ? (
-            <button
-              type="button"
-              className="btn btn--ghost btn--small"
-              title="Describe a diagram in words and get it as a new sketch board"
-              onClick={() => openAiTool('draw-from-description', { format: 'sketch' })}
-            >
-              <IcSparkles size={14} aria-hidden />
-              Draw with AI
-            </button>
-          ) : null}
-          {aiEnabled ? (
-            <button
-              type="button"
-              className="btn btn--ghost btn--small"
-              title="Turn this sketch into a Mermaid diagram you can edit as text"
-              onClick={() => {
-                const scene = canvasRef.current?.getSceneJson();
-                if (scene) setAiScene(scene);
-              }}
-            >
-              <IcSparkles size={14} aria-hidden />
-              Convert to Mermaid
-            </button>
-          ) : null}
-        </header>
         {aiScene ? (
           <Suspense fallback={null}>
             <AISketchDialog
@@ -208,24 +202,28 @@ export function UtilitiesToolsSketchPage() {
             />
           </Suspense>
         ) : null}
-        <UtilitySavedDocsPanel
-          libraryId="sketch"
-          kindLabel="sketches"
-          docs={docs}
-          activeId={activeId}
-          dirty={dirty}
-          busy={saveBusy}
-          onNew={() => void onNew()}
-          onOpen={(id) => void onOpen(id)}
-          onSave={() => void runSave({ forceNew: false })}
-          onSaveAs={() => void runSave({ forceNew: true })}
-          onRename={(id) => void onRename(id)}
-          onDelete={(id) => void onDelete(id)}
-        />
         <SketchCanvas
           ref={canvasRef}
           onDirty={() => setDirty(true)}
           onBeforeReplace={guardDirty}
+          toolbarLead={
+            <UtilitySavedDocsPanel
+              libraryId="sketch"
+              kindLabel="sketches"
+              docs={docs}
+              activeId={activeId}
+              dirty={dirty}
+              busy={saveBusy}
+              onNew={() => void onNew()}
+              onOpen={(id) => void onOpen(id)}
+              onSave={() => void runSave({ forceNew: false })}
+              onSaveAs={() => void runSave({ forceNew: true })}
+              onRename={(id) => void onRename(id)}
+              onDelete={(id) => void onDelete(id)}
+              variant="compact"
+            />
+          }
+          toolbarExtra={aiActions}
         />
       </section>
     </div>

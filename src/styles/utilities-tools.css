@@ -377,6 +377,58 @@
   gap: 0.35rem;
 }
 
+/* Compact variant (Sketch): sits inline in the canvas header row; the library opens as a popover. */
+.utility-saved--compact {
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.utility-saved--compact .utility-saved__active--compact {
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  max-width: min(240px, 30vw);
+}
+
+.utility-saved__library-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.utility-saved--compact .utility-saved__chevron {
+  transform: rotate(0deg);
+}
+
+.utility-saved--compact .utility-saved__chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.utility-saved__popover {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  z-index: 60;
+  width: min(380px, 90vw);
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--shadow-md);
+}
+
+.utility-saved__popover .utility-saved__list {
+  max-height: min(50vh, 20rem);
+}
+
 .utility-saved__body {
   display: flex;
   flex-direction: column;

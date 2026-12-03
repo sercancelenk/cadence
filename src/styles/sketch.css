@@ -23,7 +23,7 @@
 }
 
 /* Keep Save / Unsaved reachable above the immersive board. */
-.utilities-tools-panel--sketch:has(.sketch-workspace--fullscreen) .utility-saved {
+.utilities-tools-panel--sketch:has(.sketch-workspace--fullscreen) .utility-saved:not(.utility-saved--compact) {
   position: fixed;
   top: 0;
   left: 0;
@@ -35,7 +35,7 @@
   box-shadow: 0 1px 0 var(--border);
 }
 
-.utilities-tools-panel--sketch:has(.sketch-workspace--fullscreen) .utility-saved.is-open .utility-saved__body {
+.utilities-tools-panel--sketch:has(.sketch-workspace--fullscreen) .utility-saved:not(.utility-saved--compact).is-open .utility-saved__body {
   max-height: min(40vh, 16rem);
   overflow: auto;
 }
@@ -76,10 +76,6 @@
   pointer-events: none;
 }
 
-.sketch-hint {
-  margin: 0;
-}
-
 .sketch-canvas {
   height: min(72vh, 720px);
   min-height: 480px;
@@ -93,4 +89,164 @@
 .sketch-canvas .excalidraw {
   height: 100%;
   --color-primary: var(--accent);
+}
+
+/* ── Sketch route: the board fills the screen below one header row ──────────
+ * Scoped to `.utilities-tools-page--sketch` (set by UtilitiesToolsLayout) so the other tools
+ * pages and the ERD saved-docs card keep their layout. `main` becomes a flex column that still
+ * scrolls, so a short window falls back to the canvas min-height plus page scroll. */
+.main--scroll:has(> .utilities-tools-page--sketch) {
+  display: flex;
+  flex-direction: column;
+  padding-top: 0;
+  min-height: 0;
+}
+
+.utilities-tools-page.utilities-tools-page--sketch {
+  flex: 1 0 auto;
+  gap: 0.5rem;
+  padding: 8px 16px 12px;
+}
+
+.utilities-tools-page--sketch .utilities-tools-tabs {
+  padding-bottom: 0.15rem;
+}
+
+.utilities-tools-page--sketch .utilities-tools-page__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+}
+
+.utilities-tools-page--sketch .utilities-tools-panels {
+  flex: 1 1 0;
+  min-height: 0;
+  gap: 0;
+}
+
+.utilities-tools-page--sketch .utilities-tools-panel--sketch {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.utilities-tools-page--sketch .sketch-workspace:not(.sketch-workspace--fullscreen) {
+  flex: 1 1 0;
+}
+
+.utilities-tools-page--sketch .sketch-workspace:not(.sketch-workspace--fullscreen) .sketch-canvas {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 420px;
+}
+
+/* One compact header row: lead (name, badge, library, Save actions) + export + fullscreen. */
+.sketch-workspace--bar .sketch-toolbar {
+  position: relative;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-hover);
+}
+
+.sketch-workspace--bar.sketch-workspace--fullscreen {
+  padding: 0.75rem;
+}
+
+/* ── Connector handles: "+" buttons around the selected shape ───────────────
+ * Layered above Excalidraw's canvases (z 1-2) and below its UI wrapper (z 4), so panels and the
+ * toolbar stay on top. The root is pointer-events: none; only the buttons take the pointer, and the
+ * whole thing is not rendered at all while hidden. */
+.sketch-connect {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.sketch-connect__overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.sketch-connect__line {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  stroke-linecap: round;
+}
+
+.sketch-connect__target {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.sketch-connect__ghost {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  opacity: 0.7;
+}
+
+.sketch-connect__handle {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  /* Idle handles are see-through (ring and "+" only) so one never hides the end of an arrow that
+   * already leaves that side; hover, keyboard focus and dragging make it solid. */
+  opacity: 0.5;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease,
+    opacity 0.12s ease,
+    transform 0.12s ease;
+}
+
+.sketch-connect__handle:hover,
+.sketch-connect__handle:focus-visible,
+.sketch-connect__handle.is-dragging {
+  opacity: 1;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  transform: scale(1.12);
+}
+
+.sketch-connect__handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sketch-connect__handle {
+    transition: none;
+  }
+
+  .sketch-connect__handle:hover,
+  .sketch-connect__handle:focus-visible,
+  .sketch-connect__handle.is-dragging {
+    transform: none;
+  }
 }

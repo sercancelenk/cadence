@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { forwardRef, useImperativeHandle } from 'react';
+import { forwardRef, useImperativeHandle, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { subscribeAiTool } from '../../lib/ai/launcher';
 
@@ -19,9 +19,14 @@ vi.mock('../../AppDataContext', () => ({
 vi.mock('../../components/ui/ConfirmProvider', () => ({ useConfirm: () => ({ confirm: vi.fn(async () => true), prompt: vi.fn() }) }));
 vi.mock('../../features/utilities/UtilitySavedDocsPanel', () => ({ UtilitySavedDocsPanel: () => null }));
 vi.mock('../../features/sketch/SketchCanvas', () => ({
-  SketchCanvas: forwardRef(function FakeCanvas(_props: unknown, ref) {
+  SketchCanvas: forwardRef(function FakeCanvas(props: { toolbarLead?: ReactNode; toolbarExtra?: ReactNode }, ref) {
     useImperativeHandle(ref, () => ({ getSceneJson: canvas.getSceneJson, loadSceneJson: vi.fn(), newBlank: vi.fn(), isReady: () => true }));
-    return <div data-testid="canvas" />;
+    return (
+      <div data-testid="canvas">
+        {props.toolbarLead}
+        {props.toolbarExtra}
+      </div>
+    );
   }),
 }));
 vi.mock('../../components/AISketchDialog', () => ({

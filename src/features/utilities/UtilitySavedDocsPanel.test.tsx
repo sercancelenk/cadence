@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UtilitySavedDocsPanel } from './UtilitySavedDocsPanel';
 
@@ -120,5 +120,94 @@ describe('UtilitySavedDocsPanel row menu: keyboard', () => {
     openMenuFor('Alpha', 120);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
     expect(document.activeElement).toBe(button);
+  });
+});
+
+describe('UtilitySavedDocsPanel compact variant', () => {
+  function mountCompact() {
+    const h = {
+      onNew: vi.fn(),
+      onOpen: vi.fn(),
+      onSave: vi.fn(),
+      onSaveAs: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn(),
+    };
+    render(
+      <UtilitySavedDocsPanel
+        libraryId="sketch"
+        kindLabel="sketches"
+        docs={docs}
+        activeId="b"
+        dirty
+        variant="compact"
+        {...h}
+      />,
+    );
+    return h;
+  }
+  const libraryBtn = () => screen.getByRole('button', { name: /Library/ });
+  const escape = () => {
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => {
+      document.dispatchEvent(ev);
+    });
+    return ev;
+  };
+
+  it('New / Save / Save as reach their handlers once, with the library open or closed', () => {
+    const h = mountCompact();
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    fireEvent.click(libraryBtn());
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save as…' }));
+    expect(h.onNew).toHaveBeenCalledTimes(1);
+    expect(h.onSave).toHaveBeenCalledTimes(1);
+    expect(h.onSaveAs).toHaveBeenCalledTimes(1);
+    // A press inside the row is not an outside press.
+    expect(libraryBtn().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('opening a board calls onOpen with its id and closes the popover', () => {
+    const h = mountCompact();
+    fireEvent.click(libraryBtn());
+    fireEvent.click(screen.getByTitle('Gamma'));
+    expect(h.onOpen).toHaveBeenCalledWith('c');
+    expect(libraryBtn().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Rename and Delete in the portaled row menu act on the right row without the popover closing first', () => {
+    const h = mountCompact();
+    fireEvent.click(libraryBtn());
+    openMenuFor('Alpha', 120);
+    const rename = screen.getByRole('menuitem', { name: 'Rename' });
+    fireEvent.pointerDown(rename);
+    fireEvent.click(rename);
+    expect(h.onRename).toHaveBeenCalledWith('a');
+    openMenuFor('Beta', 160);
+    const del = screen.getByRole('menuitem', { name: 'Delete' });
+    fireEvent.pointerDown(del);
+    fireEvent.click(del);
+    expect(h.onDelete).toHaveBeenCalledWith('b');
+  });
+
+  it('closes on an outside press and on Escape, consuming the Escape', () => {
+    mountCompact();
+    fireEvent.click(libraryBtn());
+    fireEvent.pointerDown(document.body);
+    expect(libraryBtn().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(libraryBtn());
+    expect(escape().defaultPrevented).toBe(true);
+    expect(libraryBtn().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Escape with a row menu open closes only the menu and is consumed (fullscreen stays)', () => {
+    mountCompact();
+    fireEvent.click(libraryBtn());
+    openMenuFor('Alpha', 120);
+    expect(escape().defaultPrevented).toBe(true);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(libraryBtn().getAttribute('aria-expanded')).toBe('true');
   });
 });

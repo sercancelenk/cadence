@@ -22,6 +22,7 @@ import {
   PATH_REGISTER,
   PATH_SETTINGS,
   PATH_TODOS,
+  PATH_UTILITIES_TOOLS_SKETCH,
 } from '../lib/routes';
 import { AutoResizeTextarea } from './ui/AutoResizeTextarea';
 import {
@@ -30,7 +31,7 @@ import {
   type QuickAddMode,
   type QuickAddOpenDetail,
 } from '../lib/quickAddEvents';
-import { IcListTodo, IcPlus, IcStickyNote, IcX } from './icons';
+import { IcListTodo, IcPencil, IcPlus, IcStickyNote, IcX } from './icons';
 
 const RichTextEditor = lazy(() =>
   import('./ui/RichTextEditor').then((m) => ({ default: m.RichTextEditor })),
@@ -62,6 +63,7 @@ function todoBodyExtras(fields: RichTextBodyFields) {
  */
 export function QuickAddFab() {
   const location = useLocation();
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mode, setMode] = useState<Mode | null>(null);
   const modeRef = useRef<Mode | null>(null);
@@ -73,6 +75,11 @@ export function QuickAddFab() {
   // Settings is a fill-height pane with its own scroller — the FAB covers
   // the bottom of the detail body (PIN / Storage actions) for no benefit.
   const onSettingsPage = location.pathname.startsWith(PATH_SETTINGS);
+  // Sketch is a full-bleed board: the cluster sits on top of the canvas and covers
+  // Excalidraw's own help button, and the Sketch shortcut would point at this very page.
+  const onSketchPage = location.pathname.startsWith(PATH_UTILITIES_TOOLS_SKETCH);
+  const onSketchPageRef = useRef(onSketchPage);
+  onSketchPageRef.current = onSketchPage;
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -103,6 +110,9 @@ export function QuickAddFab() {
     };
     const onOpenMenu = () => {
       if (modeRef.current) return;
+      // The "+" is not rendered on Sketch, so an open menu would be invisible and
+      // would show up open when the user leaves the page.
+      if (onSketchPageRef.current) return;
       setMenuOpen(true);
     };
     window.addEventListener(QUICK_ADD_OPEN_EVENT, onOpenDialog);
@@ -113,16 +123,28 @@ export function QuickAddFab() {
     };
   }, [onAuthPage]);
 
+  // A menu left open when the route changes to Sketch (e.g. via the command palette) would be
+  // invisible there and reappear open on the next page.
+  useEffect(() => {
+    if (onSketchPage) setMenuOpen(false);
+  }, [onSketchPage]);
+
   if (onAuthPage || onSettingsPage) return null;
+  // On Sketch only the buttons are hidden. A quick-add dialog that is already open (or opened from
+  // the command palette) keeps rendering so its draft is never discarded by a route change.
+  if (onSketchPage && !mode) return null;
 
   const openMode = (m: Mode) => {
     setMode(m);
     setMenuOpen(false);
   };
 
+  // Keep one tree shape on every route: the dialog must stay at the same child position, or React
+  // remounts it when the route moves to / from Sketch, which drops the typed draft and leaves the
+  // provisional note behind.
   return (
     <div ref={rootRef} className="quick-fab">
-      {menuOpen ? (
+      {menuOpen && !onSketchPage ? (
         <div className="quick-fab__menu" role="menu" aria-label="Quick add">
           <button
             type="button"
@@ -151,17 +173,35 @@ export function QuickAddFab() {
         </div>
       ) : null}
 
-      <button
-        type="button"
-        className={`quick-fab__btn${menuOpen ? ' quick-fab__btn--open' : ''}`}
-        aria-label={menuOpen ? 'Close quick add menu' : 'Open quick add menu'}
-        title={menuOpen ? 'Close quick add menu' : 'Open quick add menu'}
-        aria-expanded={menuOpen}
-        aria-haspopup="menu"
-        onClick={() => setMenuOpen((o) => !o)}
-      >
-        <IcPlus size={26} strokeWidth={2.5} />
-      </button>
+      {onSketchPage ? null : (
+        <div className="quick-fab__row">
+          {mode ? null : (
+            <button
+              type="button"
+              className="quick-fab__btn quick-fab__btn--secondary"
+              aria-label="Open Sketch"
+              title="Open Sketch"
+              onClick={() => {
+                setMenuOpen(false);
+                navigate(PATH_UTILITIES_TOOLS_SKETCH);
+              }}
+            >
+              <IcPencil size={20} />
+            </button>
+          )}
+          <button
+            type="button"
+            className={`quick-fab__btn${menuOpen ? ' quick-fab__btn--open' : ''}`}
+            aria-label={menuOpen ? 'Close quick add menu' : 'Open quick add menu'}
+            title={menuOpen ? 'Close quick add menu' : 'Open quick add menu'}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            <IcPlus size={26} strokeWidth={2.5} />
+          </button>
+        </div>
+      )}
 
       {mode ? <QuickAddDialog mode={mode} onClose={() => setMode(null)} /> : null}
     </div>
