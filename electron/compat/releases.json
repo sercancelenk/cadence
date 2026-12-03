@@ -1,7 +1,8 @@
 {
   "_comment": "The releases whose data the current build must open without loss (see docs/COMPATIBILITY.md). One fixture per entry, built from the commit that was released with scripts/compat/make-fixture.mjs. When you cut a release, add it, drop the oldest, and rebuild the fixtures.",
   "supported": [
-    { "label": "v-prev", "ref": "c193aec", "note": "the release before this one (N-1)" },
-    { "label": "v-prev2", "ref": "00156ac", "note": "two releases back (N-2); confirm against the real release history" }
+    { "label": "v2026.10.86", "ref": "bfd6205", "note": "release 2026.10.86, latest stable (N-1); 2026.10.85-beta.1 is the same commit" },
+    { "label": "v-prev", "ref": "c193aec", "note": "release 2026.10.84 (N-2)" },
+    { "label": "v-prev2", "ref": "00156ac", "note": "release 2026.10.82; outside the two-release window, kept as an extra check" }
   ]
 }

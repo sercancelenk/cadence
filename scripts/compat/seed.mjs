@@ -98,3 +98,174 @@ export async function readBack(h) {
   }
   return { loaded, ...out };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Archive records (downgrade-check only: older builds know nothing of them, so make-fixture.mjs does not use this).
+// ---------------------------------------------------------------------------------------------------------------
+
+export const ARCHIVE_IMAGES = { 'attachment-arch-0001': png(11), 'attachment-arch-0002': png(12) };
+/** The one note the older build edits to force a real save. It is excluded from the "unchanged" comparison. */
+export const EDITED_NOTE_ID = 'note-compat-0001';
+
+const T = '2026-03-01T10:00:00.000Z';
+const rich = (text) => JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+const erd = {
+  version: 1,
+  tables: [{ id: 'erd-t1', name: 'users', x: 80, y: 100, columns: [{ id: 'erd-c1', name: 'id', type: 'uuid', pk: true }] }],
+  relations: [],
+};
+
+/** Every record the archive feature touches, written WITHOUT archive flags; `ARCHIVE_TARGETS` says what to shelve. */
+export const archiveRecords = () => ({
+  people: [{ id: 'person-arch-0001', teamId: 'team-compat-0001', name: 'Pat Archive', createdAt: T }],
+  items: [
+    { id: 'item-active-0001', personId: 'person-arch-0001', kind: 'note', title: 'Active item', body: 'Active item body', done: false, createdAt: T, updatedAt: T },
+    {
+      id: 'item-arch-0001', personId: 'person-arch-0001', kind: 'note', title: 'Archived item with reminder',
+      body: 'Item body cadence-attachment://attachment-arch-0002', done: false, remindAt: '2026-12-24T09:00:00.000Z', createdAt: T, updatedAt: T,
+    },
+  ],
+  noteGroups: [
+    { id: 'ng-arch-0001', name: 'Active list', sortOrder: 90, createdAt: T },
+    { id: 'ng-arch-0002', name: 'Archived list', sortOrder: 91, createdAt: T },
+  ],
+  notes: [
+    { id: 'note-arch-0001', title: 'Archived note in a list', body: 'Archived note body cadence-attachment://attachment-arch-0001', groupId: 'ng-arch-0001', locked: false, createdAt: T, updatedAt: T },
+    { id: 'note-arch-0002', title: 'Active note in the same list', body: 'Active note body', groupId: 'ng-arch-0001', locked: false, createdAt: T, updatedAt: T },
+    { id: 'note-arch-0003', title: 'Note inside the archived list', body: 'Inside archived list', groupId: 'ng-arch-0002', locked: false, createdAt: T, updatedAt: T },
+  ],
+  todoGroups: [
+    { id: 'tg-arch-0001', name: 'Active todo list', sortOrder: 90, createdAt: T },
+    { id: 'tg-arch-0002', name: 'Archived todo list', sortOrder: 91, createdAt: T },
+  ],
+  todoItems: [
+    { id: 'td-arch-0001', groupId: 'tg-arch-0001', title: 'Archived todo', status: 'todo', done: false, createdAt: T, updatedAt: T },
+    { id: 'td-arch-0002', groupId: 'tg-arch-0001', title: 'Active todo', status: 'todo', done: false, createdAt: T, updatedAt: T },
+    { id: 'td-arch-0003', groupId: 'tg-arch-0002', title: 'Todo inside archived list', status: 'todo', done: false, createdAt: T, updatedAt: T },
+  ],
+  utilityDocumentTabs: [
+    { id: 'doc-active-0001', title: 'Active document', body: 'Active document body\nsecond line', updatedAt: T },
+    { id: 'doc-arch-0001', title: 'Archived document', body: rich('Archived rich body'), bodyFormat: 'prosemirror', bodyPlainText: 'Archived rich body', updatedAt: T },
+  ],
+  utilityStructuredTabs: [
+    { id: 'json-active-0001', title: 'Active JSON', content: '{"a":1}', language: 'json', mode: 'edit', updatedAt: T },
+    { id: 'yaml-arch-0001', title: 'Archived YAML', content: 'a: 1\nb: [1, 2]\n', diffContentLeft: 'a: 0\n', diffContent: 'a: 1\n', language: 'yaml', mode: 'diff', updatedAt: T },
+  ],
+  utilityErdDocuments: [{ id: 'erd-arch-0001', title: 'Archived ERD', createdAt: T, updatedAt: T, document: erd }],
+  utilitySketchDocuments: [
+    { id: 'sketch-arch-0001', title: 'Archived sketch', createdAt: T, updatedAt: T, sceneJson: '{"type":"excalidraw","version":2,"elements":[{"id":"el1","type":"rectangle","x":1,"y":2}]}' },
+  ],
+});
+
+/** What the archive actions are applied to. `allTabs`: the second scenario, where no visible Document / JSON tab is left. */
+export const ARCHIVE_TARGETS = (actions, allTabs) => [
+  (d) => actions.setDocumentTabArchived(d, 'doc-arch-0001', true),
+  (d) => actions.setStructuredTabArchived(d, 'yaml-arch-0001', true),
+  (d) => actions.setUtilityErdDocumentArchived(d, 'erd-arch-0001', true),
+  (d) => actions.setUtilitySketchDocumentArchived(d, 'sketch-arch-0001', true),
+  (d) => actions.setItemArchived(d, 'item-arch-0001', true),
+  (d) => actions.patchNote(d, 'note-arch-0001', { archived: true }),
+  (d) => actions.updateNoteGroup(d, 'ng-arch-0002', { archived: true }),
+  (d) => actions.updateTodoItem(d, 'td-arch-0001', { archived: true }),
+  (d) => actions.updateTodoGroup(d, 'tg-arch-0002', { archived: true }),
+  ...(allTabs
+    ? [(d) => actions.setDocumentTabArchived(d, 'doc-active-0001', true), (d) => actions.setStructuredTabArchived(d, 'json-active-0001', true)]
+    : []),
+];
+
+/** `d` plus one archivable record of every kind (none archived yet), a legacy single document and JSON buffer, and active tab ids. */
+export function withArchiveRecords(d) {
+  const extra = archiveRecords();
+  return {
+    ...d,
+    people: [...d.people, ...extra.people],
+    items: [...d.items, ...extra.items],
+    noteGroups: [...d.noteGroups, ...extra.noteGroups],
+    notes: [...d.notes, ...extra.notes],
+    todoGroups: [...d.todoGroups, ...extra.todoGroups],
+    todoItems: [...d.todoItems, ...extra.todoItems],
+    utilityDocumentTabs: extra.utilityDocumentTabs,
+    activeDocumentTabId: 'doc-active-0001',
+    utilityDocument: { body: 'Legacy single document', updatedAt: T },
+    utilityDocumentLegacySeenAt: T,
+    utilityStructuredTabs: extra.utilityStructuredTabs,
+    activeStructuredTabId: 'json-active-0001',
+    utilityStructuredText: { content: '{"legacy":true}', language: 'json', updatedAt: T },
+    utilityErdDocuments: extra.utilityErdDocuments,
+    utilitySketchDocuments: extra.utilitySketchDocuments,
+  };
+}
+
+/**
+ * The CURRENT build adds archived and plain records of every kind to the signed-in workspace, through its own
+ * parser, its real archive actions and its real serialiser. Also a legacy single document and JSON buffer (a user
+ * who migrated long ago still has them), and the active tab ids a user would have.
+ */
+export async function seedArchive(h, uid, renderer, { allTabs }) {
+  for (const [id, bytes] of Object.entries(ARCHIVE_IMAGES)) {
+    const r = await h.invoke('attachment:write', { attachmentId: id, dataBase64: bytes.toString('base64') });
+    if (!r.ok) throw new Error(`attachment ${id} failed`);
+  }
+  // Loaded here, not at the top: renderer.mjs needs esbuild, which the vitest (jsdom) import of this file must not pull in.
+  const { rendererSave } = await import('./renderer.mjs');
+  await rendererSave(h, renderer, uid, (d) => {
+    let next = renderer.model.normalizeData(withArchiveRecords(d));
+    for (const apply of ARCHIVE_TARGETS(renderer.actions, allTabs)) next = apply(next);
+    return next;
+  });
+}
+
+/** Collections the archive feature touches, in the order the table prints them. */
+export const ARCHIVE_KINDS = [
+  ['documentTabs', 'utilityDocumentTabs'],
+  ['jsonYamlTabs', 'utilityStructuredTabs'],
+  ['erdDocuments', 'utilityErdDocuments'],
+  ['sketchDocuments', 'utilitySketchDocuments'],
+  ['personItems', 'items'],
+  ['people', 'people'],
+  ['notes', 'notes'],
+  ['noteLists', 'noteGroups'],
+  ['todos', 'todoItems'],
+  ['todoLists', 'todoGroups'],
+];
+
+/** Keys sorted recursively, so two records compare equal whatever order a build wrote them in. */
+export const canon = (v) =>
+  JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
+
+const FLAGS = ['archived', 'archivedAt'];
+const sansFlags = (r) => Object.fromEntries(Object.entries(r).filter(([k]) => !FLAGS.includes(k)));
+
+/** Read a signed-in build's stored workspace as plain JSON (no parser in between) plus the archive images. */
+export async function readArchive(h) {
+  const stored = await h.invoke('data:load');
+  const images = {};
+  for (const id of Object.keys(ARCHIVE_IMAGES)) {
+    const r = await h.invoke('attachment:read', { attachmentId: id });
+    if (r.ok) images[id] = sha(Buffer.from(r.dataBase64, 'base64'));
+  }
+  return { stored, images };
+}
+
+/**
+ * Compare what the current build wrote (`a`) with what a later state holds (`b`), per kind:
+ *   intact   every record id is still there, no extra ones, same array order
+ *   content  every record is identical except the archive flags (the edited note is skipped)
+ *   flags    which of the records that had `archived` / `archivedAt` still have each
+ */
+export function compareArchive(a, b) {
+  const rows = [];
+  for (const [kind, key] of ARCHIVE_KINDS) {
+    const left = (a.stored[key] ?? []).filter((r) => r.id !== EDITED_NOTE_ID);
+    const right = (b.stored[key] ?? []).filter((r) => r.id !== EDITED_NOTE_ID);
+    const intact = canon(left.map((r) => r.id)) === canon(right.map((r) => r.id));
+    const byId = new Map(right.map((r) => [r.id, r]));
+    const content = intact && left.every((r) => canon(sansFlags(r)) === canon(sansFlags(byId.get(r.id))));
+    const flagged = left.filter((r) => r.archived === true || r.archivedAt !== undefined);
+    const kept = (f) => flagged.filter((r) => byId.get(r.id)?.[f] === r[f]).length;
+    rows.push({ kind, records: left.length, intact, content, flagged: flagged.length, archived: kept('archived'), archivedAt: kept('archivedAt') });
+  }
+  const otherKeys = Object.keys(a.stored).filter((k) => !ARCHIVE_KINDS.some(([, key]) => key === k));
+  const topLevel = otherKeys.filter((k) => canon(a.stored[k]) !== canon(b.stored[k]));
+  return { rows, topLevel, images: canon(a.images) === canon(b.images) };
+}
