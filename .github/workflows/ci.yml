@@ -145,7 +145,10 @@ jobs:
         run: npm run build:pwa
 
   e2e:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, where Playwright 1.60 has no
+    # Chromium build ("does not support chromium on ubuntu26.04-x64").
+    # Go back to ubuntu-latest once Playwright is upgraded to a version that supports it.
+    runs-on: ubuntu-24.04
     # E2E is part of the full (push/PR) and release gates, but not the
     # pages gate. Gating the whole job (not just its steps) means the
     # `pages` profile never even spins up a runner for it.
