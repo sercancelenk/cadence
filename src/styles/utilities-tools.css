@@ -469,6 +469,12 @@
   outline: none;
 }
 
+/* The input draws no ring of its own, so the field around it does. */
+.utility-saved__search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
 .utility-saved__sort {
   appearance: none;
   border: 1px solid var(--border);

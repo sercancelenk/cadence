@@ -1476,44 +1476,6 @@
     font-size: 16px !important;
   }
 
-  /* Topbar layout cleanup for narrow phones. */
-  .topbar {
-    height: auto;
-    padding: 8px 12px;
-    gap: 6px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  .topbar__crumb {
-    font-size: 14px;
-    flex: 1 1 auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .topbar__center {
-    order: 3;
-    width: 100%;
-    flex: 1 1 100%;
-    justify-content: flex-start;
-    gap: 6px;
-  }
-
-  .team-switcher {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .team-switcher__name {
-    font-size: 13px;
-  }
-
-  .topbar__status {
-    flex-shrink: 0;
-  }
-
   /* Profile redesign card: stack avatar above text on phones */
   .profile-card__top {
     align-items: center;

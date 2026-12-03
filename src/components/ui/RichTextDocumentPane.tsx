@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import type { Editor } from '@tiptap/react';
+import { CopyContentButton, type CopyContentPayload } from './CopyContentButton';
+import { buildWholeDocClipboardPayload } from '../../lib/richTextClipboard';
 import { RichTextEditor } from './RichTextEditor';
 import type { AiEditorTarget } from '../../lib/ai/editorTarget';
 import type { RichTextPayload } from '../../lib/richText';
@@ -28,6 +31,8 @@ export type RichTextDocumentPaneProps = {
   /** Opt-in AI actions in the slash menu and the selection bubble (notes only). */
   aiEnabled?: boolean;
   onAiAction?: (actionId: string, text: string, target: AiEditorTarget) => void;
+  /** Opt-in hover "Copy content" button (whole document, html + plain). Notes and Utilities → Document. */
+  copyContent?: boolean;
 };
 
 const EDITABLE_CHROME_HINT =
@@ -55,8 +60,32 @@ export function RichTextDocumentPane({
   onCreateTaskFromSelection,
   aiEnabled,
   onAiAction,
+  copyContent = false,
 }: RichTextDocumentPaneProps) {
   const [toolbarMountEl, setToolbarMountEl] = useState<HTMLElement | null>(null);
+  const [liveEditor, setLiveEditor] = useState<Editor | null>(null);
+  const [hasContent, setHasContent] = useState(false);
+
+  useEffect(() => {
+    if (!liveEditor) {
+      setHasContent(false);
+      return;
+    }
+    const sync = () => setHasContent(editable && !liveEditor.isEmpty);
+    sync();
+    // `transaction`, not `update`: content replaced from props (sync, version restore) goes through
+    // setContent(…, false), which emits no `update`. Same-value setState bails out, so no extra renders.
+    liveEditor.on('transaction', sync);
+    return () => {
+      liveEditor.off('transaction', sync);
+    };
+  }, [liveEditor, editable]);
+
+  const getCopyPayload = useCallback((): CopyContentPayload | null => {
+    if (!liveEditor || liveEditor.isEmpty) return null;
+    const payload = buildWholeDocClipboardPayload(liveEditor.view);
+    return payload ? { text: payload.plain, html: payload.html } : null;
+  }, [liveEditor]);
 
   useEffect(() => {
     if (!editable) setToolbarMountEl(null);
@@ -79,6 +108,7 @@ export function RichTextDocumentPane({
           <div ref={setToolbarMountEl} className="rich-doc-pane__toolbar-host" />
         ) : null}
       </div>
+      <div className={`rich-doc-pane__surface-wrap${copyContent ? ' copy-surface' : ''}`}>
       <div
         className={`rich-doc-pane__surface${editable ? '' : ' rich-doc-pane__surface--preview'}`}
       >
@@ -99,7 +129,12 @@ export function RichTextDocumentPane({
           onCreateTaskFromSelection={onCreateTaskFromSelection}
           aiEnabled={aiEnabled}
           onAiAction={onAiAction}
+          onEditorReady={copyContent ? setLiveEditor : undefined}
         />
+      </div>
+      {copyContent ? (
+        <CopyContentButton hasContent={hasContent} getPayload={getCopyPayload} />
+      ) : null}
       </div>
     </div>
   );

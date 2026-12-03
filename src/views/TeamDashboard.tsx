@@ -4,6 +4,7 @@ import { IcArrowRight, IcCheck, IcPlus } from '../components/icons';
 import { Button } from '../components/ui/Button';
 import { useAppData } from '../AppDataContext';
 import { PATH_TEAMS } from '../lib/routes';
+import { TEAM_STATUS_OPTIONS } from '../lib/teamStatus';
 import { distinctCategoriesForTeam, SUGGESTED_CATEGORIES } from '../lib/categories';
 import { formatShort, isPast } from '../lib/datetime';
 import { kindLabel } from '../lib/labels';
@@ -20,7 +21,7 @@ import {
   type MemberSort,
   type TeamMemberRole,
 } from '../lib/teamMemberSummary';
-import type { Item, ItemKind, Person } from '../model';
+import type { Item, ItemKind, Person, TeamStatus } from '../model';
 import { getSelfPerson, isLeaderPerson, isSelfPerson, isSkipLevelPerson, teamMemberCount } from '../model';
 
 /** Show the search/sort controls only once a roster is big enough to warrant them. */
@@ -55,7 +56,7 @@ function DashSpark({ d }: { d: string }) {
 
 export function TeamDashboard() {
   const { teamId } = useParams();
-  const { data, addItem, toggleItemDone } = useAppData();
+  const { data, addItem, toggleItemDone, updateTeam } = useAppData();
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
   const [personId, setPersonId] = useState('');
@@ -103,9 +104,24 @@ export function TeamDashboard() {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <h1>{team.name}</h1>
-        <p className="muted">Team overview: tasks, goals and reminders at a glance.</p>
+      <header className="page-head page-head--actions">
+        <div className="page-head__text">
+          <h1>{team.name}</h1>
+          <p className="muted">Team overview: tasks, goals and reminders at a glance.</p>
+        </div>
+        <select
+          className="select select--compact"
+          value={team.status ?? 'active'}
+          onChange={(e) => updateTeam(team.id, { status: e.target.value as TeamStatus })}
+          aria-label="Team status"
+          title="Team status"
+        >
+          {TEAM_STATUS_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
       </header>
 
       <div className="dash-stat-grid" aria-label="Team overview">

@@ -259,8 +259,22 @@ export type RichClipboardPayload = {
 export function buildRichClipboardPayload(view: EditorView): RichClipboardPayload | null {
   const { selection } = view.state;
   if (selection.empty) return null;
+  return buildRichClipboardPayloadFromSlice(view, selection.content());
+}
 
-  const slice = selection.content();
+/**
+ * Payload for the whole document, as a select-all + copy would produce. Read-only: it never touches the
+ * selection, focus or the document.
+ */
+export function buildWholeDocClipboardPayload(view: EditorView): RichClipboardPayload | null {
+  const { doc } = view.state;
+  return buildRichClipboardPayloadFromSlice(view, doc.slice(0, doc.content.size));
+}
+
+function buildRichClipboardPayloadFromSlice(
+  view: EditorView,
+  slice: ReturnType<EditorView['state']['doc']['slice']>,
+): RichClipboardPayload | null {
   if (slice.content.size === 0) return null;
 
   const rawJson = slice.content.toJSON() as RichTextDoc[] | RichTextDoc | null;

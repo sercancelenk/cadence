@@ -22,6 +22,23 @@
   gap: 0.45rem;
 }
 
+/* The fullscreen board covers the shell, and with it the autosave-failure banner. A failed save
+ * must never be invisible, so while the board is fullscreen the banner is pinned over it, at the
+ * bottom so it does not cover the Save / Exit controls at the top, and the board makes room. */
+body:has(.sketch-workspace--fullscreen) .save-error-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 181;
+  background: color-mix(in srgb, var(--danger, #ef4444) 14%, var(--bg));
+  border-top: 1px solid color-mix(in srgb, var(--danger, #ef4444) 35%, transparent);
+  border-bottom: 0;
+}
+body:has(.save-error-banner) .sketch-workspace--fullscreen {
+  padding-bottom: 3.5rem;
+}
+
 /* Keep Save / Unsaved reachable above the immersive board. */
 .utilities-tools-panel--sketch:has(.sketch-workspace--fullscreen) .utility-saved:not(.utility-saved--compact) {
   position: fixed;
@@ -98,14 +115,12 @@
 .main--scroll:has(> .utilities-tools-page--sketch) {
   display: flex;
   flex-direction: column;
-  padding-top: 0;
   min-height: 0;
 }
 
 .utilities-tools-page.utilities-tools-page--sketch {
   flex: 1 0 auto;
   gap: 0.5rem;
-  padding: 8px 16px 12px;
 }
 
 .utilities-tools-page--sketch .utilities-tools-tabs {

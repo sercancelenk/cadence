@@ -13,11 +13,12 @@ describe('where the yellow list folder is used', () => {
     for (const file of [
       'features/home/HomeQuickAccess.tsx',
       'components/CommandPalette.tsx',
-      'components/AppSidebar.tsx',
+      'components/sidebarDestinations.ts',
       'features/notes/NotesSidebar.tsx',
     ]) {
       expect(read(file), file).not.toMatch(/IcFolderGradient/);
       expect(read(file), file).toMatch(/IcFolder\b/);
     }
+    expect(read('components/AppSidebar.tsx')).not.toMatch(/IcFolderGradient/);
   });
 });

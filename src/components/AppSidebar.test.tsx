@@ -46,24 +46,24 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('AppSidebar layout', () => {
-  it('puts Home first, then Workspace, Insights, Utilities, People and Account last', () => {
+  it('puts Home first, then Workspace, Insights, Utilities and People last', () => {
     openAll();
     mount();
     const heads = screen.getAllByRole('button', { expanded: true }).map((b) => b.textContent?.trim());
-    expect(heads).toEqual(['Workspace', 'Insights', 'Utilities', 'People', 'Account']);
+    expect(heads).toEqual(['Workspace', 'Insights', 'Utilities', 'People']);
+    // Profile, Archive and Settings moved to the footer; there is no Account group any more.
+    expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
     expect(linkNames()[0]).toBe('Home');
   });
 
-  it('starts with People and Account folded when nothing was saved', () => {
+  it('starts with every group open when nothing was saved', () => {
     mount('/agenda');
     const state = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-expanded');
-    expect(state('People')).toBe('false');
-    expect(state('Account')).toBe('false');
+    expect(state('People')).toBe('true');
     expect(state('Workspace')).toBe('true');
     expect(state('Insights')).toBe('true');
     expect(state('Utilities')).toBe('true');
-    expect(screen.queryByRole('link', { name: 'Teams' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Teams' })).toBeTruthy();
   });
 
   it('lists the grouped items in order', () => {
@@ -83,9 +83,6 @@ describe('AppSidebar layout', () => {
       'JSON / YAML',
       'Others',
       'Teams',
-      'Profile',
-      'Archive',
-      'Settings',
     ]);
   });
 
@@ -111,7 +108,6 @@ describe('AppSidebar layout', () => {
     expect(screen.queryByRole('button', { name: 'Insights' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Utilities' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Agenda' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy();
   });
 });
 
@@ -123,21 +119,19 @@ describe('AppSidebar collapsible groups', () => {
     fireEvent.click(head);
     expect(head.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('link', { name: 'Sketch' })).toBeNull();
-    expect(JSON.parse(localStorage.getItem(KEY) ?? '[]').sort()).toEqual(['account', 'people', 'utilities']);
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '[]').sort()).toEqual(['utilities']);
     fireEvent.click(head);
     expect(screen.getByRole('link', { name: 'Sketch' })).toBeTruthy();
-    expect(JSON.parse(localStorage.getItem(KEY) ?? '[]').sort()).toEqual(['account', 'people']);
-    // Opening a default-folded group is remembered too.
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '[]')).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'People' }));
-    expect(JSON.parse(localStorage.getItem(KEY) ?? '[]')).toEqual(['account']);
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '[]')).toEqual(['people']);
   });
 
   it('follows the saved state over the defaults', () => {
     localStorage.setItem(KEY, JSON.stringify(['workspace']));
     mount('/utilities/document');
     expect(screen.getByRole('button', { name: 'Workspace' }).getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByRole('button', { name: 'Account' }).getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('link', { name: 'Profile' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Insights' }).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('keeps the group of the current page open even if it was saved as collapsed', () => {
@@ -157,21 +151,21 @@ describe('AppSidebar collapsible groups', () => {
     localStorage.setItem(KEY, '{not json');
     mount('/agenda');
     expect(screen.getByRole('button', { name: 'Utilities' }).getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Account' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'People' }).getAttribute('aria-expanded')).toBe('true');
     cleanup();
     localStorage.setItem(KEY, JSON.stringify({ not: 'a list' }));
     mount('/agenda');
-    expect(screen.getByRole('button', { name: 'People' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'People' }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('button', { name: 'Workspace' }).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('shows every item without headers in the icon-only sidebar, even for collapsed groups', () => {
-    localStorage.setItem(KEY, JSON.stringify(['utilities', 'account']));
+    localStorage.setItem(KEY, JSON.stringify(['utilities', 'people']));
     mount('/agenda', true);
     expect(screen.queryByRole('button', { name: 'Utilities' })).toBeNull();
     // Icon-only links carry no text, so they are found by their tooltip.
     expect(screen.getByTitle('Sketch — whiteboard')).toBeTruthy();
-    expect(screen.getByTitle('Settings')).toBeTruthy();
+    expect(screen.getByTitle('Teams')).toBeTruthy();
   });
 });
 
@@ -218,7 +212,7 @@ describe('AppSidebar AI shortcuts', () => {
     workspace = { ...normalizeData(null), aiSettings: connected };
     openAll();
     mount();
-    expect(heads()).toEqual(['Workspace', 'AI', 'Insights', 'Utilities', 'People', 'Account']);
+    expect(heads()).toEqual(['Workspace', 'AI', 'Insights', 'Utilities', 'People']);
   });
 
   it('opens the tools that need no selection', () => {
@@ -292,7 +286,7 @@ describe('AppSidebar icon colours', () => {
     openAll();
     mount('/teams/t1');
     const icons = [...document.querySelectorAll('.app-sidebar__ic')];
-    expect(icons.length).toBeGreaterThan(15);
+    expect(icons.length).toBeGreaterThan(13);
     const tones = icons.map((el) => el.getAttribute('data-tone'));
     for (const tone of tones) expect(TONES).toContain(tone);
     expect(new Set(tones).size).toBeGreaterThanOrEqual(8);
@@ -325,5 +319,34 @@ describe('AppSidebar AI group icons', () => {
       return svgs[0]!.innerHTML;
     });
     expect(new Set(topic).size).toBe(AI_TOOLS.length);
+  });
+});
+
+describe('AppSidebar and the quick access strip', () => {
+  // The strip lives in the top bar now (TopBar.test.tsx). The sidebar neither draws it nor counts visits.
+  const QA_KEY = 'cadence.sidebar.quickAccess.v1:u1';
+  const today = () => {
+    const d = new Date();
+    return `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  it('does not draw the strip, expanded or as the rail, even with visits on record', () => {
+    localStorage.setItem(QA_KEY, JSON.stringify({ notes: { [today()]: 9 }, todos: { [today()]: 3 } }));
+    mount('/planning');
+    expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull();
+    cleanup();
+    mount('/planning', true);
+    expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull();
+  });
+
+  it('starts with Home: nothing sits above it in the navigation', () => {
+    mount('/planning');
+    expect(document.querySelector('.app-sidebar__nav')!.firstElementChild?.textContent).toMatch(/Home/);
+  });
+
+  it('does not count a visit when the user clicks a sidebar link', () => {
+    mount('/planning');
+    fireEvent.click(screen.getByRole('link', { name: 'Agenda' }));
+    expect(localStorage.getItem(QA_KEY)).toBeNull();
   });
 });

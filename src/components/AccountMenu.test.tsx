@@ -1,0 +1,163 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const account = vi.hoisted(() => ({ logout: vi.fn<() => Promise<void>>() }));
+const flush = vi.hoisted(() => ({ flushPendingSave: vi.fn<() => Promise<void>>() }));
+const session = vi.hoisted(() => ({ pinEnabled: false, lockSession: vi.fn() }));
+
+vi.mock('../AccountContext', () => ({
+  useAccount: () => ({ user: { id: 'u1', email: 'a@example.test' }, logout: account.logout }),
+}));
+const toasts = vi.hoisted(() => ({ showError: vi.fn() }));
+vi.mock('./ui/Toast', () => ({ useToast: () => ({ showError: toasts.showError }) }));
+vi.mock('../AuthContext', () => ({
+  useSession: () => ({ pinEnabled: session.pinEnabled, lockSession: session.lockSession }),
+}));
+vi.mock('../AppDataContext', () => ({
+  useAppDataActions: () => ({ flushPendingSave: flush.flushPendingSave }),
+  useAppDataSelector: <T,>(select: (d: unknown) => T) => select({ profile: { displayName: 'Sam', favoriteTeamIds: [] } }),
+}));
+
+import { AccountMenu } from './AccountMenu';
+
+function renderMenu() {
+  return render(
+    <MemoryRouter initialEntries={['/']}>
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <>
+              <AccountMenu />
+              <Link to="/elsewhere">go elsewhere</Link>
+              <button type="button">outside</button>
+            </>
+          }
+        />
+        <Route path="/elsewhere" element={<><AccountMenu /><p>elsewhere page</p></>} />
+        <Route path="/login" element={<p>login page</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const trigger = () => screen.getByRole('button', { name: 'Account menu' });
+const openMenu = () => fireEvent.click(trigger());
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  account.logout.mockReset();
+  flush.flushPendingSave.mockReset();
+  toasts.showError.mockReset();
+  session.pinEnabled = false;
+  session.lockSession.mockReset();
+});
+
+describe('AccountMenu', () => {
+  it('lists Profile and Sign out, Lock only with a PIN, and leaves Settings to the footer icon', () => {
+    renderMenu();
+    expect(screen.queryByRole('link', { name: /Profile/ })).toBeNull();
+    openMenu();
+    expect(screen.getByRole('link', { name: /Profile/ }).getAttribute('href')).toBe('/profile');
+    expect(screen.queryByRole('link', { name: /settings/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /Sign out/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Lock session/ })).toBeNull();
+    expect(screen.getByText('a@example.test')).toBeTruthy();
+    cleanup();
+    session.pinEnabled = true;
+    renderMenu();
+    openMenu();
+    expect(screen.getByRole('button', { name: /Lock session \(PIN\)/ })).toBeTruthy();
+  });
+
+  it('locks the session with the same handler and closes', () => {
+    session.pinEnabled = true;
+    renderMenu();
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: /Lock session/ }));
+    expect(session.lockSession).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /Sign out/ })).toBeNull();
+  });
+
+  it('exposes its state on the avatar-only trigger', () => {
+    renderMenu();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(trigger().getAttribute('title')).toMatch(/Account menu/);
+    expect(document.querySelector('.account-menu__name')).toBeNull();
+    openMenu();
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    // Disclosure, not an ARIA menu: the panel holds plain links and buttons.
+    expect(trigger().hasAttribute('aria-haspopup')).toBe(false);
+    const panel = document.querySelector('.account-menu__panel') as HTMLElement;
+    expect(trigger().getAttribute('aria-controls')).toBe(panel.id);
+  });
+
+  it('closes on Escape and returns focus to the trigger', () => {
+    renderMenu();
+    openMenu();
+    within(document.querySelector('.account-menu__panel') as HTMLElement).getByRole('link', { name: /Profile/ }).focus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: /Sign out/ })).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('closes on an outside click and when focus leaves the menu', () => {
+    renderMenu();
+    openMenu();
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'outside' }));
+    expect(screen.queryByRole('button', { name: /Sign out/ })).toBeNull();
+    openMenu();
+    const link = screen.getByRole('link', { name: /Profile/ });
+    link.focus();
+    fireEvent.blur(link, { relatedTarget: screen.getByRole('button', { name: 'outside' }) });
+    expect(screen.queryByRole('button', { name: /Sign out/ })).toBeNull();
+  });
+
+  it('closes on a route change', () => {
+    renderMenu();
+    openMenu();
+    fireEvent.click(screen.getByRole('link', { name: 'go elsewhere' }));
+    expect(screen.getByText('elsewhere page')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Sign out/ })).toBeNull();
+  });
+});
+
+describe('AccountMenu sign out', () => {
+  it('stays signed in, without an unhandled rejection, when logout fails to save', async () => {
+    flush.flushPendingSave.mockRejectedValue(new Error('disk full'));
+    account.logout.mockRejectedValue(new Error('disk full'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      renderMenu();
+      openMenu();
+      fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
+      await waitFor(() => expect(consoleError).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 0));
+      expect(account.logout).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText('login page')).toBeNull();
+      expect(toasts.showError).toHaveBeenCalledWith('Not signed out', expect.stringMatching(/still signed in/));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  it('flushes the pending save before logging out, then navigates to login', async () => {
+    const order: string[] = [];
+    flush.flushPendingSave.mockImplementation(async () => {
+      order.push('flush');
+    });
+    account.logout.mockImplementation(async () => {
+      order.push('logout');
+    });
+    renderMenu();
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
+    expect(await screen.findByText('login page')).toBeTruthy();
+    expect(order).toEqual(['flush', 'logout']);
+  });
+});

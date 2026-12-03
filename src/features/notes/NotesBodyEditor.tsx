@@ -134,6 +134,7 @@ export const NotesBodyEditor = memo(function NotesBodyEditor({
         onCreateTaskFromSelection={onCreateTaskFromSelection}
         aiEnabled={aiEnabled}
         onAiAction={onAiAction}
+        copyContent
       />
 
       {onLinkTodo ? (

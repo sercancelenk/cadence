@@ -61,7 +61,7 @@
   --editor-font-family: var(--font);
   --topbar-h: 56px;
   --mobile-tabbar-h: 58px;
-  --sidebar-w: 280px;
+  --sidebar-w: 236px;
   --sidebar-w-collapsed: 72px;
 
   --input-bg: #242424;
@@ -136,9 +136,9 @@
   --text: #121212;
   --muted: #6a6a6a;
 
-  --accent: #9a7b4f;
+  --accent: #8a6b3f;
   --accent-2: #7d6340;
-  --accent-soft: rgba(154, 123, 79, 0.14);
+  --accent-soft: rgba(138, 107, 63, 0.14);
   --accent-contrast: #ffffff;
 
   --danger: #dc2626;
@@ -165,9 +165,9 @@
   --input-bg: #ffffff;
   --input-border: rgba(0, 0, 0, 0.12);
   --input-text: #121212;
-  --input-placeholder: #8a8a8a;
+  --input-placeholder: #767676;
   --input-focus-border: var(--accent);
-  --input-focus-ring: rgba(154, 123, 79, 0.22);
+  --input-focus-ring: rgba(138, 107, 63, 0.22);
 
   --btn-bg-from: #ffffff;
   --btn-bg-to: #f5f5f5;

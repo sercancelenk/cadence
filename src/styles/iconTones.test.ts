@@ -73,3 +73,19 @@ describe('AI mark colour', () => {
     expect(paint).toMatch(/fill:\s*var\(--ai-mark\)/);
   });
 });
+
+describe('light theme contrast', () => {
+  const lightAccent = read(light, '--accent')!;
+
+  it('keeps accent text AA (4.5:1) on white and on the light canvas, and white text on the accent', () => {
+    expect(lightAccent).toBe('#8a6b3f');
+    expect(contrast(lightAccent, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(lightAccent, read(light, '--main-canvas')!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast('#ffffff', lightAccent)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps the placeholder AA (4.5:1) on the white input', () => {
+    expect(read(light, '--input-placeholder')).toBe('#767676');
+    expect(contrast(read(light, '--input-placeholder')!, read(light, '--input-bg')!)).toBeGreaterThanOrEqual(4.5);
+  });
+});

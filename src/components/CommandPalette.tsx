@@ -351,7 +351,7 @@ export function buildCommands(
       id: 'create-quick-add',
       group: 'Create',
       label: 'Open quick add menu',
-      hint: 'Floating + menu',
+      hint: 'Top bar + menu',
       searchText: 'fab create',
       icon: <IcPlus size={16} />,
       run: () => openQuickAddMenu(),

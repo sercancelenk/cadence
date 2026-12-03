@@ -217,6 +217,7 @@ export function UtilitiesDocumentPage() {
         minHeight={420}
         attachmentScope={{ documentKind: 'utility', documentId: tabId }}
         attachmentUserId={attachmentUserId}
+        copyContent
       />
     </div>
   );

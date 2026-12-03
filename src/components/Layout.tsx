@@ -3,8 +3,9 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AppSidebar } from './AppSidebar';
 import { TopBar } from './TopBar';
 import { MobileTabBar } from './MobileTabBar';
-import { QuickAddFab } from './QuickAddFab';
 import { BackToTopFab } from './BackToTopFab';
+import { useNavPreference } from './useNavPreference';
+import { useAccount } from '../AccountContext';
 import { useAppDataActions, usePersistStatus } from '../AppDataContext';
 import { isSaveNowShortcut } from '../lib/saveNowShortcut';
 import { IcAlertTriangle, IcX } from './icons';
@@ -13,18 +14,36 @@ import { isElectronApp } from '../lib/runtime';
 import { ErrorBoundary } from './ErrorBoundary';
 
 const MOBILE_BREAKPOINT = 700;
+/** Below this width the sidebar starts as the icon-only rail, until the user chooses otherwise. */
+const NARROW_BREAKPOINT = 1000;
 
 function detectIsMobile(): boolean {
   if (typeof window === 'undefined') return false;
   return window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`).matches;
 }
 
+function detectIsNarrow(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia(`(max-width: ${NARROW_BREAKPOINT - 1}px)`).matches;
+}
+
 export function Layout() {
   const [isMobile, setIsMobile] = useState<boolean>(detectIsMobile);
+  const [isNarrow, setIsNarrow] = useState<boolean>(detectIsNarrow);
   // On phones we want the user to see content first; the sidebar opens as a
   // slide-in drawer when the hamburger is tapped. On desktop the sidebar is
-  // visible by default and the toggle just switches between full / collapsed.
-  const [navCollapsed, setNavCollapsed] = useState<boolean>(detectIsMobile);
+  // visible by default and the toggle switches between full / collapsed. Narrow
+  // desktop windows start collapsed, but only until the user chooses: an explicit
+  // choice is remembered per user on this device and always wins.
+  const [drawerClosed, setDrawerClosed] = useState<boolean>(true);
+  const { user } = useAccount();
+  const [navPreference, chooseNavCollapsed] = useNavPreference(user?.id ?? '');
+  const desktopCollapsed = navPreference ?? isNarrow;
+  const navCollapsed = isMobile ? drawerClosed : desktopCollapsed;
+  const toggleNav = () => {
+    if (isMobile) setDrawerClosed((c) => !c);
+    else chooseNavCollapsed(!desktopCollapsed);
+  };
   const location = useLocation();
   const { flushPendingSave } = useAppDataActions();
 
@@ -43,35 +62,40 @@ export function Layout() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [flushPendingSave]);
 
-  // Track viewport changes (rotate / resize). When transitioning from desktop
-  // to mobile we collapse, and vice-versa we expand for the desktop default.
+  // Track viewport changes (rotate / resize). Entering the phone layout closes the drawer; the
+  // narrow flag only matters while the user has not chosen a sidebar state.
   useEffect(() => {
-    const mq = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`);
-    const onChange = (e: MediaQueryListEvent) => {
+    const mobileQuery = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`);
+    const narrowQuery = window.matchMedia(`(max-width: ${NARROW_BREAKPOINT - 1}px)`);
+    const onMobileChange = (e: MediaQueryListEvent) => {
       setIsMobile(e.matches);
-      setNavCollapsed(e.matches);
+      setDrawerClosed(true);
     };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    const onNarrowChange = (e: MediaQueryListEvent) => setIsNarrow(e.matches);
+    mobileQuery.addEventListener('change', onMobileChange);
+    narrowQuery.addEventListener('change', onNarrowChange);
+    return () => {
+      mobileQuery.removeEventListener('change', onMobileChange);
+      narrowQuery.removeEventListener('change', onNarrowChange);
+    };
   }, []);
 
   // On mobile, dismiss the drawer whenever the route changes so taps on a
   // sidebar link don't leave the overlay covering the page.
   useEffect(() => {
-    if (isMobile) setNavCollapsed(true);
+    if (isMobile) setDrawerClosed(true);
   }, [location.pathname, isMobile]);
 
   // Lock the body scroll while the mobile drawer is open.
   useEffect(() => {
     if (!isMobile) return;
-    const open = !navCollapsed;
-    document.body.style.overflow = open ? 'hidden' : '';
+    document.body.style.overflow = drawerClosed ? '' : 'hidden';
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isMobile, navCollapsed]);
+  }, [isMobile, drawerClosed]);
 
-  const drawerOpen = isMobile && !navCollapsed;
+  const drawerOpen = isMobile && !drawerClosed;
 
   return (
     <div
@@ -87,7 +111,8 @@ export function Layout() {
     >
       <TopBar
         navCollapsed={navCollapsed}
-        onToggleNav={() => setNavCollapsed((c) => !c)}
+        onToggleNav={toggleNav}
+        mobile={isMobile}
       />
       <SaveErrorBanner />
       <DataIntegrityBanner />
@@ -99,7 +124,7 @@ export function Layout() {
             aria-label="Close navigation"
             title="Close navigation"
             className="app-shell__backdrop"
-            onClick={() => setNavCollapsed(true)}
+            onClick={() => setDrawerClosed(true)}
           />
         ) : null}
         <main className="main main--scroll main--canvas">
@@ -113,9 +138,8 @@ export function Layout() {
         </main>
       </div>
       <BackToTopFab />
-      <QuickAddFab />
       {isMobile ? (
-        <MobileTabBar onToggleMore={() => setNavCollapsed((c) => !c)} moreActive={drawerOpen} />
+        <MobileTabBar onToggleMore={() => setDrawerClosed((c) => !c)} moreActive={drawerOpen} />
       ) : null}
     </div>
   );

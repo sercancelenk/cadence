@@ -1,23 +1,13 @@
 import { memo, useId, useMemo, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useMatch } from 'react-router-dom';
 import {
-  IcArchive,
-  IcCalendar,
   IcChartBar,
   IcChevronDown,
-  IcClock,
   IcFileText,
-  IcBraces,
-  IcFolder,
-  IcHome,
   IcLayoutGrid,
-  IcListTodo,
   IcPencil,
-  IcSettings,
   IcSearch,
-  IcSliders,
   IcSparkles,
-  IcStickyNote,
   IcTarget,
   IcUser,
   IcUsers,
@@ -33,20 +23,11 @@ import { useMobileWeb } from '../lib/runtime';
 import {
   PATH_AGENDA,
   PATH_ANALYTICS,
-  PATH_HOME,
   PATH_NOTES,
   PATH_PLANNING,
-  PATH_PROFILE,
-  PATH_ARCHIVE,
   PATH_SETTINGS,
   PATH_TEAMS,
   PATH_TODOS,
-  PATH_UTILITIES_DOCUMENT,
-  PATH_UTILITIES_STRUCTURED,
-  PATH_UTILITIES_TOOLS,
-  PATH_UTILITIES_TOOLS_ERD,
-  PATH_UTILITIES_TOOLS_SKETCH,
-  PATH_UTILITIES_TOOLS_TIME,
 } from '../lib/routes';
 import {
   teamLeader,
@@ -56,18 +37,14 @@ import {
   teamSkipLevel,
 } from '../lib/teamPaths';
 import { AppSidebarFooter } from './AppSidebarFooter';
+import { sidebarDestination, type SidebarDestinationId, type SidebarTone } from './sidebarDestinations';
 import { useSidebarGroups } from './useSidebarGroups';
 
 const linkCls = ({ isActive }: { isActive: boolean }) => `app-sidebar__link${isActive ? ' app-sidebar__link--active' : ''}`;
 
 const underPath = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
-/** Tool pages that have their own menu item; every other page under /utilities/tools belongs to "Others". */
-const OWN_TOOL_PATHS = [PATH_UTILITIES_TOOLS_TIME, PATH_UTILITIES_TOOLS_ERD, PATH_UTILITIES_TOOLS_SKETCH];
-
-type Tone = 'amber' | 'coral' | 'orange' | 'green' | 'blue' | 'pink' | 'violet' | 'teal' | 'slate' | 'ai';
-
-type NavItemProps = { to: string; label: string; title: string; icon: ReactNode; tone: Tone; collapsed: boolean; end?: boolean; badge?: ReactNode };
+type NavItemProps = { to: string; label: string; title: string; icon: ReactNode; tone: SidebarTone; collapsed: boolean; end?: boolean; badge?: ReactNode };
 
 function NavItem({ to, label, title, icon, tone, collapsed, end, badge }: NavItemProps) {
   return (
@@ -78,6 +55,28 @@ function NavItem({ to, label, title, icon, tone, collapsed, end, badge }: NavIte
       {!collapsed ? <span>{label}</span> : null}
       {!collapsed ? badge : null}
     </NavLink>
+  );
+}
+
+type DestItemProps = { id: SidebarDestinationId; collapsed: boolean; title?: string; badge?: ReactNode };
+
+/** A top-level link, drawn from the shared destination list (icon, tone, route and label live there). */
+function DestItem({ id, collapsed, title, badge }: DestItemProps) {
+  const d = sidebarDestination(id);
+  return <NavItem to={d.to} end={d.end} label={d.label} title={title ?? d.title} icon={<d.Icon size={16} />} tone={d.tone} collapsed={collapsed} badge={badge} />;
+}
+
+/** A plain Link: NavLink would also mark "Others" current on the Time, ER and Sketch pages. */
+function OthersLink({ collapsed, pathname }: { collapsed: boolean; pathname: string }) {
+  const d = sidebarDestination('others');
+  const active = d.matches(pathname);
+  return (
+    <Link to={d.to} className={linkCls({ isActive: active })} aria-current={active ? 'page' : undefined} title={d.title}>
+      <span className="app-sidebar__ic" data-tone={d.tone}>
+        <d.Icon size={16} />
+      </span>
+      {!collapsed ? <span>{d.label}</span> : null}
+    </Link>
   );
 }
 
@@ -142,7 +141,9 @@ function SidebarGroup({ id, label, containsActive, iconOnly, isCollapsed, onTogg
   );
 }
 
-type Props = { collapsed: boolean };
+type Props = {
+  collapsed: boolean;
+};
 
 /**
  * `memo` because the sidebar sits next to the editor in the app shell: without
@@ -225,12 +226,12 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
       </div>
 
       <nav className="app-sidebar__nav">
-        {/* Home stays first and ungrouped. After it come the day-to-day Workspace, Insights and
-            Utilities, then People and Account, which start folded. Each group folds away; the
-            one holding the current page never does. */}
+        {/* Home stays first and ungrouped. After it come the day-to-day Workspace, Insights and Utilities, then People, which
+            starts folded. Each group folds away; the one holding the current page never does.
+            Profile, Archive and Settings live in the footer. */}
         {!mobileWeb ? (
           <div className="app-sidebar__section">
-            <NavItem to={PATH_HOME} end label="Home" title="Home" icon={<IcHome size={18} />} tone="amber" collapsed={collapsed} />
+            <DestItem id="home" collapsed={collapsed} />
           </div>
         ) : null}
 
@@ -242,18 +243,16 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
           isCollapsed={collapsedGroups.has('workspace')}
           onToggle={toggle}
         >
-          <NavItem to={PATH_AGENDA} label="Agenda" title="Agenda" icon={<IcCalendar size={18} />} tone="coral" collapsed={collapsed} />
-          <NavItem to={PATH_PLANNING} label="Planning" title="Planning — personal Eisenhower matrix" icon={<IcTarget size={18} />} tone="orange" collapsed={collapsed} />
-          <NavItem
-            to={PATH_TODOS}
-            label="To-dos"
+          <DestItem id="agenda" collapsed={collapsed} />
+          <DestItem id="planning" collapsed={collapsed} />
+          <DestItem
+            id="todos"
+            collapsed={collapsed}
             title={
               todoSummary.allArchived
                 ? `To-dos — all ${todoSummary.archivedGroups} lists archived (${todoSummary.openTodos} open todos hidden)`
                 : `To-dos — ${todoSummary.openTodos} open`
             }
-            icon={<IcListTodo size={18} />}
-            tone="green" collapsed={collapsed}
             badge={
               todoSummary.openTodos > 0 || todoSummary.allArchived ? (
                 <span
@@ -269,16 +268,14 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
               ) : null
             }
           />
-          <NavItem
-            to={PATH_NOTES}
-            label="Notes"
+          <DestItem
+            id="notes"
+            collapsed={collapsed}
             title={
               notesSummary.locked > 0
                 ? `Notes — ${notesSummary.total} total (${notesSummary.locked} locked)`
                 : `Notes — ${notesSummary.total} total`
             }
-            icon={<IcStickyNote size={18} />}
-            tone="blue" collapsed={collapsed}
             badge={notesSummary.total > 0 ? <span className="app-sidebar__badge">{notesSummary.total}</span> : null}
           />
         </SidebarGroup>
@@ -320,7 +317,7 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
             isCollapsed={collapsedGroups.has('insights')}
             onToggle={toggle}
           >
-            <NavItem to={PATH_ANALYTICS} label="Analytics" title="Analytics" icon={<IcChartBar size={18} />} tone="pink" collapsed={collapsed} />
+            <DestItem id="analytics" collapsed={collapsed} />
           </SidebarGroup>
         ) : null}
 
@@ -333,29 +330,13 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
             isCollapsed={collapsedGroups.has('utilities')}
             onToggle={toggle}
           >
-            <NavItem to={PATH_UTILITIES_DOCUMENT} label="Document" title="Document — scratch pad" icon={<IcFileText size={18} />} tone="blue" collapsed={collapsed} />
-            <NavItem to={PATH_UTILITIES_TOOLS_SKETCH} label="Sketch" title="Sketch — whiteboard" icon={<IcPencil size={18} />} tone="violet" collapsed={collapsed} />
-            <NavItem to={PATH_UTILITIES_TOOLS_TIME} label="Time" title="Time — durations, epoch, cron" icon={<IcClock size={18} />} tone="teal" collapsed={collapsed} />
-            <NavItem to={PATH_UTILITIES_TOOLS_ERD} label="ER diagram" title="ER diagram" icon={<IcLayoutGrid size={18} />} tone="green" collapsed={collapsed} />
-            <NavItem to={PATH_UTILITIES_STRUCTURED} label="JSON / YAML" title="JSON / YAML editor" icon={<IcBraces size={18} />} tone="amber" collapsed={collapsed} />
+            <DestItem id="document" collapsed={collapsed} />
+            <DestItem id="sketch" collapsed={collapsed} />
+            <DestItem id="time" collapsed={collapsed} />
+            <DestItem id="erd" collapsed={collapsed} />
+            <DestItem id="structured" collapsed={collapsed} />
             {/* A plain Link: NavLink would also mark "Others" current on the Time, ER and Sketch pages. */}
-            <Link
-              to={PATH_UTILITIES_TOOLS}
-              className={linkCls({
-                isActive: underPath(pathname, PATH_UTILITIES_TOOLS) && !OWN_TOOL_PATHS.some((p) => underPath(pathname, p)),
-              })}
-              aria-current={
-                underPath(pathname, PATH_UTILITIES_TOOLS) && !OWN_TOOL_PATHS.some((p) => underPath(pathname, p))
-                  ? 'page'
-                  : undefined
-              }
-              title="Other developer tools — encode, hash, text, codegen"
-            >
-              <span className="app-sidebar__ic" data-tone="slate">
-                <IcSliders size={18} />
-              </span>
-              {!collapsed ? <span>Others</span> : null}
-            </Link>
+            <OthersLink collapsed={collapsed} pathname={pathname} />
           </SidebarGroup>
         ) : null}
 
@@ -368,7 +349,7 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
             isCollapsed={collapsedGroups.has('people')}
             onToggle={toggle}
           >
-            <NavItem to={PATH_TEAMS} end label="Teams" title="Teams" icon={<IcFolder size={18} />} tone="violet" collapsed={collapsed} />
+            <DestItem id="teams" collapsed={collapsed} />
             {teamId && team ? (
               <div className="app-sidebar__team">
                 {!collapsed ? <div className="app-sidebar__team-name">{team.name}</div> : null}
@@ -382,18 +363,6 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
           </SidebarGroup>
         ) : null}
 
-        <SidebarGroup
-          id="account"
-          label="Account"
-          containsActive={[PATH_PROFILE, PATH_ARCHIVE, PATH_SETTINGS].some((p) => underPath(pathname, p))}
-          iconOnly={collapsed}
-          isCollapsed={collapsedGroups.has('account')}
-          onToggle={toggle}
-        >
-          <NavItem to={PATH_PROFILE} label="Profile" title="Profile" icon={<IcUser size={18} />} tone="teal" collapsed={collapsed} />
-          <NavItem to={PATH_ARCHIVE} label="Archive" title="Archive" icon={<IcArchive size={18} />} tone="slate" collapsed={collapsed} />
-          <NavItem to={PATH_SETTINGS} label="Settings" title="Settings" icon={<IcSettings size={18} />} tone="slate" collapsed={collapsed} />
-        </SidebarGroup>
       </nav>
 
       <AppSidebarFooter collapsed={collapsed} />

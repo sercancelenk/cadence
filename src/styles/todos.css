@@ -149,7 +149,7 @@
 .todos-section__title:focus {
   outline: none;
   background: var(--tp-hover);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .todos-section__menu {
@@ -505,7 +505,10 @@
 .todos-row__chip-menu-item:hover,
 .todos-row__chip-menu-item:focus-visible {
   background: var(--tp-hover);
-  outline: none;
+}
+
+.todos-row__chip-menu-item:focus-visible {
+  outline-offset: -2px;
 }
 
 .todos-row__chip-menu-item.is-active {

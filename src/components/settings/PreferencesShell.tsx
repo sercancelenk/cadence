@@ -80,7 +80,7 @@ export function PreferencesShell({
   const activePanel = panelById.get(activeId);
 
   return (
-    <div className="page page--wide settings-page preferences-shell">
+    <div className="page page--wide page--tool settings-page preferences-shell">
       <header className="page-head settings-page__head preferences-shell__head">
         <h1>{title}</h1>
         <p className="muted">{lead}</p>

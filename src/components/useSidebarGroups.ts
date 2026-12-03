@@ -6,8 +6,8 @@ export function sidebarGroupsKey(userId: string) {
   return `${LS_COLLAPSED_GROUPS}:${userId}`;
 }
 
-/** Folded until the user opens them; the day-to-day groups start open. */
-const DEFAULT_COLLAPSED = ['people', 'account'];
+/** Every group starts open: Teams is only reachable from the sidebar now that the top bar has no team switcher. */
+const DEFAULT_COLLAPSED: string[] = [];
 
 /** Reads the saved list; nothing saved, or anything unreadable or malformed, means the defaults. */
 function readCollapsed(userId: string): Set<string> {

@@ -105,6 +105,8 @@ export type RichTextEditorProps = {
   /** Which editor this is, so it only offers the actions that fit (default `notes`). */
   aiHost?: AiHost;
   onAiAction?: (actionId: string, text: string, target: AiEditorTarget) => void;
+  /** Hands the live editor to a read-only consumer (e.g. the copy-content button); `null` on teardown. */
+  onEditorReady?: (editor: Editor | null) => void;
 };
 
 function contentKey(
@@ -244,6 +246,7 @@ export function RichTextEditor({
   onAiAction,
   aiHost,
   onAutoFocusHandled,
+  onEditorReady,
 }: RichTextEditorProps) {
   const [editorNotice, setEditorNotice] = useState<string | null>(null);
   const [imageLightbox, setImageLightbox] = useState<ImageLightboxState | null>(null);
@@ -781,6 +784,13 @@ export function RichTextEditor({
   });
 
   editorRef.current = editor;
+
+  const onEditorReadyRef = useRef(onEditorReady);
+  onEditorReadyRef.current = onEditorReady;
+  useEffect(() => {
+    onEditorReadyRef.current?.(editor);
+    return () => onEditorReadyRef.current?.(null);
+  }, [editor]);
 
   useEffect(() => {
     if (!editor) return;

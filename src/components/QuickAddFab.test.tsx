@@ -53,12 +53,24 @@ describe('QuickAddFab on the Sketch route', () => {
   });
   afterEach(() => cleanup());
 
-  it('shows the Sketch shortcut beside "+" off Sketch and hides both on Sketch', () => {
+  it('shows the "+" trigger on every route, Sketch included, and no floating Sketch shortcut', () => {
     renderAt(PATH_TODOS);
-    expect(screen.getByRole('button', { name: 'Open Sketch' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Open Sketch' }));
+    expect(screen.getByRole('button', { name: 'Open quick add menu' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Open Sketch' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /quick add menu/ })).toBeNull();
+    go(PATH_UTILITIES_TOOLS_SKETCH);
+    expect(screen.getByRole('button', { name: 'Open quick add menu' })).toBeTruthy();
+  });
+
+  it('opens its menu from the trigger, offers Add task / Add note, and closes on Escape', () => {
+    renderAt(PATH_TODOS);
+    const trigger = screen.getByRole('button', { name: 'Open quick add menu' });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menu', { name: 'Quick add' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /Add task/ })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /Add note/ })).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'Quick add' })).toBeNull();
   });
 
   it('keeps a task draft when the route moves to and from Sketch with the dialog open', () => {
@@ -111,23 +123,14 @@ describe('QuickAddFab on the Sketch route', () => {
     expect(screen.queryByPlaceholderText('Untitled')).toBeNull();
   });
 
-  it('does not render the Sketch shortcut while a quick-add dialog is open', () => {
-    renderAt(PATH_TODOS);
-    act(() => openQuickAdd('task'));
-    expect(screen.queryByRole('button', { name: 'Open Sketch' })).toBeNull();
-    expect(screen.getByRole('button', { name: /quick add menu/ })).toBeTruthy();
-  });
-
-  it('ignores the menu event on Sketch and does not carry an open menu across it', () => {
+  it('opens the menu from the command-palette event on any route and does not carry it to the next page', () => {
     renderAt(PATH_UTILITIES_TOOLS_SKETCH);
     act(() => openQuickAddMenu());
+    expect(screen.getByRole('menu', { name: 'Quick add' })).toBeTruthy();
     go(PATH_TODOS);
     expect(screen.queryByRole('menu', { name: 'Quick add' })).toBeNull();
 
     act(() => openQuickAddMenu());
     expect(screen.getByRole('menu', { name: 'Quick add' })).toBeTruthy();
-    go(PATH_UTILITIES_TOOLS_SKETCH);
-    go(PATH_TODOS);
-    expect(screen.queryByRole('menu', { name: 'Quick add' })).toBeNull();
   });
 });

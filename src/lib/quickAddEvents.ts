@@ -15,7 +15,7 @@ export function openQuickAdd(mode: QuickAddMode): void {
   );
 }
 
-/** Open the floating + menu (same as clicking the FAB). */
+/** Open the "+" menu in the top bar (same as clicking it). */
 export function openQuickAddMenu(): void {
   window.dispatchEvent(new Event(QUICK_ADD_MENU_EVENT));
 }

@@ -593,6 +593,7 @@ export function NotesPage() {
       onDrop={onDropFiles}
       className={[
         'notes-page',
+        'page--bleed',
         selected ? 'notes-page--mobile-detail' : 'notes-page--mobile-list',
         sidebarCollapsed ? 'notes-page--sidebar-collapsed' : '',
       ]

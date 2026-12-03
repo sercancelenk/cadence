@@ -14,6 +14,7 @@ function css(name: string): string {
 }
 
 const sheet = css('./settings-structure.css');
+const base = css('./base.css');
 
 describe('settings preferences shell layout', () => {
   it('makes main a non-scrolling flex column when the shell is mounted', () => {
@@ -27,7 +28,9 @@ describe('settings preferences shell layout', () => {
 
   it('overrides reading-page padding on the fill-height shell', () => {
     const rule = sheet.match(/\.preferences-shell\.page\s*\{[^}]*\}/)?.[0] ?? '';
-    expect(rule).toMatch(/padding:\s*12px 16px 16px/);
+    // The padding comes from the shared `.page--tool` modifier, not from an ad-hoc override here.
+    expect(rule).not.toMatch(/padding:/);
+    expect(base.match(/\.page--tool\s*\{[^}]*\}/)?.[0]).toMatch(/padding:\s*12px 16px 16px/);
     expect(rule).not.toMatch(/40px/);
     expect(rule).toMatch(/overflow:\s*hidden/);
     expect(rule).toMatch(/flex:\s*1 1 0/);

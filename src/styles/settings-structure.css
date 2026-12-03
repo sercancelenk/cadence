@@ -31,7 +31,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding-top: 0;
   min-height: 0;
 }
 
@@ -41,8 +40,7 @@
   height: auto;
   width: 100%;
   max-width: none;
-  /* Tight chrome padding — the old 40/48 `.page` values starved the frame. */
-  padding: 12px 16px 16px;
+  /* Padding comes from `.page--tool`: tight chrome, the plain `.page` values would starve the frame. */
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -51,10 +49,6 @@
 .preferences-shell__head {
   margin-bottom: 10px;
   flex-shrink: 0;
-}
-
-.preferences-shell__head h1 {
-  font-size: 1.35rem;
 }
 
 .preferences-shell {

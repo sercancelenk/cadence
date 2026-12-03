@@ -31,7 +31,7 @@ export function UtilitiesToolsLayout() {
   // The tab row stays because it is the navigation between tools.
   const onSketch = pathname.startsWith(PATH_UTILITIES_TOOLS_SKETCH);
   return (
-    <div className={`page page--wide utilities-tools-page${onSketch ? ' utilities-tools-page--sketch' : ''}`}>
+    <div className={`page page--wide utilities-tools-page${onSketch ? ' page--tool utilities-tools-page--sketch' : ''}`}>
       {onSketch ? null : (
         <header className="utilities-doc-page__head">
           <div>

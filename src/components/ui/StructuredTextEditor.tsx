@@ -36,6 +36,8 @@ import {
   type StructuredTextValidation,
   type StructuredTextFormatResult,
 } from '../../lib/structuredText';
+import { copyText } from '../../lib/clipboard';
+import { CopyContentButton } from './CopyContentButton';
 import { useDebouncedEmit } from '../../hooks/useDebouncedEmit';
 import { useEphemeralNotice } from '../../hooks/useEphemeralNotice';
 
@@ -94,8 +96,11 @@ export function StructuredTextEditor({
     validateStructuredText(value, language),
   );
 
+  const [hasText, setHasText] = useState(value.trim().length > 0);
+
   const pushValidation = useCallback((text: string, lang: StructuredTextLanguage) => {
     const next = validateStructuredText(text, lang);
+    setHasText(text.trim().length > 0);
     setValidation(next);
     onValidationChangeRef.current?.(next);
     return next;
@@ -270,14 +275,11 @@ export function StructuredTextEditor({
     value,
   ]);
 
+  const readText = useCallback(() => viewRef.current?.state.doc.toString() ?? value, [value]);
+
   const copyAll = async () => {
-    const text = viewRef.current?.state.doc.toString() ?? value;
-    try {
-      await navigator.clipboard.writeText(text);
-      showNotice('Copied to clipboard');
-    } catch {
-      showNotice('Could not copy');
-    }
+    const ok = await copyText(readText());
+    showNotice(ok ? 'Copied to clipboard' : 'Could not copy');
   };
 
   const statusLabel = validation.valid
@@ -391,15 +393,24 @@ export function StructuredTextEditor({
           {notice}
         </div>
       ) : null}
-      <div
-        ref={hostRef}
-        className="structured-text-editor__host"
-        style={
-          minHeight > 0
-            ? ({ ['--structured-text-min-height' as string]: `${minHeight}px` } as CSSProperties)
-            : undefined
-        }
-      />
+      <div className="structured-text-editor__surface copy-surface">
+        <div
+          ref={hostRef}
+          className="structured-text-editor__host"
+          style={
+            minHeight > 0
+              ? ({ ['--structured-text-min-height' as string]: `${minHeight}px` } as CSSProperties)
+              : undefined
+          }
+        />
+        <CopyContentButton
+          hasContent={hasText}
+          getPayload={() => {
+            const text = readText();
+            return text ? { text } : null;
+          }}
+        />
+      </div>
     </div>
   );
 }

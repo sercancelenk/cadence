@@ -113,7 +113,7 @@ export function UtilitiesStructuredPage() {
 
   if (!activeTab) {
     return (
-      <div className="page page--wide utilities-structured-page">
+      <div className="page page--wide page--tool utilities-structured-page">
         <p className="muted">Preparing editor…</p>
       </div>
     );
@@ -181,7 +181,7 @@ export function UtilitiesStructuredPage() {
   };
 
   return (
-    <div className="page page--wide utilities-structured-page">
+    <div className="page page--wide page--tool utilities-structured-page">
       <header className="utilities-doc-page__head">
         <div>
           <div className="utilities-doc-page__title-row">
