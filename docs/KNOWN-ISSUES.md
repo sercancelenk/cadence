@@ -1,0 +1,19 @@
+# Known minor issues
+
+Accepted, low-severity findings that are not scheduled. None of them loses saved data. Add the date and where it was
+found; remove an entry when it is fixed.
+
+| # | Area | Issue | Since | Notes |
+|---|---|---|---|---|
+| K1 | Sketch | Unsaved edits are dropped without a warning when you move to another page inside the app. Closing the window and switching to another sketch do warn. | before 2026.12 | The app uses `BrowserRouter` / `HashRouter`, which cannot block navigation (`useBlocker` needs a data router). A fix means either intercepting in-app navigation or keeping an unsaved draft across navigation. |
+| K2 | Notes / Document | The hover "Copy content" button can cover the far right end of a very long first line. It disappears when the pointer leaves the content. | 2026-12-04 | Accepted by the owner. |
+| K3 | Phone width (web/PWA) | Page titles are 28px (were 22px) since the page title has a single definition. | 2026-12-03 | Phone layout is out of scope for now. |
+| K4 | Phone width (web/PWA) | Two save-status indicators with `role="status"` exist (top bar and closed drawer); a screen reader may announce a save twice. | 2026-12-03 | Proposed fix: render the drawer copy without `role="status"` on phone. |
+| K5 | Account menu | In Safari (web only), clicking the avatar while focus is inside the open menu closes and reopens it. Electron (Chromium) is not affected. | 2026-12-03 | |
+| K6 | Account menu / command palette | With the command palette open over an open account menu, one Escape closes both. | 2026-12-03 | |
+
+## Not verified yet
+
+- The compact shell, top bar, sidebar footer and copy button in a packaged Electron window and on Windows.
+- A real autosave failure while the Sketch board is fullscreen (checked with an injected banner only).
+- Screen readers.

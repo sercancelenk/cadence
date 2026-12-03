@@ -35,8 +35,9 @@ body:has(.sketch-workspace--fullscreen) .save-error-banner {
   border-top: 1px solid color-mix(in srgb, var(--danger, #ef4444) 35%, transparent);
   border-bottom: 0;
 }
+/* 5rem clears the banner even when its text wraps to three lines (76px at a 720px window). */
 body:has(.save-error-banner) .sketch-workspace--fullscreen {
-  padding-bottom: 3.5rem;
+  padding-bottom: 5rem;
 }
 
 /* Keep Save / Unsaved reachable above the immersive board. */
