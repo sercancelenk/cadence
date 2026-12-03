@@ -47,6 +47,36 @@ new thing must exist in every fixture from now on) for anything new that older d
 - **The fixtures were made with a stubbed Electron**, so they prove the data layer, not the window, menus or packaging.
   Packaging is checked by the beta release (`docs/RELEASING.md`).
 
+## What the permanent floor costs, and what to do when it grows
+
+Decided 2026-12-03 by the owner: the floor stays at 2026.10.82 and every later release stays in the window.
+
+Measured that day with four releases in the list:
+
+- Repository: one fixture is about 160 KB and 40 files. Fifty releases a year is about 8 MB.
+- Time: `npx vitest run electron/compat` takes seconds. `npm run compat:downgrade:all` takes about a minute per
+  release, so it is the part that grows.
+
+How to keep it cheap, in this order. Steps 1 and 2 are how we work today; steps 3 and 4 loosen the promise and need an
+explicit decision by the owner each time.
+
+1. **List stable releases only.** A beta and the stable built from the same commit are one entry (2026.10.85-beta.1
+   and 2026.10.86). Betas that never became stable are not added.
+2. **Run the slow check before a release, not on every change.** The fixture tests run with every test run;
+   `npm run compat:downgrade:all` is a release step.
+3. **When the list passes about 15 releases, narrow the rollback check, never the upgrade check.** The two directions
+   are not worth the same:
+   - Upgrade (old data opened by the new build) is the path every user takes. Every listed release keeps its fixture
+     and its test for good.
+   - Rollback (new data opened by an old build) is rare. It can be limited to the floor, the newest two or three
+     releases and every release that changed a stored format; the releases in between carry the same code and add no
+     information.
+4. **Moving the floor is the last resort**, only if supporting an old release blocks a feature. It needs its own
+   design: the app must refuse a direct upgrade from below the new floor and send the user through an intermediate
+   release.
+
+When the list reaches 15 entries, raise step 3 with the owner.
+
 ## Releases in the window now
 
 `electron/compat/releases.json` is the list. Checked against the published GitHub releases on 2026-12-03:
