@@ -1,8 +1,10 @@
 {
-  "_comment": "The releases whose data the current build must open without loss (see docs/COMPATIBILITY.md). One fixture per entry, built from the commit that was released with scripts/compat/make-fixture.mjs. When you cut a release, add it, drop the oldest, and rebuild the fixtures.",
+  "_comment": "Every release from the support floor (2026.10.82) onward: the current build must open the data each of them wrote without loss, and each of them must open the current build's data without losing notes, tasks, teams or images (docs/COMPATIBILITY.md). One fixture per entry, built from the commit that was released with scripts/compat/make-fixture.mjs. When you cut a release, ADD it. Never remove an entry: the floor only moves by an explicit owner decision.",
+  "floor": "2026.10.82",
   "supported": [
-    { "label": "v2026.10.86", "ref": "bfd6205", "note": "release 2026.10.86, latest stable (N-1); 2026.10.85-beta.1 is the same commit" },
-    { "label": "v-prev", "ref": "c193aec", "note": "release 2026.10.84 (N-2)" },
-    { "label": "v-prev2", "ref": "00156ac", "note": "release 2026.10.82; outside the two-release window, kept as an extra check" }
+    { "label": "v2026.10.86", "ref": "bfd6205", "note": "release 2026.10.86 (2026.10.85-beta.1 is the same commit)" },
+    { "label": "v2026.10.84", "ref": "c193aec", "note": "release 2026.10.84" },
+    { "label": "v2026.10.83", "ref": "a1782f5", "note": "release 2026.10.83" },
+    { "label": "v2026.10.82", "ref": "00156ac", "note": "release 2026.10.82, the support floor" }
   ]
 }

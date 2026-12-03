@@ -15,6 +15,7 @@ rather than per build number.
 ### Release process
 
 - **Beta channel.** *Actions → Release* now asks for a channel. **beta** (the default) publishes a GitHub *pre-release* (version `YYYY.M.<run>-beta.1`, update files `beta-mac.yml` / `beta.yml`) that only installs which are themselves a beta are offered; stable installs never see it, and a beta install moves on to the next stable release automatically. **stable** publishes a normal release as before. Settings → About shows a beta build as e.g. "October 2026 (beta)". See `docs/RELEASING.md`.
+- **Support floor (2026-12-03).** The window is no longer "the last two releases": every release from 2026.10.82 onward stays supported until the owner decides otherwise (`electron/compat/releases.json`, `npm run compat:downgrade:all`).
 - **Support window.** Every change must keep working for data written by the current and the two previous releases: `docs/COMPATIBILITY.md`, frozen data folders made by those releases' own code (`electron/compat/`) opened by the current build in CI, and `npm run compat:downgrade -- <ref>` to see what an older build makes of newer data before a release.
 - `scripts/smoke-packaged.mjs` starts a packaged build against a throwaway data folder (`CADENCE_USER_DATA_DIR`) and checks it comes up.
 

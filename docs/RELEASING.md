@@ -59,5 +59,5 @@ node scripts/smoke-packaged.mjs /tmp/cadence-pack/mac-arm64/Cadence.app/Contents
 
 ## Support window
 
-Every change must keep working for data written by the **current and the two previous** releases. See
+Every change must keep working for data written by the **current release and every release from 2026.10.82 onward**. See
 `docs/COMPATIBILITY.md`.

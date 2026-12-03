@@ -1,6 +1,8 @@
-# Compatibility: the last two releases
+# Compatibility: every release since 2026.10.82
 
-**Rule: every change must keep working for data written by the release being built and the two before it.**
+**Rule: every change must keep working for data written by the release being built and by every release from
+2026.10.82 (the support floor) onward.** The floor does not move forward on its own: a release leaves the window only
+by an explicit decision of the owner.
 Users update when they update (or not for weeks), restore backups from a month ago, and sometimes install an older
 build by hand. None of that may cost them notes, tasks or the images their notes use.
 
@@ -8,9 +10,9 @@ build by hand. None of that may cost them notes, tasks or the images their notes
 
 | | Promise | Checked by |
 |---|---|---|
-| **C1 Upgrade** | Data written by release N-1 or N-2 opens in this build with every note, task, team, image and note-history revision, its PIN and recovery codes still work, and a password change, a reset and a restore of its old snapshots lose nothing. | `electron/compat/compat.test.ts` (runs in CI with every other test) against frozen data folders made by those releases' own code |
-| **C2 Rollback** | If someone opens this build's data with N-1 or N-2, notes, tasks, teams and the images notes use are intact. What the older build cannot understand (new files, sealed history) may be invisible to it; our code never deletes it. Anything an older build would actively destroy is written down under "Known gaps" and weighed before shipping. | `node scripts/compat/downgrade-check.mjs <older-ref>` before each release |
-| **C3 Backups** | Backup files written by this build open in N-1/N-2 where they can (a `.zip` is read by the older reader; extra folders are ignored), and this build opens every backup format those releases wrote (folder, JSON, ZIP). | `compat.test.ts` (folder and JSON of each release), `src/lib/backupBundle/*.test.ts` |
+| **C1 Upgrade** | Data written by any supported release opens in this build with every note, task, team, image and note-history revision, its PIN and recovery codes still work, and a password change, a reset and a restore of its old snapshots lose nothing. | `electron/compat/compat.test.ts` (runs in CI with every other test) against frozen data folders made by those releases' own code |
+| **C2 Rollback** | If someone opens this build's data with any supported release, notes, tasks, teams and the images notes use are intact. What the older build cannot understand (new files, sealed history) may be invisible to it; our code never deletes it. Anything an older build would actively destroy is written down under "Known gaps" and weighed before shipping. | `npm run compat:downgrade:all` before each release (runs `downgrade-check.mjs` for every listed release) |
+| **C3 Backups** | Backup files written by this build open in every supported release where they can (a `.zip` is read by the older reader; extra folders are ignored), and this build opens every backup format those releases wrote (folder, JSON, ZIP). | `compat.test.ts` (folder and JSON of each release), `src/lib/backupBundle/*.test.ts` |
 | **C4 Formats grow** | New data is a new file or a new optional field; nothing is renamed or removed; unknown files and fields are left alone. | review + `docs/BACKUP-RECOVERY-STANDARD.md` B9 |
 
 Breaking any of these needs a tested migration, a note in `CHANGELOG.md` and **an explicit decision by the owner**.
@@ -24,10 +26,10 @@ codes, two snapshots, a full backup folder and a JSON export), plus what it must
 
 ### When you cut a release
 
-1. Add the release you just shipped to `releases.json`, drop the oldest entry, delete its fixture folder.
+1. Add the release you just shipped to `releases.json`. Do not drop older entries or their fixture folders.
 2. Build its fixture **from the commit that was released**, not from the working tree:
    `node scripts/compat/make-fixture.mjs <label> <git-ref-or-sha>`
-3. Run `node scripts/compat/downgrade-check.mjs <ref>` for N-1 and N-2 and read the output: notes, tasks, teams and
+3. Run `node scripts/compat/downgrade-check.mjs <ref>` for every entry in `releases.json` and read the output: notes, tasks, teams and
    images must be identical; the history line is information.
 4. Run the whole suite. If a fixture test fails, the change is wrong, not the fixture.
 
@@ -47,5 +49,13 @@ new thing must exist in every fixture from now on) for anything new that older d
 
 ## Releases in the window now
 
-See `electron/compat/releases.json`. `v-prev2` was chosen as the commit before the AI/backup-retention work; **confirm
-it against the real release history** and rebuild if it is wrong.
+`electron/compat/releases.json` is the list. Checked against the published GitHub releases on 2026-12-03:
+
+| Release | Commit |
+|---|---|
+| 2026.10.86 (and 2026.10.85-beta.1) | `bfd6205` |
+| 2026.10.84 | `c193aec` |
+| 2026.10.83 | `a1782f5` |
+| 2026.10.82 (support floor) | `00156ac` |
+
+Releases before 2026.10.82 (the `v0.2.x` series) are outside the window.

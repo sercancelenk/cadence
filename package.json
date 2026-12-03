@@ -25,6 +25,7 @@
     "release:validate": "node scripts/validate-release-config.mjs",
     "compat": "vitest run electron/compat",
     "compat:downgrade": "node scripts/compat/downgrade-check.mjs",
+    "compat:downgrade:all": "node scripts/compat/downgrade-all.mjs",
     "icons": "node scripts/generate-pwa-icons.mjs",
     "check:env": "node scripts/check-env.mjs",
     "typecheck": "tsc --noEmit",

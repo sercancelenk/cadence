@@ -108,8 +108,9 @@ function wholeWorkspaceMatches(got: Awaited<ReturnType<typeof snapshotOf>>, e: E
 }
 
 describe('there is a fixture for every supported release', () => {
-  it('lists at least the previous two releases and each has its data', () => {
-    expect(labels.length).toBeGreaterThanOrEqual(2);
+  it('lists every release since the support floor and each has its data', () => {
+    // The support floor is permanent (docs/COMPATIBILITY.md): releases are added to the list, never dropped.
+    for (const release of ['v2026.10.82', 'v2026.10.83', 'v2026.10.84', 'v2026.10.86']) expect(labels).toContain(release);
     for (const label of labels) {
       for (const file of ['expected.json', 'meta.json']) expect(fs.existsSync(path.join(FIXTURES, label, file)), `${label}/${file}`).toBe(true);
       expect(fs.existsSync(path.join(FIXTURES, label, 'userData'))).toBe(true);

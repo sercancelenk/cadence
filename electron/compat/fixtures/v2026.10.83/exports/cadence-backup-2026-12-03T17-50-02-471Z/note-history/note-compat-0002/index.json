@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "noteId": "note-compat-0002",
+  "revisions": [
+    {
+      "id": "90966663-a227-452d-9416-aca3604b8bc5",
+      "noteId": "note-compat-0002",
+      "createdAt": "2026-12-03T17:50:02.308Z",
+      "trigger": "manual",
+      "title": "Image note v1",
+      "summary": "Image note v1 summary",
+      "locked": false
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "noteId": "note-compat-0003",
+  "revisions": [
+    {
+      "id": "36728d90-3912-4e9b-bba8-5d206b448041",
+      "noteId": "note-compat-0003",
+      "createdAt": "2026-12-03T17:50:02.334Z",
+      "trigger": "manual",
+      "title": "February v1",
+      "summary": "February v1 summary",
+      "locked": false
+    }
+  ]
+}

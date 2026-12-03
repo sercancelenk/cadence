@@ -1,0 +1,11 @@
+{
+  "id": "e5dc04e3-1500-461b-90a8-b7c677ee5176",
+  "noteId": "note-compat-0001",
+  "createdAt": "2026-12-03T17:50:02.248Z",
+  "trigger": "manual",
+  "title": "Plain note v1",
+  "summary": "Plain note v1 summary",
+  "locked": false,
+  "body": "first draft",
+  "bodyFormat": "markdown"
+}

@@ -1,0 +1,21 @@
+{
+  "users": [
+    {
+      "id": "17de401e-8986-422c-be92-62a4fba44218",
+      "email": "compat@example.com",
+      "salt": "3045dcf29ae5a439ad31363dd2c60c94",
+      "hash": "6dc29601e540042b8a224bb82204642f4a1f30f4f89bbc69de8c52a43af9acc6c1a25b7d8b453f540210bc4e50564b1d1c31c53580410d0aedfa05a6db7842da",
+      "encSalt": "0ef3a57991ab00296947eed8f3533b29",
+      "rememberMe": true,
+      "createdAt": "2026-12-03T17:50:01.963Z",
+      "recoveryEnvelope": {
+        "v": 1,
+        "kdfSaltB64": "KIzLvv2D/oIKidjUcS3JkA==",
+        "ivB64": "FbVcF15/cZHo/J64",
+        "tagB64": "XVLXv7fWmj53nm/JoGuGNw==",
+        "ctB64": "hCLX/Aj2P7gGj+UkEi8svmR5FcGTI5pc0nyjqftpLzM="
+      },
+      "recoveryConfiguredAt": "2026-12-03T17:50:02.050Z"
+    }
+  ]
+}
