@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UtilityDocumentTab } from '../core/model';
+import { registerBeforeFlushHook } from '../lib/pendingSaveFlush';
 
 const state = vi.hoisted(() => ({
   tabs: [] as UtilityDocumentTab[],
@@ -16,6 +17,9 @@ const actions = vi.hoisted(() => ({
   renameDocumentTab: vi.fn(),
   setActiveDocumentTab: vi.fn(),
   patchDocumentTab: vi.fn(),
+  setDocumentTabArchived: vi.fn((..._args: unknown[]) => true),
+  toastInfo: vi.fn(),
+  toastError: vi.fn(),
   confirm: vi.fn(async () => state.confirmResult),
   moveRequest: vi.fn(),
   fileSave: vi.fn(),
@@ -39,7 +43,7 @@ vi.mock('../components/AIStructureDialog', () => ({
 vi.mock('../AccountContext', () => ({ useAccount: () => ({ user: { id: 'user-1' } }) }));
 vi.mock('../components/ui/ConfirmProvider', () => ({ useConfirm: () => ({ confirm: actions.confirm }) }));
 vi.mock('../features/tools/useToolFileSave', () => ({ useToolFileSave: actions.fileSave }));
-vi.mock('../components/ui/Toast', () => ({ useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn() }) }));
+vi.mock('../components/ui/Toast', () => ({ useToast: () => ({ showSuccess: vi.fn(), showError: actions.toastError, showInfo: actions.toastInfo }) }));
 vi.mock('../features/tools/useMoveTabToNote', () => ({
   useMoveTabToNote: () => ({ request: actions.moveRequest, dialog: null }),
 }));
@@ -63,6 +67,7 @@ describe('UtilitiesDocumentPage', () => {
     state.ai = undefined;
     state.confirmResult = true;
     Object.values(actions).forEach((f) => f.mockClear());
+    actions.setDocumentTabArchived.mockReturnValue(true);
   });
   afterEach(cleanup);
 
@@ -177,5 +182,78 @@ describe('UtilitiesDocumentPage', () => {
     expect(args.active).toBe(true);
     expect(args.getFile()).toMatchObject({ suggestedName: 'a.md', defaultExt: 'md' });
   });
-});
 
+  describe('archived tabs', () => {
+    const archived = (id: string, body = 'hidden body') => tab(id, { body, archived: true, archivedAt: T });
+
+    it('with every tab archived, seeds one fresh tab and never shows or edits an archived one', async () => {
+      state.tabs = [archived('x'), archived('y')];
+      state.active = undefined;
+      const before = JSON.stringify(state.tabs);
+      const { rerender } = render(<UtilitiesDocumentPage />);
+      await waitFor(() => expect(actions.addDocumentTab).toHaveBeenCalledTimes(1));
+      expect(screen.queryByTestId('pane')).toBeNull();
+      expect(screen.queryByRole('tab')).toBeNull();
+
+      // The provider appends the fresh tab after the archived ones.
+      state.tabs = [...state.tabs, tab('fresh')];
+      state.active = 'fresh';
+      rerender(<UtilitiesDocumentPage />);
+      expect(screen.getByTestId('pane').getAttribute('data-key')).toBe('fresh');
+      expect(screen.getAllByRole('tab')).toHaveLength(1);
+
+      (state.paneProps!.onChange as (p: unknown) => void)({ format: 'markdown', markdown: 'typed' });
+      for (const call of actions.patchDocumentTab.mock.calls) expect(call[0]).toBe('fresh');
+      expect(actions.addDocumentTab).toHaveBeenCalledTimes(1);
+      expect(actions.closeDocumentTab).not.toHaveBeenCalled();
+      expect(JSON.stringify(state.tabs.slice(0, 2))).toBe(before);
+    });
+
+    it('does not fall back to an archived tab when the active id points at one', () => {
+      state.tabs = [archived('x'), tab('b', { body: 'visible' })];
+      state.active = 'x';
+      render(<UtilitiesDocumentPage />);
+      expect(screen.getByTestId('pane').getAttribute('data-key')).toBe('b');
+      expect(screen.getAllByRole('tab')).toHaveLength(1);
+      expect(actions.addDocumentTab).not.toHaveBeenCalled();
+    });
+
+    it('exports the visible tab, not an archived one', () => {
+      state.tabs = [archived('x'), tab('b')];
+      state.active = 'x';
+      render(<UtilitiesDocumentPage />);
+      const args = actions.fileSave.mock.calls[actions.fileSave.mock.calls.length - 1]![0] as { getFile: () => { suggestedName: string } | null };
+      expect(args.getFile()?.suggestedName).toBe('b.md');
+    });
+
+    it('archives a tab only after the editor has drained its pending keystrokes', async () => {
+      const order: string[] = [];
+      const off = registerBeforeFlushHook(() => void order.push('flush'), 'editor');
+      actions.setDocumentTabArchived.mockImplementation(() => {
+        order.push('archive');
+        return true;
+      });
+      render(<UtilitiesDocumentPage />);
+      fireEvent.click(screen.getByRole('button', { name: 'Archive a' }));
+      await waitFor(() => expect(actions.setDocumentTabArchived).toHaveBeenCalledWith('a', true));
+      expect(order).toEqual(['flush', 'archive']);
+      expect(actions.closeDocumentTab).not.toHaveBeenCalled();
+      off();
+    });
+
+    it('toasts "Archived" when the change was applied', async () => {
+      render(<UtilitiesDocumentPage />);
+      fireEvent.click(screen.getByRole('button', { name: 'Archive a' }));
+      await waitFor(() => expect(actions.toastInfo).toHaveBeenCalledWith('Archived', 'a'));
+      expect(actions.toastError).not.toHaveBeenCalled();
+    });
+
+    it('shows an error and no success toast when saving is blocked', async () => {
+      actions.setDocumentTabArchived.mockReturnValue(false);
+      render(<UtilitiesDocumentPage />);
+      fireEvent.click(screen.getByRole('button', { name: 'Archive a' }));
+      await waitFor(() => expect(actions.toastError).toHaveBeenCalledWith('Could not archive', expect.stringMatching(/not being saved/)));
+      expect(actions.toastInfo).not.toHaveBeenCalled();
+    });
+  });
+});

@@ -13,6 +13,8 @@ import { UtilityTabStrip } from '../features/tools/UtilityTabStrip';
 import { useMoveTabToNote } from '../features/tools/useMoveTabToNote';
 import { useToolFileSave } from '../features/tools/useToolFileSave';
 import { useToast } from '../components/ui/Toast';
+import { runBeforeFlushHooks } from '../lib/pendingSaveFlush';
+import { activeDocumentTabs } from '../lib/archive/activeRecords';
 import { documentTabFile } from '../lib/toolFileExport';
 import { IcFileText, IcSparkles } from '../components/icons';
 import { hasUsableConnection } from '../lib/ai/connections';
@@ -32,6 +34,7 @@ export function UtilitiesDocumentPage() {
     upsertUtilitySketchDocument,
     closeDocumentTab,
     renameDocumentTab,
+    setDocumentTabArchived,
     setActiveDocumentTab,
     patchDocumentTab,
     flushPendingSave,
@@ -44,7 +47,8 @@ export function UtilitiesDocumentPage() {
   const aiEnabled = features.ai && hasUsableConnection(data.aiSettings);
   const [structureOpen, setStructureOpen] = useState(false);
 
-  const tabs = useMemo(() => data.utilityDocumentTabs ?? [], [data.utilityDocumentTabs]);
+  // Archived tabs are not shown, edited, exported or counted: only `tabs` is used below.
+  const tabs = useMemo(() => activeDocumentTabs(data), [data]);
   const activeTab = tabs.find((t) => t.id === data.activeDocumentTabId) ?? tabs[0] ?? null;
 
   const toast = useToast();
@@ -55,7 +59,7 @@ export function UtilitiesDocumentPage() {
     notify: { success: toast.showSuccess, error: toast.showError },
     getFile: () => {
       const latest = getLatestSnapshot();
-      const tabs = latest.utilityDocumentTabs ?? [];
+      const tabs = activeDocumentTabs(latest);
       const tab = tabs.find((t) => t.id === latest.activeDocumentTabId) ?? tabs[0];
       return tab ? documentTabFile(tab) : null;
     },
@@ -65,8 +69,9 @@ export function UtilitiesDocumentPage() {
     prefetchRichTextEditor();
   }, []);
 
-  // A workspace with no tabs (brand new, or every tab was moved to Notes) gets
-  // one blank tab so the editor is never missing. The ref stops React
+  // A workspace with no visible tab (brand new, every tab moved to Notes, or every
+  // tab archived) gets one blank tab so the editor is never missing; archived tabs
+  // are left as they are. The ref stops React
   // StrictMode's doubled effect from creating two; it re-arms once a tab exists.
   const seededRef = useRef(false);
   useEffect(() => {
@@ -102,6 +107,16 @@ export function UtilitiesDocumentPage() {
       if (!ok) return;
     }
     closeDocumentTab(tab.id);
+  };
+
+  // Drain the editor's debounced keystrokes into the tab before hiding it.
+  const handleArchive = async (tab: UtilityDocumentTab) => {
+    await runBeforeFlushHooks();
+    if (!setDocumentTabArchived(tab.id, true)) {
+      toast.showError('Could not archive', 'Changes are not being saved right now.');
+      return;
+    }
+    toast.showInfo('Archived', tab.title);
   };
 
   if (!activeTab) {
@@ -187,6 +202,10 @@ export function UtilitiesDocumentPage() {
           if (tab) void handleClose(tab);
         }}
         onRename={renameDocumentTab}
+        onArchive={(id) => {
+          const tab = tabs.find((t) => t.id === id);
+          if (tab) void handleArchive(tab);
+        }}
       />
 
       <RichTextDocumentPane

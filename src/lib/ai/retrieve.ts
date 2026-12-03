@@ -5,6 +5,7 @@ import { plainTextFromBodyFields } from '../richTextBody';
 import type { DataClass } from './types';
 import { cosine, embedTexts } from './embeddings';
 import { clip } from './prompts/shared';
+import { activePersonItems } from '../archive/activeRecords';
 
 export type Source = {
   /** The number the answer cites, starting at 1. */
@@ -84,7 +85,7 @@ function documents(data: AppData, includePeople: boolean): Doc[] {
   }
   if (includePeople) {
     const people = new Map((data.people ?? []).map((p) => [p.id, p]));
-    for (const it of data.items ?? []) {
+    for (const it of activePersonItems(data)) {
       const person = people.get(it.personId);
       docs.push({
         source: {

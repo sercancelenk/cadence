@@ -4,6 +4,7 @@ import { useAppData } from '../AppDataContext';
 import type { AppData, Person, Team, TodoItem, TodoStatus } from '../model';
 import { isSyntheticPerson, TODO_STATUS_OPTIONS } from '../model';
 import { PATH_ANALYTICS_ACTIVITY } from '../lib/routes';
+import { activePersonItems } from '../lib/archive/activeRecords';
 
 type Range = 'day' | 'week' | 'month' | 'year';
 
@@ -112,7 +113,7 @@ function collectTaskRecords(data: AppData): TaskRecord[] {
   const personById = new Map<string, Person>(data.people.map((p) => [p.id, p]));
   const records: TaskRecord[] = [];
 
-  for (const it of data.items) {
+  for (const it of activePersonItems(data)) {
     if (it.kind !== 'task' && it.kind !== 'goal') continue;
     const created = parseSafeDate(it.createdAt);
     if (!created) continue;

@@ -35,7 +35,7 @@ export function collectFutureReminderSlots(appData: AppData, nowMs = Date.now())
   }
 
   for (const it of appData.items) {
-    if (!it.remindAt || it.done) continue;
+    if (!it.remindAt || it.done || it.archived === true) continue;
     const ts = Date.parse(it.remindAt);
     if (Number.isNaN(ts) || ts <= nowMs) continue;
     if (isReminderSlotNotified(notified, it.id, it.remindAt)) continue;

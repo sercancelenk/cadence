@@ -11,6 +11,7 @@ import { PATH_AGENDA, PATH_TEAMS, PATH_TODOS } from '../../lib/routes';
 import { sortedTeams } from '../../lib/teamSort';
 import { teamBase, teamPeople } from '../../lib/teamPaths';
 import { isSyntheticPerson, isTodoOpen, teamMemberCount, type Team } from '../../model';
+import { activePersonItems } from '../../lib/archive/activeRecords';
 
 export type HomeStat = {
   id: string;
@@ -36,7 +37,8 @@ export function useHomeDashboard() {
     const lastTeam = data.lastTeamId ? data.teams.find((t) => t.id === data.lastTeamId) : undefined;
     const continueTeam = lastTeam ?? teamsSorted[0];
 
-    const openTasksAll = data.items.filter(
+    const items = activePersonItems(data);
+    const openTasksAll = items.filter(
       (it) => !it.done && it.kind === 'task' && data.people.some((p) => p.id === it.personId),
     ).length;
 
@@ -99,7 +101,7 @@ export function useHomeDashboard() {
     let continueTarget: HomeContinueTarget | null = null;
     if (continueTeam) {
       const memberCount = teamMemberCount(data, continueTeam.id);
-      const openTasks = data.items.filter(
+      const openTasks = items.filter(
         (it) =>
           !it.done &&
           it.kind === 'task' &&

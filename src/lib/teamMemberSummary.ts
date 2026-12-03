@@ -96,7 +96,7 @@ export function summarizeTeamMembers(
   const personIds = new Set(ordered.map((p) => p.id));
   const stats = new Map<string, MemberAccumulator>();
   for (const item of data.items) {
-    if (!personIds.has(item.personId)) continue;
+    if (item.archived === true || !personIds.has(item.personId)) continue;
     let acc = stats.get(item.personId);
     if (!acc) {
       acc = emptyAccumulator();

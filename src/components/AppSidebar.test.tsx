@@ -84,6 +84,7 @@ describe('AppSidebar layout', () => {
       'Others',
       'Teams',
       'Profile',
+      'Archive',
       'Settings',
     ]);
   });

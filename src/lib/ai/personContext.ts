@@ -1,6 +1,7 @@
 import type { AppData, Item } from '../../core/model';
 import { plainTextFromBodyFields } from '../richTextBody';
 import { clip, isBlankText } from './prompts/shared';
+import { activePersonItems } from '../archive/activeRecords';
 
 export type PrepEntry = {
   kind: 'task' | 'goal' | 'feedback' | 'note';
@@ -45,7 +46,7 @@ function statusOf(it: Item): string {
  */
 export function collectPersonContext(data: AppData, personId: string, { now, weeks }: { now: Date; weeks: number }): PersonContext {
   const since = now.getTime() - weeks * 7 * DAY;
-  const mine = (data.items ?? []).filter((it) => it.personId === personId && it.kind !== 'document');
+  const mine = activePersonItems(data).filter((it) => it.personId === personId && it.kind !== 'document');
 
   const picked = mine
     .map((it) => {

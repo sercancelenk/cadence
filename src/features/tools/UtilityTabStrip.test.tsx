@@ -110,5 +110,16 @@ describe('UtilityTabStrip', () => {
     const add = screen.getByRole('button', { name: 'New tab' });
     expect(screen.getByRole('tablist').contains(add)).toBe(false);
   });
-});
 
+  it('offers a keyboard-reachable Archive button per tab only when onArchive is given', () => {
+    setup();
+    expect(screen.queryByRole('button', { name: /^Archive / })).toBeNull();
+    cleanup();
+    const p = setup({ onArchive: vi.fn() });
+    const btn = screen.getByRole('button', { name: 'Archive Beta' });
+    expect(btn.tagName).toBe('BUTTON');
+    fireEvent.click(btn);
+    expect(p.onArchive).toHaveBeenCalledWith('b');
+    expect(p.onSelect).not.toHaveBeenCalled();
+  });
+});

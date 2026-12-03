@@ -60,7 +60,8 @@ function collectDesiredSlots(appData, nowMs = Date.now(), opts = {}) {
       t.id,
       'todo',
       t.remindAt,
-      !isTodoOpen(t.status),
+      // Archived todos keep their remindAt (restore brings the reminder back) but never notify.
+      !isTodoOpen(t.status) || t.archived === true,
       'Todo reminder',
       `${label}: ${(typeof t.title === 'string' && t.title.trim()) || '(untitled)'}`,
       t.remindRepeat,
@@ -77,7 +78,8 @@ function collectDesiredSlots(appData, nowMs = Date.now(), opts = {}) {
       it.id,
       'team-item',
       it.remindAt,
-      it.done === true,
+      // Archived items keep their remindAt (restore brings the reminder back) but never notify.
+      it.done === true || it.archived === true,
       kindTitle,
       `${label}: ${(typeof it.title === 'string' && it.title.trim()) || '(untitled)'}`,
       it.remindRepeat,

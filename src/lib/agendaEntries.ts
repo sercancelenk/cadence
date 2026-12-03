@@ -9,6 +9,7 @@ import {
 import { nextReminderOccurrence } from './reminderRecurrence';
 import { PATH_AGENDA, PATH_TODOS } from './routes';
 import { teamPersonWorkspacePath, withItemFocus } from './teamPaths';
+import { activePersonItems } from './archive/activeRecords';
 
 export type AgendaItemScheduleKind = 'reminder' | 'due';
 
@@ -80,7 +81,7 @@ export function collectAgendaEntries(
 ): AgendaEntry[] {
   const out: AgendaEntry[] = [];
 
-  for (const it of data.items) {
+  for (const it of activePersonItems(data)) {
     if (it.done && !showCompleted) continue;
     const person = data.people.find((p) => p.id === it.personId);
     const team = person ? data.teams.find((t) => t.id === person.teamId) : undefined;

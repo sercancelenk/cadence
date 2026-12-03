@@ -29,6 +29,7 @@ import {
   PATH_NOTES,
   PATH_PLANNING,
   PATH_PROFILE,
+  PATH_ARCHIVE,
   PATH_GUIDE,
   PATH_SETTINGS,
   PATH_TEAMS,
@@ -45,6 +46,7 @@ import { openQuickAdd, openQuickAddMenu } from '../lib/quickAddEvents';
 import { availableAiActions } from '../lib/ai/entryPoints';
 import { isAiToolId, openAiTool, type AiToolId } from '../lib/ai/launcher';
 import {
+  IcArchive,
   IcArrowRight,
   IcBraces,
   IcCalendar,
@@ -465,6 +467,14 @@ export function buildCommands(
       run: () => navigate(PATH_PROFILE),
     },
     {
+      id: 'nav-archive',
+      group: 'Navigate',
+      label: 'Go to Archive',
+      hint: 'Archived notes, to-dos, documents and more',
+      icon: <IcArchive size={16} />,
+      run: () => navigate(PATH_ARCHIVE),
+    },
+    {
       id: 'nav-settings',
       group: 'Navigate',
       label: 'Go to Settings',
@@ -516,7 +526,7 @@ export function buildCommands(
   }
 
   for (const it of data.items) {
-    if (!it.title) continue;
+    if (it.archived === true || !it.title) continue;
     const person = personById.get(it.personId);
     const team = person ? teamById.get(person.teamId) : undefined;
     if (!person || !team) continue;

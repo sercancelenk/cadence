@@ -9,6 +9,8 @@ import { TEAM_STATUS_OPTIONS, teamStatusLabel } from '../lib/teamStatus';
 import { teamBase } from '../lib/teamPaths';
 import type { TeamStatus } from '../model';
 import { teamPeople } from '../model';
+import { activePersonItems } from '../lib/archive/activeRecords';
+import { countPersonRecords } from '../lib/archive/personRecordCounts';
 
 export function HomeTeams() {
   const { confirm } = useConfirm();
@@ -23,12 +25,13 @@ export function HomeTeams() {
   const cards = useMemo(() => {
     const order = sortedTeams(data).map((t) => t.id);
     const byId = new Map(data.teams.map((t) => [t.id, t]));
+    const items = activePersonItems(data);
     return order
       .map((id) => byId.get(id))
       .filter((t): t is NonNullable<typeof t> => !!t)
       .map((team) => {
         const members = teamPeople(data, team.id);
-        const openTasks = data.items.filter(
+        const openTasks = items.filter(
           (it) =>
             !it.done &&
             it.kind === 'task' &&
@@ -158,10 +161,18 @@ export function HomeTeams() {
                       title={data.teams.length <= 1 ? 'You must keep at least one team' : undefined}
                       onClick={async () => {
                         if (data.teams.length <= 1) return;
+                        const { archived } = countPersonRecords(
+                          data.items,
+                          new Set(data.people.filter((p) => p.teamId === team.id).map((p) => p.id)),
+                        );
                         if (
                           await confirm({
                             title: `Delete “${team.name}”?`,
-                            description: 'This team and all its people and records will be removed permanently.',
+                            description:
+                              'This team and all its people and records will be removed permanently.' +
+                              (archived > 0
+                                ? ` That includes ${archived} archived ${archived === 1 ? 'record' : 'records'} in the Archive.`
+                                : ''),
                             confirmLabel: 'Delete team',
                             danger: true,
                           })

@@ -1,0 +1,205 @@
+/* Archive screen: categories | list | preview. Tokens only, so light and dark both work. */
+.archive-page {
+  /* Stack on the page's own width, so an expanded app sidebar is accounted for. */
+  container-type: inline-size;
+}
+.archive-page__layout {
+  display: grid;
+  grid-template-columns: 200px minmax(260px, 1fr) minmax(320px, 1.4fr);
+  gap: 20px;
+  align-items: start;
+  margin-top: 20px;
+}
+.archive-page__empty {
+  margin: 32px 0;
+}
+.archive-page__middle,
+.archive-page__preview {
+  min-width: 0;
+}
+
+.archive-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.archive-nav__item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.archive-nav__item:hover {
+  background: var(--surface-hover);
+}
+.archive-nav__item--active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.archive-nav__count {
+  color: var(--muted);
+  font-size: 12px;
+}
+.archive-nav__item:focus-visible,
+.archive-row__main:focus-visible,
+.archive-page__search input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.archive-page__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--muted);
+}
+.archive-page__search input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.archive-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.archive-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.archive-row--selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.archive-row__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.archive-row__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.archive-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.archive-row__kind {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+}
+.archive-row__restore {
+  margin-right: 8px;
+  flex: none;
+}
+.archive-list__more {
+  margin-top: 10px;
+}
+
+.archive-preview {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.archive-preview__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.archive-preview__title {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.archive-preview__meta {
+  font-size: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 12px 0;
+}
+.archive-preview__meta-row {
+  display: flex;
+  gap: 6px;
+}
+.archive-preview__meta dt {
+  color: var(--muted);
+}
+.archive-preview__meta dd {
+  margin: 0;
+}
+.archive-preview__body h4 {
+  margin: 12px 0 4px;
+}
+.archive-preview__titles {
+  margin: 0;
+  padding-left: 18px;
+}
+.archive-preview__locked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.archive-preview__code {
+  max-height: 420px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 860px) {
+  .archive-page__layout {
+    grid-template-columns: 1fr;
+  }
+  .archive-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}

@@ -39,6 +39,7 @@ const ActivityReportPage = lazy(() =>
 const ProfilePage = lazy(() => import('./views/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 const Settings = lazy(() => import('./views/Settings').then((m) => ({ default: m.Settings })));
 const UserGuidePage = lazy(() => import('./views/UserGuidePage').then((m) => ({ default: m.UserGuidePage })));
+const ArchivePage = lazy(() => import('./views/ArchivePage').then((m) => ({ default: m.ArchivePage })));
 const NotesPage = lazy(() => import('./views/NotesPage').then((m) => ({ default: m.NotesPage })));
 const UtilitiesDocumentPage = lazy(() =>
   import('./views/UtilitiesDocumentPage').then((m) => ({ default: m.UtilitiesDocumentPage })),
@@ -258,6 +259,7 @@ function AppRoutes() {
             </Route>
             <Route path="profile" element={<ProfilePage />} />
             <Route path="guide" element={<UserGuidePage />} />
+            <Route path="archive" element={<ArchivePage />} />
             <Route path="settings" element={<Settings />} />
             <Route path="teams/:teamId" element={<TeamLayout />}>
               <Route index element={<TeamDashboard />} />

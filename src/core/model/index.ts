@@ -72,7 +72,18 @@ export interface Person {
   createdAt: string;
 }
 
-export interface Item {
+/**
+ * Archive marker shared by every record that can be shelved. Archiving is a
+ * flag only: the record keeps its place in its array, so restoring clears the
+ * two fields and nothing else. `archived` is `true` or absent, never `false`.
+ */
+export interface ArchiveStamp {
+  archived?: boolean;
+  /** ISO time the record was archived; cleared on restore. */
+  archivedAt?: string;
+}
+
+export interface Item extends ArchiveStamp {
   id: string;
   personId: string;
   kind: ItemKind;
@@ -136,6 +147,8 @@ export interface TodoGroup {
   pinned?: boolean;
   /** Archived groups are hidden from the main view by default. */
   archived?: boolean;
+  /** ISO time the list was archived; cleared on restore. */
+  archivedAt?: string;
   /** Optional priority for the entire list (used for cross-list ordering). */
   priority?: Priority;
   createdAt: string;
@@ -261,6 +274,8 @@ export interface TodoItem {
   planFocusToday?: boolean;
   /** When true, hidden from active lists until unarchived. */
   archived?: boolean;
+  /** ISO time the task was archived; cleared on restore. */
+  archivedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -491,6 +506,8 @@ export interface Note {
   lastOpenedAt?: string;
   /** When true, hidden from the active notes list until unarchived. */
   archived?: boolean;
+  /** ISO time the note was archived; cleared on restore. */
+  archivedAt?: string;
   /** Optional personal note list. Never auto-assigned on load — only set by explicit user action. */
   groupId?: string;
   createdAt: string;
@@ -506,6 +523,8 @@ export interface NoteGroup {
   pinned?: boolean;
   /** Archived groups are hidden from the active view by default. */
   archived?: boolean;
+  /** ISO time the list was archived; cleared on restore. */
+  archivedAt?: string;
   /** Enclosing list. Absent = root. Read defensively: see `noteGroupTree`. */
   parentId?: string;
   createdAt: string;
@@ -624,7 +643,7 @@ export interface AppData {
 }
 
 /** Named ER diagram under Utilities → Tools → ERD. */
-export interface UtilityErdDocument {
+export interface UtilityErdDocument extends ArchiveStamp {
   id: string;
   title: string;
   createdAt: string;
@@ -633,7 +652,7 @@ export interface UtilityErdDocument {
 }
 
 /** Named Excalidraw scene under Utilities → Tools → Sketch. */
-export interface UtilitySketchDocument {
+export interface UtilitySketchDocument extends ArchiveStamp {
   id: string;
   title: string;
   createdAt: string;
@@ -659,7 +678,7 @@ export interface UtilityDocument {
 }
 
 /** One document in Utilities → Document (multi-document tabs). */
-export interface UtilityDocumentTab {
+export interface UtilityDocumentTab extends ArchiveStamp {
   id: string;
   /** User-facing tab label. Renamed via double-click. */
   title: string;
@@ -687,7 +706,7 @@ export type StructuredTextMode = 'edit' | 'diff';
  * (its own content, diff panes, language and edit/diff mode) so switching
  * tabs never mutates another tab's buffer.
  */
-export interface UtilityStructuredTab {
+export interface UtilityStructuredTab extends ArchiveStamp {
   id: string;
   /** User-facing tab label (e.g. "Untitled 1"). Renamed via double-click. */
   title: string;
@@ -868,6 +887,19 @@ function withExtras<T extends object>(raw: Record<string, unknown>, parsed: T): 
   return extra ? ({ ...extra, ...parsed } as T) : parsed;
 }
 
+/** An ISO timestamp string, or undefined for anything else. */
+function parseArchivedAt(value: unknown): string | undefined {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined;
+}
+
+/** Read the archive marker defensively: `archived` only when exactly `true`. */
+function parseArchiveStamp(o: Record<string, unknown>): ArchiveStamp {
+  return {
+    archived: o.archived === true ? true : undefined,
+    archivedAt: parseArchivedAt(o.archivedAt),
+  };
+}
+
 function parsePeople(raw: unknown[]): Person[] {
   return raw
     .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object')
@@ -961,6 +993,7 @@ function parseItems(raw: unknown[]): Item[] {
         feedbackKind,
         remindAt: typeof it.remindAt === 'string' ? it.remindAt : undefined,
         remindRepeat,
+        ...parseArchiveStamp(it),
         done: !!it.done,
         doneAt: typeof it.doneAt === 'string' ? it.doneAt : undefined,
         url: typeof it.url === 'string' ? it.url : undefined,
@@ -988,7 +1021,7 @@ function parseTodoGroups(raw: unknown[]): TodoGroup[] {
       name: typeof g.name === 'string' && g.name.trim() ? g.name.trim() : 'List',
       sortOrder: typeof g.sortOrder === 'number' ? g.sortOrder : i,
       pinned: g.pinned === true ? true : undefined,
-      archived: g.archived === true ? true : undefined,
+      ...parseArchiveStamp(g),
       priority: parsePriority(g.priority),
       createdAt: typeof g.createdAt === 'string' ? g.createdAt : nowIso(),
     }));
@@ -1097,6 +1130,7 @@ function parseTodoItems(raw: unknown[]): TodoItem[] {
         planUrgent: parseOptionalBoolean(x.planUrgent),
         planFocusToday: parseOptionalBoolean(x.planFocusToday),
         archived: parseOptionalBoolean(x.archived) === true ? true : undefined,
+        archivedAt: parseArchivedAt(x.archivedAt),
         createdAt: typeof x.createdAt === 'string' ? x.createdAt : nowIso(),
         updatedAt: typeof x.updatedAt === 'string' ? x.updatedAt : nowIso(),
       });
@@ -1679,7 +1713,7 @@ function parseNoteGroups(raw: unknown[]): NoteGroup[] {
       name: typeof g.name === 'string' && g.name.trim() ? g.name.trim() : 'Notes',
       sortOrder: typeof g.sortOrder === 'number' ? g.sortOrder : i,
       pinned: g.pinned === true ? true : undefined,
-      archived: g.archived === true ? true : undefined,
+      ...parseArchiveStamp(g),
       // Kept verbatim even when it dangles: the tree helpers treat a bad parent
       // as root at read time, and a restore/sync can make it valid again.
       parentId: typeof g.parentId === 'string' && g.parentId ? g.parentId : undefined,
@@ -1733,7 +1767,7 @@ function parseNotes(raw: unknown): Note[] {
       pinned: !!o.pinned,
       sortOrder: typeof o.sortOrder === 'number' ? o.sortOrder : undefined,
       lastOpenedAt: typeof o.lastOpenedAt === 'string' ? o.lastOpenedAt : undefined,
-      archived: o.archived === true ? true : undefined,
+      ...parseArchiveStamp(o),
       groupId: typeof o.groupId === 'string' && o.groupId ? o.groupId : undefined,
       createdAt: typeof o.createdAt === 'string' ? o.createdAt : nowIso(),
       updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : nowIso(),
@@ -1787,6 +1821,7 @@ function parseUtilityStructuredTab(raw: unknown, index: number): UtilityStructur
     diffContent: typeof o.diffContent === 'string' ? o.diffContent : undefined,
     language: o.language === 'yaml' ? 'yaml' : 'json',
     mode: o.mode === 'diff' ? 'diff' : 'edit',
+    ...parseArchiveStamp(o),
     updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : nowIso(),
   });
 }
@@ -1811,6 +1846,7 @@ function parseUtilityDocumentTabs(raw: unknown): UtilityDocumentTab[] | undefine
         bodyFormat:
           o.bodyFormat === 'markdown' || o.bodyFormat === 'prosemirror' ? o.bodyFormat : undefined,
         bodyPlainText: typeof o.bodyPlainText === 'string' ? o.bodyPlainText : undefined,
+        ...parseArchiveStamp(o),
         updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : nowIso(),
       }),
     );
@@ -1848,6 +1884,7 @@ function parseUtilityErdDocument(raw: unknown): UtilityErdDocument | undefined {
     createdAt: typeof o.createdAt === 'string' ? o.createdAt : nowIso(),
     updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : nowIso(),
     document: parsed.ok ? parsed.doc : (o.document as ErdDocument),
+    ...parseArchiveStamp(o),
   });
 }
 
@@ -1869,6 +1906,7 @@ function parseUtilitySketchDocument(raw: unknown): UtilitySketchDocument | undef
     createdAt: typeof o.createdAt === 'string' ? o.createdAt : nowIso(),
     updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : nowIso(),
     sceneJson: o.sceneJson,
+    ...parseArchiveStamp(o),
   });
 }
 
@@ -1955,9 +1993,14 @@ function ensureStructuredTabs(data: AppData): AppData {
   const tabs = data.utilityStructuredTabs;
   if (tabs && tabs.length === 0) return data;
   if (tabs && tabs.length > 0) {
-    const activeOk = tabs.some((t) => t.id === data.activeStructuredTabId);
+    // The active tab must be a visible (non-archived) one. When every tab is
+    // archived there is nothing to select: the id is cleared and the tabs stay
+    // (never mistaken for "no tabs", so the legacy buffer is not migrated again).
+    const activeOk = tabs.some((t) => t.id === data.activeStructuredTabId && t.archived !== true);
     if (activeOk) return data;
-    return { ...data, activeStructuredTabId: tabs[0].id };
+    const firstVisible = tabs.find((t) => t.archived !== true)?.id;
+    if (firstVisible === data.activeStructuredTabId) return data;
+    return { ...data, activeStructuredTabId: firstVisible };
   }
 
   const legacy = data.utilityStructuredText;
@@ -2074,7 +2117,11 @@ function ensureDocumentTabs(data: AppData): AppData {
     }
   }
 
-  if (tabs.length > 0 && !tabs.some((t) => t.id === activeId)) activeId = tabs[0]!.id;
+  // Same rule as the structured tabs: only a non-archived tab can be active, and
+  // an all-archived list leaves it undefined instead of re-selecting an archived tab.
+  if (tabs.length > 0 && !tabs.some((t) => t.id === activeId && t.archived !== true)) {
+    activeId = tabs.find((t) => t.archived !== true)?.id;
+  }
   if (tabs === data.utilityDocumentTabs && seenAt === data.utilityDocumentLegacySeenAt && activeId === data.activeDocumentTabId) {
     return data;
   }

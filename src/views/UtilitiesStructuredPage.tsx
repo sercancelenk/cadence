@@ -11,6 +11,8 @@ import { UtilityTabStrip } from '../features/tools/UtilityTabStrip';
 import { useMoveTabToNote } from '../features/tools/useMoveTabToNote';
 import { useToolFileSave } from '../features/tools/useToolFileSave';
 import { useToast } from '../components/ui/Toast';
+import { runBeforeFlushHooks } from '../lib/pendingSaveFlush';
+import { activeStructuredTabs } from '../lib/archive/activeRecords';
 import { structuredTabFile } from '../lib/toolFileExport';
 import type { StructuredTextLanguage } from '../lib/structuredText';
 import type { UtilityStructuredTab } from '../core/model';
@@ -41,6 +43,7 @@ export function UtilitiesStructuredPage() {
     addStructuredTabWithContent,
     closeStructuredTab,
     renameStructuredTab,
+    setStructuredTabArchived,
     setActiveStructuredTab,
     patchStructuredTab,
     flushPendingSave,
@@ -52,7 +55,8 @@ export function UtilitiesStructuredPage() {
   const aiEnabled = features.ai && hasUsableConnection(data.aiSettings);
   const [mockOpen, setMockOpen] = useState(false);
 
-  const tabs = useMemo(() => data.utilityStructuredTabs ?? [], [data.utilityStructuredTabs]);
+  // Archived tabs are not shown, edited, exported or counted: only `tabs` is used below.
+  const tabs = useMemo(() => activeStructuredTabs(data), [data]);
   const activeTab =
     tabs.find((t) => t.id === data.activeStructuredTabId) ?? tabs[0] ?? null;
 
@@ -65,7 +69,7 @@ export function UtilitiesStructuredPage() {
     notify: { success: toast.showSuccess, error: toast.showError },
     getFile: () => {
       const latest = getLatestSnapshot();
-      const all = latest.utilityStructuredTabs ?? [];
+      const all = activeStructuredTabs(latest);
       const tab = all.find((t) => t.id === latest.activeStructuredTabId) ?? all[0];
       return tab ? structuredTabFile(tab) : null;
     },
@@ -73,8 +77,8 @@ export function UtilitiesStructuredPage() {
 
   const [helpOpen, setHelpOpen] = useState(false);
 
-  // Brand-new workspaces (never opened this editor, no legacy buffer) have no
-  // tabs yet. Seed exactly one so the editor is never blank. The ref guards
+  // Brand-new workspaces (never opened this editor, no legacy buffer) and
+  // workspaces whose tabs are all archived have no visible tab. Seed exactly one so the editor is never blank. The ref guards
   // against React StrictMode's double-invoked effect creating two tabs.
   const seededRef = useRef(false);
   useEffect(() => {
@@ -96,6 +100,16 @@ export function UtilitiesStructuredPage() {
       return null;
     }
   }, [activeTab?.updatedAt]);
+
+  // Drain the editor's debounced keystrokes into the tab before hiding it.
+  const handleArchiveTab = async (tab: UtilityStructuredTab) => {
+    await runBeforeFlushHooks();
+    if (!setStructuredTabArchived(tab.id, true)) {
+      toast.showError('Could not archive', 'Changes are not being saved right now.');
+      return;
+    }
+    toast.showInfo('Archived', tab.title);
+  };
 
   if (!activeTab) {
     return (
@@ -247,6 +261,10 @@ export function UtilitiesStructuredPage() {
           if (tab) void handleCloseTab(tab);
         }}
         onRename={renameStructuredTab}
+        onArchive={(id) => {
+          const tab = tabs.find((t) => t.id === id);
+          if (tab) void handleArchiveTab(tab);
+        }}
       />
 
       <div

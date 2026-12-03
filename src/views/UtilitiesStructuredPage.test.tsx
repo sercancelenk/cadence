@@ -1,12 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UtilityStructuredTab } from '../core/model';
+import { registerBeforeFlushHook } from '../lib/pendingSaveFlush';
 
 const state = vi.hoisted(() => ({
   tabs: [] as UtilityStructuredTab[],
   active: undefined as string | undefined,
   confirmResult: true,
   ai: undefined as undefined | Record<string, unknown>,
+  editOnChange: undefined as undefined | ((v: string) => void),
 }));
 const actions = vi.hoisted(() => ({
   addStructuredTab: vi.fn(() => 'new'),
@@ -14,6 +16,9 @@ const actions = vi.hoisted(() => ({
   renameStructuredTab: vi.fn(),
   setActiveStructuredTab: vi.fn(),
   patchStructuredTab: vi.fn(),
+  setStructuredTabArchived: vi.fn((..._args: unknown[]) => true),
+  toastInfo: vi.fn(),
+  toastError: vi.fn(),
   addStructuredTabWithContent: vi.fn(() => 'mock-tab'),
   confirm: vi.fn(async () => state.confirmResult),
   moveRequest: vi.fn(),
@@ -30,6 +35,7 @@ vi.mock('../AppDataContext', () => ({
     renameStructuredTab: actions.renameStructuredTab,
     setActiveStructuredTab: actions.setActiveStructuredTab,
     patchStructuredTab: actions.patchStructuredTab,
+    setStructuredTabArchived: actions.setStructuredTabArchived,
     addStructuredTabWithContent: actions.addStructuredTabWithContent,
   }),
 }));
@@ -41,12 +47,15 @@ vi.mock('../components/AIMockDataDialog', () => ({
   ),
 }));
 vi.mock('../components/ui/ConfirmProvider', () => ({ useConfirm: () => ({ confirm: actions.confirm }) }));
-vi.mock('../components/ui/Toast', () => ({ useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn() }) }));
+vi.mock('../components/ui/Toast', () => ({ useToast: () => ({ showSuccess: vi.fn(), showError: actions.toastError, showInfo: actions.toastInfo }) }));
 vi.mock('../features/tools/useMoveTabToNote', () => ({ useMoveTabToNote: () => ({ request: actions.moveRequest, dialog: null }) }));
 vi.mock('../features/tools/useToolFileSave', () => ({ useToolFileSave: actions.fileSave }));
 vi.mock('../components/ui/StructuredTextHelpDialog', () => ({ StructuredTextHelpDialog: () => null }));
 vi.mock('../components/ui/StructuredTextEditor', () => ({
-  StructuredTextEditor: (p: { value: string }) => <div data-testid="edit" data-value={p.value} />,
+  StructuredTextEditor: (p: { value: string; onChange?: (v: string) => void }) => {
+    state.editOnChange = p.onChange;
+    return <div data-testid="edit" data-value={p.value} />;
+  },
 }));
 vi.mock('../components/ui/StructuredTextDiffPane', () => ({
   StructuredTextDiffPane: () => <div data-testid="diff" />,
@@ -77,6 +86,7 @@ describe('UtilitiesStructuredPage', () => {
     state.ai = undefined;
     state.confirmResult = true;
     Object.values(actions).forEach((f) => f.mockClear());
+    actions.setStructuredTabArchived.mockReturnValue(true);
   });
   afterEach(cleanup);
 
@@ -170,6 +180,75 @@ describe('UtilitiesStructuredPage', () => {
       fireEvent.click(screen.getByRole('button', { name: /Mock data with AI/ }));
       fireEvent.click(await screen.findByRole('button', { name: 'apply' }));
       expect(actions.addStructuredTabWithContent).toHaveBeenCalledWith({ title: 'Mock: x', content: '[{"a":1}]', language: 'json' });
+    });
+  });
+
+  describe('archived tabs', () => {
+    const archived = (id: string) => tab(id, { content: '{"hidden":1}', archived: true, archivedAt: T });
+
+    it('with every tab archived, seeds one fresh tab and never shows or edits an archived one', async () => {
+      state.tabs = [archived('x'), archived('y')];
+      state.active = undefined;
+      const before = JSON.stringify(state.tabs);
+      const { rerender } = render(<UtilitiesStructuredPage />);
+      await waitFor(() => expect(actions.addStructuredTab).toHaveBeenCalledTimes(1));
+      expect(screen.queryByTestId('edit')).toBeNull();
+      expect(screen.queryByRole('tab', { name: /^(x|y)/ })).toBeNull();
+
+      state.tabs = [...state.tabs, tab('fresh', { content: '{}' })];
+      state.active = 'fresh';
+      rerender(<UtilitiesStructuredPage />);
+      expect(screen.getByTestId('edit').getAttribute('data-value')).toBe('{}');
+      expect(screen.getAllByRole('tab', { name: /fresh/ })).toHaveLength(1);
+      expect(screen.queryByRole('button', { name: 'Close x' })).toBeNull();
+      expect(actions.patchStructuredTab).not.toHaveBeenCalled();
+      expect(actions.addStructuredTab).toHaveBeenCalledTimes(1);
+      expect(actions.closeStructuredTab).not.toHaveBeenCalled();
+      expect(JSON.stringify(state.tabs.slice(0, 2))).toBe(before);
+    });
+
+    it('does not fall back to an archived tab and exports the visible one', () => {
+      state.tabs = [archived('x'), tab('b', { content: '{"b":2}' })];
+      state.active = 'x';
+      render(<UtilitiesStructuredPage />);
+      expect(screen.getByTestId('edit').getAttribute('data-value')).toBe('{"b":2}');
+      expect(screen.queryByRole('button', { name: 'Close x' })).toBeNull();
+      // Typing lands on the visible tab, never on the archived one the active id points at.
+      state.editOnChange!('{"b":3}');
+      expect(actions.patchStructuredTab.mock.calls).toEqual([['b', { content: '{"b":3}' }]]);
+      expect(lastFileSaveArgs().getFile()?.variants).toBeDefined();
+      expect(lastFileSaveArgs().getFile()?.suggestedName).toContain('b');
+      expect(actions.addStructuredTab).not.toHaveBeenCalled();
+    });
+
+    it('archives a tab only after the editor has drained its pending keystrokes', async () => {
+      const order: string[] = [];
+      const off = registerBeforeFlushHook(() => void order.push('flush'), 'editor');
+      actions.setStructuredTabArchived.mockImplementation(() => {
+        order.push('archive');
+        return true;
+      });
+      render(<UtilitiesStructuredPage />);
+      fireEvent.click(screen.getByRole('button', { name: 'Archive a' }));
+      await waitFor(() => expect(actions.setStructuredTabArchived).toHaveBeenCalledWith('a', true));
+      expect(order).toEqual(['flush', 'archive']);
+      expect(actions.closeStructuredTab).not.toHaveBeenCalled();
+      off();
+    });
+
+    it('toasts "Archived" when the change was applied', async () => {
+      render(<UtilitiesStructuredPage />);
+      fireEvent.click(screen.getByRole('button', { name: 'Archive a' }));
+      await waitFor(() => expect(actions.toastInfo).toHaveBeenCalledWith('Archived', 'a'));
+      expect(actions.toastError).not.toHaveBeenCalled();
+    });
+
+    it('shows an error and no success toast when saving is blocked', async () => {
+      actions.setStructuredTabArchived.mockReturnValue(false);
+      render(<UtilitiesStructuredPage />);
+      fireEvent.click(screen.getByRole('button', { name: 'Archive a' }));
+      await waitFor(() => expect(actions.toastError).toHaveBeenCalledWith('Could not archive', expect.stringMatching(/not being saved/)));
+      expect(actions.toastInfo).not.toHaveBeenCalled();
     });
   });
 });

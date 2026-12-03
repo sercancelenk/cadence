@@ -78,7 +78,7 @@ export function TeamDashboard() {
   }, [data, teamId]);
 
   const personIds = useMemo(() => new Set(allInTeam.map((p) => p.id)), [allInTeam]);
-  const items = useMemo(() => data.items.filter((i) => personIds.has(i.personId)), [data.items, personIds]);
+  const items = useMemo(() => data.items.filter((i) => i.archived !== true && personIds.has(i.personId)), [data.items, personIds]);
 
   const tasks = useMemo(() => openTasks(items).sort(compareDue), [items]);
   const goals = useMemo(() => openGoals(items).sort(compareDue), [items]);

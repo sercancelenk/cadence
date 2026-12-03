@@ -5,7 +5,7 @@ import type { AppData } from '../../core/model';
 import { reminderNotifyKey } from '../reminderNotify';
 
 const require = createRequire(import.meta.url);
-const { collectFutureSlots } = require('../../../electron/reminder/collectDesiredSlots.cjs');
+const { collectFutureSlots, collectPastDueSlots } = require('../../../electron/reminder/collectDesiredSlots.cjs');
 
 const NOW = Date.parse('2026-05-31T12:00:00.000Z');
 const FUTURE_REMIND = '2026-05-31T14:00:00.000Z';
@@ -158,6 +158,58 @@ describe('collectFutureReminderSlots — due vs remind isolation', () => {
       ],
     });
     expectNoFutureSlots(data);
+  });
+
+  it('skips archived team items in both renderer and main process, keeping remindAt', () => {
+    const archivedItem = {
+      id: 'i-archived',
+      personId: 'person-1',
+      kind: 'task' as const,
+      title: 'Archived follow up',
+      body: '',
+      remindAt: FUTURE_REMIND,
+      done: false,
+      archived: true,
+      archivedAt: '2026-05-31T11:00:00.000Z',
+      createdAt: '2026-05-31T12:00:00.000Z',
+      updatedAt: '2026-05-31T12:00:00.000Z',
+    };
+    const data = baseData({ items: [archivedItem] });
+    expectNoFutureSlots(data);
+    expect(collectPastDueSlots(data, Date.parse(FUTURE_REMIND) + 60_000)).toHaveLength(0);
+    expect(data.items[0]!.remindAt).toBe(FUTURE_REMIND);
+
+    // Same record restored: both sides schedule it again with identical slot keys.
+    const restored = baseData({ items: [{ ...archivedItem, archived: false }] });
+    const tsSlots = collectFutureReminderSlots(restored, NOW);
+    const cjsSlots = collectFutureSlots(restored, NOW);
+    expect(tsSlots.map((s) => s.slotKey)).toEqual([reminderNotifyKey('i-archived', FUTURE_REMIND)]);
+    expect(cjsSlots.map((s: { slotKey: string }) => s.slotKey)).toEqual(tsSlots.map((s) => s.slotKey));
+  });
+
+  it('skips archived todos in both renderer and main process, keeping remindAt', () => {
+    const archivedTodo = {
+      id: 't-archived',
+      groupId: 'grp-1',
+      title: 'Archived todo',
+      status: 'todo' as const,
+      done: false,
+      remindAt: FUTURE_REMIND,
+      archived: true,
+      archivedAt: '2026-05-31T11:00:00.000Z',
+      createdAt: '2026-05-31T12:00:00.000Z',
+      updatedAt: '2026-05-31T12:00:00.000Z',
+    };
+    const data = baseData({ todoItems: [archivedTodo] });
+    expectNoFutureSlots(data);
+    expect(collectPastDueSlots(data, Date.parse(FUTURE_REMIND) + 60_000)).toHaveLength(0);
+    expect(data.todoItems[0]!.remindAt).toBe(FUTURE_REMIND);
+
+    const restored = baseData({ todoItems: [{ ...archivedTodo, archived: false }] });
+    const tsSlots = collectFutureReminderSlots(restored, NOW);
+    const cjsSlots = collectFutureSlots(restored, NOW);
+    expect(tsSlots.map((s) => s.slotKey)).toEqual([reminderNotifyKey('t-archived', FUTURE_REMIND)]);
+    expect(cjsSlots.map((s: { slotKey: string }) => s.slotKey)).toEqual(tsSlots.map((s) => s.slotKey));
   });
 });
 

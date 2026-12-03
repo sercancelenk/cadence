@@ -2,6 +2,7 @@ import { uuid } from '../../lib/uuid';
 import { clearReminderNotifyKeys, reminderNotifyEntryId } from '../../lib/reminderNotify';
 import type {
   AIConnection,
+  ArchiveStamp,
   AIRouting,
   AISettings,
   AppData,
@@ -50,6 +51,15 @@ import {
   groupSubtreeHeight,
   isGroupEffectivelyArchived,
 } from '../model';
+
+/**
+ * The only two fields archiving touches. Archiving keeps an existing stamp
+ * (re-archiving does not move the time); restoring clears both.
+ */
+function archiveStamp(archived: boolean, prev: ArchiveStamp): ArchiveStamp {
+  if (!archived) return { archived: undefined, archivedAt: undefined };
+  return { archived: true, archivedAt: prev.archived === true && prev.archivedAt ? prev.archivedAt : nowIso() };
+}
 
 export function addTeam(data: AppData, name: string): AppData {
   const t = nowIso();
@@ -724,7 +734,7 @@ export function updateTodoGroup(
             name: patch.name !== undefined ? patch.name.trim() || g.name : g.name,
             sortOrder: patch.sortOrder !== undefined ? patch.sortOrder : g.sortOrder,
             pinned: patch.pinned !== undefined ? (patch.pinned ? true : undefined) : g.pinned,
-            archived: patch.archived !== undefined ? (patch.archived ? true : undefined) : g.archived,
+            ...(patch.archived !== undefined ? archiveStamp(patch.archived, g) : {}),
           }
         : g,
     ),
@@ -775,7 +785,7 @@ export function reorderTodoGroup(
     {
       ...target,
       pinned: willTogglePin ? (destPinned ? true : undefined) : target.pinned,
-      archived: willToggleArchive ? (destArchived ? true : undefined) : target.archived,
+      ...(willToggleArchive ? archiveStamp(destArchived, target) : {}),
     },
     ...peers.slice(Math.max(0, insertAt)),
   ];
@@ -796,7 +806,7 @@ export function reorderTodoGroup(
         return {
           ...g,
           pinned: willTogglePin ? (destPinned ? true : undefined) : g.pinned,
-          archived: willToggleArchive ? (destArchived ? true : undefined) : g.archived,
+          ...(willToggleArchive ? archiveStamp(destArchived, g) : {}),
           sortOrder: updates.get(g.id) ?? g.sortOrder,
         };
       }
@@ -1072,8 +1082,9 @@ export function updateTodoItem(
       const planImportant = 'planImportant' in patch ? patch.planImportant : x.planImportant;
       const planUrgent = 'planUrgent' in patch ? patch.planUrgent : x.planUrgent;
       const planFocusToday = 'planFocusToday' in patch ? patch.planFocusToday : x.planFocusToday;
-      const nextArchived =
-        patch.archived !== undefined ? (patch.archived ? true : undefined) : x.archived;
+      const nextArchive: ArchiveStamp =
+        patch.archived !== undefined ? archiveStamp(patch.archived, x) : x;
+      const nextArchived = nextArchive.archived;
       const resolvedPlanFocusToday =
         nextArchived === true ? false : planFocusToday === true ? true : undefined;
 
@@ -1138,6 +1149,7 @@ export function updateTodoItem(
         planUrgent,
         planFocusToday: resolvedPlanFocusToday,
         archived: nextArchived,
+        archivedAt: nextArchive.archivedAt,
         remindAt,
         remindRepeat,
         updatedAt,
@@ -1347,7 +1359,7 @@ export function patchNote(
       const next: Note = {
         ...n,
         ...patch,
-        archived: patch.archived !== undefined ? (patch.archived ? true : undefined) : n.archived,
+        ...(patch.archived !== undefined ? archiveStamp(patch.archived, n) : {}),
       };
       if ('groupId' in patch) {
         const gid = patch.groupId;
@@ -1484,7 +1496,7 @@ export function updateNoteGroup(
             name: patch.name !== undefined ? patch.name.trim() || g.name : g.name,
             sortOrder: patch.sortOrder !== undefined ? patch.sortOrder : g.sortOrder,
             pinned: patch.pinned !== undefined ? (patch.pinned ? true : undefined) : g.pinned,
-            archived: patch.archived !== undefined ? (patch.archived ? true : undefined) : g.archived,
+            ...(patch.archived !== undefined ? archiveStamp(patch.archived, g) : {}),
           }
         : g,
     ),
@@ -1501,21 +1513,24 @@ export function updateNoteGroup(
  */
 export function removeNoteGroup(data: AppData, groupId: string): AppData {
   const parent = effectiveParentId(data.noteGroups, groupId);
+  const removed = data.noteGroups.find((g) => g.id === groupId);
   const carriedArchive =
-    data.noteGroups.find((g) => g.id === groupId)?.archived === true &&
-    !(parent !== undefined && isGroupEffectivelyArchived(data.noteGroups, parent));
+    removed?.archived === true &&
+    !(parent !== undefined && isGroupEffectivelyArchived(data.noteGroups, parent))
+      ? archiveStamp(true, removed)
+      : undefined;
   const noteGroups = data.noteGroups
     .filter((g) => g.id !== groupId)
     .map((g) => {
       if (g.parentId !== groupId) return g;
       const { parentId: _old, ...rest } = g;
       const moved = parent === undefined ? rest : { ...rest, parentId: parent };
-      return carriedArchive ? { ...moved, archived: true } : moved;
+      return carriedArchive && moved.archived !== true ? { ...moved, ...carriedArchive } : moved;
     });
   const notes = data.notes.map((n) => {
     if (n.groupId !== groupId) return n;
     const moved = { ...n, groupId: parent };
-    return carriedArchive ? { ...moved, archived: true } : moved;
+    return carriedArchive && moved.archived !== true ? { ...moved, ...carriedArchive } : moved;
   });
   return { ...data, noteGroups, notes };
 }
@@ -1578,6 +1593,27 @@ function nextUntitledTitle(tabs: readonly { title: string }[]): string {
   return `Untitled ${n}`;
 }
 
+type ArchivableRecord = ArchiveStamp & { id: string };
+
+function isTabVisible(tab: ArchiveStamp): boolean {
+  return tab.archived !== true;
+}
+
+/**
+ * The tab that becomes active when `id` leaves view (closed, moved or archived):
+ * the next visible one, else the previous visible one, else undefined.
+ */
+function nearestVisibleTabId(tabs: readonly ArchivableRecord[], id: string): string | undefined {
+  const idx = tabs.findIndex((t) => t.id === id);
+  for (let i = idx + 1; i < tabs.length; i++) {
+    if (isTabVisible(tabs[i]!)) return tabs[i]!.id;
+  }
+  for (let i = idx - 1; i >= 0; i--) {
+    if (isTabVisible(tabs[i]!)) return tabs[i]!.id;
+  }
+  return undefined;
+}
+
 function createStructuredTab(id: string, title: string): UtilityStructuredTab {
   return {
     id,
@@ -1614,20 +1650,18 @@ export function closeStructuredTab(data: AppData, id: string): AppData {
   if (idx === -1) return data;
 
   const remaining = tabs.filter((t) => t.id !== id);
-  if (remaining.length === 0) {
+  // Archived tabs stay in the list; only a visible tab counts as "something open".
+  if (!remaining.some(isTabVisible)) {
     const fresh = createStructuredTab(uuid(), 'Untitled 1');
     return {
       ...data,
-      utilityStructuredTabs: [fresh],
+      utilityStructuredTabs: [...remaining, fresh],
       activeStructuredTabId: fresh.id,
     };
   }
 
-  let activeStructuredTabId = data.activeStructuredTabId;
-  if (activeStructuredTabId === id) {
-    const neighbour = remaining[Math.min(idx, remaining.length - 1)];
-    activeStructuredTabId = neighbour.id;
-  }
+  const activeStructuredTabId =
+    data.activeStructuredTabId === id ? nearestVisibleTabId(tabs, id) : data.activeStructuredTabId;
   return { ...data, utilityStructuredTabs: remaining, activeStructuredTabId };
 }
 
@@ -1648,7 +1682,7 @@ export function renameStructuredTab(data: AppData, id: string, title: string): A
 export function setActiveStructuredTab(data: AppData, id: string): AppData {
   if (data.activeStructuredTabId === id) return data;
   const tabs = data.utilityStructuredTabs ?? [];
-  if (!tabs.some((t) => t.id === id)) return data;
+  if (!tabs.some((t) => t.id === id && isTabVisible(t))) return data;
   return { ...data, activeStructuredTabId: id };
 }
 
@@ -1761,14 +1795,12 @@ export function closeDocumentTab(data: AppData, id: string): AppData {
   const idx = tabs.findIndex((t) => t.id === id);
   if (idx === -1) return data;
   const remaining = tabs.filter((t) => t.id !== id);
-  if (remaining.length === 0) {
+  if (!remaining.some(isTabVisible)) {
     const fresh = createDocumentTab(uuid(), 'Untitled 1');
-    return { ...data, utilityDocumentTabs: [fresh], activeDocumentTabId: fresh.id };
+    return { ...data, utilityDocumentTabs: [...remaining, fresh], activeDocumentTabId: fresh.id };
   }
   const activeDocumentTabId =
-    data.activeDocumentTabId === id
-      ? remaining[Math.min(idx, remaining.length - 1)]!.id
-      : data.activeDocumentTabId;
+    data.activeDocumentTabId === id ? nearestVisibleTabId(tabs, id) : data.activeDocumentTabId;
   return { ...data, utilityDocumentTabs: remaining, activeDocumentTabId };
 }
 
@@ -1787,7 +1819,7 @@ export function renameDocumentTab(data: AppData, id: string, title: string): App
 
 export function setActiveDocumentTab(data: AppData, id: string): AppData {
   if (data.activeDocumentTabId === id) return data;
-  if (!(data.utilityDocumentTabs ?? []).some((t) => t.id === id)) return data;
+  if (!(data.utilityDocumentTabs ?? []).some((t) => t.id === id && isTabVisible(t))) return data;
   return { ...data, activeDocumentTabId: id };
 }
 
@@ -1833,12 +1865,6 @@ function withNoteFromFields(data: AppData, noteId: string, groupId: string | und
   };
 }
 
-/** Pick the neighbour that becomes active after `id` leaves `tabs`. */
-function neighbourAfterRemoval(tabs: readonly { id: string }[], id: string): string | undefined {
-  const idx = tabs.findIndex((t) => t.id === id);
-  const remaining = tabs.filter((t) => t.id !== id);
-  return remaining.length === 0 ? undefined : remaining[Math.min(idx, remaining.length - 1)]!.id;
-}
 
 export function moveDocumentTabToNote(data: AppData, args: MoveToNoteArgs): AppData {
   const tabs = data.utilityDocumentTabs ?? [];
@@ -1851,7 +1877,7 @@ export function moveDocumentTabToNote(data: AppData, args: MoveToNoteArgs): AppD
     bodyPlainText: tab.bodyPlainText,
   });
   const activeDocumentTabId =
-    data.activeDocumentTabId === tab.id ? neighbourAfterRemoval(tabs, tab.id) : data.activeDocumentTabId;
+    data.activeDocumentTabId === tab.id ? nearestVisibleTabId(tabs, tab.id) : data.activeDocumentTabId;
   return {
     ...withNote,
     utilityDocumentTabs: tabs.filter((t) => t.id !== tab.id),
@@ -1868,7 +1894,7 @@ export function moveStructuredTabToNote(
   if (!tab || data.notes.some((n) => n.id === args.noteId)) return data;
   const withNote = withNoteFromFields(data, args.noteId, args.groupId, args.fields);
   const activeStructuredTabId =
-    data.activeStructuredTabId === tab.id ? neighbourAfterRemoval(tabs, tab.id) : data.activeStructuredTabId;
+    data.activeStructuredTabId === tab.id ? nearestVisibleTabId(tabs, tab.id) : data.activeStructuredTabId;
   return {
     ...withNote,
     utilityStructuredTabs: tabs.filter((t) => t.id !== tab.id),
@@ -2017,4 +2043,67 @@ export function removeUtilitySketchDocument(data: AppData, id: string): AppData 
   const utilitySketchDocuments = list.filter((d) => d.id !== id);
   if (utilitySketchDocuments.length === list.length) return data;
   return { ...data, utilitySketchDocuments };
+}
+
+// ---------------------------------------------------------------------------
+// Archive / restore for records that had no archive flag. Pure and flag-only:
+// the list order and every other field (including `updatedAt`) stay as they are.
+// ---------------------------------------------------------------------------
+
+/** The list with `id` archived or restored, or undefined when nothing would change. */
+function withArchived<T extends ArchivableRecord>(list: readonly T[], id: string, archived: boolean): T[] | undefined {
+  const target = list.find((x) => x.id === id);
+  if (!target || (target.archived === true) === archived) return undefined;
+  return list.map((x) => (x.id === id ? { ...x, ...archiveStamp(archived, x) } : x));
+}
+
+/**
+ * Archiving the active tab moves the selection to the nearest visible neighbour
+ * (or clears it when none is left). Restoring into an empty selection selects it.
+ */
+function nextActiveTabId(
+  tabs: readonly ArchivableRecord[],
+  active: string | undefined,
+  id: string,
+  archived: boolean,
+): string | undefined {
+  if (archived) return active === id ? nearestVisibleTabId(tabs, id) : active;
+  return active ?? id;
+}
+
+export function setDocumentTabArchived(data: AppData, id: string, archived: boolean): AppData {
+  const tabs = data.utilityDocumentTabs ?? [];
+  const next = withArchived(tabs, id, archived);
+  if (!next) return data;
+  return {
+    ...data,
+    utilityDocumentTabs: next,
+    activeDocumentTabId: nextActiveTabId(tabs, data.activeDocumentTabId, id, archived),
+  };
+}
+
+export function setStructuredTabArchived(data: AppData, id: string, archived: boolean): AppData {
+  const tabs = data.utilityStructuredTabs ?? [];
+  const next = withArchived(tabs, id, archived);
+  if (!next) return data;
+  return {
+    ...data,
+    utilityStructuredTabs: next,
+    activeStructuredTabId: nextActiveTabId(tabs, data.activeStructuredTabId, id, archived),
+  };
+}
+
+export function setUtilityErdDocumentArchived(data: AppData, id: string, archived: boolean): AppData {
+  const next = withArchived(data.utilityErdDocuments ?? [], id, archived);
+  return next ? { ...data, utilityErdDocuments: next } : data;
+}
+
+export function setUtilitySketchDocumentArchived(data: AppData, id: string, archived: boolean): AppData {
+  const next = withArchived(data.utilitySketchDocuments ?? [], id, archived);
+  return next ? { ...data, utilitySketchDocuments: next } : data;
+}
+
+export function setItemArchived(data: AppData, id: string, archived: boolean): AppData {
+  const next = withArchived(data.items, id, archived);
+  return next ? { ...data, items: next } : data;
 }

@@ -1,6 +1,7 @@
 import { memo, useId, useMemo, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useMatch } from 'react-router-dom';
 import {
+  IcArchive,
   IcCalendar,
   IcChartBar,
   IcChevronDown,
@@ -36,6 +37,7 @@ import {
   PATH_NOTES,
   PATH_PLANNING,
   PATH_PROFILE,
+  PATH_ARCHIVE,
   PATH_SETTINGS,
   PATH_TEAMS,
   PATH_TODOS,
@@ -383,12 +385,13 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
         <SidebarGroup
           id="account"
           label="Account"
-          containsActive={[PATH_PROFILE, PATH_SETTINGS].some((p) => underPath(pathname, p))}
+          containsActive={[PATH_PROFILE, PATH_ARCHIVE, PATH_SETTINGS].some((p) => underPath(pathname, p))}
           iconOnly={collapsed}
           isCollapsed={collapsedGroups.has('account')}
           onToggle={toggle}
         >
           <NavItem to={PATH_PROFILE} label="Profile" title="Profile" icon={<IcUser size={18} />} tone="teal" collapsed={collapsed} />
+          <NavItem to={PATH_ARCHIVE} label="Archive" title="Archive" icon={<IcArchive size={18} />} tone="slate" collapsed={collapsed} />
           <NavItem to={PATH_SETTINGS} label="Settings" title="Settings" icon={<IcSettings size={18} />} tone="slate" collapsed={collapsed} />
         </SidebarGroup>
       </nav>

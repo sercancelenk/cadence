@@ -69,6 +69,11 @@ import {
   upsertUtilitySketchDocument as upsertUtilitySketchDocumentFn,
   renameUtilitySketchDocument as renameUtilitySketchDocumentFn,
   removeUtilitySketchDocument as removeUtilitySketchDocumentFn,
+  setDocumentTabArchived as setDocumentTabArchivedFn,
+  setStructuredTabArchived as setStructuredTabArchivedFn,
+  setUtilityErdDocumentArchived as setUtilityErdDocumentArchivedFn,
+  setUtilitySketchDocumentArchived as setUtilitySketchDocumentArchivedFn,
+  setItemArchived as setItemArchivedFn,
   removeNote as removeNoteFn,
   removeNoteGroup as removeNoteGroupFn,
   reorderTodoGroup as reorderTodoGroupFn,
@@ -232,7 +237,7 @@ type Api = {
   isWorkspaceUnreadable: () => boolean;
   rememberTeam: (teamId: string) => void;
   addTeam: (name: string) => void;
-  updateTeam: (teamId: string, patch: Partial<Pick<Team, 'name' | 'status'>>) => void;
+  updateTeam: (teamId: string, patch: Partial<Pick<Team, 'name' | 'status'>>) => boolean;
   removeTeam: (teamId: string) => void;
   addPerson: (teamId: string, name: string, title?: string) => void;
   updatePerson: (
@@ -310,7 +315,7 @@ type Api = {
   updateTodoGroup: (
     groupId: string,
     patch: Partial<Pick<TodoGroup, 'name' | 'sortOrder' | 'pinned' | 'archived'>>,
-  ) => void;
+  ) => boolean;
   moveTodoGroup: (groupId: string, direction: 'up' | 'down') => void;
   reorderTodoGroup: (groupId: string, beforeGroupId: string | null) => void;
   clearCompletedInGroup: (groupId: string) => void;
@@ -350,7 +355,7 @@ type Api = {
       >
     >,
   ) => boolean;
-  reorderTodoItem: (itemId: string, targetGroupId: string, beforeItemId: string | null) => void;
+  reorderTodoItem: (itemId: string, targetGroupId: string, beforeItemId: string | null) => boolean;
   updateTodoGroupPriority: (groupId: string, priority: Priority | undefined) => void;
   toggleTodoItem: (id: string) => void;
   setTodoStatus: (id: string, status: TodoStatus) => void;
@@ -363,7 +368,7 @@ type Api = {
   updateNoteGroup: (
     groupId: string,
     patch: Partial<Pick<NoteGroup, 'name' | 'sortOrder' | 'pinned' | 'archived'>>,
-  ) => void;
+  ) => boolean;
   removeNoteGroup: (groupId: string) => void;
   replaceNote: (note: Note) => void;
   patchNote: (
@@ -384,7 +389,7 @@ type Api = {
     >,
     /** `typing` marks editor body saves, which are written on the slow typing cadence. */
     opts?: { typing?: boolean },
-  ) => void;
+  ) => boolean;
   removeNote: (id: string) => void;
   setNotesLock: (lock: NotesLock | undefined) => void;
   patchUtilityDocument: (
@@ -445,6 +450,11 @@ type Api = {
   }) => { ok: true; id: string } | { ok: false; error: string };
   renameUtilitySketchDocument: (id: string, title: string) => void;
   removeUtilitySketchDocument: (id: string) => void;
+  setDocumentTabArchived: (id: string, archived: boolean) => boolean;
+  setStructuredTabArchived: (id: string, archived: boolean) => boolean;
+  setUtilityErdDocumentArchived: (id: string, archived: boolean) => boolean;
+  setUtilitySketchDocumentArchived: (id: string, archived: boolean) => boolean;
+  setItemArchived: (id: string, archived: boolean) => boolean;
 };
 
 const Ctx = createContext<Api | null>(null);
@@ -1801,6 +1811,11 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       renameUtilitySketchDocument: (id, title) =>
         update((x) => renameUtilitySketchDocumentFn(x, id, title)),
       removeUtilitySketchDocument: (id) => update((x) => removeUtilitySketchDocumentFn(x, id)),
+      setDocumentTabArchived: (id, archived) => update((x) => setDocumentTabArchivedFn(x, id, archived)),
+      setStructuredTabArchived: (id, archived) => update((x) => setStructuredTabArchivedFn(x, id, archived)),
+      setUtilityErdDocumentArchived: (id, archived) => update((x) => setUtilityErdDocumentArchivedFn(x, id, archived)),
+      setUtilitySketchDocumentArchived: (id, archived) => update((x) => setUtilitySketchDocumentArchivedFn(x, id, archived)),
+      setItemArchived: (id, archived) => update((x) => setItemArchivedFn(x, id, archived)),
     };
   }, [data, ready, update, replaceAll, reload, importWorkspace, syncFromDisk, syncWriteGenerationFromDisk, lastSaveError, lastSavedAt, saving, hasPendingSave, dataLossSuspicion, dismissDataLossSuspicion, flushPendingSave, flushIfPending]);
 
@@ -1932,6 +1947,16 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         actionsBridgeRef.current.renameUtilitySketchDocument(id, title),
       removeUtilitySketchDocument: (id: string) =>
         actionsBridgeRef.current.removeUtilitySketchDocument(id),
+      setDocumentTabArchived: (id: string, archived: boolean) =>
+        actionsBridgeRef.current.setDocumentTabArchived(id, archived),
+      setStructuredTabArchived: (id: string, archived: boolean) =>
+        actionsBridgeRef.current.setStructuredTabArchived(id, archived),
+      setUtilityErdDocumentArchived: (id: string, archived: boolean) =>
+        actionsBridgeRef.current.setUtilityErdDocumentArchived(id, archived),
+      setUtilitySketchDocumentArchived: (id: string, archived: boolean) =>
+        actionsBridgeRef.current.setUtilitySketchDocumentArchived(id, archived),
+      setItemArchived: (id: string, archived: boolean) =>
+        actionsBridgeRef.current.setItemArchived(id, archived),
     }),
     [],
   );
@@ -2039,7 +2064,7 @@ function nextPendingReminderAt(data: AppData, now: number): number | null {
     if (Number.isNaN(t) || t <= now) return;
     next = next === null ? t : Math.min(next, t);
   };
-  for (const it of data.items) consider(it.id, it.remindAt, it.done);
+  for (const it of data.items) consider(it.id, it.remindAt, it.done || it.archived === true);
   for (const t of data.todoItems) {
     consider(t.id, t.remindAt, t.status === 'done' || t.status === 'cancelled');
   }
@@ -2068,7 +2093,7 @@ export function useReminderWatcher() {
       parts.push(`t:${t.id}:${t.remindAt}:${t.remindRepeat ?? ''}`);
     }
     for (const it of data.items) {
-      if (!it.remindAt || it.done) continue;
+      if (!it.remindAt || it.done || it.archived === true) continue;
       if (isReminderSlotNotified(data.notifiedReminderIds, it.id, it.remindAt)) continue;
       parts.push(`i:${it.id}:${it.remindAt}:${it.remindRepeat ?? ''}`);
     }
@@ -2111,7 +2136,7 @@ export function useReminderWatcher() {
       // doesn't get hammered twice in a single tick.
       const dueItemIds: string[] = [];
       for (const it of d.items) {
-        if (!it.remindAt || it.done) continue;
+        if (!it.remindAt || it.done || it.archived === true) continue;
         const t = Date.parse(it.remindAt);
         if (Number.isNaN(t) || t > now) continue;
         if (isReminderSlotNotified(d.notifiedReminderIds, it.id, it.remindAt)) continue;
@@ -2355,7 +2380,7 @@ export function useElectronReminderBridge() {
       parts.push(`t:${t.id}:${t.remindAt}:${t.remindRepeat ?? ''}`);
     }
     for (const it of data.items) {
-      if (!it.remindAt || it.done) continue;
+      if (!it.remindAt || it.done || it.archived === true) continue;
       if (isReminderSlotNotified(data.notifiedReminderIds, it.id, it.remindAt)) continue;
       parts.push(`i:${it.id}:${it.remindAt}:${it.remindRepeat ?? ''}`);
     }

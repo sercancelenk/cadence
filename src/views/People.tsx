@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
+  IcArchive,
   IcCalendar,
   IcCheck,
   IcChevronDown,
@@ -55,6 +56,8 @@ import { distinctCategoriesForTeam, SUGGESTED_CATEGORIES } from '../lib/categori
 import { schedulePatchToItemPatch } from '../features/people/schedulePatch';
 import { registerBeforeFlushHook } from '../lib/pendingSaveFlush';
 import { useItemFocus } from '../features/people/useItemFocus';
+import { RemovePersonButton } from '../features/people/RemovePersonButton';
+import { useArchivePersonItem } from '../features/people/useArchivePersonItem';
 import { fromLocalDatetimeValue, formatDateShort, formatShort, formatTimeOnly, isPast, toLocalDatetimeValue } from '../lib/datetime';
 import { kindLabel } from '../lib/labels';
 import {
@@ -301,6 +304,7 @@ export function TeamSkipLevelPage() {
 export function People() {
   const { teamId } = useParams();
   const { addPerson, removePerson } = useAppDataActions();
+  const allItems = useAppDataSelector((d) => d.items);
   const teamBundle = useAppDataSelector((d) => {
     if (!teamId) return null;
     const team = d.teams.find((t) => t.id === teamId);
@@ -381,15 +385,7 @@ export function People() {
                 <div className="muted small">{p.title || 'Open workspace'}</div>
               </Link>
               <div className="member-tile__actions row" style={{ marginTop: 8 }}>
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  icon={<IcTrash size={16} />}
-                  onClick={() => removePerson(p.id)}
-                >
-                  Remove
-                </Button>
+                <RemovePersonButton person={p} items={allItems} onRemove={removePerson} />
               </div>
             </div>
           ))}
@@ -461,7 +457,7 @@ export function PersonWorkspace({ personId }: { personId: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [tab, setTab] = useState<WorkspaceTab>('workspace');
 
-  const items = useMemo(() => data.items.filter((i) => i.personId === personId), [data.items, personId]);
+  const items = useMemo(() => data.items.filter((i) => i.personId === personId && i.archived !== true), [data.items, personId]);
 
   useItemFocus(location.search, location.pathname, navigate, items, setOpenId, setTab);
 
@@ -1151,7 +1147,8 @@ function KindSection({
   const [draftGoalStatus, setDraftGoalStatus] = useState<GoalStatus>('planned');
   const [draftFeedbackKind, setDraftFeedbackKind] = useState<FeedbackKind>('coaching');
   const [aiTarget, setAiTarget] = useState<Item | null>(null);
-  const { data } = useAppData();
+  const { data, setItemArchived } = useAppData();
+  const archiveItem = useArchivePersonItem(setItemArchived);
   // Hide AI affordances entirely when the active policy/preset disables AI
   // (e.g. work-strict). Otherwise fall back to the per-account API-key gate.
   const { features: appFeatures } = useFeatures();
@@ -1418,6 +1415,17 @@ function KindSection({
                       {it.done ? 'Reopen' : 'Done'}
                     </Button>
                   ) : null}
+                  {/* Not the 1:1 agenda's "Archive meeting": this hides the record, reversibly. */}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    icon={<IcArchive size={16} />}
+                    title="Move to archive"
+                    onClick={() => void archiveItem(it)}
+                  >
+                    Move to archive
+                  </Button>
                   <Button
                     type="button"
                     variant="danger"

@@ -4,6 +4,7 @@ import { isPlanningHubItem } from './planningMatrix';
 import { calendarStartOfDay, formatCalendarRangeLabel } from './calendarGrid';
 import { PATH_TODOS } from './routes';
 import { teamPersonWorkspacePath, withItemFocus } from './teamPaths';
+import { activePersonItems } from './archive/activeRecords';
 
 export type ActivityPeriodPreset =
   | 'today'
@@ -270,7 +271,7 @@ export function collectActivityRecords(
     return out;
   }
 
-  for (const item of data.items) {
+  for (const item of activePersonItems(data)) {
     if (item.kind !== 'task' && item.kind !== 'goal') continue;
     const person = personById.get(item.personId);
     if (teamId && person?.teamId !== teamId) continue;

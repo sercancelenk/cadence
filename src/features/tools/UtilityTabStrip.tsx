@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { IcPlus, IcX } from '../../components/icons';
+import { IcArchive, IcPlus, IcX } from '../../components/icons';
 
 export type UtilityTabStripItem = {
   id: string;
@@ -17,11 +17,13 @@ export type UtilityTabStripProps = {
   /** Called for every close click; the page decides whether to confirm first. */
   onClose: (id: string) => void;
   onRename: (id: string, title: string) => void;
+  /** Hides the tab without deleting it (reversible); omit to show no archive button. */
+  onArchive?: (id: string) => void;
 };
 
 /** Tab strip shared by the Tools → Document and Tools → JSON / YAML pages. */
 export function UtilityTabStrip(props: UtilityTabStripProps) {
-  const { tabs, activeId, ariaLabel, onSelect, onAdd, onClose, onRename } = props;
+  const { tabs, activeId, ariaLabel, onSelect, onAdd, onClose, onRename, onArchive } = props;
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const renameInputRef = useRef<HTMLInputElement | null>(null);
@@ -117,6 +119,20 @@ export function UtilityTabStrip(props: UtilityTabStripProps) {
                   {tab.title}
                 </span>
               )}
+              {onArchive ? (
+                <button
+                  type="button"
+                  className="structured-tab__close"
+                  aria-label={`Archive ${tab.title}`}
+                  title="Archive tab"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onArchive(tab.id);
+                  }}
+                >
+                  <IcArchive size={13} />
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="structured-tab__close"
