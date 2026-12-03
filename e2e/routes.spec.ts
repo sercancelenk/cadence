@@ -71,6 +71,7 @@ test('every menu / route mounts without a runtime crash', async ({ page }) => {
     '/analytics',
     '/analytics/activity',
     '/profile',
+    '/archive',
     '/guide',
     '/settings',
   ];
