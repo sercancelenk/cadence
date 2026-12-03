@@ -22,6 +22,7 @@ import {
   NotesLockedView,
   NotesSidebar,
   NotesVersionHistoryPanel,
+  filterActiveNotes,
   notePlainText,
   prefetchRichTextEditor,
   useNoteGroupExpand,
@@ -35,7 +36,6 @@ import {
   useNotesSidebarDnD,
   useNotesSort,
   useNoteFileActions,
-  useNotesViewMode,
   useSidebarResize,
   type NoteRevisionCapture,
 } from '../features/notes';
@@ -58,7 +58,8 @@ import { movableGroups } from '../features/notes/noteGroupForest';
 import { useFlushOnNoteSwitch } from '../features/notes/useFlushOnNoteSwitch';
 import { defaultTodoGroupId } from '../lib/todoGroupPick';
 import type { AppData } from '../model';
-import { isNoteEffectivelyArchived, noteArchiveLens } from '../model';
+import { isNoteEffectivelyArchived } from '../model';
+import { PATH_ARCHIVE } from '../lib/routes';
 
 const AITaskExtractorDialog = lazy(() =>
   import('../components/AITaskExtractorDialog').then((m) => ({ default: m.AITaskExtractorDialog })),
@@ -133,26 +134,16 @@ export function NotesPage() {
     noteIds: string[];
   } | null>(null);
 
-  const { viewMode, setViewMode } = useNotesViewMode(user?.id ?? '');
   const { isExpanded, toggleExpanded, expandGroup } = useNoteGroupExpand(user?.id ?? '');
   const groups = useMemo(
     () => [...notesWorkspace.noteGroups].sort((a, b) => a.sortOrder - b.sortOrder),
     [notesWorkspace.noteGroups],
   );
-  // One pass over the notes against a lens built once per forest: the archived
-  // count and the visible list come from the same derivation.
-  const { archivedCount, visibleNotes } = useMemo(() => {
-    const isArchived = noteArchiveLens(notesWorkspace.noteGroups);
-    const wantArchived = viewMode === 'archived';
-    const visible: typeof notesWorkspace.notes = [];
-    let archived = 0;
-    for (const n of notesWorkspace.notes) {
-      const a = isArchived(n);
-      if (a) archived += 1;
-      if (a === wantArchived) visible.push(n);
-    }
-    return { archivedCount: archived, visibleNotes: visible };
-  }, [notesWorkspace.notes, notesWorkspace.noteGroups, viewMode]);
+  // Archived notes (own flag or an archived ancestor list) belong to the Archive page.
+  const visibleNotes = useMemo(
+    () => filterActiveNotes(notesWorkspace.notes, notesWorkspace.noteGroups),
+    [notesWorkspace.notes, notesWorkspace.noteGroups],
+  );
 
   useEffect(() => {
     prefetchRichTextEditor();
@@ -171,7 +162,7 @@ export function NotesPage() {
   const [heldSortNoteId, setHeldSortNoteId] = useState<string | null>(null);
   const { sortMode, setSortMode, notes } = useNotesSort(visibleNotes, user?.id, heldSortNoteId);
   // Built once and shared: the sidebar draws it, bulk selection orders by it.
-  const forest = useMemo(() => buildGroupForest({ groups, notes, viewMode }), [groups, notes, viewMode]);
+  const forest = useMemo(() => buildGroupForest({ groups, notes }), [groups, notes]);
   const orderedNoteIds = useMemo(() => flattenForestNoteIds(forest), [forest]);
   const bulkSelection = useNotesBulkSelection(orderedNoteIds);
   const { selectedId, setSelectedId, selected } = useNotesSelection(
@@ -181,10 +172,7 @@ export function NotesPage() {
     setSearchParams,
     sortMode,
     patchNote,
-    viewMode,
-    setViewMode,
     pendingSelectNoteIdRef,
-    notesWorkspace.noteGroups,
   );
   useFlushOnNoteSwitch(selectedId, flushIfPending);
 
@@ -297,7 +285,6 @@ export function NotesPage() {
   const onCreate = useCallback(
     (groupId?: string) => {
       const id = addNote(groupId);
-      setViewMode('active');
       setDecrypted(null);
       clearBulk();
       setListContextMenu(null);
@@ -306,7 +293,7 @@ export function NotesPage() {
       setSelectedId(id);
       if (groupId) expandGroup(groupId);
     },
-    [addNote, clearBulk, expandGroup, setDecrypted, setSelectedId, setViewMode],
+    [addNote, clearBulk, expandGroup, setDecrypted, setSelectedId],
   );
 
   const createImportedNote = useCallback(
@@ -315,7 +302,6 @@ export function NotesPage() {
       // `addNote` hands back an id even when the workspace refused the write.
       if (!getLatestSnapshot().notes.some((n) => n.id === id)) return false;
       patchNote(id, fields);
-      setViewMode('active');
       setDecrypted(null);
       clearBulk();
       setListContextMenu(null);
@@ -323,7 +309,7 @@ export function NotesPage() {
       setSelectedId(id);
       return true;
     },
-    [addNote, getLatestSnapshot, patchNote, clearBulk, setDecrypted, setSelectedId, setViewMode],
+    [addNote, getLatestSnapshot, patchNote, clearBulk, setDecrypted, setSelectedId],
   );
 
   const onOpenFile = useCallback(() => {
@@ -348,6 +334,12 @@ export function NotesPage() {
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [createImportedNote],
+  );
+
+  // Stable, so the memoized sidebar does not re-render on every page render.
+  const openNotesArchive = useCallback(
+    () => navigate(`${PATH_ARCHIVE}?category=notes`),
+    [navigate],
   );
 
   const selectPrimaryNote = useCallback(
@@ -520,12 +512,6 @@ export function NotesPage() {
     [bulkSelection, confirm, notesWorkspace.notes, removeNote, selectedId, setSelectedId, toast],
   );
 
-  useEffect(() => {
-    bulkSelection.clearBulk();
-    setListContextMenu(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewMode]);
-
   const onCreateGroup = useCallback(
     (name: string, parentId?: string) => {
       const id = addNoteGroup(name, parentId);
@@ -542,7 +528,7 @@ export function NotesPage() {
       toast.showSuccess(
         archived ? `“${name}” archived` : `“${name}” restored`,
         archived
-          ? 'Its sub-lists and notes moved to Archived with it.'
+          ? 'Its sub-lists and notes moved to Archive with it. Restore them from the Archive page.'
           : 'Everything is back where it was.',
       );
     },
@@ -609,9 +595,6 @@ export function NotesPage() {
         groups={groups}
         forest={forest}
         allNotes={notesWorkspace.notes}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        archivedCount={archivedCount}
         sortMode={sortMode}
         onSortModeChange={setSortMode}
         selectedId={selectedId}
@@ -620,6 +603,7 @@ export function NotesPage() {
         onNoteContextMenu={onNoteContextMenu}
         onCreateNote={onCreate}
         onOpenFile={window.cadence?.openNoteFile ? onOpenFile : undefined}
+        onOpenArchive={openNotesArchive}
         onCreateGroup={onCreateGroup}
         onRenameGroup={onRenameGroup}
         onRemoveGroup={onRemoveGroup}
@@ -675,9 +659,7 @@ export function NotesPage() {
               </button>
             ) : null}
             <p className="muted">
-              {viewMode === 'archived'
-                ? 'Select an archived note on the left, or switch to Active.'
-                : 'Select a note on the left, or create a new one.'}
+              Select a note on the left, or create a new one.
             </p>
           </div>
         ) : (

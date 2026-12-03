@@ -17,10 +17,8 @@ export {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
   SORT_OPTIONS,
-  filterNotesForView,
+  filterActiveNotes,
   filterNotesForGroup,
-  NOTE_VIEW_OPTIONS,
-  type NoteViewMode,
 } from './notePreferences';
 export { prefetchRichTextEditor } from './prefetchRichTextEditor';
 export { sortNotes } from './sortNotes';
@@ -39,7 +37,6 @@ export { useNotesLock } from './useNotesLock';
 export { useNotesSidebarDnD } from './useNotesSidebarDnD';
 export { useNotesSelection } from './useNotesSelection';
 export { useNotesSort } from './useNotesSort';
-export { useNotesViewMode } from './useNotesViewMode';
 export { useNoteFileActions } from './useNoteFileActions';
 export { useNotesBulkSelection } from './useNotesBulkSelection';
 export { flatSidebarNoteIds } from './notesSidebarOrder';

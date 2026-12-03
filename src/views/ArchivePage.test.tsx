@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyData, type AppData } from '../core/model';
 import { ARCHIVE_PAGE_SIZE } from '../features/archive/ArchiveList';
@@ -82,8 +83,24 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ArchivePage', () => {
+  it('opens on the category named by ?category=, and on All for an unknown one', () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/archive?category=notes']}>
+        <ArchivePage />
+      </MemoryRouter>,
+    );
+    expect(rowTitles().sort()).toEqual(['Locked note', 'Old list', 'Plain note']);
+    unmount();
+    render(
+      <MemoryRouter initialEntries={['/archive?category=bogus']}>
+        <ArchivePage />
+      </MemoryRouter>,
+    );
+    expect(rowTitles()).toHaveLength(11);
+  });
+
   it('shows every category with its count', () => {
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     const nav = screen.getByRole('navigation', { name: 'Archive categories' });
     const counts = Object.fromEntries(within(nav).getAllByRole('button').map((b) => [b.firstChild?.textContent, b.lastChild?.textContent]));
     expect(counts).toEqual({
@@ -92,7 +109,7 @@ describe('ArchivePage', () => {
   });
 
   it('lists titles only and keeps bodies out of the DOM until one is selected', () => {
-    const { container } = render(<ArchivePage />);
+    const { container } = render(<ArchivePage />, { wrapper: MemoryRouter });
     expect(rowTitles()).toEqual([
       'Sketch one', 'Erd one', 'Json one', 'Doc one', 'Plain note', 'Locked note', 'Old list', 'Gone list', 'Old todo', 'Team item one', 'Platform',
     ]);
@@ -103,14 +120,14 @@ describe('ArchivePage', () => {
 
   it('sorts newest archived first and undated last', () => {
     workspace = { ...workspace, utilityDocumentTabs: [{ id: 'd2', title: 'Undated doc', body: '', updatedAt: TS, archived: true }, ...(workspace.utilityDocumentTabs ?? [])] };
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     const titles = rowTitles();
     expect(titles[0]).toBe('Sketch one');
     expect(titles[titles.length - 1]).toBe('Undated doc');
   });
 
   it('previews only the selected record, read-only', () => {
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(within(list()).getByText('Doc one'));
     const preview = screen.getByRole('region', { name: 'Preview of Doc one' });
     expect(within(preview).getByTestId('rich-body').textContent).toBe(SECRET);
@@ -119,7 +136,7 @@ describe('ArchivePage', () => {
   });
 
   it('shows a locked note as locked and never its body', () => {
-    const { container } = render(<ArchivePage />);
+    const { container } = render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(within(list()).getByText('Locked note'));
     expect(screen.getByText(/Locked — restore it and unlock in Notes to read it/)).toBeTruthy();
     expect(screen.queryByTestId('rich-body')).toBeNull();
@@ -127,19 +144,19 @@ describe('ArchivePage', () => {
   });
 
   it('shows JSON as plain text and truncates very long content', () => {
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(within(list()).getByText('Json one'));
     expect(document.querySelector('pre')?.textContent).toContain(SECRET);
     cleanup();
     workspace = { ...workspace, utilityStructuredTabs: [{ ...workspace.utilityStructuredTabs![0]!, content: 'x'.repeat(100_050) }] };
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(within(list()).getByText('Json one'));
     expect(document.querySelector('pre')?.textContent).toHaveLength(100_000);
     expect(screen.getByText(/Truncated/)).toBeTruthy();
   });
 
   it('summarises ERD and Sketch without rendering them', () => {
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(within(list()).getByText('Erd one'));
     expect(screen.getByText('1 table, 0 relations')).toBeTruthy();
     expect(screen.getByText('Restore to open it in ERD.')).toBeTruthy();
@@ -150,14 +167,14 @@ describe('ArchivePage', () => {
 
   it('shows no summary when a stored scene cannot be parsed', () => {
     workspace = { ...workspace, utilitySketchDocuments: [{ ...workspace.utilitySketchDocuments![0]!, sceneJson: '{nope' }] };
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(within(list()).getByText('Sketch one'));
     expect(screen.queryByText('Contents')).toBeNull();
   });
 
   it('lists the titles inside an archived list and the member count of a team', () => {
     workspace = { ...workspace, notes: [...workspace.notes, { ...workspace.notes[0]!, id: 'n3', title: 'Inner note', groupId: 'ng1', archived: undefined }] };
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(within(list()).getByText('Old list'));
     expect(screen.getByText('Inner note')).toBeTruthy();
     expect(screen.getByText('1 note, 0 sub-lists')).toBeTruthy();
@@ -166,7 +183,7 @@ describe('ArchivePage', () => {
   });
 
   it('filters by category and by title, with an empty state for no match', () => {
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(screen.getByRole('button', { name: /^Notes/ }));
     expect(rowTitles().sort()).toEqual(['Locked note', 'Old list', 'Plain note']);
     fireEvent.change(screen.getByLabelText('Search archive by title'), { target: { value: 'plain' } });
@@ -177,19 +194,19 @@ describe('ArchivePage', () => {
 
   it('shows the empty state when nothing is archived', () => {
     workspace = emptyData();
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     expect(screen.getByText('Nothing is archived.')).toBeTruthy();
   });
 
   it('marks the selected row as current', () => {
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     const row = within(list()).getByText('Doc one').closest('button')!;
     fireEvent.click(row);
     expect(row.getAttribute('aria-current')).toBe('true');
   });
 
   it('moves selection with the arrow keys', () => {
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     const first = within(list()).getAllByRole('listitem')[0]!.querySelector('button')!;
     first.focus();
     fireEvent.keyDown(first, { key: 'ArrowDown' });
@@ -209,7 +226,7 @@ describe('ArchivePage', () => {
     ['Platform', 'updateTeam', ['team1', { status: 'active' }]],
   ];
   it.each(cases)('restores %s through %s', (title, action, args) => {
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(within(list()).getByRole('button', { name: `Restore ${title}` }));
     expect(actions[action]).toHaveBeenCalledTimes(1);
     expect(actions[action]).toHaveBeenCalledWith(...args);
@@ -218,7 +235,7 @@ describe('ArchivePage', () => {
 
   it('does not claim success or move selection when the restore was not applied', () => {
     actions.setDocumentTabArchived.mockReturnValue(false);
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(within(list()).getByText('Doc one').closest('button')!);
     fireEvent.click(within(list()).getByRole('button', { name: 'Restore Doc one' }));
     expect(toast.showSuccess).not.toHaveBeenCalled();
@@ -228,7 +245,7 @@ describe('ArchivePage', () => {
   });
 
   it('labels a team restore as active and moves selection to the next row', () => {
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     expect(screen.getByRole('button', { name: 'Restore Platform' }).textContent).toContain('Restore as active');
     fireEvent.click(within(list()).getByText('Sketch one'));
     const preview = screen.getByRole('region', { name: 'Preview of Sketch one' });
@@ -237,7 +254,7 @@ describe('ArchivePage', () => {
   });
 
   it('ignores the second click of a double-click, which would land on the next record', () => {
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(within(list()).getByRole('button', { name: 'Restore Sketch one' }), { detail: 1 });
     fireEvent.click(within(list()).getByRole('button', { name: 'Restore Erd one' }), { detail: 2 });
     fireEvent.click(within(list()).getByText('Doc one'));
@@ -249,7 +266,7 @@ describe('ArchivePage', () => {
   });
 
   it('keeps keyboard focus in the list after restoring a row', () => {
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     fireEvent.click(within(list()).getByText('Sketch one'));
     const restoreBtn = within(list()).getByRole('button', { name: 'Restore Sketch one' });
     restoreBtn.focus();
@@ -262,7 +279,7 @@ describe('ArchivePage', () => {
       id: `m${i}`, title: `Many ${i}`, body: '', updatedAt: TS, archived: true, archivedAt: TS,
     }));
     workspace = { ...emptyData(), utilityDocumentTabs: many };
-    render(<ArchivePage />);
+    render(<ArchivePage />, { wrapper: MemoryRouter });
     expect(within(list()).getAllByRole('listitem')).toHaveLength(ARCHIVE_PAGE_SIZE);
     fireEvent.click(screen.getByRole('button', { name: /Show more/ }));
     expect(within(list()).getAllByRole('listitem')).toHaveLength(ARCHIVE_PAGE_SIZE + 5);

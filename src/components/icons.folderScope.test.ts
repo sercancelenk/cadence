@@ -14,11 +14,12 @@ describe('where the yellow list folder is used', () => {
       'features/home/HomeQuickAccess.tsx',
       'components/CommandPalette.tsx',
       'components/sidebarDestinations.ts',
-      'features/notes/NotesSidebar.tsx',
     ]) {
       expect(read(file), file).not.toMatch(/IcFolderGradient/);
       expect(read(file), file).toMatch(/IcFolder\b/);
     }
     expect(read('components/AppSidebar.tsx')).not.toMatch(/IcFolderGradient/);
+    // The header's folder button became the "New list" menu item (text only), so no folder icon is required there.
+    expect(read('features/notes/NotesSidebar.tsx')).not.toMatch(/IcFolderGradient/);
   });
 });

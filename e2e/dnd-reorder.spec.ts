@@ -56,7 +56,8 @@ test('notes: drag handle reorders down and up (auto-switches to Manual)', async 
   const b = `Note-B ${stamp}`;
 
   for (const title of [a, b]) {
-    await page.getByRole('button', { name: /^new note$/i }).click();
+    await page.getByRole('button', { name: /new note or list/i }).click();
+    await page.getByRole('menuitem', { name: /^new note$/i }).click();
     const editor = page.locator('.ProseMirror').first();
     await expect(editor).toBeVisible({ timeout: 10_000 });
     await editor.click();
@@ -108,5 +109,15 @@ test('notes: drag handle reorders down and up (auto-switches to Manual)', async 
   await expect.poll(titles).toEqual([first, second]);
 
   // Dragging under default sort must have flipped the dropdown to Manual.
-  await expect(page.getByLabel(/sort notes by/i)).toHaveValue('manual');
+  // The sort control is revealed on header hover, then opens a menu whose
+  // checked radio item is the current mode.
+  await page.locator('.notes-page__sidebar-header').hover();
+  await page.getByRole('button', { name: /sort notes by/i }).click();
+  const manual = page.getByRole('menuitemradio', { name: /manual/i });
+  await expect(manual).toHaveAttribute('aria-checked', 'true');
+  // Opening moves focus to the checked item, so the menu is keyboard operable.
+  await expect(manual).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /sort notes by/i })).toBeFocused();
 });

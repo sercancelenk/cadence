@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Note, NoteGroup } from '../../model';
-import { filterNotesForView } from './notePreferences';
+import { filterActiveNotes } from './notePreferences';
 
 const TS = '2026-01-01T00:00:00.000Z';
 const n = (id: string, over: Partial<Note> = {}): Note => ({
@@ -20,7 +20,7 @@ const g = (id: string, over: Partial<NoteGroup> = {}): NoteGroup => ({
   ...over,
 });
 
-describe('filterNotesForView with nested lists', () => {
+describe('filterActiveNotes (what the Notes sidebar shows)', () => {
   const groups = [
     g('proj', { archived: true }),
     g('proj-sub', { parentId: 'proj' }),
@@ -30,28 +30,24 @@ describe('filterNotesForView with nested lists', () => {
     n('own-archived', { archived: true }),
     n('in-archived-list', { groupId: 'proj' }),
     n('in-archived-sub', { groupId: 'proj-sub' }),
+    n('own-archived-in-live', { groupId: 'live', archived: true }),
     n('in-live', { groupId: 'live' }),
     n('loose'),
+    n('in-missing-list', { groupId: 'gone' }),
   ];
   const ids = (list: Note[]) => list.map((x) => x.id);
 
-  it('shows notes of an archived list (and its sub-lists) only in the Archived view', () => {
-    expect(ids(filterNotesForView(notes, 'archived', groups))).toEqual([
-      'own-archived',
+  it('hides notes archived by their own flag or by any enclosing list, and nothing else', () => {
+    expect(ids(filterActiveNotes(notes, groups))).toEqual(['in-live', 'loose', 'in-missing-list']);
+  });
+
+  it('with no lists, hides only notes archived by their own flag', () => {
+    expect(ids(filterActiveNotes(notes, []))).toEqual([
       'in-archived-list',
       'in-archived-sub',
+      'in-live',
+      'loose',
+      'in-missing-list',
     ]);
-    expect(ids(filterNotesForView(notes, 'active', groups))).toEqual(['in-live', 'loose']);
-  });
-
-  it('keeps the old note-only behaviour when no lists are passed', () => {
-    expect(ids(filterNotesForView(notes, 'archived'))).toEqual(['own-archived']);
-    expect(ids(filterNotesForView(notes, 'active')).length).toBe(4);
-  });
-
-  it('puts every note in exactly one view', () => {
-    const a = filterNotesForView(notes, 'active', groups).length;
-    const b = filterNotesForView(notes, 'archived', groups).length;
-    expect(a + b).toBe(notes.length);
   });
 });

@@ -1,7 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
   IcArchive,
-  IcArchiveRestore,
   IcChevronDown,
   IcFolder,
   IcFolderGradient,
@@ -16,7 +15,6 @@ export type NotesGroupTreeProps = {
   nodes: GroupNode[];
   /** Every list (for "Move to…" destinations). */
   allGroups: NoteGroup[];
-  archivedView: boolean;
   isExpanded: (groupId: string) => boolean;
   onToggle: (groupId: string) => void;
   onExpand: (groupId: string) => void;
@@ -47,7 +45,6 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
   const {
     nodes,
     allGroups,
-    archivedView,
     isExpanded,
     onToggle,
     onExpand,
@@ -159,51 +156,37 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
               type="button"
               className="notes-page__group-toggle"
               onClick={() => onToggle(g.id)}
-              onDoubleClick={() => !archivedView && startRename(g)}
+              onDoubleClick={() => startRename(g)}
               onKeyDown={(e) => {
-                if (e.key === 'F2' && !archivedView) {
+                if (e.key === 'F2') {
                   e.preventDefault();
                   startRename(g);
                 }
               }}
               aria-expanded={expanded}
-              title={archivedView ? g.name : 'Double-click or press F2 to rename · right-click for more'}
+              title="Double-click or press F2 to rename · right-click for more"
             >
               <span className={`notes-page__group-chev${expanded ? ' notes-page__group-chev--open' : ''}`}>
                 <IcChevronDown size={14} />
               </span>
               <IcFolderGradient size={16} className="notes-page__group-folder" />
-              {node.pathLabel ? <span className="notes-page__group-path">{node.pathLabel}</span> : null}
               <span
                 className="notes-page__group-name"
-                title={archivedView ? undefined : `${g.name} · Double-click or press F2 to rename · right-click for more`}
+                title={`${g.name} · Double-click or press F2 to rename · right-click for more`}
               >
                 {g.name}
               </span>
               <span className="notes-page__group-count">{node.noteCount}</span>
             </button>
-            {!archivedView ? (
-              <button
-                type="button"
-                className="notes-page__group-btn notes-page__group-add-note icon-btn"
-                title={`Add note to ${g.name}`}
-                aria-label={`Add note to ${g.name}`}
-                onClick={() => onCreateNote(g.id)}
-              >
-                <IcPlus size={14} />
-              </button>
-            ) : null}
-            {node.canRestore ? (
-              <button
-                type="button"
-                className="notes-page__group-btn notes-page__group-restore icon-btn"
-                title={`Restore ${g.name} with everything in it`}
-                aria-label={`Restore ${g.name}`}
-                onClick={() => onSetArchived(g.id, false)}
-              >
-                <IcArchiveRestore size={14} />
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className="notes-page__group-btn notes-page__group-add-note icon-btn"
+              title={`Add note to ${g.name}`}
+              aria-label={`Add note to ${g.name}`}
+              onClick={() => onCreateNote(g.id)}
+            >
+              <IcPlus size={14} />
+            </button>
             <div className="notes-page__group-tools">
               {node.canAddSubList ? (
                 <button
@@ -216,17 +199,15 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                   <IcFolder size={14} />
                 </button>
               ) : null}
-              {node.canArchive ? (
-                <button
-                  type="button"
-                  className="notes-page__group-btn notes-page__group-action icon-btn"
-                  title={`Archive ${g.name} with everything in it`}
-                  aria-label={`Archive ${g.name}`}
-                  onClick={() => onSetArchived(g.id, true)}
-                >
-                  <IcArchive size={14} />
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className="notes-page__group-btn notes-page__group-action icon-btn"
+                title={`Archive ${g.name} with everything in it`}
+                aria-label={`Archive ${g.name}`}
+                onClick={() => onSetArchived(g.id, true)}
+              >
+                <IcArchive size={14} />
+              </button>
               <button
                 type="button"
                 className="notes-page__group-btn notes-page__group-delete icon-btn"
@@ -267,7 +248,7 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
             ) : null}
             {node.children.map(renderBranch)}
             {node.notes.map(renderNote)}
-            {empty && creatingUnder !== g.id && !archivedView ? (
+            {empty && creatingUnder !== g.id ? (
               <li className="notes-page__group-empty muted small">Drop notes here or use + to add</li>
             ) : null}
           </ul>

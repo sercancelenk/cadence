@@ -232,6 +232,17 @@ export function IcMoreVertical(p: IconProps) {
   );
 }
 
+export function IcMoreHorizontal(p: IconProps) {
+  const { s, cn, sw, rest } = split(p);
+  return (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden className={cn} {...rest}>
+      <circle cx="5" cy="12" r="1.4" strokeWidth={sw} />
+      <circle cx="12" cy="12" r="1.4" strokeWidth={sw} />
+      <circle cx="19" cy="12" r="1.4" strokeWidth={sw} />
+    </svg>
+  );
+}
+
 export function IcSearch(p: IconProps) {
   const { s, cn, sw, rest } = split(p);
   return (
@@ -492,6 +503,15 @@ export function IcArrowUp(p: IconProps) {
   return (
     <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden className={cn} {...rest}>
       <path d="M12 19V5M6 11l6-6 6 6" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IcArrowUpDown(p: IconProps) {
+  const { s, cn, sw, rest } = split(p);
+  return (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden className={cn} {...rest}>
+      <path d="M8 19V5M4 9l4-4 4 4M16 5v14M12 15l4 4 4-4" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

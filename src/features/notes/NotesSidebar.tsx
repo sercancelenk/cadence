@@ -1,35 +1,26 @@
 import { FormEvent, memo, useCallback, useMemo, useState } from 'react';
 import {
+  IcArrowUpDown,
   IcChevronLeft,
-  IcFolder,
-  IcKey,
-  IcLockOff,
   IcPlus,
-  IcUpload,
+  IcMoreHorizontal,
 } from '../../components/icons';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import type { Note, NoteGroup } from '../../model';
 import type { RichTextBodyFields } from '../../lib/richTextBody';
+import { NotesHeaderMenu, type NotesHeaderMenuItem } from './NotesHeaderMenu';
 import { NotesIconButton } from './NotesIconButton';
 import { NotesGroupTree } from './NotesGroupTree';
 import { NotesListRow } from './NotesListRow';
 import { describeGroupDeletion, type GroupForest } from './noteGroupForest';
-import {
-  NOTE_VIEW_OPTIONS,
-  SORT_OPTIONS,
-  type NoteSortMode,
-  type NoteViewMode,
-} from './notePreferences';
+import { SORT_OPTIONS, type NoteSortMode } from './notePreferences';
 
 export type NotesSidebarProps = {
   groups: NoteGroup[];
-  /** Lists and notes of the current Active / Archived view, built once by the page. */
+  /** Active lists and notes, built once by the page. */
   forest: GroupForest;
   /** Every note, for the delete-list confirmation counts. */
   allNotes: Note[];
-  viewMode: NoteViewMode;
-  onViewModeChange: (mode: NoteViewMode) => void;
-  archivedCount: number;
   sortMode: NoteSortMode;
   onSortModeChange: (mode: NoteSortMode) => void;
   selectedId: string | null;
@@ -39,6 +30,8 @@ export type NotesSidebarProps = {
   onCreateNote: (groupId?: string) => void;
   /** Omit to hide "Open file" (no desktop bridge). */
   onOpenFile?: () => void;
+  /** Opens the Archive page on its Notes category. */
+  onOpenArchive: () => void;
   onCreateGroup: (name: string, parentId?: string) => void;
   onRenameGroup: (id: string, name: string) => void;
   onRemoveGroup: (id: string) => void;
@@ -74,9 +67,6 @@ export const NotesSidebar = memo(function NotesSidebar({
   groups,
   forest,
   allNotes,
-  viewMode,
-  onViewModeChange,
-  archivedCount,
   sortMode,
   onSortModeChange,
   selectedId,
@@ -85,6 +75,7 @@ export const NotesSidebar = memo(function NotesSidebar({
   onNoteContextMenu,
   onCreateNote,
   onOpenFile,
+  onOpenArchive,
   onCreateGroup,
   onRenameGroup,
   onRemoveGroup,
@@ -112,11 +103,14 @@ export const NotesSidebar = memo(function NotesSidebar({
   onCollapseSidebar,
 }: NotesSidebarProps) {
   const { confirm } = useConfirm();
-  const archivedView = viewMode === 'archived';
-  const isManual = sortMode === 'manual' && !archivedView;
+  const isManual = sortMode === 'manual';
 
   const [newListOpen, setNewListOpen] = useState(false);
   const [newListName, setNewListName] = useState('');
+  const [menuOpenCount, setMenuOpenCount] = useState(0);
+  const onMenuOpenChange = useCallback((open: boolean) => {
+    setMenuOpenCount((c) => Math.max(0, c + (open ? 1 : -1)));
+  }, []);
 
   const submitNewList = (e: FormEvent) => {
     e.preventDefault();
@@ -126,6 +120,40 @@ export const NotesSidebar = memo(function NotesSidebar({
     setNewListName('');
     setNewListOpen(false);
   };
+
+  const moreItems: NotesHeaderMenuItem[] = [];
+  if (onOpenFile) {
+    moreItems.push({
+      id: 'open-file',
+      label: 'Open file',
+      title: 'Open a .md, .txt or .html file as a new note',
+      onSelect: onOpenFile,
+    });
+  }
+  moreItems.push({
+    id: 'archived-notes',
+    label: 'Archived notes',
+    title: 'Browse and restore archived notes and lists in the Archive',
+    onSelect: onOpenArchive,
+  });
+  if (hasLock) {
+    moreItems.push({
+      id: 'recovery',
+      label: hasRecovery ? 'Renew recovery' : 'Add recovery',
+      title: hasRecovery
+        ? 'Tie recovery to your current account password (for example after a backup from another account)'
+        : 'Allow recovery using your account password',
+      separatorBefore: true,
+      onSelect: onOpenAddRecovery,
+    });
+    moreItems.push({
+      id: 'remove-passphrase',
+      label: 'Remove notes passphrase',
+      title: 'Remove the Notes passphrase from this workspace',
+      danger: true,
+      onSelect: onOpenDisableLocking,
+    });
+  }
 
   const hasContent = forest.roots.length > 0 || forest.ungrouped.length > 0;
 
@@ -175,7 +203,9 @@ export const NotesSidebar = memo(function NotesSidebar({
 
   return (
     <aside className="notes-page__sidebar">
-      <header className="notes-page__sidebar-header">
+      <header
+        className={`notes-page__sidebar-header${menuOpenCount > 0 ? ' notes-page__sidebar-header--menu-open' : ''}`}
+      >
         <div className="notes-page__sidebar-header-start">
           {onCollapseSidebar ? (
             <NotesIconButton
@@ -189,71 +219,45 @@ export const NotesSidebar = memo(function NotesSidebar({
           ) : null}
           <h2>Notes</h2>
         </div>
+        <div className="notes-page__sidebar-secondary">
+          <NotesHeaderMenu
+            label="Sort notes by"
+            tooltip="Sort notes by"
+            icon={<IcArrowUpDown size={16} />}
+            radio
+            items={SORT_OPTIONS.map((o) => ({
+              id: o.value,
+              label: o.label,
+              checked: o.value === sortMode,
+              onSelect: () => onSortModeChange(o.value),
+            }))}
+            onOpenChange={onMenuOpenChange}
+          />
+          <NotesHeaderMenu
+            label="More actions"
+            tooltip="More actions"
+            icon={<IcMoreHorizontal size={16} />}
+            items={moreItems}
+            onOpenChange={onMenuOpenChange}
+          />
+        </div>
         <div className="notes-page__sidebar-actions">
-          <select
-            className="select select--compact notes-page__sort"
-            value={sortMode}
-            onChange={(e) => onSortModeChange(e.target.value as NoteSortMode)}
-            aria-label="Sort notes by"
-            title="Sort notes by"
-          >
-            {SORT_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-          {hasLock ? (
-            <NotesIconButton
-              onClick={onOpenAddRecovery}
-              label={hasRecovery ? 'Renew recovery' : 'Add recovery'}
-              tooltip={
-                hasRecovery
-                  ? 'Tie recovery to your current account password (for example after a backup from another account)'
-                  : 'Allow recovery using your account password'
-              }
-            >
-              <IcKey size={16} />
-            </NotesIconButton>
-          ) : null}
-          {hasLock ? (
-            <NotesIconButton
-              onClick={onOpenDisableLocking}
-              label="Remove notes passphrase"
-              tooltip="Remove the Notes passphrase from this workspace"
-              variant="danger"
-            >
-              <IcLockOff size={16} />
-            </NotesIconButton>
-          ) : null}
-          {!archivedView ? (
-            <>
-              <NotesIconButton
-                onClick={() => setNewListOpen((v) => !v)}
-                label="New list"
-                tooltip="Create a note list"
-                variant={newListOpen ? 'primary' : undefined}
-              >
-                <IcFolder size={16} />
-              </NotesIconButton>
-              {onOpenFile ? (
-                <NotesIconButton
-                  onClick={onOpenFile}
-                  label="Open file"
-                  tooltip="Open a .md, .txt or .html file as a new note"
-                >
-                  <IcUpload size={16} />
-                </NotesIconButton>
-              ) : null}
-              <NotesIconButton onClick={() => onCreateNote()} label="New note" tooltip="New note" variant="primary">
-                <IcPlus size={16} />
-              </NotesIconButton>
-            </>
-          ) : null}
+          <NotesHeaderMenu
+            label="New note or list"
+            tooltip="New note or list"
+            icon={<IcPlus size={16} />}
+            variant="primary"
+            circle
+            items={[
+              { id: 'note', label: 'New note', onSelect: () => onCreateNote() },
+              { id: 'list', label: 'New list', onSelect: () => setNewListOpen(true) },
+            ]}
+            onOpenChange={onMenuOpenChange}
+          />
         </div>
       </header>
 
-      {newListOpen && !archivedView ? (
+      {newListOpen ? (
         <form className="notes-page__group-form notes-page__group-form--header" onSubmit={submitNewList}>
           <input
             className="input notes-page__group-input"
@@ -285,45 +289,18 @@ export const NotesSidebar = memo(function NotesSidebar({
         </form>
       ) : null}
 
-      <div className="seg notes-page__view-seg" role="group" aria-label="Notes view">
-        {NOTE_VIEW_OPTIONS.map((opt) => (
-          <button
-            key={opt.value}
-            type="button"
-            className={`seg__btn${viewMode === opt.value ? ' seg__btn--on' : ''}`}
-            title={opt.label}
-            onClick={() => onViewModeChange(opt.value)}
-          >
-            {opt.label}
-            {opt.value === 'archived' && archivedCount > 0 ? (
-              <span className="notes-page__view-badge">{archivedCount}</span>
-            ) : null}
-          </button>
-        ))}
-      </div>
-
       {!hasContent ? (
         <div className="notes-page__empty">
-          {archivedView ? (
-            <>
-              <p>No archived notes.</p>
-              <p className="muted small">Archive a note from the Active view using the archive icon in the header.</p>
-            </>
-          ) : (
-            <>
-              <p>No notes yet.</p>
-              <button type="button" className="btn btn--primary" onClick={() => onCreateNote()}>
-                Create your first note
-              </button>
-            </>
-          )}
+          <p>No notes yet.</p>
+          <button type="button" className="btn btn--primary" onClick={() => onCreateNote()}>
+            Create your first note
+          </button>
         </div>
       ) : (
         <ul className="notes-page__list">
           <NotesGroupTree
             nodes={forest.roots}
             allGroups={groups}
-            archivedView={archivedView}
             isExpanded={isGroupExpanded}
             onToggle={onToggleGroup}
             onExpand={onExpandGroup}

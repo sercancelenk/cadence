@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ArchiveCategoryNav } from '../features/archive/ArchiveCategoryNav';
 import { ArchiveList } from '../features/archive/ArchiveList';
 import { ArchivePreview } from '../features/archive/ArchivePreview';
@@ -19,7 +20,12 @@ export function ArchivePage() {
   const { data } = useAppData();
   const toast = useToast();
   const restore = useArchiveRestore();
-  const [category, setCategory] = useState<ArchiveCategoryId>('all');
+  // `?category=notes` (from the Notes header menu) opens on that category.
+  const [searchParams] = useSearchParams();
+  const [category, setCategory] = useState<ArchiveCategoryId>(() => {
+    const wanted = searchParams.get('category');
+    return ARCHIVE_CATEGORIES.find((c) => c.id === wanted)?.id ?? 'all';
+  });
   const [query, setQuery] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 

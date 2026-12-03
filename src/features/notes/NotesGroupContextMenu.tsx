@@ -79,8 +79,7 @@ export function NotesGroupContextMenu({
     </button>
   );
 
-  const { canArchive, canRestore, canAddSubList } = node;
-  const editable = canArchive; // active view: create / rename / move are allowed
+  const { canAddSubList } = node;
 
   return createPortal(
     <div
@@ -91,12 +90,11 @@ export function NotesGroupContextMenu({
       aria-label="List actions"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {editable ? item('New note', onNewNote) : null}
-      {editable && canAddSubList ? item('New sub-list', onNewSubList) : null}
-      {editable ? item('Rename', onRename) : null}
-      {canArchive ? item('Archive', () => onSetArchived(true)) : null}
-      {canRestore ? item('Restore', () => onSetArchived(false)) : null}
-      {editable && moveTargets.length > 0 ? (
+      {item('New note', onNewNote)}
+      {canAddSubList ? item('New sub-list', onNewSubList) : null}
+      {item('Rename', onRename)}
+      {item('Archive', () => onSetArchived(true))}
+      {moveTargets.length > 0 ? (
         <>
           <div className="notes-context-menu__sep" role="separator" />
           <div className="notes-context-menu__submenu-wrap">

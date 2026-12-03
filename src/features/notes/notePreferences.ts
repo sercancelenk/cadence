@@ -9,26 +9,14 @@ export function displayNoteTitle(title?: string | null): string {
   return trimmed || PLACEHOLDER_TITLE;
 }
 
-export type NoteViewMode = 'active' | 'archived';
-
-export const NOTE_VIEW_OPTIONS: { value: NoteViewMode; label: string }[] = [
-  { value: 'active', label: 'Active' },
-  { value: 'archived', label: 'Archived' },
-];
-
-const LS_NOTE_VIEW = 'cadence.notes.viewMode.v1';
-
-export function noteViewModeKey(userId: string) {
-  return `${LS_NOTE_VIEW}:${userId}`;
-}
-
 /**
- * Active / Archived lens. A note is archived by its own flag or because its
- * list (or an enclosing list) is archived; pass `groups` to honour the latter.
+ * The notes the Notes sidebar shows. A note is archived by its own flag or
+ * because its list (or an enclosing list) is archived; archived notes are
+ * browsed and restored on the Archive page instead.
  */
-export function filterNotesForView(notes: Note[], mode: NoteViewMode, groups: NoteGroup[] = []) {
+export function filterActiveNotes(notes: Note[], groups: NoteGroup[]) {
   const isArchived = noteArchiveLens(groups);
-  return notes.filter((n) => isArchived(n) === (mode === 'archived'));
+  return notes.filter((n) => !isArchived(n));
 }
 
 /** Notes in the selected list, after the active/archived lens. */

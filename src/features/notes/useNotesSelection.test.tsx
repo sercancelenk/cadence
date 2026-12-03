@@ -10,7 +10,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Note } from '../../model';
 import { useNotesSelection } from './useNotesSelection';
 
@@ -31,7 +31,6 @@ function note(id: string, extra: Partial<Note> = {}): Note {
  * from an effect re-renders the hook with the stripped query.
  */
 function renderSelection(initialQuery: string, notes: Note[]) {
-  const setViewMode = vi.fn();
   const view = renderHook(
     ({ allNotes }: { allNotes: Note[] }) => {
       const [query, setQuery] = useState(initialQuery);
@@ -47,14 +46,12 @@ function renderSelection(initialQuery: string, notes: Note[]) {
         setSearchParams,
         'updated',
         () => undefined,
-        'active',
-        setViewMode,
       );
       return { ...selection, query };
     },
     { initialProps: { notes, allNotes: notes } as { allNotes: Note[] } },
   );
-  return { view, setViewMode };
+  return { view };
 }
 
 describe('useNotesSelection deep links', () => {
@@ -75,14 +72,34 @@ describe('useNotesSelection deep links', () => {
     expect(view.result.current.query).toBe('');
   });
 
-  it('switches to the archived view for an archived target', async () => {
-    const { view, setViewMode } = renderSelection('id=b', [
-      note('a'),
-      note('b', { archived: true }),
-    ]);
+  it('opens an archived target even though the sidebar list does not hold it', async () => {
+    const a = note('a');
+    const b = note('b', { archived: true });
+    const view = renderHook(() => {
+      const [query, setQuery] = useState('id=b');
+      const searchParams = useMemo(() => new URLSearchParams(query), [query]);
+      const setSearchParams = useCallback((next: URLSearchParams) => setQuery(next.toString()), []);
+      // The sidebar list is the active notes only; every note is `allNotes`.
+      return useNotesSelection([a], [a, b], searchParams, setSearchParams, 'updated', () => undefined);
+    });
 
     await waitFor(() => expect(view.result.current.selectedId).toBe('b'));
-    expect(setViewMode).toHaveBeenCalledWith('archived');
+    expect(view.result.current.selected?.id).toBe('b');
+    // Held: the repair effect must not swap it for the first active note.
+    await waitFor(() => expect(view.result.current.selectedId).toBe('b'));
+  });
+
+  it('opens an archived note named by ?focus= as well', async () => {
+    const a = note('a');
+    const b = note('b', { archived: true });
+    const view = renderHook(() => {
+      const [query, setQuery] = useState('focus=b');
+      const searchParams = useMemo(() => new URLSearchParams(query), [query]);
+      const setSearchParams = useCallback((next: URLSearchParams) => setQuery(next.toString()), []);
+      return { ...useNotesSelection([a], [a, b], searchParams, setSearchParams, 'updated', () => undefined), query };
+    });
+    await waitFor(() => expect(view.result.current.selectedId).toBe('b'));
+    expect(view.result.current.query).toBe('');
   });
 
   it('keeps the link alive until the workspace has loaded', async () => {

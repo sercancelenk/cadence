@@ -54,7 +54,7 @@ describe('buildGroupForest (active view)', () => {
   ];
 
   it('nests lists, sorts siblings by sortOrder and hides archived lists with their sub-lists', () => {
-    const { roots, ungrouped } = buildGroupForest({ groups, notes, viewMode: 'active' });
+    const { roots, ungrouped } = buildGroupForest({ groups, notes });
     expect(ids(roots)).toEqual(['home', 'work']);
     expect(ids(find(roots, 'work')!.children)).toEqual(['proj']);
     expect(allIds(roots)).not.toContain('old');
@@ -63,67 +63,46 @@ describe('buildGroupForest (active view)', () => {
   });
 
   it('counts notes across the whole subtree but lists only direct notes per list', () => {
-    const { roots } = buildGroupForest({ groups, notes, viewMode: 'active' });
+    const { roots } = buildGroupForest({ groups, notes });
     const work = find(roots, 'work')!;
     expect(work.notes.map((x) => x.id)).toEqual(['a']);
     expect(work.noteCount).toBe(3);
     expect(find(roots, 'proj')!.noteCount).toBe(2);
   });
 
-  it('offers archive and sub-list creation, but never restore', () => {
-    const { roots } = buildGroupForest({ groups, notes, viewMode: 'active' });
+  it('offers sub-list creation', () => {
+    const { roots } = buildGroupForest({ groups, notes });
     const work = find(roots, 'work')!;
-    expect(work.canArchive).toBe(true);
-    expect(work.canRestore).toBe(false);
     expect(work.canAddSubList).toBe(true);
   });
 
   it('stops offering sub-lists at the maximum depth', () => {
     const chain = [g('l1'), g('l2', { parentId: 'l1' }), g('l3', { parentId: 'l2' }), g('l4', { parentId: 'l3' }), g('l5', { parentId: 'l4' })];
-    const { roots } = buildGroupForest({ groups: chain, notes: [], viewMode: 'active' });
+    const { roots } = buildGroupForest({ groups: chain, notes: [] });
     expect(find(roots, 'l4')!.canAddSubList).toBe(true);
     expect(find(roots, 'l5')!.canAddSubList).toBe(false);
   });
 });
 
-describe('buildGroupForest (archived view)', () => {
-  it('shows an archived list as a restorable root with its sub-lists nested and not restorable', () => {
+describe('buildGroupForest hides what the Archive page owns', () => {
+  it('draws no archived list, no note archived on its own and no note of an archived ancestor', () => {
     const groups = [g('p', { archived: true }), g('c', { parentId: 'p' }), g('live')];
-    const notes = [n('x', { groupId: 'c' })];
-    const { roots } = buildGroupForest({ groups, notes, viewMode: 'archived' });
-    expect(ids(roots)).toEqual(['p']);
-    expect(ids(roots[0]!.children)).toEqual(['c']);
-    expect(roots[0]!.canRestore).toBe(true);
-    expect(roots[0]!.children[0]!.canRestore).toBe(false);
-    expect(roots[0]!.canArchive).toBe(false);
-    expect(roots[0]!.canAddSubList).toBe(false);
-    expect(roots[0]!.noteCount).toBe(1);
+    const notes = [
+      n('inArchivedChild', { groupId: 'c' }),
+      n('inLive', { groupId: 'live' }),
+      n('loose'),
+    ];
+    const visibleNotes = notes.filter((x) => x.id !== 'inArchivedChild');
+    const { roots, ungrouped } = buildGroupForest({ groups, notes: visibleNotes });
+    expect(allIds(roots)).toEqual(['live']);
+    expect(roots[0]!.notes.map((x) => x.id)).toEqual(['inLive']);
+    expect(ungrouped.map((x) => x.id)).toEqual(['loose']);
   });
 
-  it('shows a child archived on its own as a root labelled with its parent path', () => {
-    const groups = [g('top'), g('mid', { parentId: 'top' }), g('leaf', { parentId: 'mid', archived: true })];
-    const { roots } = buildGroupForest({ groups, notes: [], viewMode: 'archived' });
-    expect(ids(roots)).toEqual(['leaf']);
-    expect(roots[0]!.pathLabel).toBe('top / mid');
-    expect(roots[0]!.canRestore).toBe(true);
-  });
-
-  it('keeps a live list visible when one of its notes was archived on its own', () => {
-    const groups = [g('live'), g('empty')];
-    const notes = [n('solo', { groupId: 'live', archived: true })];
-    const { roots } = buildGroupForest({ groups, notes, viewMode: 'archived' });
-    expect(ids(roots)).toEqual(['live']);
-    expect(roots[0]!.canRestore).toBe(false);
-    expect(roots[0]!.notes.map((x) => x.id)).toEqual(['solo']);
-  });
-
-  it('leaves an earlier-archived child archived and nested after its parent is restored', () => {
+  it('leaves an earlier-archived child out after its parent is restored', () => {
     const groups = [g('p'), g('c', { parentId: 'p', archived: true })];
-    const { roots: active } = buildGroupForest({ groups, notes: [], viewMode: 'active' });
-    expect(allIds(active)).toEqual(['p']);
-    const { roots: archived } = buildGroupForest({ groups, notes: [], viewMode: 'archived' });
-    expect(ids(archived)).toEqual(['c']);
-    expect(archived[0]!.pathLabel).toBe('p');
+    const { roots } = buildGroupForest({ groups, notes: [] });
+    expect(allIds(roots)).toEqual(['p']);
   });
 });
 
@@ -135,7 +114,7 @@ describe('buildGroupForest never loses a list', () => {
       g('c', { parentId: 'gone' }),
       g('d', { parentId: 'd' }),
     ];
-    const { roots } = buildGroupForest({ groups, notes: [], viewMode: 'active' });
+    const { roots } = buildGroupForest({ groups, notes: [] });
     expect(allIds(roots).sort()).toEqual(['a', 'b', 'c', 'd']);
   });
 });
@@ -144,7 +123,7 @@ describe('flattenForestNoteIds', () => {
   it('follows display order: sub-lists, then own notes, then ungrouped', () => {
     const groups = [g('p'), g('c', { parentId: 'p' })];
     const notes = [n('np', { groupId: 'p' }), n('nc', { groupId: 'c' }), n('free')];
-    expect(flattenForestNoteIds(buildGroupForest({ groups, notes, viewMode: 'active' }))).toEqual([
+    expect(flattenForestNoteIds(buildGroupForest({ groups, notes }))).toEqual([
       'nc',
       'np',
       'free',

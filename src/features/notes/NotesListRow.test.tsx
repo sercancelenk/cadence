@@ -78,4 +78,14 @@ describe('NotesListRow', () => {
     expect(onDragStart).toHaveBeenCalledTimes(1);
     expect(onDragStart.mock.calls[0]?.[1]).toBe('a');
   });
+
+  it('scopes the ellipsis class to the title text, not the pin or the lock', () => {
+    const row = renderRow(false, { note: { ...note, pinned: true, locked: true } });
+    const title = row.querySelector('.notes-page__list-title');
+    const text = title?.querySelector('.notes-page__list-title-text');
+    expect(text?.textContent).toBe('A note');
+    expect(row.querySelector('.notes-page__pin')?.classList.contains('notes-page__list-title-text')).toBe(false);
+    expect(row.querySelector('.notes-page__list-lock')?.classList.contains('notes-page__list-title-text')).toBe(false);
+    expect(title?.querySelectorAll('.notes-page__list-title-text')).toHaveLength(1);
+  });
 });

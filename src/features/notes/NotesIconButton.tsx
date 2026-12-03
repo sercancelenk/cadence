@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Tooltip } from '../../components/ui/Tooltip';
 
 export type NotesIconButtonProps = {
@@ -14,6 +14,11 @@ export type NotesIconButtonProps = {
   pressed?: boolean;
   /** For panel toggles — mirrors `aria-expanded` on the underlying button. */
   ariaExpanded?: boolean;
+  /** Set on buttons that open a menu. */
+  ariaHasPopup?: 'menu';
+  /** Round instead of rounded-square (the header's primary `+`). */
+  circle?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
 };
 
 /**
@@ -28,12 +33,16 @@ export function NotesIconButton({
   variant = 'ghost',
   pressed,
   ariaExpanded,
+  ariaHasPopup,
+  circle,
+  buttonRef,
 }: NotesIconButtonProps) {
   const tip = tooltip ?? label;
   const cls = [
     'notes-icon-btn',
     `notes-icon-btn--${variant}`,
     pressed ? 'notes-icon-btn--pressed' : '',
+    circle ? 'notes-icon-btn--circle' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -41,6 +50,7 @@ export function NotesIconButton({
   return (
     <Tooltip label={tip} placement="bottom">
       <button
+        ref={buttonRef}
         type="button"
         className={cls}
         onClick={onClick}
@@ -48,6 +58,7 @@ export function NotesIconButton({
         aria-label={label}
         aria-pressed={pressed}
         aria-expanded={ariaExpanded}
+        aria-haspopup={ariaHasPopup}
       >
         {children}
       </button>

@@ -8,23 +8,19 @@ import {
   groupSubtreeHeight,
   isGroupEffectivelyArchived,
 } from '../../model';
-import type { NoteViewMode } from './notePreferences';
 
 /**
- * What the sidebar draws for nested lists. Pure, so the rules (what shows in
- * Active vs Archived, what can be restored) are tested without rendering.
+ * What the sidebar draws for nested lists. Pure, so the rules (what is shown,
+ * what can be done) are tested without rendering. Archived lists and notes are
+ * never drawn here; the Archive page is where they are browsed and restored.
  */
 export type GroupNode = {
   group: NoteGroup;
   children: GroupNode[];
-  /** Notes filed directly in this list (already filtered to the current view). */
+  /** Notes filed directly in this list (already filtered to the active ones). */
   notes: Note[];
   /** Notes in this list and every sub-list shown under it. */
   noteCount: number;
-  /** "Parent / Child" context for a list shown as a root although it has ancestors. */
-  pathLabel?: string;
-  canRestore: boolean;
-  canArchive: boolean;
   canAddSubList: boolean;
 };
 
@@ -36,11 +32,8 @@ const byOrder = (a: NoteGroup, b: NoteGroup) =>
 export function buildGroupForest(input: {
   groups: NoteGroup[];
   notes: Note[];
-  viewMode: NoteViewMode;
 }): GroupForest {
-  const { groups, notes, viewMode } = input;
-  const archivedView = viewMode === 'archived';
-  const names = new Map(groups.map((g) => [g.id, g.name]));
+  const { groups, notes } = input;
 
   const directNotes = new Map<string, Note[]>();
   for (const note of notes) {
@@ -50,31 +43,20 @@ export function buildGroupForest(input: {
     else directNotes.set(note.groupId, [note]);
   }
 
-  // Active: everything not archived. Archived: archived lists, plus live lists
-  // that hold a note archived on its own — so that note keeps its context.
+  // Everything not archived, by its own flag or an archived ancestor list.
   const visible = new Set(
-    groups
-      .filter((g) => {
-        const archived = isGroupEffectivelyArchived(groups, g.id);
-        return archivedView ? archived || (directNotes.get(g.id)?.length ?? 0) > 0 : !archived;
-      })
-      .map((g) => g.id),
+    groups.filter((g) => !isGroupEffectivelyArchived(groups, g.id)).map((g) => g.id),
   );
 
-  const archivedById = new Map(groups.map((g) => [g.id, g.archived === true]));
   const nodes = new Map<string, GroupNode>();
   for (const g of groups) {
     if (!visible.has(g.id)) continue;
-    const ancestors = groupAncestors(groups, g.id);
     nodes.set(g.id, {
       group: g,
       children: [],
       notes: directNotes.get(g.id) ?? [],
       noteCount: 0,
-      canRestore:
-        archivedView && g.archived === true && !ancestors.some((a) => archivedById.get(a) === true),
-      canArchive: !archivedView,
-      canAddSubList: !archivedView && groupDepth(groups, g.id) < MAX_NOTE_GROUP_DEPTH,
+      canAddSubList: groupDepth(groups, g.id) < MAX_NOTE_GROUP_DEPTH,
     });
   }
 
@@ -85,14 +67,8 @@ export function buildGroupForest(input: {
     const ancestors = groupAncestors(groups, g.id);
     const parentId = ancestors.find((a) => visible.has(a));
     const parent = parentId ? nodes.get(parentId) : undefined;
-    if (parent) {
-      parent.children.push(node);
-    } else {
-      if (ancestors.length > 0) {
-        node.pathLabel = [...ancestors].reverse().map((a) => names.get(a) ?? a).join(' / ');
-      }
-      roots.push(node);
-    }
+    if (parent) parent.children.push(node);
+    else roots.push(node);
   }
 
   const count = (node: GroupNode): number => {

@@ -153,6 +153,7 @@
 }
 
 .notes-page__sidebar-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -186,47 +187,58 @@
 .notes-page__sidebar-actions {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
+}
+
+/* Secondary actions (sort and the `⋯` overflow menu) are
+   revealed by hovering the header, by focus anywhere inside it, and while one
+   of their menus is open. They are absolutely positioned over the free header
+   space (right of the title, left of the `+`), so revealing them never moves
+   or resizes the chevron, the title or the `+`. Hidden = opacity 0 plus
+   pointer-events none (still in the tab order, so Tab lands on them and
+   :focus-within reveals them). The group is sized to fit beside the title at the 220px minimum
+   sidebar width without covering it. */
+.notes-page__sidebar-secondary {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(14px + 32px + 4px);
+  display: flex;
+  align-items: center;
   gap: 4px;
+  padding-left: 6px;
+  background: var(--bg-elevated, var(--panel));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
 }
 
-/* Sort dropdown sitting at the top of the sidebar actions. We keep it
-   visually quieter than the action buttons (no border, smaller text)
-   so the eye is drawn to the destructive / primary icon buttons first. */
-.notes-page__sort {
-  height: 30px;
-  padding: 0 22px 0 8px;
-  font-size: 12px;
-  background-color: transparent;
-  border-color: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+.notes-page__sidebar-header:hover .notes-page__sidebar-secondary,
+.notes-page__sidebar-header:focus-within .notes-page__sidebar-secondary,
+.notes-page__sidebar-header--menu-open .notes-page__sidebar-secondary {
+  opacity: 1;
+  pointer-events: auto;
 }
 
-.notes-page__sort:hover {
-  background: var(--surface-hover);
-  border-color: var(--border);
-  color: var(--text);
+@media (prefers-reduced-motion: reduce) {
+  .notes-page__sidebar-secondary {
+    transition: none;
+  }
 }
 
-.notes-page__sort:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  color: var(--text);
+.notes-header-menu {
+  display: inline-flex;
 }
 
-.notes-page__view-seg {
-  align-self: flex-start;
-  margin: 10px 14px 0;
+/* The trigger's tooltip would otherwise keep showing on hover behind its own
+   open menu. */
+.notes-header-menu .notes-icon-btn[aria-expanded='true'] + .ui-tooltip__bubble {
+  opacity: 0;
+  visibility: hidden;
 }
 
-.notes-page__view-badge {
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  font-size: 11px;
-  font-weight: 700;
+.notes-icon-btn--circle {
+  border-radius: 50%;
 }
 
 .notes-page__list-row--archived .notes-page__list-item {
@@ -471,16 +483,20 @@
 /* The title text itself owns the ellipsis — the flex parent only provides
    the min-width:0 anchor so the inner span can actually shrink below its
    natural content size (a flex item defaults to min-content and would
-   otherwise push the sidebar out). */
-.notes-page__list-title > span {
+   otherwise push the sidebar out). Scoped to the text span on purpose: the
+   pin star and the lock are siblings and must keep their natural width, so
+   the lock sits right after the title at any sidebar width. The text never
+   grows (flex-grow 0); it only shrinks when space runs short. */
+.notes-page__list-title-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
 }
 
 .notes-page__pin {
+  flex-shrink: 0;
   color: var(--warning, #d97706);
   font-size: 12px;
 }
@@ -2414,11 +2430,6 @@
   background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
-/* Restore is the one action an archived list exists for — never hide it. */
-:root .notes-page__group-head .notes-page__group-restore.icon-btn {
-  color: var(--accent);
-}
-
 /* Secondary actions take no layout space: overlaid at the right edge (left of "+"), revealed on
    hover or keyboard focus. They stay in the tab order (opacity only, never display/visibility).
    The wrapper never takes pointer events, so its fade strip over the name still hits the toggle. */
@@ -2435,13 +2446,6 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity 140ms ease;
-}
-
-/* Archived view rows without restore (an archived list under an archived parent) have nothing
-   in flow at the right edge, so the tools sit at the row padding instead of leaving a gap. */
-.notes-page__group-head:not(:has(> .notes-page__group-add-note, > .notes-page__group-restore))
-  .notes-page__group-tools {
-  right: 6px;
 }
 
 .notes-page__group-head:hover .notes-page__group-tools {
@@ -2478,22 +2482,6 @@
   }
 }
 
-/* Context for a list shown outside its parent (Archived view): "Parent / Child". */
-.notes-page__group-path {
-  flex-shrink: 1;
-  min-width: 0;
-  max-width: 35%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.notes-page__group-path::after {
-  content: ' /';
-}
 
 .notes-page__group-create {
   position: relative;

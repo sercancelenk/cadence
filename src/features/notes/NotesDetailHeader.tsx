@@ -139,10 +139,10 @@ export function NotesDetailHeader({
           label={archivedViaList ? 'Archived with its list' : selected.archived ? 'Unarchive' : 'Archive'}
           tooltip={
             archivedViaList
-              ? 'This note is archived with its list — restore the list from the Archived view'
+              ? 'This note is archived with its list — restore the list from the Archive page'
               : selected.archived
-                ? 'Unarchive — restore this note to Active lists'
-                : 'Archive — hide from Active view without deleting'
+                ? 'Unarchive — put this note back in your notes list'
+                : 'Archive — move to the Archive page without deleting'
           }
         >
           {selected.archived ? <IcArchiveRestore size={16} /> : <IcArchive size={16} />}

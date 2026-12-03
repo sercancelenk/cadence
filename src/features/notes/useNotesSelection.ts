@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import type { Note, NoteGroup } from '../../model';
-import { isNoteEffectivelyArchived } from '../../model';
-import type { NoteSortMode, NoteViewMode } from './notePreferences';
+import type { Note } from '../../model';
+import type { NoteSortMode } from './notePreferences';
 import {
   isPendingSelectionComplete,
   resolveNotesSelectionCorrection,
@@ -17,10 +16,7 @@ export function useNotesSelection(
   setSearchParams: (next: URLSearchParams, opts?: { replace?: boolean }) => void,
   sortMode: NoteSortMode,
   patchNote: (id: string, patch: Partial<Note>) => void,
-  viewMode: NoteViewMode,
-  setViewMode: (mode: NoteViewMode) => void,
   pendingSelectNoteIdRef?: MutableRefObject<string | null>,
-  groups: NoteGroup[] = [],
 ) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -47,9 +43,9 @@ export function useNotesSelection(
     if (!target && allNotes.length === 0) return;
 
     if (target) {
-      if (isNoteEffectivelyArchived(target, groups) && viewMode !== 'archived') {
-        setViewMode('archived');
-      }
+      // An archived target opens too: `selected` resolves against every note,
+      // not the sidebar list, so the editor shows it (with Unarchive) while the
+      // sidebar stays on the active list with no row selected.
       // The selection-repair effect below runs in this same flush, and it sees
       // `selectedId` as it was at render time — still null on a fresh mount. It
       // would fall back to notes[0] and overwrite this, which is why the id is
@@ -63,7 +59,7 @@ export function useNotesSelection(
     next.delete('id');
     next.delete('focus');
     setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams, allNotes, groups, viewMode, setViewMode, pendingSelectRef]);
+  }, [searchParams, setSearchParams, allNotes, pendingSelectRef]);
 
   const [isNarrowViewport, setIsNarrowViewport] = useState(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;

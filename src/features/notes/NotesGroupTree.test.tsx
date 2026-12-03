@@ -25,12 +25,10 @@ const n = (id: string, over: Partial<Note> = {}): Note => ({
 function setup(opts: {
   groups: NoteGroup[];
   notes?: Note[];
-  viewMode?: 'active' | 'archived';
   expanded?: string[];
 }) {
-  const viewMode = opts.viewMode ?? 'active';
   const notes = opts.notes ?? [];
-  const forest = buildGroupForest({ groups: opts.groups, notes, viewMode });
+  const forest = buildGroupForest({ groups: opts.groups, notes });
   const expanded = new Set(opts.expanded ?? opts.groups.map((x) => x.id));
   const handlers = {
     onToggle: vi.fn(),
@@ -47,7 +45,6 @@ function setup(opts: {
   const props: NotesGroupTreeProps = {
     nodes: forest.roots,
     allGroups: opts.groups,
-    archivedView: viewMode === 'archived',
     isExpanded: (id) => expanded.has(id),
     renderNote: (note) => (
       <li key={note.id} data-testid={`note-${note.id}`}>
@@ -194,29 +191,6 @@ describe('NotesGroupTree actions', () => {
   });
 });
 
-describe('NotesGroupTree archived view', () => {
-  const groups = [g('p', { archived: true }), g('c', { parentId: 'p' })];
-
-  it('offers Restore on the archived root only, and no creation controls', () => {
-    const h = setup({ groups, viewMode: 'archived' });
-    fireEvent.click(screen.getByRole('button', { name: 'Restore P' }));
-    expect(h.onSetArchived).toHaveBeenCalledWith('p', false);
-    expect(screen.queryByRole('button', { name: 'Restore C' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Add note to/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Add sub-list to/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Archive / })).toBeNull();
-  });
-
-  it('labels a list shown outside its parent with the parent path', () => {
-    setup({
-      groups: [g('top'), g('mid', { parentId: 'top', archived: true })],
-      viewMode: 'archived',
-    });
-    expect(screen.getByText('Top')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Restore Mid' })).toBeTruthy();
-  });
-});
-
 describe('NotesGroupTree list icon', () => {
   it('marks every list row with the yellow gradient folder, but not the action buttons', () => {
     setup({ groups: [g('work'), g('sub', { parentId: 'work' }), g('home')] });
@@ -252,17 +226,6 @@ describe('NotesGroupTree row layout contract (structure the sidebar CSS depends 
     expect(row.querySelectorAll('.notes-page__group-tools')).toHaveLength(1);
   });
 
-  it('archived view: restore stays outside the tools wrapper, delete is inside, and there is no add-note', () => {
-    setup({ groups: [g('p', { archived: true })], viewMode: 'archived' });
-    const restore = screen.getByRole('button', { name: 'Restore P' });
-    const row = restore.closest('.notes-page__group-head') as HTMLElement;
-    const tools = toolsOf(row);
-    expect(row.contains(restore)).toBe(true);
-    expect(tools.contains(restore)).toBe(false);
-    expect(tools.contains(screen.getByRole('button', { name: 'Delete P' }))).toBe(true);
-    expect(screen.queryByRole('button', { name: /Add note to/ })).toBeNull();
-  });
-
   it('every action button in a row carries the compact-size hook class', () => {
     setup({ groups: [g('work')] });
     const row = head('Add note to Work');
@@ -278,26 +241,12 @@ describe('NotesGroupTree row layout contract (structure the sidebar CSS depends 
     for (const b of actions) expect(b.classList.contains('notes-page__group-btn')).toBe(true);
   });
 
-  it('archived restore button carries the compact-size hook class too', () => {
-    setup({ groups: [g('p', { archived: true })], viewMode: 'archived' });
-    expect(screen.getByRole('button', { name: 'Restore P' }).classList.contains('notes-page__group-btn')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Delete P' }).classList.contains('notes-page__group-btn')).toBe(true);
-  });
-
   it('active view: the name span holds the full name and its title starts with it', () => {
     setup({ groups: [g('long', { name: LONG })] });
     const span = document.querySelector<HTMLElement>('.notes-page__group-name');
     expect(span?.textContent).toBe(LONG);
     expect(span?.getAttribute('title')?.startsWith(LONG)).toBe(true);
     expect(span?.getAttribute('title')).toContain('F2');
-  });
-
-  it('archived view: the name span has no title and the toggle title is the full name', () => {
-    setup({ groups: [g('long', { name: LONG, archived: true })], viewMode: 'archived' });
-    const span = document.querySelector<HTMLElement>('.notes-page__group-name');
-    expect(span?.textContent).toBe(LONG);
-    expect(span?.hasAttribute('title')).toBe(false);
-    expect(span?.closest('.notes-page__group-toggle')?.getAttribute('title')).toBe(LONG);
   });
 
   it('hover-only tools stay keyboard reachable: enabled, tabbable, not aria-hidden', () => {

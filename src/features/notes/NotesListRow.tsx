@@ -132,7 +132,7 @@ export const NotesListRow = memo(function NotesListRow({
       >
         <div className="notes-page__list-title">
           {n.pinned ? <span className="notes-page__pin" aria-hidden>★</span> : null}
-          <span>{title}</span>
+          <span className="notes-page__list-title-text">{title}</span>
           {n.locked ? (
             isViewingLocked ? (
               <span className="notes-page__list-lock notes-page__list-lock--open" title="Unlocked for viewing" aria-label="Unlocked for viewing">
