@@ -511,6 +511,8 @@ function ToolbarButton({
       title={title}
       aria-label={label}
       aria-expanded={expanded}
+      // The heading popup opens right under its trigger (not an ARIA menu): no tooltip while it is open.
+      data-tooltip-hide-expanded={expanded === undefined ? undefined : ''}
     >
       {children}
     </button>

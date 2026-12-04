@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { TooltipLayer } from './components/ui/TooltipLayer';
 import { migrateLegacyStorage } from './lib/legacyStorageMigration';
 import { retireCloudSyncState } from './lib/retireCloudSyncState';
 import { registerServiceWorker } from './pwa';
@@ -26,6 +27,8 @@ createRoot(rootEl).render(
     <ErrorBoundary>
       <App />
     </ErrorBoundary>
+    {/* Outside the boundary so tooltips keep working on the crash screen too. */}
+    <TooltipLayer />
   </StrictMode>,
 );
 

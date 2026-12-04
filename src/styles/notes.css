@@ -230,13 +230,6 @@
   display: inline-flex;
 }
 
-/* The trigger's tooltip would otherwise keep showing on hover behind its own
-   open menu. */
-.notes-header-menu .notes-icon-btn[aria-expanded='true'] + .ui-tooltip__bubble {
-  opacity: 0;
-  visibility: hidden;
-}
-
 .notes-icon-btn--circle {
   border-radius: 50%;
 }
@@ -2736,12 +2729,6 @@
   right: 18px; /* clears the scrollbar gutter */
   z-index: 4;
   pointer-events: none; /* only the button itself takes the pointer */
-}
-
-.copy-content .ui-tooltip__bubble {
-  left: auto;
-  right: 0;
-  translate: none;
 }
 
 .copy-content__btn {

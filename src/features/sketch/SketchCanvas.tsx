@@ -362,7 +362,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
           <span>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
         </button>
       </div>
-      <div className="sketch-canvas">
+      <div className="sketch-canvas" data-native-title>
         <Excalidraw
           excalidrawAPI={onApi}
           theme={theme}

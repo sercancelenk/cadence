@@ -102,6 +102,8 @@ export function AccountMenu() {
         title={`Account menu · ${profile.displayName}`}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
+        // A disclosure panel, not an ARIA menu: opt in to "no tooltip while expanded" so the bubble never sits over it.
+        data-tooltip-hide-expanded=""
         onClick={() => setOpen((o) => !o)}
       >
         {profile.avatarDataUrl ? (

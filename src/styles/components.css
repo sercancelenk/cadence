@@ -709,57 +709,43 @@
   text-transform: uppercase;
 }
 
-/* —— Instant tooltips (Electron-friendly; replaces slow native title tips) —— */
+/* —— Global tooltip layer (TooltipLayer): one fixed bubble for every element with a `title` —— */
 
-.ui-tooltip {
-  position: relative;
-  display: inline-flex;
-  vertical-align: middle;
-}
-
-.ui-tooltip__bubble {
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
-  z-index: 400;
+.ui-tooltip-layer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  /* Above every app layer (highest is the notes context menu at 5000) and tippy's default 9999 popups. */
+  z-index: 10000;
   pointer-events: none;
+  box-sizing: border-box;
+  max-width: min(280px, 90vw);
   padding: 6px 10px;
   border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
-  white-space: nowrap;
-  max-width: min(280px, 90vw);
   text-align: center;
+  overflow-wrap: anywhere;
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--border);
   box-shadow: var(--modal-shadow, 0 8px 24px rgba(0, 0, 0, 0.28));
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.1s ease,
-    visibility 0.1s ease,
-    transform 0.1s ease;
+  animation: ui-tooltip-in 0.1s ease-out;
 }
 
-.ui-tooltip--bottom .ui-tooltip__bubble {
-  top: calc(100% + 8px);
-}
-
-.ui-tooltip--top .ui-tooltip__bubble {
-  bottom: calc(100% + 8px);
-}
-
-.ui-tooltip:hover .ui-tooltip__bubble,
-.ui-tooltip:focus-within .ui-tooltip__bubble {
-  opacity: 1;
-  visibility: visible;
+@keyframes ui-tooltip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-tooltip__bubble {
-    transition: none;
+  .ui-tooltip-layer {
+    animation: none;
   }
 }
 
