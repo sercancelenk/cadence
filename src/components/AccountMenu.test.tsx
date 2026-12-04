@@ -2,6 +2,16 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('../hooks/useAppVersion', () => ({ useAppVersion: () => '2026.12.1' }));
+const features = vi.hoisted(() => ({ managed: false }));
+vi.mock('../lib/features', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/features')>()),
+  useFeatures: () => ({ features: {}, managed: features.managed, source: undefined }),
+}));
+vi.mock('../lib/appProfileLabel', () => ({
+  resolveAppProfileLabel: () => ({ label: 'Personal', badgeLabel: 'Personal', managed: features.managed, preset: 'personal' }),
+}));
+
 const account = vi.hoisted(() => ({ logout: vi.fn<() => Promise<void>>() }));
 const flush = vi.hoisted(() => ({ flushPendingSave: vi.fn<() => Promise<void>>() }));
 const session = vi.hoisted(() => ({ pinEnabled: false, lockSession: vi.fn() }));
@@ -21,9 +31,9 @@ vi.mock('../AppDataContext', () => ({
 
 import { AccountMenu } from './AccountMenu';
 
-function renderMenu() {
+function renderMenu(initialPath = '/') {
   return render(
-    <MemoryRouter initialEntries={['/']}>
+    <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
         <Route
           path="/"
@@ -36,6 +46,7 @@ function renderMenu() {
           }
         />
         <Route path="/elsewhere" element={<><AccountMenu /><p>elsewhere page</p></>} />
+        <Route path="/settings" element={<><AccountMenu /><p>settings page</p></>} />
         <Route path="/login" element={<p>login page</p>} />
       </Routes>
     </MemoryRouter>,
@@ -53,6 +64,7 @@ afterEach(() => {
   toasts.showError.mockReset();
   session.pinEnabled = false;
   session.lockSession.mockReset();
+  features.managed = false;
 });
 
 describe('AccountMenu', () => {
@@ -70,6 +82,52 @@ describe('AccountMenu', () => {
     renderMenu();
     openMenu();
     expect(screen.getByRole('button', { name: /Lock session \(PIN\)/ })).toBeTruthy();
+  });
+
+  it('ends with the app profile and version links, divided from the actions, reaching the same Settings anchors', () => {
+    renderMenu();
+    openMenu();
+    const panel = document.querySelector('.account-menu__panel') as HTMLElement;
+    const meta = panel.querySelector('.account-menu__meta') as HTMLElement;
+    expect(panel.lastElementChild).toBe(meta);
+    const profile = within(meta).getByRole('link', { name: 'Personal' });
+    expect(profile.getAttribute('href')).toBe('/settings#app-profile');
+    expect(profile.getAttribute('title')).toBe('Change app profile in Settings');
+    expect(profile.classList.contains('account-menu__meta-profile--managed')).toBe(false);
+    const version = within(meta).getByRole('link', { name: /2026/ });
+    expect(version.getAttribute('href')).toBe('/settings#version');
+    expect(version.getAttribute('title')).toMatch(/2026\.12\.1/);
+    // Both are plain links: in the tab order, not removed from it.
+    expect(profile.tabIndex).toBe(0);
+    expect(version.tabIndex).toBe(0);
+  });
+
+  it('marks a managed app profile', () => {
+    features.managed = true;
+    renderMenu();
+    openMenu();
+    expect(screen.getByRole('link', { name: 'Personal' }).classList.contains('account-menu__meta-profile--managed')).toBe(true);
+  });
+
+  it('closes when the profile or version link is clicked', () => {
+    renderMenu();
+    openMenu();
+    fireEvent.click(screen.getByRole('link', { name: 'Personal' }));
+    expect(screen.getByText('settings page')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Sign out/ })).toBeNull();
+  });
+
+  it.each([
+    ['profile', 'Personal'],
+    ['version', /2026/],
+  ] as const)('closes on a hash-only jump when already on Settings (%s link)', (_which, name) => {
+    // Same pathname, so the route-change effect does not fire; only the link's own close() can.
+    renderMenu('/settings');
+    openMenu();
+    fireEvent.click(screen.getByRole('link', { name }));
+    expect(screen.getByText('settings page')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Sign out/ })).toBeNull();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
   });
 
   it('locks the session with the same handler and closes', () => {

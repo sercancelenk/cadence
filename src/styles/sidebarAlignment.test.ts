@@ -46,9 +46,9 @@ describe('compact sidebar density', () => {
     expect(decl(rule('.app-sidebar__section-label'), 'padding')).toBe('0 12px 4px');
   });
 
-  it('has a 48px brand block and a 28px label line above the footer icon row', () => {
+  it('has a 48px brand block and a 28px footer toolbar row', () => {
     expect(decl(rule('.app-sidebar__brand'), 'height')).toBe('48px');
-    expect(decl(rule('.app-sidebar__foot-row'), 'min-height')).toBe('28px');
+    expect(decl(rule('.app-sidebar__foot-links'), 'min-height')).toBe('28px');
   });
 
   it('defines every sidebar rule once, so there is no dead duplicate in another sheet', () => {

@@ -62,10 +62,13 @@ describe('AppSidebarFooter account row', () => {
     expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBeNull();
   });
 
-  it('keeps the workspace label and the version readable beside the icons', () => {
+  it('no longer renders the profile label or the version in the footer; they live in the account menu', () => {
     mount('/todos');
-    expect(document.querySelector('.app-sidebar__foot-profile')?.textContent?.length).toBeGreaterThan(0);
-    expect(document.querySelector('.app-sidebar__foot-version')?.textContent?.length).toBeGreaterThan(0);
+    const foot = document.querySelector('.app-sidebar__foot') as HTMLElement;
+    expect(foot.querySelector('.app-sidebar__foot-profile, .app-sidebar__foot-version, .app-sidebar__foot-row')).toBeNull();
+    expect(within(foot).queryByText('Personal')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    expect(within(foot).getByText('Personal')).toBeTruthy();
   });
 
   it('puts the avatar-only account button first in the icon row, with the name in its tooltip', () => {
@@ -85,6 +88,17 @@ describe('AppSidebarFooter account row', () => {
     theme.value = 'dark';
     mount('/todos');
     expect(screen.getByRole('button', { name: 'Switch to light theme' }).getAttribute('title')).toBe('Switch to light theme');
+  });
+
+  it('is a single toolbar row with the save status as its last, right-most item', () => {
+    mount('/todos');
+    const foot = document.querySelector('.app-sidebar__foot') as HTMLElement;
+    expect(foot.children).toHaveLength(1);
+    const row = foot.firstElementChild as HTMLElement;
+    expect(row.classList.contains('app-sidebar__foot-links')).toBe(true);
+    expect(within(row).getAllByRole('status')).toHaveLength(1);
+    expect(row.lastElementChild?.classList.contains('app-sidebar__foot-status')).toBe(true);
+    expect(row.lastElementChild?.querySelector('[role="status"]')).toBeTruthy();
   });
 
   it('shows the save status, and the failure state, in the footer', () => {
@@ -108,5 +122,13 @@ describe('AppSidebarFooter rail', () => {
     expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('title')).toMatch(/^Settings · .+ · .+/);
     expect(document.querySelector('.app-sidebar__foot-version')).toBeNull();
     expect(document.querySelector('.account-menu__name')).toBeNull();
+  });
+
+  it('keeps the save failure visible on the rail', () => {
+    persist.lastSaveError = { reason: 'disk', error: 'full' };
+    mount('/todos', true);
+    const status = screen.getAllByRole('status');
+    expect(status).toHaveLength(1);
+    expect(status[0].getAttribute('data-state')).toBe('error');
   });
 });

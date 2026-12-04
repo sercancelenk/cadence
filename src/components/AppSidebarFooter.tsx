@@ -1,8 +1,5 @@
-import { Link, NavLink } from 'react-router-dom';
-import { useAppVersion } from '../hooks/useAppVersion';
-import { formatAppVersion } from '../lib/appVersionLabel';
-import { resolveAppProfileLabel } from '../lib/appProfileLabel';
-import { useFeatures } from '../lib/features';
+import { NavLink } from 'react-router-dom';
+import { useAppIdentity } from '../hooks/useAppIdentity';
 import { PATH_ARCHIVE, PATH_SETTINGS } from '../lib/routes';
 import { usePersistStatus } from '../AppDataContext';
 import { useTheme } from '../ThemeContext';
@@ -12,24 +9,23 @@ import { IcArchive, IcMoon, IcSettings, IcSun } from './icons';
 
 type Props = { collapsed: boolean };
 
-/** Archive and Settings are icon links; Profile lives in the account menu, the first button of the row. */
+/** Archive and Settings are icon links; Profile, the app profile label and the version live in the account menu, the first button of the row. */
 const ACCOUNT_LINKS = [
   { to: PATH_ARCHIVE, label: 'Archive', Icon: IcArchive },
   { to: PATH_SETTINGS, label: 'Settings', Icon: IcSettings },
 ] as const;
 
 export function AppSidebarFooter({ collapsed }: Props) {
-  const { features, managed, source } = useFeatures();
-  const version = useAppVersion();
-  const profile = resolveAppProfileLabel(features, managed, source);
-  const v = formatAppVersion(version);
-  // Friendly label up front, with the exact build string in the tooltip.
-  const versionTooltip = v.isCalVer ? `${v.label} · build ${v.build} · ${v.raw}` : v.raw;
+  const { profile, version: v } = useAppIdentity();
 
   const { theme, toggle } = useTheme();
   const { lastSaveError, saving, hasPendingSave } = usePersistStatus();
   const themeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
 
+  const saveStatus = <SaveStatusIndicator lastSaveError={lastSaveError} saving={saving} hasPendingSave={hasPendingSave} />;
+
+  // One toolbar row. Expanded, the save status is its last, right-most item (it is the save-failure
+  // signal, so it is never tucked into a menu); on the rail it sits above the stacked buttons.
   const links = (
     <div className="app-sidebar__foot-links">
       <AccountMenu />
@@ -48,10 +44,9 @@ export function AppSidebarFooter({ collapsed }: Props) {
           <Icon size={16} />
         </NavLink>
       ))}
+      {collapsed ? null : <span className="app-sidebar__foot-status">{saveStatus}</span>}
     </div>
   );
-
-  const saveStatus = <SaveStatusIndicator lastSaveError={lastSaveError} saving={saving} hasPendingSave={hasPendingSave} />;
 
   if (collapsed) {
     return (
@@ -62,24 +57,5 @@ export function AppSidebarFooter({ collapsed }: Props) {
     );
   }
 
-  return (
-    <div className="app-sidebar__foot">
-      <div className="app-sidebar__foot-row">
-        <div className="app-sidebar__foot-meta">
-          <Link
-            to={`${PATH_SETTINGS}#app-profile`}
-            className={`app-sidebar__foot-profile${profile.managed ? ' app-sidebar__foot-profile--managed' : ''}`}
-            title="Change app profile in Settings"
-          >
-            {profile.label}
-          </Link>
-          <Link to={`${PATH_SETTINGS}#version`} className="app-sidebar__foot-version muted small" title={versionTooltip}>
-            {v.label}
-          </Link>
-        </div>
-        {saveStatus}
-      </div>
-      {links}
-    </div>
-  );
+  return <div className="app-sidebar__foot">{links}</div>;
 }

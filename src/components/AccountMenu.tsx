@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { PATH_SETTINGS } from '../lib/routes';
+import { useAppIdentity } from '../hooks/useAppIdentity';
 import { IcLock, IcLogOut, IcUser } from './icons';
 import { useToast } from './ui/Toast';
 import { useAccount } from '../AccountContext';
@@ -25,6 +27,7 @@ export function AccountMenu() {
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+  const { profile: appProfile, version, versionTooltip } = useAppIdentity();
 
   const close = () => setOpen(false);
 
@@ -132,6 +135,20 @@ export function AccountMenu() {
               Lock session (PIN)
             </button>
           ) : null}
+          {/* Last section: which app profile and build this is. Plain links, so they sit in the tab order. */}
+          <div className="account-menu__meta">
+            <Link
+              to={`${PATH_SETTINGS}#app-profile`}
+              className={`account-menu__meta-profile${appProfile.managed ? ' account-menu__meta-profile--managed' : ''}`}
+              title="Change app profile in Settings"
+              onClick={close}
+            >
+              {appProfile.label}
+            </Link>
+            <Link to={`${PATH_SETTINGS}#version`} className="account-menu__meta-version muted small" title={versionTooltip} onClick={close}>
+              {version.label}
+            </Link>
+          </div>
         </div>
       ) : null}
     </div>

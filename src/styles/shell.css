@@ -925,15 +925,6 @@
   margin-top: 4px;
 }
 
-/* Workspace label and version, with the save status at the end of the line. */
-.app-sidebar__foot-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: 0 6px;
-}
-
 .account-menu {
   position: relative;
   flex: none;
@@ -974,12 +965,20 @@
   width: min(264px, calc(100vw - 24px));
 }
 
-/* Profile / Archive / Settings: one compact row of icon buttons. */
+/* Account / theme / Archive / Settings buttons, with the save status pushed to the right edge. */
 .app-sidebar__foot-links {
   display: flex;
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
+  min-height: 28px;
+}
+
+.app-sidebar__foot-status {
+  margin-left: auto;
+  padding-right: 6px;
+  display: flex;
+  align-items: center;
 }
 
 .app-sidebar__foot-btn {
@@ -1012,59 +1011,6 @@
   height: 16px;
 }
 
-/* Workspace label over the version; ellipsis rather than wrapping so the row stays 40px. */
-.app-sidebar__foot-meta {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-}
-
-.app-sidebar__foot-profile,
-.app-sidebar__foot-version {
-  display: block;
-  padding: 0 6px;
-  border-radius: var(--radius-sm);
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.app-sidebar__foot-profile {
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  color: var(--text);
-  line-height: 1.3;
-  transition: background 0.12s ease;
-}
-
-.app-sidebar__foot-profile:hover {
-  background: var(--surface-hover);
-}
-
-.app-sidebar__foot-profile--managed {
-  color: #f59e0b;
-}
-
-:root[data-theme='light'] .app-sidebar__foot-profile--managed {
-  color: #b45309;
-}
-
-.app-sidebar__foot-version {
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.3;
-  letter-spacing: 0.02em;
-}
-
-.app-sidebar__foot-version:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-
 /* The rail has no room beside the icons, so they stack. */
 .app-shell--nav-collapsed .app-sidebar__foot {
   align-items: center;
@@ -1088,7 +1034,6 @@
   }
 }
 
-:root[data-theme='light'] .app-sidebar__foot-profile:hover,
 :root[data-theme='light'] .app-sidebar__foot-btn:hover {
   background: rgba(0, 0, 0, 0.04);
 }
@@ -1134,6 +1079,51 @@
 
 .profile-menu__link--muted:hover {
   background: var(--surface-hover);
+  color: var(--text);
+}
+
+/* App profile and version: a muted, divided footer block at the bottom of the account menu. */
+.account-menu__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.account-menu__meta-profile,
+.account-menu__meta-version {
+  min-width: 0;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-menu__meta-profile {
+  font-weight: 650;
+  color: var(--text);
+}
+
+.account-menu__meta-profile--managed {
+  color: #f59e0b;
+}
+
+:root[data-theme='light'] .account-menu__meta-profile--managed {
+  color: #b45309;
+}
+
+.account-menu__meta-profile:hover,
+.account-menu__meta-version:hover {
+  background: var(--surface-hover);
+}
+
+.account-menu__meta-version:hover {
   color: var(--text);
 }
 
