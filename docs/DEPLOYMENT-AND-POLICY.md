@@ -185,6 +185,10 @@ When the app resolves features:
 
 See `src/lib/features.tsx` → `resolveFeatures()`.
 
+**`features.games` is the exception to "the preset decides":** under a `policy.json` or the enterprise build, the Games page is **off unless the policy sets `"features": { "games": true }`**, whatever the preset. A policy written before this flag existed has no `games` key, so it keeps games off. Without a policy, the user preset decides (Personal and Work-Standard on, Work-Strict off).
+
+**Always set `preset` in a `policy.json`.** A policy that sets only individual flags (including only `"features": { "games": true }`) is applied on the `work-standard` base (the `Cadence for Work` build uses `work-strict`), and because the policy wins over the user preset it overrides a stricter preset the user picked (for example Work-Strict), turning AI and data export back on.
+
 ---
 
 ## 8. Quick troubleshooting

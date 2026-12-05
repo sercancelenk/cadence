@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { parseAllowedHosts, isAiHostAllowed, requireAiHost, parseAiPolicyFlags, resolveAiSubFlag, guardAiGatewayRequest } = require('./aiHostPolicy.cjs');
+const { parseAllowedHosts, isAiHostAllowed, requireAiHost, parseAiPolicyFlags, parseGamesPolicyFlag, resolveAiSubFlag, guardAiGatewayRequest } = require('./aiHostPolicy.cjs');
 
 describe('parseAllowedHosts', () => {
   it('lower-cases and trims valid entries and drops the rest', () => {
@@ -82,6 +82,23 @@ describe('parseAiPolicyFlags', () => {
     expect(parseAiPolicyFlags({ aiPeople: 'no', aiFocusNote: null })).toEqual({});
     expect(parseAiPolicyFlags(undefined)).toEqual({});
     expect(parseAiPolicyFlags('x')).toEqual({});
+  });
+});
+
+describe('parseGamesPolicyFlag', () => {
+  it('keeps a boolean games and nothing else', () => {
+    expect(parseGamesPolicyFlag({ games: true, ai: true })).toEqual({ games: true });
+    expect(parseGamesPolicyFlag({ games: false })).toEqual({ games: false });
+  });
+  it('drops a non-boolean games and bad input', () => {
+    expect(parseGamesPolicyFlag({ games: 'yes' })).toEqual({});
+    expect(parseGamesPolicyFlag({ games: 1 })).toEqual({});
+    expect(parseGamesPolicyFlag({})).toEqual({});
+    expect(parseGamesPolicyFlag(undefined)).toEqual({});
+    expect(parseGamesPolicyFlag('x')).toEqual({});
+  });
+  it('a pre-change features block yields no games key', () => {
+    expect(parseGamesPolicyFlag({ ai: false, dataExport: false, updateCheck: true })).toEqual({});
   });
 });
 

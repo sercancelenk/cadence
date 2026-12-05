@@ -162,6 +162,7 @@ const {
   requireAiHost,
   guardAiGatewayRequest,
   parseAiPolicyFlags,
+  parseGamesPolicyFlag,
   resolveAiSubFlag,
 } = require('./ipc/aiHostPolicy.cjs');
 const { createGatewayClient } = require('./aiGateway.cjs');
@@ -4894,6 +4895,7 @@ function loadPolicy() {
         }
         if (typeof f.ai === 'boolean') features.ai = f.ai;
         Object.assign(features, parseAiPolicyFlags(f));
+        Object.assign(features, parseGamesPolicyFlag(f));
         // Present-but-invalid must stay a restriction (an empty list allows
         // nothing), never silently become "no restriction".
         const aiAllowedHosts = parseAllowedHosts(f.aiAllowedHosts);

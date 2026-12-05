@@ -4,6 +4,7 @@ import {
   PATH_ANALYTICS,
   PATH_ANALYTICS_ACTIVITY,
   PATH_ARCHIVE,
+  PATH_GAMES,
   PATH_GUIDE,
   PATH_HOME,
   PATH_NOTES,
@@ -30,6 +31,8 @@ const TOOL_LABELS: Record<string, string> = {
   erd: 'ERD',
   sketch: 'Sketch',
 };
+
+const GAME_LABELS: Record<string, string> = { '2048': '2048', pathway: 'Pathway', sudoku: 'Sudoku' };
 
 const SIMPLE_LABELS: Record<string, string> = {
   [PATH_HOME]: 'Home',
@@ -67,6 +70,13 @@ export function breadcrumbFromPath(data: Pick<AppData, 'teams' | 'people'>, rawP
     const tool = Object.hasOwn(TOOL_LABELS, slug) ? TOOL_LABELS[slug] : undefined;
     if (!tool) return [{ label: 'Utilities' }, { label: 'Tools' }];
     return [{ label: 'Utilities' }, { label: 'Tools', to: PATH_UTILITIES_TOOLS }, { label: tool }];
+  }
+
+  if (pathname === PATH_GAMES) return [{ label: 'Games' }];
+  if (pathname.startsWith(`${PATH_GAMES}/`)) {
+    const slug = pathname.slice(PATH_GAMES.length + 1);
+    const game = Object.hasOwn(GAME_LABELS, slug) ? GAME_LABELS[slug] : undefined;
+    return game ? [{ label: 'Games', to: PATH_GAMES }, { label: game }] : [{ label: 'Games' }];
   }
 
   const tm = pathname.match(/^\/teams\/([^/]+)/);

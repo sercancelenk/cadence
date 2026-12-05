@@ -23,6 +23,7 @@ import { useMobileWeb } from '../lib/runtime';
 import {
   PATH_AGENDA,
   PATH_ANALYTICS,
+  PATH_GAMES,
   PATH_NOTES,
   PATH_PLANNING,
   PATH_SETTINGS,
@@ -325,7 +326,7 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
           <SidebarGroup
             id="utilities"
             label="Utilities"
-            containsActive={underPath(pathname, '/utilities')}
+            containsActive={underPath(pathname, '/utilities') || (features.games && underPath(pathname, PATH_GAMES))}
             iconOnly={collapsed}
             isCollapsed={collapsedGroups.has('utilities')}
             onToggle={toggle}
@@ -337,6 +338,7 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
             <DestItem id="structured" collapsed={collapsed} />
             {/* A plain Link: NavLink would also mark "Others" current on the Time, ER and Sketch pages. */}
             <OthersLink collapsed={collapsed} pathname={pathname} />
+            {features.games ? <DestItem id="games" collapsed={collapsed} /> : null}
           </SidebarGroup>
         ) : null}
 

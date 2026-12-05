@@ -213,6 +213,18 @@ Cadence has no sync service. Live LAN pairing and Google Drive sync were retired
 
 ---
 
+## Games
+
+**Utilities → Games** opens a small break room with three games: 2048, Pathway and Sudoku. Games run offline on this device. Your best score, solved puzzles, best times and the game in progress are saved per account on this device only; they are not part of your workspace, backups or sync, and a backup does not carry them. Leave a game at any time and it is waiting where you left it. On a company-managed install the Games item appears only if your IT administrator has switched it on.
+
+2048: use the arrow keys or W, A, S, D while the board is selected, or swipe on a touch screen. Equal tiles merge; reach 2048 and keep going. **New game** replaces the current board and keeps your best score.
+
+Pathway: draw one path through every cell, starting at 1 and passing the numbers in order. Click or drag across neighbouring cells, or use the arrow keys while the board is selected; Backspace (or clicking an earlier cell) shortens the path. Choose 5×5, 6×6 or 7×7; each size keeps its own puzzle in progress. The timer starts with your first move and runs while the page is open and the puzzle is unsolved. The page opens on the first size that has a puzzle you have started.
+
+Sudoku: fill the grid so every row, column and box holds each digit once. Choose Mini (6×6), Easy, Medium or Hard; each keeps its own puzzle in progress. Select a cell and type a digit (or use the digit keys under the grid); Backspace clears. **Notes** switches to small pencil marks. Digits that clash in a row, column or box are marked with a red wavy underline and an exclamation mark. The solution is never shown. The timer starts with your first digit or note, and the page opens on the first difficulty that has a puzzle you have started.
+
+**New game** in Pathway and Sudoku replaces only the size or difficulty you are on. The **i** button next to each game's title explains how to play. **End game** abandons the game you are on and returns to Games: if you have already made moves it asks "End this game?" first (Escape or **Keep playing** cancels). In Pathway and Sudoku only the current size or difficulty is cleared, and your solved count and best time stay; in 2048 the game is cleared and your best score stays.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |

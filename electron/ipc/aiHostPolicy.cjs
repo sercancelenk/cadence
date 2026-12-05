@@ -93,6 +93,20 @@ function parseAiPolicyFlags(features) {
 }
 
 /**
+ * The `games` policy flag: kept only when it is a boolean. Absent or invalid means no key, so a
+ * managed install resolves it to off.
+ *
+ * @param {unknown} features
+ * @returns {{ games?: boolean }}
+ */
+function parseGamesPolicyFlag(features) {
+  const out = {};
+  if (!features || typeof features !== 'object') return out;
+  if (typeof features.games === 'boolean') out.games = features.games;
+  return out;
+}
+
+/**
  * The AI sub-flags follow `features.ai` unless the policy sets them explicitly.
  *
  * @param {boolean | undefined} explicit
@@ -122,5 +136,6 @@ module.exports = {
   isAiHostAllowed,
   requireAiHost,
   parseAiPolicyFlags,
+  parseGamesPolicyFlag,
   resolveAiSubFlag,
 };

@@ -518,6 +518,23 @@ export function IcArrowUpDown(p: IconProps) {
   );
 }
 
+export function IcGamepad(p: IconProps) {
+  // A controller: rounded body, d-pad on the left, two buttons on the right.
+  const { s, cn, sw, rest } = split(p);
+  return (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden className={cn} {...rest}>
+      <path
+        d="M7 7h10a5 5 0 0 1 4.9 4l.9 4.6a2.6 2.6 0 0 1-4.5 2.2L16.6 16H7.4l-1.7 1.8a2.6 2.6 0 0 1-4.5-2.2l.9-4.6A5 5 0 0 1 7 7Z"
+        strokeWidth={sw}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M8 10v3M6.5 11.5h3" strokeWidth={sw} strokeLinecap="round" />
+      <path d="M15.5 10.5h0M17.5 12.5h0" strokeWidth={sw + 1} strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function IcSliders(p: IconProps) {
   // Three horizontal sliders with offset knobs — the canonical "filters"
   // glyph (matches lucide / feather). Used to label compact filter

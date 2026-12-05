@@ -68,6 +68,8 @@ export type Features = {
   dataExport: boolean;
   /** Periodic + manual update check against GitHub Releases. */
   updateCheck: boolean;
+  /** Break-time puzzle games. Managed installs get it only when the policy sets it true. */
+  games: boolean;
 };
 
 export type PresetName = 'personal' | 'work-standard' | 'work-strict';
@@ -86,6 +88,7 @@ export const PRESETS: Record<PresetName, Features> = {
     aiFocusNote: true,
     dataExport: true,
     updateCheck: true,
+    games: true,
   },
   'work-standard': {
     // Şirket içi yaygın senaryo: cihazlar arası veri sızıntısı olmasın
@@ -97,6 +100,7 @@ export const PRESETS: Record<PresetName, Features> = {
     aiFocusNote: true,
     dataExport: true,
     updateCheck: true,
+    games: true,
   },
   'work-strict': {
     // Sıkı şirket politikası: hiçbir dış servise data gitmesin.
@@ -109,6 +113,7 @@ export const PRESETS: Record<PresetName, Features> = {
     aiFocusNote: false,
     dataExport: false,
     updateCheck: true,
+    games: false,
   },
 };
 
@@ -186,6 +191,7 @@ export type PolicyPayload = {
     aiFocusNote?: boolean;
     dataExport?: boolean;
     updateCheck?: boolean;
+    games?: boolean;
   };
 };
 
@@ -224,6 +230,7 @@ export function parsePolicy(raw: unknown): PolicyPayload | null {
     if (typeof f.aiFocusNote === 'boolean') out.aiFocusNote = f.aiFocusNote;
     if (typeof f.dataExport === 'boolean') out.dataExport = f.dataExport;
     if (typeof f.updateCheck === 'boolean') out.updateCheck = f.updateCheck;
+    if (typeof f.games === 'boolean') out.games = f.games;
     if (Object.keys(out).length > 0) features = out;
   }
 
@@ -281,6 +288,8 @@ export function resolveFeatures(
       ...aiFlags(policy?.features, base.ai),
       dataExport: policy?.features?.dataExport ?? base.dataExport,
       updateCheck: policy?.features?.updateCheck ?? base.updateCheck,
+      // Managed: off unless the policy says true (a missing key must not switch it on after an upgrade).
+      games: policy?.features?.games ?? false,
     });
     return {
       features: merged,
@@ -304,6 +313,7 @@ export function resolveFeatures(
       ...aiFlags(policy.features, base.ai),
       dataExport: policy.features?.dataExport ?? base.dataExport,
       updateCheck: policy.features?.updateCheck ?? base.updateCheck,
+      games: policy.features?.games ?? false,
     });
     return {
       features: merged,

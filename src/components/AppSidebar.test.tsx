@@ -5,6 +5,7 @@ import { normalizeData } from '../model';
 
 let mobileWeb = false;
 let aiOn = false;
+let gamesOn = false;
 const openAiTool = vi.hoisted(() => vi.fn());
 let workspace = normalizeData(null);
 
@@ -12,7 +13,7 @@ vi.mock('../lib/runtime', () => ({ useMobileWeb: () => mobileWeb }));
 vi.mock('../lib/ai/launcher', () => ({ openAiTool }));
 vi.mock('../lib/features', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/features')>()),
-  useFeatures: () => ({ features: { ai: aiOn, aiPeople: true, aiFocusNote: true } }),
+  useFeatures: () => ({ features: { ai: aiOn, aiPeople: true, aiFocusNote: true, games: gamesOn } }),
 }));
 vi.mock('../lib/appBranding', () => ({ brandIconUrl: () => 'logo.png' }));
 vi.mock('../AccountContext', () => ({ useAccount: () => ({ user: { id: 'u1' } }) }));
@@ -39,6 +40,7 @@ const linkNames = (scope: HTMLElement = document.body) =>
 beforeEach(() => {
   mobileWeb = false;
   aiOn = false;
+  gamesOn = false;
   openAiTool.mockClear();
   workspace = normalizeData(null);
   localStorage.clear();
@@ -108,6 +110,46 @@ describe('AppSidebar layout', () => {
     expect(screen.queryByRole('button', { name: 'Insights' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Utilities' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Agenda' })).toBeTruthy();
+  });
+});
+
+describe('AppSidebar Games link', () => {
+  it('lists Games after Others in Utilities, pointing at /games, when the flag is on', () => {
+    gamesOn = true;
+    openAll();
+    mount();
+    const names = linkNames();
+    expect(names.indexOf('Games')).toBe(names.indexOf('Others') + 1);
+    expect(names.indexOf('Games')).toBeLessThan(names.indexOf('Teams'));
+    expect(screen.getByRole('link', { name: 'Games' }).getAttribute('href')).toBe('/games');
+  });
+
+  it('has no Games link when the flag is off', () => {
+    openAll();
+    mount();
+    expect(screen.queryByRole('link', { name: 'Games' })).toBeNull();
+  });
+
+  it('marks Games current on a game page', () => {
+    gamesOn = true;
+    openAll();
+    mount('/games/2048');
+    expect(screen.getByRole('link', { name: 'Games' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('keeps the Utilities group open on a game page even if it was collapsed', () => {
+    gamesOn = true;
+    localStorage.setItem(KEY, JSON.stringify(['utilities']));
+    mount('/games');
+    expect(screen.getByRole('link', { name: 'Games' })).toBeTruthy();
+  });
+
+  it('has no Games link on mobile web', () => {
+    gamesOn = true;
+    mobileWeb = true;
+    openAll();
+    mount();
+    expect(screen.queryByRole('link', { name: 'Games' })).toBeNull();
   });
 });
 

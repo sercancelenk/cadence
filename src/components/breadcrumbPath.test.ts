@@ -11,6 +11,15 @@ const data = {
 const at = (path: string) => breadcrumbFromPath(data, path);
 const labels = (path: string) => at(path).map((c) => c.label);
 
+describe('breadcrumbFromPath games', () => {
+  it('names the hub and a game page', () => {
+    expect(at('/games')).toEqual([{ label: 'Games' }]);
+    expect(at('/games/2048')).toEqual([{ label: 'Games', to: '/games' }, { label: '2048' }]);
+    expect(labels('/games/sudoku')).toEqual(['Games', 'Sudoku']);
+    expect(labels('/games/__proto__')).toEqual(['Games']);
+  });
+});
+
 describe('breadcrumbFromPath', () => {
   it('names the top-level pages with a single plain segment', () => {
     expect(at('/')).toEqual([{ label: 'Home' }]);

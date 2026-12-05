@@ -6,6 +6,7 @@ import {
   IcClock,
   IcFileText,
   IcFolder,
+  IcGamepad,
   IcHome,
   IcLayoutGrid,
   IcListTodo,
@@ -17,6 +18,7 @@ import {
 import {
   PATH_AGENDA,
   PATH_ANALYTICS,
+  PATH_GAMES,
   PATH_HOME,
   PATH_NOTES,
   PATH_PLANNING,
@@ -45,6 +47,7 @@ export type SidebarDestinationId =
   | 'erd'
   | 'structured'
   | 'others'
+  | 'games'
   | 'teams';
 
 export type SidebarDestination = {
@@ -93,8 +96,18 @@ export const SIDEBAR_DESTINATIONS: readonly SidebarDestination[] = [
     mobileWeb: false,
     matches: (p) => underPath(p, PATH_UTILITIES_TOOLS) && !OWN_TOOL_PATHS.some((own) => underPath(p, own)),
   },
+  { id: 'games', to: PATH_GAMES, label: 'Games', title: 'Games — a short break', Icon: IcGamepad, tone: 'pink', mobileWeb: false, matches: (p) => underPath(p, PATH_GAMES) },
   { id: 'teams', to: PATH_TEAMS, end: true, label: 'Teams', title: 'Teams', Icon: IcFolder, tone: 'violet', mobileWeb: false, matches: (p) => underPath(p, PATH_TEAMS) },
 ];
+
+/**
+ * The destinations the signed-in user may see: the lite mobile-web menu lists fewer, and Games
+ * exists only when its feature flag is on. Every list built from the destinations goes through here
+ * so a stale quick-access log can never surface a destination the flag hides.
+ */
+export function visibleDestinations(opts: { mobileWeb: boolean; gamesEnabled: boolean }): SidebarDestination[] {
+  return SIDEBAR_DESTINATIONS.filter((d) => (!opts.mobileWeb || d.mobileWeb) && (d.id !== 'games' || opts.gamesEnabled));
+}
 
 export function sidebarDestination(id: SidebarDestinationId): SidebarDestination {
   const found = SIDEBAR_DESTINATIONS.find((d) => d.id === id);

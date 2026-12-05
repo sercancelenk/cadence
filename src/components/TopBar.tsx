@@ -4,6 +4,7 @@ import { IcMenu, IcSearch } from './icons';
 import { CMD_PALETTE_OPEN_EVENT } from './CommandPalette';
 import { useAccount } from '../AccountContext';
 import { useAppDataActions, useAppDataSelector, usePersistStatus } from '../AppDataContext';
+import { useFeatures } from '../lib/features';
 import { useMobileWeb } from '../lib/runtime';
 import { TopBarHistoryNav } from './TopBarHistoryNav';
 import { SaveStatusIndicator } from './SaveStatusIndicator';
@@ -11,7 +12,7 @@ import { QuickAddFab } from './QuickAddFab';
 import { QuickAccessStrip } from './QuickAccessStrip';
 import { Breadcrumb } from './Breadcrumb';
 import { breadcrumbFromPath } from './breadcrumbPath';
-import { SIDEBAR_DESTINATIONS } from './sidebarDestinations';
+import { visibleDestinations } from './sidebarDestinations';
 import { useQuickAccess } from './useQuickAccess';
 
 type TopBarProps = {
@@ -37,9 +38,11 @@ export function TopBar({ navCollapsed, onToggleNav, mobile = false }: TopBarProp
   const { user } = useAccount();
   // The lite mobile-web menu lists fewer links, so the strip only offers what the menu shows. The top
   // bar is mounted once for the whole session, so this is the single place the visits are counted.
+  const { features } = useFeatures();
+  const gamesEnabled = features.games;
   const quickAccessCandidates = useMemo(
-    () => SIDEBAR_DESTINATIONS.filter((d) => !mobileWeb || d.mobileWeb),
-    [mobileWeb],
+    () => visibleDestinations({ mobileWeb, gamesEnabled }),
+    [mobileWeb, gamesEnabled],
   );
   const quickAccess = useQuickAccess(user?.id ?? '', quickAccessCandidates);
 
