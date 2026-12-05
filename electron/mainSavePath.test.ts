@@ -2483,7 +2483,10 @@ describe('backupArchive:open and backupArchive:apply', () => {
       await makeBackup(file);
       const p = await open(file);
       const seen = diskGeneration();
-      const live = path.join(userDataDir, fs.readdirSync(userDataDir).find((n) => n.startsWith('cadence-data-') && !n.includes('-20')) as string);
+      const live = path.join(userDataDir, `cadence-data-${uid}.json`);
+      // Named from the account id, not guessed from the directory listing: a random UUID can
+      // itself contain "-20", which a "not a dated backup" filter would mistake for one.
+      expect(fs.existsSync(live)).toBe(true);
       const good = fs.readFileSync(live, 'utf8');
       const damaged = JSON.parse(good) as { ct: string };
       damaged.ct = `${damaged.ct.slice(0, -6)}AAAAAA`;
