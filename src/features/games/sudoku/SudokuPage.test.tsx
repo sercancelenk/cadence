@@ -138,6 +138,39 @@ describe('SudokuPage first render', () => {
 });
 
 describe('SudokuPage selection and keyboard', () => {
+  it('keeps arrows working on the selected cell after a click dropped focus to body', async () => {
+    seedMini();
+    mount();
+    await ready();
+    select(EMPTY_IDX[0]); // row 0, column 1
+    (document.activeElement as HTMLElement).blur();
+    const ev = createEvent.keyDown(document.body, { key: 'ArrowRight' });
+    fireEvent(document.body, ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(cell(0, 2).getAttribute('aria-current')).toBe('true');
+    expect(document.activeElement).toBe(cell(0, 2));
+  });
+
+  it('starts from the first cell, like the board does, when an arrow lands on body with no cell selected', async () => {
+    seedMini();
+    mount();
+    await ready();
+    const ev = createEvent.keyDown(document.body, { key: 'ArrowRight' });
+    fireEvent(document.body, ev);
+    expect(ev.defaultPrevented).toBe(true);
+    // The board's own handler starts from cell 0: one step right selects row 0, column 1.
+    expect(cell(0, 1).getAttribute('aria-current')).toBe('true');
+    expect(document.activeElement).toBe(cell(0, 1));
+  });
+
+  it('does the same from a first arrow pressed on the board with no cell selected', async () => {
+    seedMini();
+    mount();
+    await ready();
+    fireEvent.keyDown(cell(0, 0), { key: 'ArrowDown' });
+    expect(cell(1, 0).getAttribute('aria-current')).toBe('true');
+  });
+
   it('selects a cell on click and moves the selection with arrows, stopping at the edges', async () => {
     seedMini();
     mount();

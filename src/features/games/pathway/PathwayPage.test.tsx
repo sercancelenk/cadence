@@ -238,6 +238,18 @@ describe('PathwayPage keyboard', () => {
     expect(stored()[5].current?.path).toHaveLength(1);
   });
 
+  it('keeps arrows working after a click dropped focus to body', () => {
+    const fx = fixture(5);
+    seed(5, fx, 0);
+    mount();
+    (document.activeElement as HTMLElement).blur();
+    const ev = createEvent.keyDown(document.body, { key: 'ArrowRight' });
+    fireEvent(document.body, ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(onPath(fx.solution[0])).toBe(true);
+    expect(document.activeElement).toBe(board());
+  });
+
   it('an arrow off the grid does nothing', () => {
     const fx = fixture(5);
     seed(5, fx, 1);

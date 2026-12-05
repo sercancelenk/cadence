@@ -73,10 +73,43 @@ describe('Game2048Page keyboard', () => {
     expect(ev.defaultPrevented).toBe(false);
   });
 
-  it('ignores keys pressed while focus is outside the board', () => {
+  it('keeps arrows working after a click on a bare part of the card dropped focus to body', () => {
     seed(withTile(1, 1));
     mount();
-    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    const ev = createEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    fireEvent(document.body, ev);
+    expect(tile(2, 2, 1)).toBeTruthy();
+    expect(ev.defaultPrevented).toBe(true);
+    // Focus came back to the board, so the next key goes to it directly.
+    expect(document.activeElement).toBe(board());
+    fireEvent.keyDown(board(), { key: 'ArrowDown' });
+    expect(screen.getAllByRole('img').length).toBeGreaterThan(1);
+  });
+
+  it('keeps arrows working with focus on the heading or the notice, parts of the card that are not controls', () => {
+    seed(withTile(1, 1));
+    mount();
+    fireEvent.keyDown(screen.getByRole('heading', { name: '2048' }), { key: 'ArrowLeft' });
+    expect(tile(2, 2, 1)).toBeTruthy();
+  });
+
+  it('does not take arrows from the New game button, the info popover or the End game confirm', () => {
+    seed(withTile(1, 1), { score: 4 });
+    mount();
+    const press = (el: Element) => {
+      const ev = createEvent.keyDown(el, { key: 'ArrowLeft' });
+      fireEvent(el, ev);
+      return ev.defaultPrevented;
+    };
+    expect(press(screen.getByRole('button', { name: 'New game' }))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'How to play' }));
+    expect(press(document.body)).toBe(false);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'End game' }));
+    expect(press(document.body)).toBe(false);
+    expect(tile(2, 2, 1)).toBeNull();
     expect(tile(2, 2, 2)).toBeTruthy();
   });
 

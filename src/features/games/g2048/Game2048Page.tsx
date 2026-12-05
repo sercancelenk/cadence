@@ -227,6 +227,7 @@ function Board2048({ userId }: { userId: string }) {
       info={INFO_2048}
       onEndGame={endGame}
       endNeedsConfirm={hasMoves}
+      keyTarget={() => boardRef.current}
       help="Arrow keys or W A S D to move. Swipe on touch. Equal tiles merge."
     >
       <div className="g2048">

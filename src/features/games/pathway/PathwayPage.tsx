@@ -315,6 +315,7 @@ function PathwayBoard({ userId, size, onSize }: { userId: string; size: PathwayS
       help="Draw from 1 by click, drag or arrow keys. Backspace or a click on an earlier cell undoes. Cover every cell, numbers in order."
       info={PATHWAY_INFO}
       onEndGame={endGame}
+      keyTarget={() => frameRef.current}
       endNeedsConfirm={view.solvedMs === null && view.path.length > 0}
       controls={
         <GameSegmented

@@ -381,6 +381,8 @@ function SudokuBoard({
       info={SUDOKU_INFO}
       onEndGame={endGame}
       endNeedsConfirm={hasMoves}
+      // With no selection the board's handler starts from cell 0, so the fallback does too.
+      keyTarget={() => cellRefs.current[selectedRef.current ?? 0] ?? null}
       actions={
         <>
           <button

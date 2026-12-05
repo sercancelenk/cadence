@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -248,5 +249,143 @@ describe('GameFrame surface', () => {
     const live = screen.getByRole('status');
     expect(live.textContent).toBe('Reach 2 before 3');
     expect(live.getAttribute('data-tone')).toBe('warn');
+  });
+});
+
+describe('GameFrame arrow keys without focus on the board', () => {
+  /** A board that records the keys it gets and handles arrows the way the games do. */
+  function mountBoard(extra?: () => ReactNode) {
+    const seen: string[] = [];
+    const boardRef = { current: null as HTMLDivElement | null };
+    const keyTarget = vi.fn(() => boardRef.current);
+    render(
+      <MemoryRouter>
+        <GameFrame title="Demo" onNewGame={() => {}} keyTarget={keyTarget} info={{ rules: ['Slide the tiles.'] }} onEndGame={() => {}} endNeedsConfirm help="Help text">
+          <div
+            ref={(el) => {
+              boardRef.current = el;
+            }}
+            tabIndex={0}
+            data-testid="board"
+            onKeyDown={(e) => {
+              if (e.key.startsWith('Arrow')) {
+                e.preventDefault();
+                seen.push(e.key);
+              }
+            }}
+          >
+            cells
+          </div>
+          {extra?.()}
+        </GameFrame>
+      </MemoryRouter>,
+    );
+    return { seen, keyTarget };
+  }
+
+  it('moves focus to the board and forwards an arrow pressed on body, and prevents the page scroll', () => {
+    const { seen } = mountBoard();
+    const ev = createEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    fireEvent(document.body, ev);
+    expect(seen).toEqual(['ArrowLeft']);
+    expect(document.activeElement).toBe(screen.getByTestId('board'));
+    expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it('forwards an arrow pressed on a non-interactive part of the card', () => {
+    const { seen } = mountBoard();
+    fireEvent.keyDown(screen.getByRole('heading', { level: 1 }), { key: 'ArrowUp' });
+    expect(seen).toEqual(['ArrowUp']);
+  });
+
+  it('does not prevent scrolling for a key the board does not handle, and ignores non-arrow keys', () => {
+    const { seen } = mountBoard();
+    const tab = createEvent.keyDown(document.body, { key: 'Tab' });
+    fireEvent(document.body, tab);
+    const letter = createEvent.keyDown(document.body, { key: 'a' });
+    fireEvent(document.body, letter);
+    expect(seen).toEqual([]);
+    expect(tab.defaultPrevented).toBe(false);
+    expect(letter.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('ignores arrows with a modifier', () => {
+    const { seen } = mountBoard();
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft', metaKey: true });
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft', altKey: true });
+    expect(seen).toEqual([]);
+  });
+
+  it('does not forward an arrow when focus is in a button, a link, an input or a select', () => {
+    const { seen } = mountBoard(() => (
+      <>
+        <input aria-label="field" />
+        <select aria-label="pick">
+          <option>a</option>
+        </select>
+      </>
+    ));
+    for (const el of [
+      screen.getByRole('button', { name: 'New game' }),
+      screen.getByRole('link', { name: /Games/ }),
+      screen.getByLabelText('field'),
+      screen.getByLabelText('pick'),
+    ]) {
+      el.focus();
+      const ev = createEvent.keyDown(el, { key: 'ArrowDown' });
+      fireEvent(el, ev);
+      expect(ev.defaultPrevented).toBe(false);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it('does not forward while the how-to-play dialog is open, even with focus on body', () => {
+    const { seen } = mountBoard();
+    fireEvent.click(screen.getByRole('button', { name: 'How to play' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    fireEvent.keyDown(screen.getByRole('heading', { level: 1 }), { key: 'ArrowLeft' });
+    expect(seen).toEqual([]);
+  });
+
+  it('does not forward while the End game confirm is open', () => {
+    const { seen } = mountBoard();
+    fireEvent.click(screen.getByRole('button', { name: 'End game' }));
+    expect(screen.getByText('End this game?')).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(seen).toEqual([]);
+  });
+
+  it('does not forward when another modal, menu or dialog is open (command palette, AI menu)', () => {
+    const { seen } = mountBoard(() => null);
+    for (const attrs of [{ role: 'dialog', 'aria-modal': 'true' }, { role: 'menu' }] as const) {
+      const layer = document.createElement('div');
+      for (const [k, v] of Object.entries(attrs)) layer.setAttribute(k, v);
+      document.body.appendChild(layer);
+      fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+      layer.remove();
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it('does nothing once the frame unmounts, or when there is no key target', () => {
+    const { seen } = mountBoard();
+    cleanup();
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    expect(seen).toEqual([]);
+    const ev = createEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    mount();
+    fireEvent(document.body, ev);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+
+  it('leaves an arrow the page already handled alone', () => {
+    const { seen } = mountBoard();
+    const ev = createEvent.keyDown(document.body, { key: 'ArrowLeft', cancelable: true });
+    ev.preventDefault();
+    fireEvent(document.body, ev);
+    expect(seen).toEqual([]);
   });
 });

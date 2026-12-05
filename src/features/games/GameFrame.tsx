@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { IcChevronLeft, IcRefresh } from '../../components/icons';
 import { PATH_GAMES } from '../../lib/routes';
 import { GameEnd } from './GameEnd';
 import { GameInfo, type GameInfoContent } from './GameInfo';
+import { useBoardKeyFallback } from './useBoardKeyFallback';
 import './games.css';
 
 export type GameKind = 'sudoku' | 'pathway' | '2048';
@@ -31,6 +32,11 @@ type Props = {
   actions?: ReactNode;
   /** The one-line help text under the board. */
   help?: ReactNode;
+  /**
+   * The element that handles the game's arrow keys (the board, or the selected cell). When a click leaves
+   * focus on the page or a bare part of the card, an arrow press moves focus there and is replayed on it.
+   */
+  keyTarget?: () => HTMLElement | null;
   children: ReactNode;
 };
 
@@ -52,9 +58,12 @@ export function GameFrame({
   endNeedsConfirm = false,
   actions,
   help,
+  keyTarget,
   children,
 }: Props) {
   const navigate = useNavigate();
+  const surfaceRef = useRef<HTMLElement>(null);
+  useBoardKeyFallback(surfaceRef, keyTarget);
   return (
     <div className="page games games-frame">
       <div className="games-frame__bar">
@@ -63,7 +72,7 @@ export function GameFrame({
           <span>Games</span>
         </Link>
       </div>
-      <section className="games-surface" data-game={game}>
+      <section ref={surfaceRef} className="games-surface" data-game={game}>
         <header className="games-surface__top">
           <div className="games-surface__row">
             <div className="games-frame__heading">
