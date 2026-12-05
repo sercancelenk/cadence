@@ -2,6 +2,7 @@
   "_comment": "Every release from the support floor (2026.10.82) onward: the current build must open the data each of them wrote without loss, and each of them must open the current build's data without losing notes, tasks, teams or images (docs/COMPATIBILITY.md). One fixture per entry, built from the commit that was released with scripts/compat/make-fixture.mjs. When you cut a release, ADD it. Never remove an entry: the floor only moves by an explicit owner decision.",
   "floor": "2026.10.82",
   "supported": [
+    { "label": "v2026.12.91", "ref": "439b41b", "note": "release 2026.12.91" },
     { "label": "v2026.10.86", "ref": "bfd6205", "note": "release 2026.10.86 (2026.10.85-beta.1 is the same commit)" },
     { "label": "v2026.10.84", "ref": "c193aec", "note": "release 2026.10.84" },
     { "label": "v2026.10.83", "ref": "a1782f5", "note": "release 2026.10.83" },
