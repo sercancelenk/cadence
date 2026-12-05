@@ -1,0 +1,79 @@
+/* Hidden macOS title bar (see src/lib/windowChrome.ts). Every rule here hangs off the
+   `data-window-chrome="inset"` attribute that <WindowChrome /> sets on <html> in Electron on macOS
+   outside fullscreen; in a browser, on Windows/Linux and in fullscreen none of it matches.
+   The top bar's own rules live in shell.css. */
+
+/* Invisible drag handle for screens without the top bar. It sits BEHIND the page (z-index -1) so it
+   never takes a click from a control above it, and it is first in the DOM so a later `no-drag` element
+   cuts its hole out of it. */
+html[data-window-chrome='inset'] .window-drag-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--window-drag-h);
+  z-index: -1;
+  -webkit-app-region: drag;
+}
+
+/* Sign-in, register, recover, the PIN lock, "Loading…" and the crash screen: keep their content
+   below the traffic lights. */
+html[data-window-chrome='inset'] :is(.auth-screen, .boot) {
+  padding-top: var(--window-drag-h);
+}
+
+/* Full-window overlays must keep every click, including the strip of them that lies over the drag
+   area. They come later in the DOM than the strip, so `no-drag` wins. */
+html[data-window-chrome='inset']
+  :is(
+    .app-modal-backdrop,
+    .ai-backdrop,
+    .updater-backdrop,
+    .quick-add-backdrop,
+    .welcome-tour__backdrop,
+    .cmdp,
+    .rich-image-lightbox,
+    .notes-version-history,
+    .sketch-workspace--fullscreen
+  ) {
+  -webkit-app-region: no-drag;
+}
+
+/* Floating surfaces that can be drawn over the top bar or the strip: a drag region takes the click
+   from any control on top of it that is not itself `no-drag`, whatever its z-index. The text
+   selection toolbar and the slash menu (tippy, appended to <body>) follow the selection up into the
+   top bar when the selected line is near it; the notes context menus, the schedule popover and the
+   saved-docs menu clamp to 8-12px from the window top. The roles cover every other menu, dialog and
+   list popup. All of them come later in the DOM than the bar and the strip, so `no-drag` wins. */
+html[data-window-chrome='inset']
+  :is(
+    [data-tippy-root],
+    .notes-context-menu,
+    .sched-pop,
+    .utility-saved__menu,
+    [role='menu'],
+    [role='dialog'],
+    [role='alertdialog'],
+    [role='listbox']
+  ) {
+  -webkit-app-region: no-drag;
+}
+
+/* Fullscreen Sketch covers the whole window, top bar included. Its header bar moves below the
+   lights, and the strip above it (where the lights are) drags the window. The strip is a pseudo-element
+   because the workspace itself is `no-drag` (above), and it comes first, ahead of the bar. The
+   save-failure banner is pinned at the bottom edge while the board is fullscreen, so it never meets
+   the lights. */
+html[data-window-chrome='inset'] .sketch-workspace--fullscreen.sketch-workspace--bar {
+  padding-top: var(--window-drag-h);
+}
+
+html[data-window-chrome='inset'] .sketch-workspace--fullscreen.sketch-workspace--bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--window-drag-h);
+  -webkit-app-region: drag;
+}

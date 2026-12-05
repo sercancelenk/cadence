@@ -60,6 +60,18 @@
   --editor-font-size: 15px;
   --editor-font-family: var(--font);
   --topbar-h: 56px;
+  /* Hidden macOS title bar: width the top bar leaves for the traffic lights (electron/windowChrome.cjs puts them at x 16, about 52px wide). */
+  --window-lights-reserve: 68px;
+  /* Height of the invisible drag strip on screens without the top bar. */
+  --window-drag-h: 40px;
+  /* Shell: the window tint, and the rounded panels (sidebar, page) that float on it. */
+  --shell-inset: 8px;
+  --shell-radius: 20px;
+  --shell-bg: #050505;
+  --shell-panel: #1b1b1b;
+  --shell-panel-border: rgba(255, 255, 255, 0.12);
+  --shell-panel-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  --sidebar-link: var(--muted);
   --mobile-tabbar-h: 58px;
   --sidebar-w: 236px;
   --sidebar-w-collapsed: 72px;
@@ -108,7 +120,6 @@
   --ai-ic-a: #ffd24a;
   --ai-ic-b: #ff8a3d;
   --ai-ic-c: #ff4f8b;
-  --ai-mark: #22d3ee; /* cool mark on the warm AI tile */
   /* Menu icon tones: one hue per kind of destination, lifted for the dark surface. */
   --tone-amber: #fbbf24;
   --tone-coral: #fb7185;
@@ -125,6 +136,11 @@
   color-scheme: light;
 
   --main-canvas: #f5f5f5;
+  --shell-bg: #efebe5;
+  --shell-panel: #ffffff;
+  --shell-panel-border: rgba(60, 40, 10, 0.08);
+  --shell-panel-shadow: 0 1px 3px rgba(60, 40, 10, 0.08);
+  --sidebar-link: var(--text);
   --bg: #ffffff;
   --bg-elevated: #ffffff;
   --panel: #ffffff;
@@ -202,7 +218,6 @@
   --ai-ic-a: #f59e0b;
   --ai-ic-b: #ff6a1a;
   --ai-ic-c: #e11d74;
-  --ai-mark: #0891b2; /* cool mark on the warm AI tile */
   /* Menu icon tones on the light surface: deeper so each stays above 3:1. */
   --tone-amber: #b45309;
   --tone-coral: #e11d48;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AppSidebar } from './AppSidebar';
 import { TopBar } from './TopBar';
@@ -36,14 +36,17 @@ export function Layout() {
   // desktop windows start collapsed, but only until the user chooses: an explicit
   // choice is remembered per user on this device and always wins.
   const [drawerClosed, setDrawerClosed] = useState<boolean>(true);
+  const refocusNavToggle = useRef(false);
   const { user } = useAccount();
   const [navPreference, chooseNavCollapsed] = useNavPreference(user?.id ?? '');
   const desktopCollapsed = navPreference ?? isNarrow;
   const navCollapsed = isMobile ? drawerClosed : desktopCollapsed;
-  const toggleNav = () => {
+  // Stable between renders: the memoised sidebar receives it, and a fresh function each render would
+  // defeat that memo (and re-run its badge scans).
+  const toggleNav = useCallback(() => {
     if (isMobile) setDrawerClosed((c) => !c);
     else chooseNavCollapsed(!desktopCollapsed);
-  };
+  }, [isMobile, chooseNavCollapsed, desktopCollapsed]);
   const location = useLocation();
   const { flushPendingSave } = useAppDataActions();
 
@@ -68,6 +71,9 @@ export function Layout() {
     const mobileQuery = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`);
     const narrowQuery = window.matchMedia(`(max-width: ${NARROW_BREAKPOINT - 1}px)`);
     const onMobileChange = (e: MediaQueryListEvent) => {
+      // The toggle moves between the sidebar and the top bar here, so the focused one is about to unmount.
+      const active = document.activeElement;
+      refocusNavToggle.current = active instanceof HTMLElement && active.hasAttribute('data-nav-toggle');
       setIsMobile(e.matches);
       setDrawerClosed(true);
     };
@@ -79,6 +85,13 @@ export function Layout() {
       narrowQuery.removeEventListener('change', onNarrowChange);
     };
   }, []);
+
+  // A keyboard user on the toggle keeps their place when a resize moves it to the other bar.
+  useEffect(() => {
+    if (!refocusNavToggle.current) return;
+    refocusNavToggle.current = false;
+    document.querySelector<HTMLElement>('[data-nav-toggle]')?.focus();
+  }, [isMobile]);
 
   // On mobile, dismiss the drawer whenever the route changes so taps on a
   // sidebar link don't leave the overlay covering the page.
@@ -117,7 +130,7 @@ export function Layout() {
       <SaveErrorBanner />
       <DataIntegrityBanner />
       <div className="app-shell__body">
-        <AppSidebar collapsed={navCollapsed && !isMobile} />
+        <AppSidebar collapsed={navCollapsed && !isMobile} onToggleNav={isMobile ? undefined : toggleNav} />
         {drawerOpen ? (
           <button
             type="button"

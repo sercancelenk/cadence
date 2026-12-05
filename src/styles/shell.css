@@ -4,13 +4,16 @@
   flex-direction: column;
   height: 100%;
   min-height: 100%;
-  background: var(--main-canvas);
+  /* The window takes a soft tint; the sidebar and the page sit on it as rounded panels. */
+  background: var(--shell-bg);
 }
 
 .app-shell__body {
   display: flex;
   flex: 1;
   min-height: 0;
+  gap: var(--shell-inset);
+  padding: 0 var(--shell-inset) var(--shell-inset);
 }
 
 /* Global "your last autosave failed" banner mounted in Layout.tsx. Sits
@@ -158,10 +161,24 @@
   overflow: auto;
   min-width: 0;
   min-height: 0;
+  /* The page is the second rounded panel; the clip keeps its content inside the corners. */
+  border-radius: var(--shell-radius);
 }
 
 .main--canvas {
   background: var(--main-canvas);
+}
+
+/* Phones: the drawer and the page use the whole screen, with no tinted frame. */
+@media (max-width: 700px) {
+  .app-shell--mobile .app-shell__body {
+    gap: 0;
+    padding: 0;
+  }
+
+  .app-shell--mobile .main--scroll {
+    border-radius: 0;
+  }
 }
 
 /* CoreUI-style summary cards */
@@ -244,21 +261,24 @@
 
 /* ============================================================
    Top bar. Every `.topbar*` rule lives in this block (guarded by topbarStyles.test.ts).
-   Row:  [menu][back][fwd] crumb      [quick access]      [search][+]      (3-column grid)
+   Row:  [back][fwd] crumb      [quick access]      [search][+]      (3-column grid; on a phone the sidebar toggle leads the row)
    The strip is centred on the bar itself, not on the leftover space. Every control is 36px tall;
    the quick-access tiles are the one 32px exception. The crumb gives way first (ellipsis), the
-   strip drops from 5 to 3 items below 760px and goes on phones (700px and below, one flex row,
-   where the save status joins the right-hand group). Nothing wraps or overflows.
+   strip drops from 5 to 3 items below 1100px, to 2 below 1000px and is gone below 920px and on phones (700px and below, one
+   flex row, where the save status joins the right-hand group). The right-hand group (Utilities, Analytics, Games,
+   AI, Search, "+") never shrinks below its content, so it stays visible down to the 880px window minimum.
+   Nothing wraps or overflows.
    ============================================================ */
 .topbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: 12px;
   height: var(--topbar-h);
   /* Symmetric, so the middle column is the centre of the window. */
   padding: 0 12px;
-  background: var(--bg-elevated);
+  /* No fill of its own: the bar sits on the window tint, above the two panels. */
+  background: transparent;
   flex-shrink: 0;
   min-width: 0;
 }
@@ -282,6 +302,27 @@
   justify-content: flex-end;
   gap: 10px;
   justify-self: end;
+}
+
+/* Hidden macOS title bar (src/lib/windowChrome.ts; <html data-window-chrome="inset"> in Electron on
+   macOS outside fullscreen, never in a browser). The traffic lights sit at x 16 inside the bar, so the
+   left group starts after them. The reserve goes on the left group, not the bar, so the strip stays
+   centred on the window; it is divided by the UI scale because the bar is zoomed by it. The bar is
+   the drag handle and every control in it is no-drag. A full-window modal takes the drag away. */
+html[data-window-chrome='inset'] .topbar {
+  -webkit-app-region: drag;
+}
+
+html[data-window-chrome='inset'] .topbar__left {
+  padding-left: calc(var(--window-lights-reserve) / var(--ui-scale, 1));
+}
+
+html[data-window-chrome='inset'] .topbar :is(a, button, input, select, textarea, label, summary, [role='button'], [role='link'], [role='menu'], [role='menuitem'], [contenteditable], [tabindex]:not([tabindex='-1'])) {
+  -webkit-app-region: no-drag;
+}
+
+html[data-window-chrome='inset']:has(.app-modal-backdrop, .ai-backdrop, .updater-backdrop, .quick-add-backdrop, .welcome-tour__backdrop, .cmdp, .rich-image-lightbox, .notes-version-history, .sketch-workspace--fullscreen) .topbar {
+  -webkit-app-region: no-drag;
 }
 
 .topbar .icon-btn {
@@ -341,6 +382,11 @@
   opacity: 0.7;
 }
 
+.topbar__crumb-item:first-child:not(:last-child) {
+  /* The leading section name (Teams, Analytics...) is short: it stays whole while the later segments give way. */
+  flex-shrink: 0;
+}
+
 .topbar__crumb-item--current {
   flex-shrink: 1;
   color: var(--text);
@@ -362,10 +408,86 @@
   flex: none;
 }
 
-@media (max-width: 759px) {
+@media (max-width: 1099px) {
   .topbar .quick-access__list > li:nth-child(n + 4) {
     display: none;
   }
+}
+
+@media (max-width: 999px) {
+  .topbar .quick-access__list > li:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+/* The middle column stays (empty) so the grid keeps the right-hand group in its own column. */
+@media (max-width: 919px) {
+  .topbar .quick-access {
+    display: none;
+  }
+
+  /* With no strip to centre, the buttons take only their own width and the breadcrumb gets the rest. */
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) auto max-content;
+  }
+}
+
+/* Shortcuts: Utilities, Analytics and Games links and the AI menu. Each is a tone-tinted circle (data-tone), like Search. */
+.topbar__shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.topbar__ai {
+  flex-shrink: 0;
+}
+
+:root .topbar .topbar__shortcut.icon-btn,
+:root .topbar .topbar__search.icon-btn {
+  /* Transparent, not none: Windows High Contrast paints it, so the circle keeps an outline there. */
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  color: var(--tone);
+  text-decoration: none;
+  transition: background 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
+}
+
+:root .topbar .topbar__shortcut.icon-btn:hover,
+:root .topbar .topbar__search.icon-btn:hover {
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--tone) 28%, transparent);
+  color: var(--tone);
+}
+
+/* The current page and an open AI menu: the same tint plus a ring, like the quick-access tiles. The ring
+   is the icon colour, so it takes the darker light-theme shade below; no `color` here on purpose. */
+:root .topbar .topbar__shortcut--active.icon-btn,
+:root .topbar .topbar__shortcut--active.icon-btn:hover,
+:root .topbar .topbar__shortcut.icon-btn[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--tone) 28%, transparent);
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+/* Light theme: the tone tokens are tuned for 3:1 on white. On the warm window tint, under a 16-28% tint
+   of themselves, they fall below 3:1 (teal to 2.3:1), so the icon takes a darker shade of its tone. */
+:root[data-theme='light'] .topbar .topbar__shortcut.icon-btn,
+:root[data-theme='light'] .topbar .topbar__shortcut.icon-btn:hover,
+:root[data-theme='light'] .topbar .topbar__search.icon-btn,
+:root[data-theme='light'] .topbar .topbar__search.icon-btn:hover {
+  color: color-mix(in srgb, var(--tone) 80%, black);
+}
+
+/* Full strength: the tone replaces the muted grey, so the icon is not dimmed either. */
+.topbar .topbar__shortcut .ui-ic,
+.topbar .topbar__search .ui-ic {
+  opacity: 1;
+}
+
+.topbar__ai-menu {
+  min-width: 260px;
 }
 
 /* Global search: a 36px icon button (same size as every .topbar .icon-btn) that opens the ⌘K palette. */
@@ -373,8 +495,9 @@
   flex-shrink: 0;
 }
 
-/* The "+" menu: same size as the other icon buttons; the accent fill marks the primary action. */
+/* The "+" menu: the same 36px circle as the other icon buttons; the accent fill marks the primary action. */
 :root .topbar .quick-fab__btn.icon-btn {
+  border-radius: 50%;
   background: var(--accent);
   border-color: transparent;
   color: var(--accent-contrast);
@@ -592,15 +715,25 @@
   background: rgba(248, 113, 113, 0.12);
 }
 
+/* A rounded panel floating on the window tint (the icon rail gets the same treatment). */
 .app-sidebar {
   width: var(--sidebar-w);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 8px 16px;
-  background: var(--bg-elevated);
+  padding: 12px 10px 12px;
+  background: var(--shell-panel);
+  border: 1px solid var(--shell-panel-border);
+  border-radius: var(--shell-radius);
+  box-shadow: var(--shell-panel-shadow);
   transition: width 0.2s ease, padding 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar {
+    transition: none;
+  }
 }
 
 .app-shell--nav-collapsed .app-sidebar {
@@ -618,8 +751,46 @@
 }
 
 .app-shell--nav-collapsed .app-sidebar__brand {
+  /* The toggle stacks above the logo, so the row grows to hold both. */
+  flex-direction: column;
   justify-content: center;
+  gap: 0;
+  height: auto;
   padding: 0;
+}
+
+/* "Toggle sidebar": first in the DOM (first tab stop), drawn at the right end of the brand row. It is the
+   same node in the rail, where it moves above the logo, so focus stays on it when the sidebar collapses.
+   Quiet like the footer buttons; the top bar's tinted circles are a different group. The phone drawer has
+   no such button (the top bar keeps its opener). */
+.app-sidebar__toggle {
+  order: 3;
+  margin-left: auto;
+}
+
+:root .app-sidebar .app-sidebar__toggle.icon-btn {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+}
+
+:root .app-sidebar .app-sidebar__toggle.icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.app-sidebar__toggle .ui-ic {
+  width: 18px;
+  height: 18px;
+}
+
+.app-shell--nav-collapsed .app-sidebar__toggle {
+  order: 0;
+  margin-left: 0;
 }
 
 .app-sidebar__logo {
@@ -656,16 +827,17 @@
 .app-sidebar__nav {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   flex: 1;
   overflow: auto;
   min-height: 0;
 }
 
-.app-sidebar__section {
+/* One row of the flat list; the open team's links hang under Teams inside it. */
+.app-sidebar__item {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 /* Quick access: icon-only shortcuts to the most-used destinations (placed in the top bar). */
@@ -699,59 +871,6 @@
   box-shadow: inset 0 0 0 1.5px var(--tone);
 }
 
-.app-sidebar__section-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  padding: 0 12px 4px;
-  line-height: 1.2;
-}
-
-.app-sidebar__link--button {
-  width: 100%;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  text-align: left;
-  font: inherit;
-}
-
-.app-sidebar__section-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  text-align: left;
-  font-family: inherit;
-}
-
-.app-sidebar__section-toggle:hover {
-  color: var(--text);
-}
-
-.app-sidebar__section-chevron {
-  display: inline-flex;
-  transition: transform 0.15s ease;
-}
-
-.app-sidebar__section-chevron--closed {
-  transform: rotate(-90deg);
-}
-
-.app-sidebar__group-items {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.app-sidebar__group-items[hidden] {
-  display: none;
-}
-
 .app-sidebar__team {
   display: flex;
   flex-direction: column;
@@ -759,12 +878,6 @@
   margin: 4px 0 0 10px;
   padding-left: 8px;
   border-left: 1px solid var(--border, rgba(127, 127, 127, 0.25));
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app-sidebar__section-chevron {
-    transition: none;
-  }
 }
 
 .app-shell--nav-collapsed .app-sidebar__team {
@@ -791,10 +904,10 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  /* 24px icon tile + 2 x 6px = a 36px row. */
-  padding: 6px 12px;
+  /* 24px icon tile + 2 x 8px = a 40px row. */
+  padding: 8px 12px;
   border-radius: var(--radius-pill);
-  color: var(--muted);
+  color: var(--sidebar-link);
   text-decoration: none;
   font-size: 13px;
   font-weight: 500;
@@ -807,10 +920,32 @@
   color: var(--text);
 }
 
-.app-sidebar__link--active {
-  background: var(--surface-pressed);
-  color: var(--text);
+.app-sidebar__link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The row of the page being viewed is a filled accent pill. --accent-contrast on --accent is at least
+   4.9:1 in both themes (checked in sidebarAlignment.test.ts). */
+.app-sidebar__link--active,
+.app-sidebar__link--active:hover {
+  background: var(--accent);
+  color: var(--accent-contrast);
   font-weight: 600;
+}
+
+.app-sidebar__link--active .app-sidebar__ic[data-tone] {
+  color: var(--accent-contrast);
+  background: color-mix(in srgb, var(--accent-contrast) 14%, transparent);
+}
+
+.app-sidebar__link--active .app-sidebar__badge {
+  background: color-mix(in srgb, var(--accent-contrast) 16%, transparent);
+  color: var(--accent-contrast);
+}
+
+.app-sidebar__link--active .app-sidebar__badge--warn {
+  box-shadow: 0 0 0 1px var(--accent-contrast);
 }
 
 .app-sidebar__ic {
@@ -822,32 +957,6 @@
   flex-shrink: 0;
   opacity: 0.92;
   position: relative;
-}
-
-/* Small sparkle in the corner of an AI tool's icon: the icon is the topic, the sparkle marks it as AI. */
-.app-sidebar__ai-mark {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  display: inline-flex;
-  line-height: 0;
-  pointer-events: none;
-}
-
-.app-sidebar__ai-mark .ui-ic {
-  width: 14px;
-  height: 14px;
-}
-
-/* One cool colour against the warm tile, instead of the warm gradient the icon draws elsewhere. */
-.app-sidebar__ai-mark .ui-ic--ai path {
-  stroke: var(--ai-mark);
-  fill: var(--ai-mark);
-  fill-opacity: 0.85;
-}
-
-.app-sidebar__ai-mark .ui-ic--ai {
-  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--ai-mark) 70%, transparent));
 }
 
 /* A soft tile in the tone of the destination, with the icon in the full tone. */
@@ -886,7 +995,7 @@
   color: #1f1505;
 }
 
-:root[data-theme='light'] .app-sidebar__badge {
+:root[data-theme='light'] .app-sidebar__link:not(.app-sidebar__link--active) .app-sidebar__badge:not(.app-sidebar__badge--warn) {
   background: rgba(0, 0, 0, 0.08);
   color: var(--text);
 }
@@ -909,10 +1018,6 @@
 .app-shell--nav-collapsed .app-sidebar__link {
   justify-content: center;
   padding: 8px;
-}
-
-.app-shell--nav-collapsed .app-sidebar__section-label {
-  display: none;
 }
 
 .app-sidebar__foot {
@@ -1021,6 +1126,100 @@
   flex-direction: column;
 }
 
+/* Icon rail on a short window (the 880x560 minimum is about 520px of content). The roomy rail (toggle, 32px
+   logo, nine 40px rows, stacked footer) needs a window of about 722px, so up to 740px (18px of slack for
+   rounding and fonts) the rail tightens: 32px rows, a 24px logo, and the footer buttons in a 2 x 2 grid of
+   32px targets under the save status. 464px of panel then holds the 32px toggle, the 24px logo, 304 of rows,
+   90 of footer and the tight padding, so the nine rows never scroll at any window height from 528px up
+   (guarded by e2e/shell-layout.spec.ts). Only rail selectors live here: the expanded sidebar is unaffected.
+   Focus rings go inside the row, because the scrolling nav would clip an outer ring. */
+@media (max-height: 740px) {
+  /* The rail's width rule above reads this token, so a short window only overrides the value. */
+  .app-shell--nav-collapsed {
+    --sidebar-w-collapsed: 76px;
+  }
+
+  /* The brand block now stacks the 32px toggle above the logo (+32px), so the panel's own spacing and the
+     logo give back 20px: the nine rows still fit at 880x528 without a scrollbar. The toggle's 18px icon
+     already has 7px of its own box above it, so the panel's top padding is only 2px and those 4px go
+     under the logo instead, keeping it off the active Home pill. */
+  .app-shell--nav-collapsed .app-sidebar {
+    gap: 2px;
+    padding: 2px 4px 4px;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__brand {
+    margin-bottom: 4px;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__logo {
+    width: 24px;
+    height: 24px;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__toggle:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__nav,
+  .app-shell--nav-collapsed .app-sidebar__item {
+    gap: 2px;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__link {
+    padding: 4px 8px;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__link:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__link--active:focus-visible {
+    outline-color: var(--accent-contrast);
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__team {
+    margin-top: 2px;
+    gap: 2px;
+  }
+
+  /* The open team's rows can still outgrow the nav: a thin scrollbar and edge shadows (they show only
+     where more rows hide) say so. */
+  .app-shell--nav-collapsed .app-sidebar__nav {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+    background:
+      linear-gradient(var(--shell-panel) 30%, transparent) center top / 100% 16px no-repeat local,
+      linear-gradient(transparent, var(--shell-panel) 70%) center bottom / 100% 16px no-repeat local,
+      linear-gradient(color-mix(in srgb, var(--text) 22%, transparent), transparent) center top / 100% 8px no-repeat scroll,
+      linear-gradient(transparent, color-mix(in srgb, var(--text) 22%, transparent)) center bottom / 100% 8px no-repeat scroll;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__foot {
+    padding: 0;
+    margin-top: 0;
+    gap: 2px;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__foot-links {
+    display: grid;
+    grid-template-columns: repeat(2, 32px);
+    gap: 0;
+    min-height: 0;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__foot-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  /* The panel's focus ring would be clipped by the narrow padding, so these sit inside too. */
+  .app-shell--nav-collapsed .app-sidebar__foot-btn:focus-visible,
+  .app-shell--nav-collapsed .account-menu__trigger:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
 /* Drawer on phones: finger-sized targets. */
 @media (max-width: 700px) {
   .app-shell--mobile .app-sidebar__foot-btn {
@@ -1036,19 +1235,6 @@
 
 :root[data-theme='light'] .app-sidebar__foot-btn:hover {
   background: rgba(0, 0, 0, 0.04);
-}
-
-:root[data-theme='light'] .app-sidebar__link {
-  color: var(--text);
-}
-
-:root[data-theme='light'] .app-sidebar__link:hover {
-  background: rgba(0, 0, 0, 0.05);
-}
-
-:root[data-theme='light'] .app-sidebar__link--active {
-  background: var(--accent-soft);
-  color: var(--accent-2);
 }
 
 

@@ -16,7 +16,7 @@ the device controls what the app exposes.
 
 ## 1. What the policy controls
 
-Cadence groups its outbound / data-leaving features into four flags:
+Cadence groups its outbound / data-leaving features into these flags:
 
 | Flag | What it gates | Why an admin might disable it |
 | --- | --- | --- |
@@ -27,6 +27,7 @@ Cadence groups its outbound / data-leaving features into four flags:
 | `features.aiAllowedHosts` | Optional list of hosts AI requests may go to, e.g. `["api.openai.com", "*.corp.example.com"]`. `*.suffix` matches subdomains only. Absent = no host restriction. Present = restricted: entries are bare host names (no `https://`, port or path), the port is not part of the match, and a list with no valid entry allows nothing. Enforced in the desktop app's main process for every AI request (not in the web build) | Let employees use AI, but only through an approved gateway |
 | `features.dataExport` | "Export JSON" button in Settings → Backup | Block USB / personal-email exfiltration |
 | `features.updateCheck` | Periodic + manual GitHub Releases ping | Required only for fully air-gapped deployments |
+| `features.games` | The "Games" menu item and `/games/*` pages (offline puzzles; they never touch workspace data). **Off on any managed install unless the policy sets `true`**, whatever its preset; a policy written before this flag existed therefore keeps games off | Keep break-time games off company laptops (the default) or opt a fleet in with `true` |
 
 > **Legacy flag:** `features.sync.lan` is still accepted for backward
 > compatibility with older `policy.json` files, but same-Wi-Fi LAN sync has
@@ -70,6 +71,13 @@ specific flags with a `features` block:
 > present in `features` wins. The only required field is `managedBy`
 > (free-form label shown to end-users) plus either `preset` OR a
 > non-empty `features` block.
+>
+> Always set `preset` as well: a policy that sets only individual flags
+> (for example only `"features": { "games": true }`) is applied on the
+> `work-standard` base (the Cadence for Work build uses `work-strict`
+> instead), and because a policy wins over the user's own
+> choice it overrides a stricter preset (such as Work-Strict) the user
+> picked, turning AI and data export back on.
 
 A minimum valid file:
 

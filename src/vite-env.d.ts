@@ -248,6 +248,11 @@ interface ImportMetaEnv {
    * (see `package.json` → `build:enterprise`).
    */
   readonly CADENCE_DISTRIBUTION?: '' | 'enterprise';
+  /**
+   * Test-only. A positive number of milliseconds shortens the break reminder's interval so a browser
+   * test can see the card. It is baked in at build time and no shipped build sets it.
+   */
+  readonly VITE_BREAK_REMINDER_TEST_MS?: string;
 }
 
 /**
@@ -511,6 +516,17 @@ interface CadenceApi {
        * sides validate independently so a malformed file can never lock the
        * user out of their workspace.
        */
+      /**
+       * Frame facts for the hidden macOS title bar. Absent in a browser and in builds that predate it,
+       * so every reader treats `undefined` as "native frame".
+       */
+      windowChrome?: {
+        /** Node's `process.platform` of the preload. */
+        platform: string;
+        isFullScreen: () => Promise<boolean>;
+        /** Returns the unsubscribe function. */
+        onFullScreenChange: (cb: (isFullScreen: boolean) => void) => () => void;
+      };
       policyGet: () => Promise<{
         path: string;
         managedBy?: string;

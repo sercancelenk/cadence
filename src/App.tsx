@@ -8,13 +8,14 @@ import { TeamLayout } from './components/TeamLayout';
 import { ThemeProvider } from './providers/ThemeContext';
 import { ToastProvider } from './components/ui/Toast';
 import { ConfirmProvider } from './components/ui/ConfirmProvider';
-import { PATH_TEAMS } from './lib/routes';
+import { PATH_GAMES, PATH_TEAMS } from './lib/routes';
 import { CommandPalette } from './components/CommandPalette';
 import { AiLauncher } from './components/AiLauncher';
 import { NotesUnlockProvider } from './providers/NotesUnlockContext';
 import { WelcomeTour } from './components/WelcomeTour';
 import { useAppDeepLink } from './hooks/useAppDeepLink';
 import { FeaturesProvider } from './lib/features';
+import { BreakReminderCard } from './features/breakReminder/BreakReminderCard';
 import './app.css';
 
 // Each route lives in its own JS chunk. The Markdown editor and `react-markdown`
@@ -40,6 +41,11 @@ const ProfilePage = lazy(() => import('./views/ProfilePage').then((m) => ({ defa
 const Settings = lazy(() => import('./views/Settings').then((m) => ({ default: m.Settings })));
 const UserGuidePage = lazy(() => import('./views/UserGuidePage').then((m) => ({ default: m.UserGuidePage })));
 const ArchivePage = lazy(() => import('./views/ArchivePage').then((m) => ({ default: m.ArchivePage })));
+const GamesGate = lazy(() => import('./features/games').then((m) => ({ default: m.GamesGate })));
+const GamesHubPage = lazy(() => import('./features/games').then((m) => ({ default: m.GamesHubPage })));
+const Game2048Page = lazy(() => import('./features/games').then((m) => ({ default: m.Game2048Page })));
+const PathwayPage = lazy(() => import('./features/games').then((m) => ({ default: m.PathwayPage })));
+const SudokuPage = lazy(() => import('./features/games').then((m) => ({ default: m.SudokuPage })));
 const NotesPage = lazy(() => import('./views/NotesPage').then((m) => ({ default: m.NotesPage })));
 const UtilitiesDocumentPage = lazy(() =>
   import('./views/UtilitiesDocumentPage').then((m) => ({ default: m.UtilitiesDocumentPage })),
@@ -225,6 +231,7 @@ function AppRoutes() {
       <CommandPalette />
       <AiLauncher />
       <WelcomeTour />
+      <BreakReminderCard />
       <Suspense fallback={<BootLoading label="Loading…" />}>
         <Routes>
           <Route element={<Layout />}>
@@ -252,6 +259,13 @@ function AppRoutes() {
               <Route path="codegen" element={<UtilitiesToolsCodegenPage />} />
               <Route path="erd" element={<UtilitiesToolsErdPage />} />
               <Route path="sketch" element={<UtilitiesToolsSketchPage />} />
+            </Route>
+            <Route path="games" element={<GamesGate />}>
+              <Route index element={<GamesHubPage />} />
+              <Route path="2048" element={<Game2048Page />} />
+              <Route path="pathway" element={<PathwayPage />} />
+              <Route path="sudoku" element={<SudokuPage />} />
+              <Route path="*" element={<Navigate to={PATH_GAMES} replace />} />
             </Route>
             <Route path="analytics" element={<AnalyticsLayout />}>
               <Route index element={<AnalyticsPage />} />

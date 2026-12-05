@@ -44,7 +44,26 @@
    panel sits flush with the top bar. */
 
 /* Desktop: user can hide the notes list panel for a full-width editor. */
+/* Desktop: the list and the editor are two rounded panels on the page canvas, like the app sidebar. The
+   page itself carries no fill, border or clip; the resize handle's 6px column is the gap between them. */
 @media (min-width: 801px) {
+  .notes-page {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+    overflow: visible;
+    padding: var(--shell-inset);
+  }
+
+  .notes-page .notes-page__sidebar,
+  .notes-page .notes-page__main {
+    background: var(--shell-panel);
+    border: 1px solid var(--shell-panel-border);
+    border-radius: var(--shell-radius);
+    box-shadow: var(--shell-panel-shadow);
+  }
+
   .notes-page--sidebar-collapsed {
     grid-template-columns: minmax(0, 1fr) !important;
   }
@@ -130,7 +149,8 @@
   inset: 0 2px;
   background: var(--border);
   border-radius: 2px;
-  opacity: 0.5;
+  /* Between two panels the gap is the affordance; the line only shows while it is used. */
+  opacity: 0;
   transition: opacity 0.16s ease, background 0.16s ease;
 }
 
@@ -140,8 +160,14 @@
   background: var(--accent);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .notes-page__resize-handle::before {
+    transition: none;
+  }
+}
+
 .notes-page__sidebar {
-  background: var(--bg-elevated, var(--panel));
+  background: var(--shell-panel);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -293,17 +319,15 @@
 }
 
 .notes-icon-btn--primary {
-  background: linear-gradient(180deg, #8eb8ff 0%, var(--accent-2) 100%);
-  border-color: rgba(110, 168, 254, 0.45);
-  color: var(--btn-primary-text);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.35) inset,
-    0 2px 8px rgba(75, 139, 250, 0.3);
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-contrast);
+  box-shadow: none;
 }
 
 .notes-icon-btn--primary:hover:not(:disabled) {
-  filter: brightness(1.05);
-  border-color: rgba(255, 255, 255, 0.4);
+  background: var(--accent-2);
+  border-color: transparent;
 }
 
 .notes-icon-btn--danger {
@@ -336,7 +360,8 @@
 .notes-page__list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  /* Rows are rounded items inset from the panel edge. */
+  padding: 6px;
   overflow-y: auto;
   flex: 1;
   min-height: 0;
@@ -430,15 +455,15 @@
   text-align: left;
   background: transparent;
   border: none;
-  border-bottom: 1px solid var(--border);
-  padding: 12px 16px 12px 26px;
+  border-radius: 14px;
+  padding: 12px 14px 12px 26px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 4px;
   color: inherit;
   position: relative;
-  transition: background 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease;
   /* Anything that escapes the per-line overflow:hidden gets clipped here too. */
   overflow: hidden;
 }
@@ -447,22 +472,27 @@
   background: var(--surface-hover);
 }
 
-.notes-page__list-item--active,
-.notes-page__list-item--active:hover {
-  background: var(--accent-soft, color-mix(in srgb, var(--accent) 18%, transparent));
+.notes-page__list-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
-.notes-page__list-item--active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
+/* The open note is a filled accent pill, like the active row in the app sidebar. Everything inside it reads
+   --accent-contrast (at least 4.9:1 on --accent in both themes). */
+.notes-page__list-item--active,
+.notes-page__list-item--active:hover {
   background: var(--accent);
-  border-top-right-radius: 2px;
-  border-bottom-right-radius: 2px;
+  color: var(--accent-contrast);
 }
+
+.notes-page__list-item--active .notes-page__list-preview,
+.notes-page__list-item--active .notes-page__list-time,
+.notes-page__list-item--active .notes-page__pin,
+.notes-page__list-item--active .notes-page__list-lock,
+.notes-page__list-item--active .notes-page__list-lock--open {
+  color: var(--accent-contrast);
+}
+
 
 .notes-page__list-title {
   display: flex;
@@ -2253,7 +2283,6 @@
 
 /* Expandable list holders — folder rows sit above indented children */
 .notes-page__group-holder {
-  border-bottom: 1px solid var(--border);
   --notes-tree-indent: 18px;
   --notes-tree-rail: 14px;
 }
@@ -2265,7 +2294,7 @@
 }
 
 .notes-page__group-head {
-  --group-row-bg: var(--bg-elevated, var(--panel));
+  --group-row-bg: var(--shell-panel);
   --group-btn-size: 22px;
   --group-btn-gap: 4px;
   display: flex;
@@ -2278,6 +2307,7 @@
   top: 0;
   z-index: 1;
   background: var(--group-row-bg);
+  border-radius: 12px;
 }
 
 /* Highlight on hover or keyboard focus only. :focus-within would also match a button focused by a
@@ -2292,6 +2322,7 @@
 }
 
 .notes-page__group-toggle {
+  border-radius: 12px;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -2499,6 +2530,7 @@
   margin: 0;
   padding: 2px 0 6px 0;
   position: relative;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--text) 2.5%, transparent);
 }
 
@@ -2559,7 +2591,6 @@
 
 .notes-page__list-row--nested .notes-page__list-item {
   padding: 9px 14px 9px 22px;
-  border-bottom-color: color-mix(in srgb, var(--border) 55%, transparent);
   gap: 2px;
 }
 

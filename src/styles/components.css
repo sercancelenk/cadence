@@ -666,18 +666,30 @@
 
 .recovery-codes__list {
   margin: 0 0 12px;
-  padding: 12px 12px 12px 28px;
+  padding: 12px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--border) 18%, transparent);
-  list-style: decimal;
+  /* The panel draws its own numbers (.recovery-codes__idx); a list marker would number every code twice. */
+  list-style: none;
 }
 
 .recovery-codes__list li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   margin: 6px 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 14px;
   letter-spacing: 0.04em;
+}
+
+.recovery-codes__idx {
+  flex: none;
+  min-width: 2.5ch;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .recovery-codes__code {

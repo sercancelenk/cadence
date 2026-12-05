@@ -1,17 +1,20 @@
 import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
-import { IcMenu, IcSearch } from './icons';
+import { IcSearch } from './icons';
+import { NavToggleButton } from './NavToggleButton';
 import { CMD_PALETTE_OPEN_EVENT } from './CommandPalette';
 import { useAccount } from '../AccountContext';
 import { useAppDataActions, useAppDataSelector, usePersistStatus } from '../AppDataContext';
+import { useFeatures } from '../lib/features';
 import { useMobileWeb } from '../lib/runtime';
 import { TopBarHistoryNav } from './TopBarHistoryNav';
 import { SaveStatusIndicator } from './SaveStatusIndicator';
 import { QuickAddFab } from './QuickAddFab';
+import { TopBarShortcuts } from './TopBarShortcuts';
 import { QuickAccessStrip } from './QuickAccessStrip';
 import { Breadcrumb } from './Breadcrumb';
 import { breadcrumbFromPath } from './breadcrumbPath';
-import { SIDEBAR_DESTINATIONS } from './sidebarDestinations';
+import { quickAccessCandidates as quickAccessCandidatesFor } from './sidebarDestinations';
 import { useQuickAccess } from './useQuickAccess';
 
 type TopBarProps = {
@@ -37,9 +40,12 @@ export function TopBar({ navCollapsed, onToggleNav, mobile = false }: TopBarProp
   const { user } = useAccount();
   // The lite mobile-web menu lists fewer links, so the strip only offers what the menu shows. The top
   // bar is mounted once for the whole session, so this is the single place the visits are counted.
+  const { features } = useFeatures();
+  const gamesEnabled = features.games;
+  // Destinations with their own top-bar button (Utilities, Analytics, Games) are never strip candidates.
   const quickAccessCandidates = useMemo(
-    () => SIDEBAR_DESTINATIONS.filter((d) => !mobileWeb || d.mobileWeb),
-    [mobileWeb],
+    () => quickAccessCandidatesFor({ mobileWeb, gamesEnabled }),
+    [mobileWeb, gamesEnabled],
   );
   const quickAccess = useQuickAccess(user?.id ?? '', quickAccessCandidates);
 
@@ -57,16 +63,8 @@ export function TopBar({ navCollapsed, onToggleNav, mobile = false }: TopBarProp
   return (
     <header className="topbar">
       <div className="topbar__left">
-        <button
-          type="button"
-          className="icon-btn topbar__menu-btn"
-          aria-expanded={!navCollapsed}
-          aria-label="Toggle sidebar"
-          title="Toggle sidebar"
-          onClick={onToggleNav}
-        >
-          <IcMenu size={20} />
-        </button>
+        {/* On desktop the toggle lives in the sidebar's brand row; the phone drawer is closed, so its opener stays here. */}
+        {mobile ? <NavToggleButton className="topbar__menu-btn" expanded={!navCollapsed} onToggle={onToggleNav} /> : null}
         <TopBarHistoryNav
           onBeforeNavigate={async () => {
             // Await the 400ms autosave debounce drain so a quick back-hop
@@ -89,11 +87,13 @@ export function TopBar({ navCollapsed, onToggleNav, mobile = false }: TopBarProp
       <div className="topbar__right">
         {/* The sidebar footer carries the save status; with the drawer closed it would be out of sight. */}
         {mobile ? <SaveStatusIndicator lastSaveError={lastSaveError} saving={saving} hasPendingSave={hasPendingSave} /> : null}
+        <TopBarShortcuts />
         {/* Global search trigger. Clicking (or focusing + Enter) opens the existing ⌘K command palette via
             a custom DOM event; the palette is the single source of truth for cross-app search. */}
         <button
           type="button"
           className="icon-btn topbar__search"
+          data-tone="blue"
           onClick={openSearch}
           onKeyDown={(e) => {
             if (e.key === '/') {

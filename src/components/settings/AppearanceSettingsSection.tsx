@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAppearance } from '../../providers/ThemeContext';
+import { BreakReminderSetting } from '../../features/breakReminder/BreakReminderSetting';
 import {
   EDITOR_FONT_FAMILY_OPTIONS,
   EDITOR_FONT_SIZE_OPTIONS,
@@ -140,6 +141,8 @@ export function AppearanceSettingsSection() {
           </button>
         </div>
       </div>
+
+      <BreakReminderSetting divided />
     </section>
   );
 }

@@ -20,7 +20,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { PRESETS, parsePolicy, resolveFeatures, type PresetName } from './features';
+import { PRESETS, parsePolicy, resolveFeatures, type PolicyPayload, type PresetName } from './features';
 
 describe('PRESETS shape', () => {
   it('exposes the three named presets with all flags set', () => {
@@ -43,6 +43,7 @@ describe('PRESETS shape', () => {
       aiFocusNote: true,
       dataExport: true,
       updateCheck: true,
+      games: true,
     });
   });
 
@@ -54,6 +55,7 @@ describe('PRESETS shape', () => {
       aiFocusNote: true,
       dataExport: true,
       updateCheck: true,
+      games: true,
     });
   });
 
@@ -65,7 +67,39 @@ describe('PRESETS shape', () => {
       aiFocusNote: false,
       dataExport: false,
       updateCheck: true,
+      games: false,
     });
+  });
+});
+
+describe('games flag', () => {
+  const off = { enterpriseBuild: false };
+  const policy = (over: Partial<PolicyPayload> = {}): PolicyPayload => ({ path: '/p/policy.json', ...over });
+
+  it('follows the user preset or default when nothing is managed', () => {
+    expect(resolveFeatures(null, null, off).features.games).toBe(true);
+    expect(resolveFeatures(null, 'personal', off).features.games).toBe(true);
+    expect(resolveFeatures(null, 'work-standard', off).features.games).toBe(true);
+    expect(resolveFeatures(null, 'work-strict', off).features.games).toBe(false);
+  });
+
+  it('is off under a policy unless the policy sets it, whatever its preset', () => {
+    expect(resolveFeatures(policy({ preset: 'personal' }), null, off).features.games).toBe(false);
+    expect(resolveFeatures(policy({ features: { ai: true } }), 'personal', off).features.games).toBe(false);
+    expect(resolveFeatures(policy({ features: { games: false } }), null, off).features.games).toBe(false);
+    expect(resolveFeatures(policy({ features: { games: true } }), null, off).features.games).toBe(true);
+  });
+
+  it('is off in the enterprise build unless the policy sets it', () => {
+    expect(resolveFeatures(null, 'personal', { enterpriseBuild: true }).features.games).toBe(false);
+    expect(resolveFeatures(policy({ features: { games: true } }), null, { enterpriseBuild: true }).features.games).toBe(true);
+  });
+
+  it('parsePolicy keeps a boolean games, drops a non-boolean, and a games-only policy is not null', () => {
+    expect(parsePolicy({ path: '/p', features: { games: true } })?.features?.games).toBe(true);
+    expect(parsePolicy({ path: '/p', features: { games: false } })?.features?.games).toBe(false);
+    expect(parsePolicy({ path: '/p', features: { games: 'yes' } })).toBeNull();
+    expect(parsePolicy({ path: '/p', features: { ai: true, games: 'yes' } })?.features).toEqual({ ai: true });
   });
 });
 
@@ -195,6 +229,7 @@ describe('resolveFeatures precedence', () => {
       ai: false,
       aiPeople: false,
       aiFocusNote: false,
+      games: false, // managed: off unless the policy sets it
     });
     expect(r.managed).toBe(true);
   });
@@ -322,12 +357,13 @@ describe('resolveFeatures — enterprise build flavor', () => {
       aiFocusNote: false,
       dataExport: false,
       updateCheck: true,
+      games: false,
     });
   });
 
   it('policy with preset personal still resolves under non-enterprise builds', () => {
     const r = resolveFeatures({ path: '/x', preset: 'personal' }, 'work-strict');
-    expect(r.features).toEqual(PRESETS.personal);
+    expect(r.features).toEqual({ ...PRESETS.personal, games: false });
     expect(r.managed).toBe(true);
   });
 

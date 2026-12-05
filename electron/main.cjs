@@ -81,6 +81,7 @@ const {
 } = require('./reminder/linuxBackground.cjs');
 const { parseCadenceDeepLink, deepLinkToRendererPath } = require('./reminder/deepLink.cjs');
 const { getBuildAppId } = require('./buildAppId.cjs');
+const { windowChromeOptions } = require('./windowChrome.cjs');
 const {
   readWriteMeta,
   canCommitWriteGeneration,
@@ -162,6 +163,7 @@ const {
   requireAiHost,
   guardAiGatewayRequest,
   parseAiPolicyFlags,
+  parseGamesPolicyFlag,
   resolveAiSubFlag,
 } = require('./ipc/aiHostPolicy.cjs');
 const { createGatewayClient } = require('./aiGateway.cjs');
@@ -2502,6 +2504,8 @@ function createWindow() {
     show: false,
     autoHideMenuBar: false,
     icon: devIcon,
+    // macOS only: no native title bar, the top bar carries the traffic lights. `{}` elsewhere.
+    ...windowChromeOptions(process.platform),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -2519,6 +2523,16 @@ function createWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+
+  // Native fullscreen hides the traffic lights, so the renderer drops the space it reserves for them.
+  // `win` is captured: the 'closed' handler above nulls `mainWindow`.
+  const win = mainWindow;
+  const sendFullScreen = (isFullScreen) => {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+    win.webContents.send('window:fullScreenChanged', isFullScreen);
+  };
+  win.on('enter-full-screen', () => sendFullScreen(true));
+  win.on('leave-full-screen', () => sendFullScreen(false));
 
   // Open any target=_blank / external link in the user's default browser.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -4673,6 +4687,11 @@ ipcMain.handle('ai:gatewayAbort', (_event, requestId) => aiGatewayClient.abort(r
 
 ipcMain.handle('app:getVersion', () => app.getVersion());
 
+ipcMain.handle('window:isFullScreen', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return !!win && win.isFullScreen();
+});
+
 ipcMain.handle('app:checkUpdates', async () => {
   if (!app.isPackaged) return { ok: false, reason: 'dev' };
   const blocked = requirePolicyFeature('updateCheck', isFeatureAllowed);
@@ -4894,6 +4913,7 @@ function loadPolicy() {
         }
         if (typeof f.ai === 'boolean') features.ai = f.ai;
         Object.assign(features, parseAiPolicyFlags(f));
+        Object.assign(features, parseGamesPolicyFlag(f));
         // Present-but-invalid must stay a restriction (an empty list allows
         // nothing), never silently become "no restriction".
         const aiAllowedHosts = parseAllowedHosts(f.aiAllowedHosts);

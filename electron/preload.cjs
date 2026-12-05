@@ -150,6 +150,23 @@ const api = {
   accountGetRememberMe: () => ipcRenderer.invoke('account:getRememberMe'),
   accountSetRememberMe: (payload) => ipcRenderer.invoke('account:setRememberMe', payload),
   policyGet: () => ipcRenderer.invoke('policy:get'),
+  // Window frame facts for the renderer: on macOS the title bar is hidden and the traffic lights sit in
+  // the app's top bar, except in native fullscreen where they are gone.
+  windowChrome: {
+    platform: process.platform,
+    isFullScreen: () => ipcRenderer.invoke('window:isFullScreen'),
+    onFullScreenChange: (cb) => {
+      const listener = (_evt, isFullScreen) => {
+        try {
+          cb(isFullScreen === true);
+        } catch (err) {
+          console.error('[cadence] fullscreen change handler threw', err);
+        }
+      };
+      ipcRenderer.on('window:fullScreenChanged', listener);
+      return () => ipcRenderer.removeListener('window:fullScreenChanged', listener);
+    },
+  },
   gdriveAuth: {
     // Loopback OAuth flow for Electron. Main process spins up a
     // localhost HTTP server, opens the system browser, captures the

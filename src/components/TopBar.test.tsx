@@ -71,7 +71,8 @@ describe('TopBar quick access strip', () => {
   it('sits between the breadcrumb and the right-hand group, in the sidebar order, never listing Home', () => {
     seed({ notes: 9, todos: 3, agenda: 1, analytics: 2, home: 50 });
     mount();
-    expect(names()).toEqual(['Agenda', 'To-dos', 'Notes', 'Analytics']);
+    // Analytics has its own top-bar button, so the strip never offers it.
+    expect(names()).toEqual(['Agenda', 'To-dos', 'Notes']);
     const header = document.querySelector('header.topbar')!;
     const order = ['Breadcrumb', 'Quick access'].map((n) => screen.getByRole('navigation', { name: n }));
     const search = header.querySelector('.topbar__right')!;
@@ -114,6 +115,40 @@ describe('TopBar quick access strip', () => {
   });
 });
 
+describe('TopBar sidebar toggle', () => {
+  const toggles = () => screen.queryAllByRole('button', { name: 'Toggle sidebar' });
+
+  it('is not in the desktop bar: the sidebar owns it, and the left group starts with back and forward', () => {
+    mount();
+    expect(toggles()).toHaveLength(0);
+    const first = document.querySelector('.topbar__left')!.querySelector('button, a');
+    expect(first?.getAttribute('aria-label')).toMatch(/back/i);
+  });
+
+  it('is the first control of the phone bar, once, wired to the handler', () => {
+    const onToggleNav = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/planning']}>
+        <TopBar navCollapsed onToggleNav={onToggleNav} mobile />
+      </MemoryRouter>,
+    );
+    expect(toggles()).toHaveLength(1);
+    expect(document.querySelector('.topbar__left')!.querySelector('button')).toBe(toggles()[0]);
+    expect(toggles()[0]!.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggles()[0]!);
+    expect(onToggleNav).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the drawer is open while it is', () => {
+    render(
+      <MemoryRouter initialEntries={['/planning']}>
+        <TopBar navCollapsed={false} onToggleNav={() => {}} mobile />
+      </MemoryRouter>,
+    );
+    expect(toggles()[0]!.getAttribute('aria-expanded')).toBe('true');
+  });
+});
+
 describe('TopBar team controls', () => {
   it('has no team switcher and no team status select, on a team route too', () => {
     mount('/teams/t1');
@@ -136,6 +171,30 @@ describe('TopBar team controls', () => {
   });
 });
 
+describe('TopBar shortcuts', () => {
+  it('puts the Utilities, Analytics and AI shortcuts in the right-hand group', () => {
+    mount('/todos');
+    const group = document.querySelector('.topbar__right .topbar__shortcuts')!;
+    const labels = [...group.querySelectorAll('a, button')].map((el) => el.getAttribute('aria-label'));
+    expect(labels.slice(0, 2)).toEqual(['Utilities', 'Analytics']);
+  });
+
+  it('hides Utilities and Analytics on the lite mobile-web layout', () => {
+    mobileWeb = true;
+    mount('/todos');
+    expect(screen.queryByRole('link', { name: 'Utilities' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Analytics' })).toBeNull();
+  });
+
+  it('keeps a long breadcrumb in the left column, away from the buttons', () => {
+    workspace = { ...workspace, teams: [{ id: 't1', name: 'A very long team name that keeps going and going', createdAt: TS }] };
+    mount('/teams/t1/me');
+    const crumb = document.querySelector('.topbar__left .topbar__crumb');
+    expect(crumb).not.toBeNull();
+    expect(document.querySelector('.topbar__right')!.contains(crumb)).toBe(false);
+  });
+});
+
 describe('TopBar content', () => {
   it('keeps only the breadcrumb, the strip, the search button and the quick-add button', () => {
     seed({ notes: 1 });
@@ -143,10 +202,13 @@ describe('TopBar content', () => {
     const header = document.querySelector('header.topbar')!;
     expect([...header.children].map((c) => c.className)).toEqual(['topbar__left', 'topbar__center', 'topbar__right']);
     const right = header.querySelector('.topbar__right')!;
-    expect([...right.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
-      'Search across notes, teams, people, items and to-dos',
-      'Quick add',
-    ]);
+    // The shortcut group comes first, then Search, then the "+" menu.
+    expect(right.firstElementChild?.className).toBe('topbar__shortcuts');
+    const search = within(right as HTMLElement).getByRole('button', { name: 'Search across notes, teams, people, items and to-dos' });
+    const quickAdd = within(right as HTMLElement).getByRole('button', { name: 'Quick add' });
+    const shortcuts = right.querySelector('.topbar__shortcuts')!;
+    expect(shortcuts.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.compareDocumentPosition(quickAdd) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('button', { name: /theme/i })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Account menu' })).toBeNull();
     expect(header.querySelector('.profile-menu, .topbar__search-text, .topbar__search-kbd')).toBeNull();
@@ -164,6 +226,7 @@ describe('TopBar content', () => {
     mount();
     const btn = screen.getByRole('button', { name: 'Search across notes, teams, people, items and to-dos' });
     expect(btn.textContent).toBe('');
+    expect(btn.getAttribute('data-tone')).toBe('blue');
     expect(btn.getAttribute('title')).toMatch(/^Search \((⌘K|Ctrl\+K)\)$/);
     fireEvent.click(btn);
     fireEvent.keyDown(btn, { key: '/' });

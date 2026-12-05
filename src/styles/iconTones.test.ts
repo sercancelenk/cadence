@@ -48,32 +48,6 @@ describe('menu icon tones', () => {
   });
 });
 
-describe('AI mark colour', () => {
-  const rgb = (hex: string) => {
-    const n = parseInt(hex.slice(1), 16);
-    return { r: (n >> 16) & 255, b: n & 255 };
-  };
-
-  it.each([
-    ['dark', dark, '#141414'],
-    ['light', light, '#ffffff'],
-  ])('is a cool colour, opposite the warm AI tile, and stays visible on the %s sidebar', (_name, block, bg) => {
-    const mark = read(block, '--ai-mark');
-    expect(mark).toBeTruthy();
-    const { r, b } = rgb(mark!);
-    expect(b).toBeGreaterThan(r + 40);
-    expect(contrast(mark!, bg)).toBeGreaterThanOrEqual(3);
-  });
-
-  it('paints the sparkle in that one colour instead of the warm gradient, and is larger than before', () => {
-    const rule = shell.slice(shell.indexOf('.app-sidebar__ai-mark .ui-ic'));
-    expect(rule).toMatch(/width:\s*1[4-9]px/);
-    const paint = shell.slice(shell.indexOf('.app-sidebar__ai-mark .ui-ic--ai'));
-    expect(paint).toMatch(/stroke:\s*var\(--ai-mark\)/);
-    expect(paint).toMatch(/fill:\s*var\(--ai-mark\)/);
-  });
-});
-
 describe('light theme contrast', () => {
   const lightAccent = read(light, '--accent')!;
 

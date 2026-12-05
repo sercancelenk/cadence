@@ -9,7 +9,7 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 ## Quick start
 
 1. **Create an account** on first launch (desktop) or sign in on the web app. Your password encrypts the workspace file on disk.
-2. **Use the sidebar** to move between Home, Teams, Agenda, Planning, To-dos, Notes, Analytics, the Utilities and Settings. Click a group title (Workspace, AI, Insights, Utilities, People, Account) to fold it away; Cadence remembers this on your device.
+2. **Use the sidebar** for the places you use every day: Home, Agenda, Planning, To-dos, Notes, Sketch, Document, JSON / YAML and Teams. The page you are on is the filled row. The buttons at the right of the top bar open the rest: **Utilities** (time, ER diagram, encode, hash, text and code generation), **Analytics**, **Games** (when it is switched on) and the **AI** menu (when AI is switched on). Account, theme, Archive and Settings are in the sidebar footer. On a narrower window the sidebar shrinks to icons; hover an icon for its name.
 3. Press **⌘K** (Mac) or **Ctrl+K** (Windows/Linux) anywhere to open the command palette — search titles and bodies across notes, tasks, and team items.
 4. **Settings → Data & backup → Backup & recovery** is your safety net: export, import, and (on desktop) restore automatic snapshots.
 5. **Recovery codes** (optional but recommended on desktop): generate them in **Settings → Account & security → Recovery codes** so you can reset your account password on this device without losing data.
@@ -203,7 +203,7 @@ Cadence has no sync service. Live LAN pairing and Google Drive sync were retired
 - **Design with AI** — on Tools → ER diagram: describe tables in words; you tick what to add. It only adds; existing tables, columns and relations are never changed or removed.
 - **Convert to Mermaid** — on Tools → Sketch: the labels of your shapes and the arrows between them are read on your computer and turned into a Mermaid diagram, added as a new note. The sketch itself is not sent or changed.
 - **Diagram from a screenshot** — ⌘K or Tools: pick or paste a picture (PNG, JPEG, WebP or GIF, up to 5 MB) and see it before sending. The result is Mermaid or an HTML mock-up (shown in a frame without scripts), added as a new note. Needs a connection confirmed with *Check images*.
-- **Weekly digest** — ⌘K, the **AI** group in the left menu, or the tile on Home (at the end of the week the tile suggests it). On a manager's or skip-level leader's page, *Prepare an update* opens it as a status update. When nothing changed in the period it says so instead of writing: a retrospective or a status update to send upward, written from the titles and counts of your tasks and notes over 7, 14 or 30 days. Note text is sent only for notes you tick. Locked notes and people records are never read. The text appears as it is written; *Save as a note* keeps it.
+- **Weekly digest** — ⌘K, the **AI** menu in the top bar, or the tile on Home (at the end of the week the tile suggests it). On a manager's or skip-level leader's page, *Prepare an update* opens it as a status update. When nothing changed in the period it says so instead of writing: a retrospective or a status update to send upward, written from the titles and counts of your tasks and notes over 7, 14 or 30 days. Note text is sent only for notes you tick. Locked notes and people records are never read. The text appears as it is written; *Save as a note* keeps it.
 - **Prepare a 1:1** — *Prepare with AI* in a person's 1:1 area: follow-ups, open goals, feedback to give and questions, from that person's recorded items (their name is not sent). It is people data. *Add as a note* adds one note item to the person.
 - **Ask your workspace** — ⌘K: ask a question and get an answer that cites your own notes and tasks as [1], [2], each a link. The best matches are found on your computer and only short excerpts are sent. Tick *Include people records* to search 1:1 items too (this sends them as people data). If you set an *Embedding model* on the connection, matches are also re-ordered by meaning.
 - On a connection, **Check images** and **Check live replies** test those abilities; **Embedding model** (optional) is used only by Ask your workspace.
@@ -212,6 +212,22 @@ Cadence has no sync service. Live LAN pairing and Google Drive sync were retired
 - Leave the key blank — the rest of Cadence works identically.
 
 ---
+
+## Games
+
+The **Games** button in the top bar opens a small break room with three games: 2048, Pathway and Sudoku. Games run offline on this device. Your best score, solved puzzles, best times and the game in progress are saved per account on this device only; they are not part of your workspace, backups or sync, and a backup does not carry them. Leave a game at any time and it is waiting where you left it. On a company-managed install the Games button appears only if your IT administrator has switched it on.
+
+2048: use the arrow keys or W, A, S, D while the board is selected, or swipe on a touch screen. Equal tiles merge; reach 2048 and keep going. **New game** replaces the current board and keeps your best score.
+
+Pathway: draw one path through every cell, starting at 1 and passing the numbers in order. Click or drag across neighbouring cells, or use the arrow keys while the board is selected; Backspace (or clicking an earlier cell) shortens the path. Choose 5×5, 6×6 or 7×7; each size keeps its own puzzle in progress. The timer starts with your first move and runs while the page is open and the puzzle is unsolved. The page opens on the first size that has a puzzle you have started.
+
+Sudoku: fill the grid so every row, column and box holds each digit once. Choose Mini (6×6), Easy, Medium or Hard; each keeps its own puzzle in progress. Select a cell and type a digit (or use the digit keys under the grid); Backspace clears. **Notes** switches to small pencil marks. Digits that clash in a row, column or box are marked with a red wavy underline and an exclamation mark. The solution is never shown. The timer starts with your first digit or note, and the page opens on the first difficulty that has a puzzle you have started.
+
+**New game** in Pathway and Sudoku replaces only the size or difficulty you are on. The **i** button next to each game's title explains how to play. **End game** abandons the game you are on and returns to Games: if you have already made moves it asks "End this game?" first (Escape or **Keep playing** cancels). In Pathway and Sudoku only the current size or difficulty is cleared, and your solved count and best time stay; in 2048 the game is cleared and your best score stays.
+
+### Break reminder (optional)
+
+Cadence can suggest a short break after a long stretch of work. It is **off** until you switch it on, in **Settings → Appearance** or on the Games page, where you also choose 45, 60 or 90 minutes. It counts only time you are actively typing or clicking in a visible window; a pause of five minutes or more starts the count again. A small card then appears in the bottom-right corner with **Play a game**, **Not now** and **Turn off reminders**. It waits until you have stopped typing for about ten seconds, never appears over a dialog or on the Games pages, never takes keyboard focus, shows at most three times a day and disappears by itself after 30 seconds (Escape closes it when focus is inside it). There is no sound and no system notification. The choice is saved per account on this device only, and it is not part of your workspace, backups or sync. Where Games is off, the reminder and its controls are not there.
 
 ## Keyboard shortcuts
 

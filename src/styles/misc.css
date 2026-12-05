@@ -14,6 +14,14 @@
   padding: var(--modal-padding);
   max-width: 520px;
   width: min(520px, 100%);
+  /* Fit the backdrop's content box, whatever the window height: the body scrolls, the progress dots,
+     title and action row stay put, so the primary action is always reachable. */
+  /* The backdrop pads 24px on every side (dialogs.css). */
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   animation: app-modal-pop 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -21,6 +29,7 @@
   display: flex;
   gap: 6px;
   margin-bottom: 20px;
+  flex: none;
 }
 
 .welcome-tour__dot {
@@ -41,6 +50,7 @@
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--text);
+  flex: none;
 }
 
 .welcome-tour__body {
@@ -48,6 +58,13 @@
   line-height: 1.55;
   color: var(--muted);
   margin-bottom: 24px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room inside the scroll box for focus rings that would otherwise be clipped at its edge. */
+  padding: 4px;
+  margin-inline: -4px;
 }
 
 .welcome-tour__body p {
@@ -75,6 +92,7 @@
 }
 
 .welcome-tour__actions {
+  flex: none;
   display: flex;
   justify-content: flex-end;
   gap: 16px;
@@ -578,6 +596,8 @@
 }
 
 .quick-fab__menu-item {
+  /* Also used for a router link (the top bar's "Set up AI"), which must not underline. */
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 10px;

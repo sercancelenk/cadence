@@ -1,0 +1,2423 @@
+/*
+ * Games. Page chrome (frame, buttons, text) uses the app's theme tokens from styles/tokens.css.
+ * The game palette below is the one deliberate exception: saturated colours defined here, once,
+ * with a dark value (the app default, `:root`) and a light value (`:root[data-theme='light']`),
+ * the same switch the rest of the app uses.
+ *
+ * Contrast: every tile pair (--games-t-N-bg on --games-t-N-fg) is at least 4.5:1 (WCAG AA).
+ * Checked values (WCAG relative luminance), light / dark: 2 5.5 / 7.4, 4 5.0 / 6.5, 8 5.2, 16 6.3,
+ * 32 5.7, 64 6.3, 128 4.6, 256 4.7, 512 7.8, 1024 11.0, 2048 7.9, 4096+ 17.9 / 17.1.
+ *
+ * Pathway: checkpoint discs are 17.9:1 in both states (white on #0f172a, #0f172a on white).
+ * Sudoku text pairs, dark / light, lowest case over the four backgrounds a cell can have (plain, tinted
+ * box, and each with the selection wash): given 9.9 / 12.6, entered 7.4 / 5.6, pencil marks 5.4 / 5.3,
+ * same-digit (white on #b45309 / #1e1b4b on #fde68a) 5.0 / 12.8, selected (white on #4f46e5) 6.3,
+ * conflict 9.4 / 6.8. Heavy box lines vs cell: 7.1 / 14.6 (needs 3:1).
+ *
+ * Surface: --games-ink-2 (labels, help text) on the tinted card 8.1 / 8.2 and on the stats strip 7.3 / 7.6;
+ * the warning ink (--games-warn) on the card 7.7 / 8.1 and on its pill 5.7 / 6.4, on a Pathway cell 9.7 / 9.4.
+ *
+ * Grid contrast (non-text, needs 3:1), dark / light: Pathway and 2048 cell outline vs board 3.8 / 3.7,
+ * vs cell 3.4 / 5.0; Sudoku thin lines vs the weakest neighbour (tinted box under the selection wash)
+ * 3.4 / 3.2; Pathway's next-checkpoint ring vs board 10.8 / 3.7.
+ */
+
+.games {
+  /* Dark theme (default) */
+  --games-board: #14161d;
+  --games-cell: #1c2030;
+  /* Cell outline: 3.8:1 on the board and 3.4:1 on the cell (WCAG 1.4.11 non-text contrast needs 3:1). */
+  --games-grid-line: #66729a;
+  --games-board-edge: rgba(255, 255, 255, 0.09);
+  --games-win-ink: #022c22;
+
+  /* Low tiles open the ramp on cyan and sky so it runs cyan > sky > blue > indigo > ... */
+  --games-t-2-bg: #22d3ee;
+  --games-t-2-fg: #083344;
+  --games-t-4-bg: #38bdf8;
+  --games-t-4-fg: #082f49;
+  --games-t-big-bg: #f8fafc;
+  --games-t-big-fg: #0f172a;
+
+  /* The ramp from 8 up is shared by both themes: bright hues read well on either board. */
+  --games-t-8-bg: #2563eb;
+  --games-t-8-fg: #ffffff;
+  --games-t-16-bg: #4f46e5;
+  --games-t-16-fg: #ffffff;
+  --games-t-32-bg: #7c3aed;
+  --games-t-32-fg: #ffffff;
+  --games-t-64-bg: #a21caf;
+  --games-t-64-fg: #ffffff;
+  --games-t-128-bg: #db2777;
+  --games-t-128-fg: #ffffff;
+  --games-t-256-bg: #e11d48;
+  --games-t-256-fg: #ffffff;
+  --games-t-512-bg: #fb923c;
+  --games-t-512-fg: #2a1200;
+  --games-t-1024-bg: #facc15;
+  --games-t-1024-fg: #261c00;
+  --games-t-2048-bg: #34d399;
+  --games-t-2048-fg: #022c22;
+
+  /* Pathway: the path runs from --a to --b (mixed in OKLCH, so it passes through blue and violet). */
+  --games-pathway-a: #22d3ee;
+  --games-pathway-b: #e879f9;
+  --games-pw-tile: var(--games-cell);
+  --games-pw-tile-on: #2c3452;
+  --games-pw-disc-bg: #0f172a;
+  --games-pw-disc-fg: #ffffff;
+  --games-pw-disc-on-bg: #ffffff;
+  --games-pw-disc-on-fg: #0f172a;
+  --games-pw-head: #ffffff;
+  /* The next checkpoint's ring: 10.8:1 on the board (dark), 3.7:1 (light, needs 3:1). */
+  --games-pw-next: #fbbf24;
+
+  /* Sudoku. Text pairs checked against WCAG AA (see the table at the top of the file). */
+  --games-su-board: #0f111a;
+  --games-su-cell: #171a26;
+  /* Every second box is tinted indigo, so the 3x3 (2x3) structure reads without heavy lines alone. */
+  --games-su-alt: #1f2547;
+  /* Thin grid lines: 3.4:1 against the tinted, highlighted cell (the weakest neighbour). */
+  --games-su-line: #8590b8;
+  --games-su-box: #9aa3d6;
+  --games-su-given: #f1f5f9;
+  --games-su-entry: #67e8f9;
+  /* Row, column and box of the selection: a wash over whichever tint the cell has. */
+  --games-su-peer: rgba(129, 140, 248, 0.2);
+  /* Other cells holding the selected digit: vivid amber. */
+  --games-su-same: #b45309;
+  --games-su-same-fg: #ffffff;
+  --games-su-sel: #4f46e5;
+  --games-su-sel-fg: #ffffff;
+  --games-su-note: #a5b4fc;
+  --games-su-conflict-bg: #5b1220;
+  --games-su-conflict-fg: #fecaca;
+  --games-su-conflict-stripe: rgba(248, 113, 113, 0.25);
+  --games-win: #34d399;
+  --games-card-2048: linear-gradient(135deg, #1e3a8a, #6d28d9 55%, #be185d);
+  --games-card-pathway: linear-gradient(135deg, #0e7490, #4338ca);
+  --games-card-sudoku: linear-gradient(135deg, #7c2d12, #be123c);
+  --games-card-ink: #ffffff;
+
+  --games-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* The surface every game sits on: one tint per game, mixed into the app panel colour. */
+  --games-tint-sudoku: #818cf8;
+  --games-tint-pathway: #22d3ee;
+  --games-tint-2048: #e879f9;
+  --games-tint-top: 14%;
+  --games-surface-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 28px 56px -28px rgba(0, 0, 0, 0.65);
+  /* Secondary text on the surface and the stats strip: 7.3:1 at the lowest (muted gave 4.2:1). */
+  --games-ink-2: #cdcdd4;
+  /* Refusals, empty cells that need filling, the next checkpoint: 5.7:1 on the pill, 9.7:1 on a cell. */
+  --games-warn: #fbbf24;
+  --games-pw-head-edge: #14161d;
+}
+
+:root[data-theme='light'] .games {
+  --games-board: #d5def2;
+  /* Cell outline: 3.7:1 on the board, 5.0:1 on the cell. */
+  --games-cell: #ffffff;
+  --games-grid-line: #5f6f97;
+  --games-board-edge: rgba(15, 23, 42, 0.1);
+  --games-win-ink: #ffffff;
+
+  /* One step deeper than the dark values so the low tiles stand out from the pale board. */
+  --games-t-2-bg: #06b6d4;
+  --games-t-2-fg: #083344;
+  --games-t-4-bg: #0ea5e9;
+  --games-t-4-fg: #082f49;
+  --games-t-big-bg: #0f172a;
+  --games-t-big-fg: #ffffff;
+
+  --games-pathway-a: #0891b2;
+  --games-pathway-b: #c026d3;
+  --games-pw-tile: var(--games-cell);
+  --games-pw-tile-on: #e4ebff;
+  --games-pw-head: #0f172a;
+  --games-pw-head-edge: #d5def2;
+  --games-pw-next: #b45309;
+  --games-tint-sudoku: #6366f1;
+  --games-tint-pathway: #0891b2;
+  --games-tint-2048: #c026d3;
+  --games-tint-top: 12%;
+  --games-surface-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.8) inset,
+    0 24px 48px -28px rgba(15, 23, 42, 0.28);
+  --games-ink-2: #45454c;
+  /* Dark amber-brown: 6.4:1 on the pill, 7.1:1 on a white cell. */
+  --games-warn: #7c2d12;
+
+  --games-su-board: #dbe3f3;
+  --games-su-cell: #ffffff;
+  --games-su-alt: #e8ebff;
+  /* Thin grid lines: 3.2:1 against the tinted, highlighted cell (the weakest neighbour). */
+  --games-su-line: #66769a;
+  --games-su-box: #1e293b;
+  --games-su-given: #0f172a;
+  --games-su-entry: #4338ca;
+  --games-su-peer: rgba(99, 102, 241, 0.16);
+  --games-su-same: #fde68a;
+  --games-su-same-fg: #1e1b4b;
+  --games-su-note: #475569;
+  --games-su-conflict-bg: #fee2e2;
+  --games-su-conflict-fg: #991b1b;
+  --games-su-conflict-stripe: rgba(220, 38, 38, 0.12);
+  --games-win: #059669;
+  --games-card-2048: linear-gradient(135deg, #3b82f6, #8b5cf6 55%, #ec4899);
+  --games-card-pathway: linear-gradient(135deg, #06b6d4, #6366f1);
+  --games-card-sudoku: linear-gradient(135deg, #f97316, #e11d48);
+}
+
+/* ---------- Frame and surface ---------- */
+
+.games-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.games-frame > * {
+  width: 100%;
+  max-width: 680px;
+}
+
+.games-frame__bar {
+  margin-bottom: 8px;
+}
+
+.games-frame__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 2px;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.games-frame__back:hover {
+  color: var(--text);
+}
+
+/*
+ * One rounded card for every game: soft elevation, a faint tint per game, generous padding.
+ * Zones: top bar (title, selector, buttons, stats), the board, then actions and one line of help.
+ */
+.games-surface {
+  --games-tint: var(--games-tint-pathway);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid color-mix(in srgb, var(--games-tint) 26%, var(--border));
+  border-radius: 28px;
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--games-tint) var(--games-tint-top), var(--panel)),
+    color-mix(in srgb, var(--games-tint) 3%, var(--panel))
+  );
+  color: var(--text);
+  box-shadow: var(--games-surface-shadow);
+}
+
+.games-surface[data-game='sudoku'] {
+  --games-tint: var(--games-tint-sudoku);
+}
+
+.games-surface[data-game='2048'] {
+  --games-tint: var(--games-tint-2048);
+}
+
+.games-surface__top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.games-surface__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.games-frame__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.games-frame__title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.games-frame__btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The message line sits between the bar and the board. It reserves room for two lines (the longest
+   message wraps to two at the narrowest window), so a message that appears, changes or wraps never
+   moves the board. */
+.games-frame__notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 2.8em;
+  margin: 0;
+  line-height: 1.4;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.games-frame__notice[data-tone='warn'] {
+  color: var(--games-warn);
+}
+
+/* The stage is the container the boards size themselves against. */
+.games-surface__stage {
+  container-type: inline-size;
+  container-name: games-stage;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.games-surface__foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.games-surface__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.games-surface__help {
+  margin: 0;
+  color: var(--games-ink-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+/* ---------- Buttons (fully rounded, 44px hit targets) ---------- */
+
+.games-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease;
+}
+
+.games-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.games-btn:focus-visible,
+.games-seg__btn:focus-visible,
+.games-info__btn:focus-visible,
+.su__key:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.games-btn:disabled,
+.su__key:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.games-btn--primary {
+  background: var(--accent-2);
+  color: var(--btn-primary-text);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.2));
+}
+
+.games-btn--primary:hover:not(:disabled) {
+  background: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+.games-btn--ghost,
+.games-btn--toggle {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.games-btn--ghost:hover:not(:disabled),
+.games-btn--toggle:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.games-btn--toggle[aria-pressed='true'] {
+  border-color: var(--accent-2);
+  background: var(--accent-2);
+  color: var(--btn-primary-text);
+}
+
+.games-btn--toggle[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+/* Quiet secondary pill, for actions that leave the game. */
+.games-btn--quiet {
+  background: transparent;
+  color: var(--muted);
+}
+
+.games-btn--quiet:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.games-btn--danger {
+  border-color: var(--danger, #dc2626);
+  background: transparent;
+  color: var(--danger, #dc2626);
+}
+
+.games-btn--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger, #dc2626) 14%, transparent);
+}
+
+.games-end {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 16px;
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  background: var(--panel);
+}
+
+.games-end .games-btn {
+  padding: 0 14px;
+}
+
+.games-end__q {
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* The On / Off word makes the toggle state readable without relying on colour. */
+.games-btn__state {
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.games-btn--toggle[aria-pressed='true'] .games-btn__state {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+/* ---------- Segmented selector ---------- */
+
+.games-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+}
+
+.games-seg__btn {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    transform 0.1s ease;
+}
+
+.games-seg__btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.games-seg__btn:active {
+  transform: scale(0.96);
+}
+
+.games-seg__btn--on,
+.games-seg__btn--on:hover {
+  background: var(--accent-2);
+  color: var(--btn-primary-text);
+}
+
+/* ---------- How-to-play popover ---------- */
+
+.games-info {
+  position: relative;
+}
+
+.games-info__btn {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.games-info__btn:hover,
+.games-info__btn[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.games-info__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(340px, calc(100vw - 32px));
+  padding: 16px 16px 14px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  animation: games-fade 0.15s ease;
+}
+
+.games-info__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.games-info__rules {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.games-info__rules li + li {
+  margin-top: 4px;
+}
+
+.games-info__example {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--games-board);
+}
+
+.games-info__close {
+  align-self: flex-end;
+}
+
+/* Illustrations. They use the game palette, so they follow the theme. */
+.games-ex {
+  display: block;
+}
+
+.games-ex--pathway {
+  width: 132px;
+  height: 132px;
+}
+
+.games-ex__cell {
+  fill: var(--games-cell);
+  stroke: var(--games-grid-line);
+  stroke-width: 0.03;
+}
+
+.games-ex__path {
+  fill: none;
+  stroke: url(#games-ex-pw);
+  stroke-width: 0.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.games-ex__disc {
+  fill: var(--games-pw-disc-bg);
+  stroke: var(--games-pathway-b);
+  stroke-width: 0.04;
+}
+
+.games-ex__digit {
+  fill: var(--games-pw-disc-fg);
+  font-size: 0.34px;
+  font-weight: 800;
+  text-anchor: middle;
+}
+
+.games-ex--sudoku {
+  display: grid;
+  grid-template-columns: repeat(3, 38px);
+  grid-auto-rows: 38px;
+  border: 2px solid var(--games-su-box);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.games-ex__su {
+  display: grid;
+  place-items: center;
+  border-right: 1px solid var(--games-su-line);
+  border-bottom: 1px solid var(--games-su-line);
+  background: var(--games-su-cell);
+  color: var(--games-su-given);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.games-ex__su--entry {
+  background: var(--games-su-alt);
+  color: var(--games-su-entry);
+}
+
+.games-ex--2048 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.games-ex__tile {
+  width: 44px;
+  height: 44px;
+  font-size: 18px;
+}
+
+.games-ex__plus {
+  color: var(--muted);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+/* ---------- Hub ---------- */
+
+.games-hub__head {
+  margin-bottom: 20px;
+}
+
+.games-hub__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+}
+
+.games-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    transform 0.2s var(--games-ease),
+    border-color 0.15s ease,
+    box-shadow 0.2s ease;
+}
+
+.games-card--link:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+.games-card--soon .games-card__body {
+  opacity: 0.8;
+}
+
+.games-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px 16px;
+}
+
+.games-card__name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.games-card__blurb {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.games-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  min-height: 1.4em;
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.games-card__soon {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.games-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 120px;
+  padding: 12px;
+  color: var(--games-card-ink);
+}
+
+.games-card[data-game='2048'] .games-art {
+  background: var(--games-card-2048);
+}
+
+.games-card[data-game='pathway'] .games-art {
+  background: var(--games-card-pathway);
+}
+
+.games-card[data-game='sudoku'] .games-art {
+  background: var(--games-card-sudoku);
+}
+
+svg.games-art {
+  width: 100%;
+  display: block;
+}
+
+.games-art--sudoku {
+  display: grid;
+  grid-template-columns: repeat(3, 34px);
+  grid-auto-rows: 34px;
+  justify-content: center;
+  gap: 4px;
+}
+
+.games-art__cell {
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.games-art__cell--given {
+  background: rgba(255, 255, 255, 0.92);
+  color: #7f1d1d;
+}
+
+/* ---------- Tiles (shared by the hub art and the board) ---------- */
+
+.games-tile {
+  --tb: var(--games-t-2-bg);
+  --tf: var(--games-t-2-fg);
+  display: grid;
+  place-items: center;
+  border-radius: 12%;
+  background: var(--tb);
+  color: var(--tf);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.14),
+    0 6px 14px -8px var(--tb);
+}
+
+.games-tile[data-v='2'] {
+  --tb: var(--games-t-2-bg);
+  --tf: var(--games-t-2-fg);
+}
+.games-tile[data-v='4'] {
+  --tb: var(--games-t-4-bg);
+  --tf: var(--games-t-4-fg);
+}
+.games-tile[data-v='8'] {
+  --tb: var(--games-t-8-bg);
+  --tf: var(--games-t-8-fg);
+}
+.games-tile[data-v='16'] {
+  --tb: var(--games-t-16-bg);
+  --tf: var(--games-t-16-fg);
+}
+.games-tile[data-v='32'] {
+  --tb: var(--games-t-32-bg);
+  --tf: var(--games-t-32-fg);
+}
+.games-tile[data-v='64'] {
+  --tb: var(--games-t-64-bg);
+  --tf: var(--games-t-64-fg);
+}
+.games-tile[data-v='128'] {
+  --tb: var(--games-t-128-bg);
+  --tf: var(--games-t-128-fg);
+}
+.games-tile[data-v='256'] {
+  --tb: var(--games-t-256-bg);
+  --tf: var(--games-t-256-fg);
+}
+.games-tile[data-v='512'] {
+  --tb: var(--games-t-512-bg);
+  --tf: var(--games-t-512-fg);
+}
+.games-tile[data-v='1024'] {
+  --tb: var(--games-t-1024-bg);
+  --tf: var(--games-t-1024-fg);
+}
+.games-tile[data-v='2048'] {
+  --tb: var(--games-t-2048-bg);
+  --tf: var(--games-t-2048-fg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.12),
+    0 0 0 3px rgba(255, 255, 255, 0.55),
+    0 0 28px 2px var(--tb);
+}
+.games-tile[data-v='big'] {
+  --tb: var(--games-t-big-bg);
+  --tf: var(--games-t-big-fg);
+  box-shadow:
+    inset 0 0 0 2px var(--games-t-2048-bg),
+    0 0 24px 0 var(--games-t-2048-bg);
+}
+
+.games-tile--mini {
+  width: 44px;
+  height: 44px;
+  font-size: 16px;
+}
+
+/* ---------- 2048 board ---------- */
+
+.g2048 {
+  width: 100%;
+}
+
+.g2048__gain {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  color: var(--ok);
+  font-size: 14px;
+  font-weight: 800;
+  animation: games-gain 0.7s var(--games-ease) forwards;
+}
+
+.g2048__board {
+  position: relative;
+  /* Container query units size the tiles from the board itself, whatever the window. */
+  container-type: inline-size;
+  width: min(100%, 480px, max(280px, calc(100dvh - 385px)));
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border: 1px solid var(--games-board-edge);
+  border-radius: 24px;
+  background: var(--games-board);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.18);
+  touch-action: none;
+  user-select: none;
+  outline-offset: 3px;
+}
+
+.g2048__cells {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 3cqw;
+  padding: 3cqw;
+}
+
+.g2048__cell {
+  border-radius: 12%;
+  background: var(--games-cell);
+  box-shadow: inset 0 0 0 1.5px var(--games-grid-line);
+}
+
+.g2048__tiles {
+  position: absolute;
+  inset: 0;
+}
+
+.g2048__tiles .games-tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 21.25cqw;
+  height: 21.25cqw;
+  font-size: 8.6cqw;
+  transform: translate(calc(3cqw + var(--c) * 24.25cqw), calc(3cqw + var(--r) * 24.25cqw));
+  transition: transform 0.11s var(--games-ease);
+}
+
+.g2048__tiles .games-tile[data-digits='3'] {
+  font-size: 7.2cqw;
+}
+.g2048__tiles .games-tile[data-digits='4'] {
+  font-size: 5.8cqw;
+}
+.g2048__tiles .games-tile[data-digits='5'],
+.g2048__tiles .games-tile[data-digits='6'],
+.g2048__tiles .games-tile[data-digits='7'] {
+  font-size: 4.4cqw;
+}
+
+/* The absorbed half of a merge slides under the surviving tile. */
+.g2048__tiles .games-tile {
+  z-index: 1;
+}
+
+.g2048__tiles .games-tile--ghost {
+  z-index: 0;
+}
+
+.games-tile__face {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.games-tile__face--spawn {
+  animation: games-spawn 0.18s var(--games-ease) 0.09s backwards;
+}
+
+.games-tile__face--merge {
+  animation: games-merge 0.2s var(--games-ease) 0.09s;
+}
+
+.g2048__over {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--games-board) 82%, transparent);
+  backdrop-filter: blur(3px);
+  animation: games-fade 0.3s ease;
+}
+
+.g2048__over-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+@keyframes games-spawn {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes games-merge {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes games-gain {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-18px);
+    opacity: 0;
+  }
+}
+
+@keyframes games-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------- Shared: the stats strip ---------- */
+
+/* One strip, equal cells, hairline dividers: timer, solved, best (or score, best). */
+.games-stats {
+  flex: 1 1 280px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.games-stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  color: var(--games-ink-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.games-stat + .games-stat {
+  border-left: 1px solid var(--border);
+}
+
+.games-stat strong,
+.games-stat__value,
+.games-stat__time {
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+}
+
+.games-card__none {
+  color: var(--muted);
+}
+
+/* ---------- Pathway ---------- */
+
+.pw {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+/* "Next: 3 · 12 cells left": the little disc echoes the dashed next checkpoint on the board. */
+.pw__progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 16px 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pw__progress:not(:has(.pw__progress-disc)) {
+  padding-left: 16px;
+}
+
+.pw__progress-disc {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px dashed var(--games-pw-next);
+  border-radius: 50%;
+  background: var(--games-pw-disc-bg);
+  color: var(--games-pw-disc-fg);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.pw__board {
+  position: relative;
+  /* Container query units size the numbers from the board itself, whatever the window. */
+  container-type: inline-size;
+  width: min(100%, 480px, max(280px, calc(100dvh - 440px)));
+  margin: 0 auto;
+  padding: 10px;
+  border: 1px solid var(--games-board-edge);
+  border-radius: 24px;
+  background: var(--games-board);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.18);
+  touch-action: none;
+  user-select: none;
+  outline-offset: 3px;
+  transition:
+    box-shadow 0.3s ease,
+    border-color 0.3s ease;
+}
+
+.pw__board[data-solved] {
+  border-color: var(--games-win);
+  box-shadow:
+    0 0 0 2px var(--games-win),
+    0 0 36px -4px var(--games-win);
+}
+
+.pw__grid {
+  position: relative;
+  display: grid;
+  /*
+   * Both axes are explicit equal tracks. With only the columns declared, the rows were auto-sized
+   * from their content: rows holding a numbered disc kept their height and empty rows collapsed
+   * to a fraction of it, so cells were not square and the path (drawn on an even n x n viewBox)
+   * missed the cell centres. minmax(0, 1fr) also stops a disc from stretching its track.
+   */
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--n), minmax(0, 1fr));
+  aspect-ratio: 1;
+}
+
+.pw__cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  cursor: pointer;
+}
+
+.pw__cell::before {
+  content: '';
+  position: absolute;
+  inset: 3%;
+  border-radius: 24%;
+  background: var(--games-pw-tile);
+  box-shadow: inset 0 0 0 1.5px var(--games-grid-line);
+  transition: background 0.15s ease;
+}
+
+.pw__cell[data-on-path]::before {
+  background: var(--games-pw-tile-on);
+}
+
+/* Where the path ends: a bold outline round the tile, so it reads even when a disc covers the dot. */
+.pw__cell[data-head]::before {
+  box-shadow:
+    inset 0 0 0 1.5px var(--games-grid-line),
+    0 0 0 2.5px var(--games-pw-head);
+}
+
+/*
+ * The highest number is reached but cells are empty: those cells get a dashed outline and a warm wash
+ * (shape and colour, never colour alone).
+ */
+.pw__cell[data-open]::before {
+  box-sizing: border-box;
+  border: 2px dashed var(--games-warn);
+  background: color-mix(in srgb, var(--games-warn) 14%, var(--games-pw-tile));
+  box-shadow: none;
+}
+
+/* A refused step: the cell shakes and keeps a warm ring until the reason goes away. */
+.pw__cell[data-rejected] {
+  animation: pw-shake 0.4s ease-in-out;
+}
+
+.pw__cell[data-rejected]::after {
+  content: '';
+  position: absolute;
+  inset: 3%;
+  z-index: 3;
+  border-radius: 24%;
+  box-shadow: inset 0 0 0 3px var(--games-warn);
+  pointer-events: none;
+}
+
+.pw__svg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 7px color-mix(in srgb, var(--games-pathway-a) 40%, transparent));
+}
+
+.pw__seg {
+  fill: none;
+  stroke-width: 0.34;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: pw-draw 0.14s ease-out;
+}
+
+.pw__head {
+  transition: transform 0.12s var(--games-ease);
+}
+
+.pw__halo {
+  opacity: 0.4;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pw-pulse 1.6s ease-in-out infinite;
+}
+
+.pw__knob {
+  fill: var(--games-pw-head);
+  stroke: var(--games-pw-head-edge);
+  stroke-width: 0.05;
+}
+
+/* Numbered checkpoints sit above the path (z-index 2 > the path layer's 1). */
+.pw__disc {
+  --t: 0;
+  --ring: color-mix(in oklch, var(--games-pathway-a) calc((1 - var(--t)) * 100%), var(--games-pathway-b) calc(var(--t) * 100%));
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--games-pw-disc-bg);
+  color: var(--games-pw-disc-fg);
+  font-size: calc(30cqw / var(--n));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-shadow:
+    0 0 0 calc(2.4cqw / var(--n)) var(--ring),
+    0 4px 10px rgba(0, 0, 0, 0.28);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    transform 0.15s var(--games-ease);
+}
+
+.pw__disc[data-reached] {
+  background: var(--games-pw-disc-on-bg);
+  color: var(--games-pw-disc-on-fg);
+  transform: scale(1.06);
+}
+
+/* The next checkpoint to reach: a dashed outer ring that breathes (static under reduced motion). */
+.pw__disc[data-next]::after {
+  content: '';
+  position: absolute;
+  inset: calc(-6cqw / var(--n));
+  border: max(2.5px, calc(1.2cqw / var(--n))) dashed var(--games-pw-next);
+  border-radius: 50%;
+  animation: pw-next 1.8s ease-in-out infinite;
+}
+
+.pw__board[data-solved] .pw__cell::before {
+  animation: games-wave 0.45s var(--games-ease) calc(var(--i) * 14ms) backwards;
+}
+
+.pw__solved,
+.su__solved {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--games-win);
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--games-win) 16%, var(--panel));
+  animation: games-fade 0.3s ease;
+}
+
+.pw__solved-text,
+.su__solved-text {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Sudoku ---------- */
+
+/*
+ * Wide stage: the digit keys stand in a column to the left of the board, as tall as the board.
+ * Narrow stage: the keys fall back to a row under it. The board is first in the DOM (so Tab meets it
+ * before the keys); the column is a visual order only.
+ */
+.su {
+  --su-pad-w: 68px;
+  --su-gap: 16px;
+  --su-w: min(100cqw, 480px, max(300px, calc(100dvh - 560px)));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.su__play {
+  display: grid;
+  grid-template-columns: minmax(0, var(--su-w));
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+
+/* The board: a deep inset frame holding the grid. */
+.su__board {
+  container-type: inline-size;
+  padding: 6px;
+  border: 1px solid var(--games-board-edge);
+  border-radius: 24px;
+  background: var(--games-su-board);
+  box-shadow:
+    inset 0 2px 10px rgba(0, 0, 0, 0.25),
+    0 1px 0 rgba(255, 255, 255, 0.04);
+  transition:
+    box-shadow 0.3s ease,
+    border-color 0.3s ease;
+}
+
+.su__board[data-solved] {
+  border-color: var(--games-win);
+  box-shadow:
+    0 0 0 2px var(--games-win),
+    0 0 36px -4px var(--games-win);
+}
+
+.su__grid {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--n), minmax(0, 1fr));
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 3px solid var(--games-su-box);
+  border-radius: 18px;
+  background: var(--games-su-cell);
+}
+
+.su__cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--games-su-line);
+  border-bottom: 1px solid var(--games-su-line);
+  border-radius: 0;
+  background-color: var(--games-su-cell);
+  color: var(--games-su-entry);
+  font: inherit;
+  font-size: calc(46cqw / var(--n));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+/* Every second box is tinted, like a chessboard of boxes. */
+.su__cell--alt {
+  background-color: var(--games-su-alt);
+}
+
+/* Heavier lines between boxes. The last row and column sit against the grid border. */
+.su__cell--box-right {
+  border-right: 2px solid var(--games-su-box);
+}
+
+.su__cell--box-bottom {
+  border-bottom: 2px solid var(--games-su-box);
+}
+
+.su__cell--edge-right {
+  border-right: 0;
+}
+
+.su__cell--edge-bottom {
+  border-bottom: 0;
+}
+
+/* Givens are fixed: heavier and neutral. Entered digits are lighter and in colour. */
+.su__cell--given {
+  color: var(--games-su-given);
+  font-weight: 800;
+}
+
+/* The selection's row, column and box: a wash that keeps the box tint underneath. */
+.su__cell--peer {
+  background-image: linear-gradient(var(--games-su-peer), var(--games-su-peer));
+}
+
+/* Other cells with the selected digit: vivid amber, with its own ink. */
+.su__cell--same,
+.su__cell--same.su__cell--peer {
+  background-color: var(--games-su-same);
+  background-image: none;
+  color: var(--games-su-same-fg);
+}
+
+.su__cell--selected,
+.su__cell--selected.su__cell--peer {
+  z-index: 1;
+  background-color: var(--games-su-sel);
+  background-image: none;
+  color: var(--games-su-sel-fg);
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 255, 255, 0.55),
+    0 0 0 2px var(--games-su-sel);
+}
+
+.su__cell:focus-visible {
+  z-index: 2;
+  outline: 3px solid var(--text);
+  outline-offset: -3px;
+}
+
+/* A conflict is never colour alone: diagonal stripes, a wavy underline and a corner mark. */
+.su__cell--conflict,
+.su__cell--conflict.su__cell--peer,
+.su__cell--conflict.su__cell--same {
+  background-color: var(--games-su-conflict-bg);
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--games-su-conflict-stripe) 5px 7px);
+  color: var(--games-su-conflict-fg);
+}
+
+.su__cell--conflict.su__cell--selected {
+  background-color: var(--games-su-sel);
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255, 255, 255, 0.12) 5px 7px);
+  color: var(--games-su-sel-fg);
+}
+
+.su__cell--conflict .su__val {
+  text-decoration: underline wavy currentColor;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.14em;
+}
+
+.su__cell--conflict::after {
+  content: '!';
+  position: absolute;
+  top: 4%;
+  right: 8%;
+  font-size: 0.34em;
+  font-weight: 900;
+}
+
+.su__cell--skeleton {
+  cursor: default;
+  animation: games-shimmer 1.2s ease-in-out infinite alternate;
+}
+
+.su__notes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 1fr;
+  place-items: center;
+  width: 84%;
+  height: 84%;
+  color: var(--games-su-note);
+  font-size: 0.4em;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.su__cell--selected .su__notes {
+  color: var(--games-su-sel-fg);
+}
+
+.su__cell--same .su__notes {
+  color: var(--games-su-same-fg);
+}
+
+.su__board[data-solved] .su__cell {
+  animation: games-wave 0.45s var(--games-ease) calc(var(--wave) * 30ms) backwards;
+}
+
+.su__solved {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--games-win);
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--games-win) 16%, var(--panel));
+  animation: games-fade 0.3s ease;
+}
+
+.su__solved-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--games-win);
+  color: var(--games-win-ink);
+  animation: games-pop 0.4s var(--games-ease) backwards;
+}
+
+.su__solved-text {
+  flex: 1 1 auto;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* Digit keys, narrow layout: a row under the board; each key shows how many of its digit are left. */
+.su__pad {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 4px;
+}
+
+.su__key {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 52px;
+  margin: 0;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease,
+    transform 0.1s ease;
+}
+
+.su__key-digit {
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.su__key-left {
+  display: inline-flex;
+  align-items: center;
+  height: 12px;
+  color: var(--games-ink-2);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.su__key:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.su__key:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+/*
+ * A digit with none left to place is dimmed and shows a check instead of a count. The key stays
+ * operable, so its digit keeps AA contrast: --muted on --panel is 6.7:1 dark / 5.4:1 light
+ * (whole-key opacity 0.5 gave 3.5:1 in the light theme). On the lifted key face of the game card the
+ * dark theme measures 4.2:1, which passes as large text (20px at weight 800).
+ */
+.su__key[data-done] .su__key-digit {
+  color: var(--muted);
+}
+
+.su__key[data-done] .su__key-left {
+  color: var(--games-win);
+}
+
+@container games-stage (min-width: 490px) {
+  .su {
+    /* The column takes its share of the stage; the board never drops below 396px, so nine keys of 40px or more fit its height. */
+    --su-w: min(calc(100cqw - var(--su-pad-w) - var(--su-gap)), 480px, max(396px, calc(100dvh - 560px)));
+  }
+
+  .su__play {
+    grid-template-columns: var(--su-pad-w) minmax(0, var(--su-w));
+    column-gap: var(--su-gap);
+    align-items: stretch;
+  }
+
+  .su__board {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .su__pad {
+    grid-column: 1;
+    grid-row: 1;
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(var(--n), minmax(0, 1fr));
+    min-height: 0;
+  }
+
+  .su__key {
+    flex-direction: row;
+    gap: 6px;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .su__key-left {
+    min-width: 12px;
+  }
+}
+
+@keyframes pw-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pw-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-5%);
+  }
+  40%,
+  80% {
+    transform: translateX(5%);
+  }
+}
+
+@keyframes pw-next {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.55;
+  }
+}
+
+@keyframes pw-pulse {
+  0%,
+  100% {
+    transform: scale(0.85);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.18;
+  }
+}
+
+@keyframes games-wave {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.12);
+    filter: brightness(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes games-pop {
+  0% {
+    transform: scale(0.2);
+  }
+  70% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes games-shimmer {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/*
+ * Card frame (all three games): the game card reads as a page of the app, not as
+ * an app inside it. Neutral panel colour and the app's radius, a compact two-line header (title and
+ * buttons, then selector and stats) and a single reserved message line. The game's tint stays only behind the board.
+ */
+.games-surface {
+  gap: 8px;
+  padding: 14px 20px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.08));
+}
+
+.games-surface__top {
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Two deliberate lines: title and buttons, then the selector (if any) on the left and the stats on the right. */
+.games-surface__row--meta {
+  min-height: 30px;
+}
+
+.games-surface__row--meta > .games-stats:only-child {
+  margin-left: 0;
+}
+
+.games-surface__row--meta > .games-stats {
+  margin-left: auto;
+}
+
+.games-frame__title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.games-stats {
+  flex: 0 1 auto;
+  grid-auto-columns: auto;
+  column-gap: 18px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.games-stat {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+}
+
+.games-stat + .games-stat {
+  border-left: 0;
+}
+
+.games-stat strong,
+.games-stat__value,
+.games-stat__time {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.g2048__gain {
+  top: -16px;
+  right: 0;
+}
+
+.games-frame__notice {
+  height: auto;
+  min-height: 1.4em;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* On a narrow card the longest message wraps to two lines, so two lines are reserved and the board never moves when a message appears. */
+@media (max-width: 720px) {
+  .games-frame__notice {
+    min-height: 2.8em;
+  }
+}
+
+/* App-sized controls for a mouse; touch keeps the 44px targets. */
+@media (pointer: fine) {
+  .games-surface__top .games-btn {
+    min-width: 0;
+    min-height: 34px;
+    padding: 0 14px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .games-surface__top .games-info__btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .games-surface__top .games-seg__btn {
+    min-width: 0;
+    min-height: 30px;
+    padding: 0 12px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+
+/*
+ * ===== 3D boards (Sudoku, Pathway, 2048) =====
+ *
+ * Every board is a dark plate seen at an angle from a seat in front of it, carrying key caps: at rest
+ * a key is low, a key in play stands tall, the selected key or the head of the path is lit. One light
+ * sits high on the upper left and every shadow falls to the lower right. Nothing is a picture; the
+ * shape of a key is a stack of box-shadows (see "Key caps").
+ *
+ * Constraints these rules protect:
+ *  - `perspective` only reaches the direct children of the element that sets it. The board therefore
+ *    sits directly under a perspective parent (.su, .pw, .g2048); with the perspective further up the
+ *    tree the board was painted flat while the browser hit-tested it in perspective.
+ *  - The pointer leans the board by a few degrees (`useStageTilt` writes --games-tilt-* and reads
+ *    --games-rest-x, so the resting angle lives only here). The lean holds still while a button is
+ *    down; the slow float does not, so pointer input finds its cell by hit testing, never by the
+ *    board's rectangle. Nothing leans without a mouse or under reduced motion.
+ */
+.games-surface .games-surface__stage {
+  position: relative;
+  isolation: isolate;
+  padding: 8px 0 26px;
+  animation: games-stage-in 0.45s ease both;
+  --games-rest-x: 34deg;
+  /* Dark theme: light shows, shade does not, so the highlights carry the effect. */
+  --games-stage-halo: color-mix(in srgb, var(--games-tint) 36%, transparent);
+  --games-stage-cast: rgba(0, 0, 0, 0.45);
+  /* The plate between the keys, and what the keys are lit and shaded with. */
+  --games-plate: #0b0d15;
+  --games-edge: #000;
+  --games-pw-rest: 78%;
+  --games-face-lift: 11%;
+  --games-plate-lit: rgba(150, 165, 255, 0.14);
+  --games-plate-rim: rgba(255, 255, 255, 0.14);
+  --games-cap-hi: rgba(255, 255, 255, 0.34);
+  --games-cap-lo: rgba(0, 0, 0, 0.4);
+  --games-cap-rim: rgba(255, 255, 255, 0.42);
+  --games-cap-glint: rgba(255, 255, 255, 0.2);
+  --games-cap-shade: rgba(0, 0, 0, 0.36);
+  --games-plate-bevel:
+    inset 1.5px 1.5px 0 var(--games-cap-hi),
+    inset -1px -1px 0 rgba(0, 0, 0, 0.5),
+    inset 0 0 22px rgba(0, 0, 0, 0.55);
+  /* Focus ring of a board: a light tint of the game on the dark card (3:1 or better, WCAG 1.4.11). */
+  --games-focus: color-mix(in srgb, var(--games-tint) 55%, #fff);
+}
+
+/* Light theme: the highlights vanish on a pale card, so shade and a darker ring carry the effect. */
+:root[data-theme='light'] .games-surface .games-surface__stage {
+  --games-stage-halo: color-mix(in srgb, var(--games-tint) 34%, transparent);
+  --games-stage-cast: rgba(36, 30, 92, 0.42);
+  --games-plate: #2b3556;
+  --games-edge: #18214a;
+  --games-pw-rest: 100%;
+  --games-face-lift: 0%;
+  --games-plate-lit: rgba(190, 205, 255, 0.34);
+  --games-plate-rim: rgba(255, 255, 255, 0.5);
+  --games-cap-hi: rgba(255, 255, 255, 0.95);
+  --games-cap-lo: rgba(30, 41, 59, 0.3);
+  --games-cap-rim: rgba(255, 255, 255, 0.7);
+  --games-cap-glint: rgba(255, 255, 255, 0.7);
+  --games-cap-shade: rgba(30, 41, 80, 0.3);
+  --games-focus: color-mix(in srgb, var(--games-tint) 55%, #0b1024);
+}
+
+/* A halo of the game's tint behind the board; it fades out well inside the stage, so it has no edge. */
+.games-surface .games-surface__stage::before {
+  content: '';
+  position: absolute;
+  inset: 4% 6% 14%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--games-stage-halo), transparent);
+  filter: blur(28px);
+  pointer-events: none;
+}
+
+.games-surface :is(.su, .pw, .g2048) {
+  perspective: 2600px;
+  perspective-origin: 50% 35%;
+}
+
+/* The leaning plane: the Sudoku board and its digit pad lean together, as one surface. */
+.games-surface :is(.su__play, .pw__board, .g2048__board) {
+  transform: rotateX(var(--games-tilt-x, var(--games-rest-x))) rotateY(var(--games-tilt-y, 0deg));
+  transform-origin: 50% 62%;
+  transition:
+    transform 0.4s var(--games-ease),
+    box-shadow 0.3s ease,
+    border-color 0.3s ease;
+  animation:
+    games-stage-enter 1s var(--games-ease) both,
+    games-stage-float 7s ease-in-out 1s infinite;
+  will-change: transform;
+}
+
+.games-surface :is(.su__board, .su__pad, .pw__board, .g2048__board) {
+  filter: drop-shadow(0 24px 20px var(--games-stage-cast));
+}
+
+/* The plate. */
+.games-surface :is(.su__board, .su__pad, .pw__board, .g2048__board) {
+  background:
+    radial-gradient(120% 90% at 14% 0%, var(--games-plate-lit), transparent 60%),
+    var(--games-plate);
+  border-color: var(--games-plate-rim);
+  box-shadow: var(--games-plate-bevel);
+}
+
+/* A solved board keeps its win frame (the base rules for it are outranked by the plate above). */
+.games-surface :is(.su__board, .pw__board)[data-solved] {
+  border-color: var(--games-win);
+  box-shadow:
+    var(--games-plate-bevel),
+    0 0 0 2px var(--games-win),
+    0 0 36px -4px var(--games-win);
+}
+
+/*
+ * Focus ring of a board. The board is a focus stop of its own (Pathway, 2048); the ring follows its
+ * rounded outline and leans with it. Cells and keys keep their own rings.
+ */
+.games-surface :is(.pw__board, .g2048__board):focus-visible {
+  outline: 3px solid var(--games-focus);
+  outline-offset: 6px;
+}
+
+/*
+ * ----- Key caps -----
+ * One geometry for every key: a top face, a skirt that widens towards the base and a front wall that
+ * grows with the rise. A key's state only sets --key-cap (face colour), --key-rise (height above the
+ * plate in hundredths of a key), --key-edge (what the walls darken towards) and --key-glow.
+ * The face is lifted with `translate`, so the same key can still slide with `transform` (2048).
+ */
+.games-surface :is(.su__cell, .pw__cell, :where(.g2048__tiles) .games-tile) {
+  /* One hundredth of a cell: every measure of a key scales with the board. */
+  --key-u: calc(1cqw / var(--n));
+  --key-rise: 5;
+  --key-h: calc(var(--key-rise) * var(--key-u));
+  --key-s: calc(3 * var(--key-u));
+  --key-cap: var(--games-su-cell);
+  --key-edge: var(--games-edge);
+  --key-skirt: color-mix(in srgb, var(--key-cap) 70%, var(--key-edge));
+  --key-wall-hi: color-mix(in srgb, var(--key-cap) 54%, var(--key-edge));
+  --key-wall-lo: color-mix(in srgb, var(--key-cap) 36%, var(--key-edge));
+  --key-glow: transparent;
+  --key-shadow:
+    /* skirt, with the light catching its upper-left edge */
+    0 0 0 var(--key-s) var(--key-skirt),
+    calc(var(--key-u) * -1.2) calc(var(--key-u) * -1.2) 0 var(--key-s) var(--games-cap-rim),
+    /* front wall, two tones so it reads as a slope */
+    0 calc(var(--key-h) * 0.5) 0 var(--key-s) var(--key-wall-hi),
+    0 var(--key-h) 0 var(--key-s) var(--key-wall-lo),
+    /* backlight of a lit key */
+    0 0 calc(7 * var(--key-u)) calc(2 * var(--key-u)) var(--key-glow),
+    0 0 calc(22 * var(--key-u)) calc(4 * var(--key-u)) color-mix(in srgb, var(--key-glow) 45%, transparent),
+    /* contact shadow and cast shadow, both falling to the lower right */
+    calc(var(--key-u) * 1.5) calc(var(--key-h) + var(--key-u) * 2.5) calc(3 * var(--key-u)) calc(var(--key-s) - var(--key-u)) rgba(0, 0, 0, 0.6),
+    calc(var(--key-h) * 1.1 + var(--key-u) * 3) calc(var(--key-h) * 1.5 + var(--key-u) * 7) calc(10 * var(--key-u)) 0 rgba(0, 0, 0, 0.38),
+    /* the face: a crisp lit edge and shaded edge, then a soft dish lit from the upper left */
+    inset calc(var(--key-u) * 1.5) calc(var(--key-u) * 1.5) 0 0 var(--games-cap-hi),
+    inset calc(var(--key-u) * -1.5) calc(var(--key-u) * -1.5) 0 0 var(--games-cap-lo),
+    inset calc(var(--key-u) * 6) calc(var(--key-u) * 7) calc(var(--key-u) * 11) calc(var(--key-u) * -7) var(--games-cap-glint),
+    inset calc(var(--key-u) * -6) calc(var(--key-u) * -8) calc(var(--key-u) * 12) calc(var(--key-u) * -7) var(--games-cap-shade);
+  transition:
+    translate 0.16s var(--games-ease),
+    box-shadow 0.16s var(--games-ease),
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+/* A key being pressed dips almost to the plate. More specific than the "in play" rules below. */
+.games-surface .su__board .su__grid .su__cell:active,
+.games-surface .pw__board .pw__grid .pw__cell:active {
+  --key-rise: 1.2;
+}
+
+/* ----- 2048 ----- */
+
+/* Empty cells are wells sunk into the plate; the tiles are the keys standing over them. */
+.games-surface .g2048__cell {
+  border-radius: 19%;
+  background: color-mix(in srgb, var(--games-plate) 55%, #000);
+  box-shadow:
+    inset 0.5cqw 0.8cqw 1.4cqw rgba(0, 0, 0, 0.7),
+    inset -0.2cqw -0.3cqw 0 rgba(255, 255, 255, 0.08);
+}
+
+/* A tile is a key 21.25cqw wide. Its colour (--tb) is the key's face, so every tile colour is kept. */
+.games-surface .g2048__tiles .games-tile {
+  --key-u: 0.2125cqw;
+  --key-rise: 8;
+  --key-cap: var(--tb);
+  border-radius: calc(19 * var(--key-u));
+  background: var(--key-cap);
+  box-shadow: var(--key-shadow);
+  translate: 0 calc(var(--key-h) * -1);
+  /* The slide keeps its own timing; the lift and shadow follow the shared key transitions. */
+  transition:
+    transform 0.11s var(--games-ease),
+    translate 0.16s var(--games-ease),
+    box-shadow 0.16s var(--games-ease);
+}
+
+/* The 2048 tile and anything above it are the lit keys: a bright skirt and a backlight. */
+.games-surface .g2048__tiles .games-tile[data-v='2048'] {
+  --key-skirt: color-mix(in srgb, #fff 72%, var(--tb));
+  --key-glow: var(--tb);
+  box-shadow:
+    var(--key-shadow),
+    0 0 calc(28 * var(--key-u)) calc(2 * var(--key-u)) var(--tb);
+}
+
+.games-surface .g2048__tiles .games-tile[data-v='big'] {
+  --key-skirt: var(--games-t-2048-bg);
+  --key-glow: var(--games-t-2048-bg);
+  box-shadow:
+    var(--key-shadow),
+    0 0 calc(24 * var(--key-u)) 0 var(--games-t-2048-bg);
+}
+
+/* "No moves left" sits over the whole plate, above every tile, on a dark wash in both themes. */
+.games-surface .g2048__over {
+  background: color-mix(in srgb, var(--games-plate) 88%, transparent);
+  color: #f4f6ff;
+}
+
+/* ----- Pathway ----- */
+
+.games-surface .pw {
+  /* The rise of a key on the path; the path itself is drawn at the same height. */
+  --pw-rise: 13;
+}
+
+.games-surface .pw__cell {
+  --key-rise: 4;
+  --key-cap: color-mix(in srgb, var(--games-pw-tile) var(--games-pw-rest), #fff);
+}
+
+.games-surface .pw__cell[data-on-path] {
+  --key-rise: var(--pw-rise);
+  --key-cap: color-mix(in srgb, var(--games-pathway-a) 20%, var(--games-pw-tile-on));
+  --key-edge: color-mix(in srgb, var(--games-pathway-a) 55%, #000);
+}
+
+/* The key the path ends on is the lit one: a bright skirt and a backlight. */
+.games-surface .pw__cell[data-head] {
+  --key-skirt: var(--games-pw-head);
+  --key-glow: color-mix(in srgb, var(--games-pathway-a) 70%, transparent);
+}
+
+/* The key is the cell's ::before, so the numbered disc and the path ride on it. */
+.games-surface .pw__cell:not([data-open])::before {
+  inset: 7%;
+  border-radius: 21%;
+  background-color: var(--key-cap);
+  box-shadow: var(--key-shadow);
+  translate: 0 calc(var(--key-h) * -1);
+  transition: inherit;
+}
+
+/* Standing keys rise over their resting neighbours but stay under the path (z 1, later in the DOM) and the discs (z 2). */
+.games-surface .pw__cell[data-on-path]::before {
+  z-index: 1;
+}
+
+.games-surface .pw__cell[data-open]::before {
+  inset: 7%;
+  border-radius: 21%;
+}
+
+.games-surface .pw__cell[data-rejected]::after {
+  inset: 7%;
+  border-radius: 21%;
+  translate: 0 calc(var(--key-h) * -1);
+}
+
+.games-surface .pw__disc {
+  translate: 0 calc(var(--key-h) * -1);
+  transition: translate 0.16s var(--games-ease);
+}
+
+/* The path is drawn on the keys that stand tall. */
+.games-surface .pw__svg {
+  translate: 0 calc(var(--pw-rise) * -1cqw / var(--n));
+  filter: none;
+}
+
+/* The path is a cable lying in a groove on the caps, so the keys stay readable under it. */
+.games-surface .pw__seg {
+  stroke-width: 0.2;
+}
+
+.games-surface .pw__case {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.5);
+  stroke-width: 0.25;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  /* The shadow falls to the lower right, like every other shadow on the board. */
+  transform: translate(0.03px, 0.055px);
+  filter: blur(0.025px);
+  animation: pw-draw 0.14s ease-out;
+}
+
+.games-surface .pw__gloss {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 0.045;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  transform: translate(-0.035px, -0.04px);
+  animation: pw-draw 0.14s ease-out;
+}
+
+.games-surface .pw__dot {
+  filter: drop-shadow(0.03px 0.055px 0.02px rgba(0, 0, 0, 0.5));
+}
+
+/* ----- Sudoku ----- */
+
+.games-surface .su__board {
+  /* Extra air between the boxes, so a box reads as a block of keys. Keys keep one size. */
+  --bgap: 12cqw;
+  /* Room above the first row for keys that stand tall. */
+  padding-top: 12px;
+}
+
+.games-surface .su__grid {
+  --box-room: calc(var(--bgap) / var(--n) * (max(var(--bxn, 1), var(--byn, 1)) - 1) / 2);
+  overflow: visible;
+  padding: var(--box-room);
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.games-surface .su__cell {
+  margin: calc(7 * var(--key-u));
+  border: 0;
+  border-radius: calc(19 * var(--key-u));
+  font-size: calc(40cqw / var(--n));
+  /* Box position (--bx/--by from the page): each box is nudged away from the middle by half the extra gap per box step. */
+  left: calc((var(--bx, 0) - (var(--bxn, 1) - 1) / 2) * var(--bgap) / var(--n));
+  top: calc((var(--by, 0) - (var(--byn, 1) - 1) / 2) * var(--bgap) / var(--n));
+  translate: 0 calc(var(--key-h) * -1);
+  box-shadow: var(--key-shadow);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+/*
+ * Colour says what a key holds, as on Pathway: empty keys are plain, the puzzle's own digits sit on a
+ * cool grey-blue key and the player's digits on a key washed with the entry colour. The boxes are told
+ * apart by the wider gaps, not by a tint. `:where` keeps the specificity low, so the state colours
+ * below (same digit, conflict, selected) still win.
+ */
+.games-surface .su__cell--given {
+  --key-cap: color-mix(in srgb, var(--games-su-line) 20%, var(--games-su-cell));
+}
+
+.games-surface .su__cell:where(:not(.su__cell--given):has(.su__val)) {
+  --key-cap: color-mix(in srgb, var(--games-su-entry) 17%, var(--games-su-cell));
+}
+
+/* In the dark theme the faces are lifted towards white so they separate from the plate; state colours are untouched. */
+.games-surface .su__cell:not(.su__cell--same, .su__cell--selected, .su__cell--conflict) {
+  background-color: color-mix(in srgb, var(--key-cap) calc(100% - var(--games-face-lift)), #fff);
+}
+
+.games-surface .su__cell--same,
+.games-surface .su__cell--same.su__cell--peer {
+  --key-cap: var(--games-su-same);
+}
+
+.games-surface .su__cell--conflict,
+.games-surface .su__cell--conflict.su__cell--peer,
+.games-surface .su__cell--conflict.su__cell--same {
+  --key-cap: var(--games-su-conflict-bg);
+  --key-edge: color-mix(in srgb, var(--games-su-conflict-stripe) 80%, #000);
+}
+
+/* Keys in play stand tall: the selected one and every cell holding the player's own digit. */
+.games-surface .su__cell:not(.su__cell--given):has(.su__val) {
+  --key-rise: 14;
+}
+
+/* The selected key is the lit one: its own colour, a bright rim and a backlight on the plate. */
+.games-surface .su__cell--selected,
+.games-surface .su__cell--selected.su__cell--peer,
+.games-surface .su__cell--conflict.su__cell--selected {
+  --key-rise: 14;
+  --key-cap: var(--games-su-sel);
+  --key-skirt: color-mix(in srgb, var(--games-su-sel) 55%, #fff);
+  --key-glow: color-mix(in srgb, var(--games-su-sel) 80%, transparent);
+  box-shadow: var(--key-shadow);
+  z-index: 1;
+}
+
+.games-surface .su__val,
+.games-surface .su__notes {
+  position: relative;
+  z-index: 1;
+}
+
+.games-surface .su__cell:focus-visible {
+  outline-offset: calc(5 * var(--key-u));
+}
+
+/* ----- Sudoku digit pad: the same keys, on a plate of their own that leans with the board ----- */
+
+/*
+ * Height budget of the wide layout: the pad is as tall as the board (402px at the smallest board), and
+ * nine keys must keep at least 36px each. The keys therefore have no vertical margin: the 6px gap
+ * leaves room for a key's wall below it, and the plate's 9px padding for the lifted face and rim of the
+ * first key. Nine keys come out at about 37px; a taller key or a larger gap needs a taller board.
+ */
+.games-surface .su__pad {
+  gap: 6px;
+  padding: 9px 8px;
+  border: 1px solid var(--games-plate-rim);
+  border-radius: 18px;
+}
+
+.games-surface .su__key {
+  /* Fixed, not a share of the key: pad keys range from about 37px to 56px tall and keep one wall height. */
+  --key-u: 0.55px;
+  --key-rise: 7;
+  --key-h: calc(var(--key-rise) * var(--key-u));
+  --key-s: 2px;
+  --key-cap: color-mix(in srgb, var(--panel) calc(96% - var(--games-face-lift)), #fff);
+  --key-edge: var(--games-edge);
+  --key-skirt: color-mix(in srgb, var(--key-cap) 70%, var(--key-edge));
+  --key-wall-hi: color-mix(in srgb, var(--key-cap) 54%, var(--key-edge));
+  --key-wall-lo: color-mix(in srgb, var(--key-cap) 36%, var(--key-edge));
+  --key-glow: transparent;
+  --key-shadow:
+    0 0 0 var(--key-s) var(--key-skirt),
+    -1px -1px 0 var(--key-s) var(--games-cap-rim),
+    0 calc(var(--key-h) * 0.5) 0 var(--key-s) var(--key-wall-hi),
+    0 var(--key-h) 0 var(--key-s) var(--key-wall-lo),
+    1px calc(var(--key-h) + 2px) 3px var(--key-s) rgba(0, 0, 0, 0.6),
+    calc(var(--key-h) + 2px) calc(var(--key-h) * 1.5 + 4px) 8px 0 rgba(0, 0, 0, 0.35),
+    inset 1px 1px 0 0 var(--games-cap-hi),
+    inset -1px -1px 0 0 var(--games-cap-lo),
+    inset 3px 4px 7px -4px var(--games-cap-glint),
+    inset -3px -4px 8px -4px var(--games-cap-shade);
+  margin: 0 2px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--key-cap);
+  box-shadow: var(--key-shadow);
+  translate: 0 calc(var(--key-h) * -1);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  transition:
+    translate 0.16s var(--games-ease),
+    box-shadow 0.16s var(--games-ease),
+    background-color 0.15s ease;
+}
+
+.games-surface .su__key:hover:not(:disabled) {
+  --key-rise: 9;
+  border-color: transparent;
+  background: var(--key-cap);
+}
+
+.games-surface .su__key:active:not(:disabled) {
+  --key-rise: 2;
+  transform: none;
+}
+
+@keyframes games-stage-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The board comes up from the table: it turns in, scales up and settles. */
+@keyframes games-stage-enter {
+  from {
+    rotate: 1 0.7 0 -46deg;
+    scale: 0.86;
+    translate: 0 36px;
+  }
+  to {
+    rotate: 1 0.7 0 0deg;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes games-stage-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+/*
+ * Forced colours (Windows high contrast): backgrounds become the system canvas and box-shadows are
+ * dropped, so a key drawn by its face colour and shadows disappears. A system-colour border gives every
+ * key its outline back, and the states that were told apart by colour get the highlight colour.
+ */
+@media (forced-colors: active) {
+  .games-surface .su__cell,
+  .games-surface .pw__cell:not([data-open])::before {
+    border: 1px solid CanvasText;
+  }
+
+  .games-surface .su__cell--selected,
+  .games-surface .pw__cell[data-on-path]::before {
+    border: 3px solid Highlight;
+  }
+
+  .games-surface .pw__cell[data-rejected]::after {
+    border: 3px solid Highlight;
+  }
+
+  .games-surface .su__key {
+    border: 1px solid ButtonText;
+  }
+
+  .games-surface .su__key:disabled {
+    border-color: GrayText;
+  }
+}
+
+/*
+ * Reduced motion: nothing in the games animates or transitions. A blanket rule is used on purpose,
+ * because a list of selectors missed cases (the Pathway solved wave outranked it). `!important` is
+ * needed to beat the state selectors that set animations, and it only applies under this preference.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .games,
+  .games *,
+  .games *::before,
+  .games *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Its fade-out is the whole effect, so without motion it is simply not shown. */
+  .games .g2048__gain {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .games-card--link:hover {
+    transform: none;
+  }
+}
