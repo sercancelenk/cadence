@@ -29,6 +29,11 @@ describe('GamesHubPage', () => {
     expect(screen.queryByText('Coming soon')).toBeNull();
   });
 
+  it('shows the break reminder row, off by default', () => {
+    mount();
+    expect((screen.getByRole('switch', { name: 'Break reminder' }) as HTMLInputElement).checked).toBe(false);
+  });
+
   it('links Pathway and Sudoku to their pages', () => {
     mount();
     expect(screen.getByRole('link', { name: /Pathway/ }).getAttribute('href')).toBe('/games/pathway');

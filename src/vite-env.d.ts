@@ -248,6 +248,11 @@ interface ImportMetaEnv {
    * (see `package.json` → `build:enterprise`).
    */
   readonly CADENCE_DISTRIBUTION?: '' | 'enterprise';
+  /**
+   * Test-only. A positive number of milliseconds shortens the break reminder's interval so a browser
+   * test can see the card. It is baked in at build time and no shipped build sets it.
+   */
+  readonly VITE_BREAK_REMINDER_TEST_MS?: string;
 }
 
 /**

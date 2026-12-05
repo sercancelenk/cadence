@@ -41,6 +41,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDef[] = [
       'menus',
       'editor',
       'chrome',
+      'break',
+      'reminder',
+      'games',
     ],
   },
   {

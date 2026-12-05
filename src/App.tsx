@@ -15,6 +15,7 @@ import { NotesUnlockProvider } from './providers/NotesUnlockContext';
 import { WelcomeTour } from './components/WelcomeTour';
 import { useAppDeepLink } from './hooks/useAppDeepLink';
 import { FeaturesProvider } from './lib/features';
+import { BreakReminderCard } from './features/breakReminder/BreakReminderCard';
 import './app.css';
 
 // Each route lives in its own JS chunk. The Markdown editor and `react-markdown`
@@ -230,6 +231,7 @@ function AppRoutes() {
       <CommandPalette />
       <AiLauncher />
       <WelcomeTour />
+      <BreakReminderCard />
       <Suspense fallback={<BootLoading label="Loading…" />}>
         <Routes>
           <Route element={<Layout />}>

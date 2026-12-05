@@ -5,6 +5,7 @@ import { EMPTY_SLOT_2048, parseSlot2048 } from './g2048/engine';
 import { EMPTY_SLOT_PATHWAY, parseSlotPathway } from './pathway/engine';
 import { EMPTY_SLOT_SUDOKU, parseSlotSudoku } from './sudoku/engine';
 import { readGameSlot, type GameId } from './gamesStorage';
+import { BreakReminderSetting } from '../breakReminder/BreakReminderSetting';
 import { formatElapsed } from './useElapsed';
 import './games.css';
 
@@ -91,6 +92,7 @@ export function GamesHubPage() {
         <h1>Games</h1>
         <p className="muted">A few minutes away from the work. Everything stays on this device.</p>
       </header>
+      <BreakReminderSetting framed />
       <ul className="games-hub__grid">
         {CARDS.map((c) => {
           const body = (
