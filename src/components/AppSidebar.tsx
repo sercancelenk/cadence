@@ -6,6 +6,7 @@ import { noteArchiveLens } from '../model';
 import { brandIconUrl } from '../lib/appBranding';
 import { useMobileWeb } from '../lib/runtime';
 import { teamLeader, teamMe, teamPeople as teamPeopleRoute, teamBase, teamSkipLevel } from '../lib/teamPaths';
+import { NavToggleButton } from './NavToggleButton';
 import { AppSidebarFooter } from './AppSidebarFooter';
 import { visibleDestinations, type SidebarDestination, type SidebarTone } from './sidebarDestinations';
 
@@ -34,14 +35,16 @@ function DestItem({ dest, collapsed, badge }: DestItemProps) {
 
 type Props = {
   collapsed: boolean;
+  /** Desktop layouts pass this to show the "Toggle sidebar" button in the brand row; the phone drawer leaves it out. */
+  onToggleNav?: () => void;
 };
 
 /**
  * `memo` because the sidebar sits next to the editor in the app shell: without
  * it, every parent render re-runs the badge scans over every note and todo.
- * Its only prop is a boolean, so the comparison is always cheap.
+ * Its props are a boolean and a callback the shell keeps stable, so the comparison is always cheap.
  */
-export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
+export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav }: Props) {
   const mobileWeb = useMobileWeb();
   const destinations = useMemo(() => visibleDestinations({ mobileWeb, gamesEnabled: false, placement: 'sidebar' }), [mobileWeb]);
   const m = useMatch({ path: '/teams/:teamId/*', end: false });
@@ -136,6 +139,9 @@ export const AppSidebar = memo(function AppSidebar({ collapsed }: Props) {
   return (
     <aside className="app-sidebar" aria-label="Main navigation">
       <div className="app-sidebar__brand">
+        {/* First in the DOM so it is the first tab stop, and the same node in both states so focus survives the
+            switch; CSS puts it at the right end of the row (expanded) or above the logo (rail). */}
+        {onToggleNav ? <NavToggleButton className="app-sidebar__toggle" expanded={!collapsed} onToggle={onToggleNav} /> : null}
         <img className="app-sidebar__logo" src={brandIconUrl()} alt="" aria-hidden />
         {!collapsed ? (
           <div className="app-sidebar__brand-text">

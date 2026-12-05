@@ -60,6 +60,10 @@
   --editor-font-size: 15px;
   --editor-font-family: var(--font);
   --topbar-h: 56px;
+  /* Hidden macOS title bar: width the top bar leaves for the traffic lights (electron/windowChrome.cjs puts them at x 16, about 52px wide). */
+  --window-lights-reserve: 68px;
+  /* Height of the invisible drag strip on screens without the top bar. */
+  --window-drag-h: 40px;
   /* Shell: the window tint, and the rounded panels (sidebar, page) that float on it. */
   --shell-inset: 8px;
   --shell-radius: 20px;

@@ -516,6 +516,17 @@ interface CadenceApi {
        * sides validate independently so a malformed file can never lock the
        * user out of their workspace.
        */
+      /**
+       * Frame facts for the hidden macOS title bar. Absent in a browser and in builds that predate it,
+       * so every reader treats `undefined` as "native frame".
+       */
+      windowChrome?: {
+        /** Node's `process.platform` of the preload. */
+        platform: string;
+        isFullScreen: () => Promise<boolean>;
+        /** Returns the unsubscribe function. */
+        onFullScreenChange: (cb: (isFullScreen: boolean) => void) => () => void;
+      };
       policyGet: () => Promise<{
         path: string;
         managedBy?: string;

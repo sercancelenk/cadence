@@ -112,3 +112,23 @@ describe('sidebar colour contrast (WCAG AA, 4.5:1 for text)', () => {
     });
   }
 });
+
+describe('sidebar toggle styles', () => {
+  const decl = (block: string, prop: string) => block.match(new RegExp(`${prop}:\\s*([^;]+);`))?.[1].trim();
+
+  it('is a quiet 32px button like the footer buttons, not a tinted circle', () => {
+    const block = rule(':root .app-sidebar .app-sidebar__toggle.icon-btn');
+    expect(decl(block, 'width')).toBe('32px');
+    expect(decl(block, 'height')).toBe('32px');
+    expect(decl(block, 'background')).toBe('transparent');
+    expect(decl(block, 'color')).toBe('var(--muted)');
+    expect(decl(block, 'border-radius')).toBe(decl(rule('.app-sidebar__foot-btn'), 'border-radius'));
+  });
+
+  it('sits at the right end of the brand row, and above the logo in the rail', () => {
+    expect(decl(rule('.app-sidebar__toggle'), 'order')).toBe('3');
+    expect(decl(rule('.app-sidebar__toggle'), 'margin-left')).toBe('auto');
+    expect(decl(rule('.app-shell--nav-collapsed .app-sidebar__brand'), 'flex-direction')).toBe('column');
+    expect(decl(rule('.app-shell--nav-collapsed .app-sidebar__toggle'), 'order')).toBe('0');
+  });
+});

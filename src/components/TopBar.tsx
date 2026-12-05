@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
-import { IcMenu, IcSearch } from './icons';
+import { IcSearch } from './icons';
+import { NavToggleButton } from './NavToggleButton';
 import { CMD_PALETTE_OPEN_EVENT } from './CommandPalette';
 import { useAccount } from '../AccountContext';
 import { useAppDataActions, useAppDataSelector, usePersistStatus } from '../AppDataContext';
@@ -62,16 +63,8 @@ export function TopBar({ navCollapsed, onToggleNav, mobile = false }: TopBarProp
   return (
     <header className="topbar">
       <div className="topbar__left">
-        <button
-          type="button"
-          className="icon-btn topbar__menu-btn"
-          aria-expanded={!navCollapsed}
-          aria-label="Toggle sidebar"
-          title="Toggle sidebar"
-          onClick={onToggleNav}
-        >
-          <IcMenu size={20} />
-        </button>
+        {/* On desktop the toggle lives in the sidebar's brand row; the phone drawer is closed, so its opener stays here. */}
+        {mobile ? <NavToggleButton className="topbar__menu-btn" expanded={!navCollapsed} onToggle={onToggleNav} /> : null}
         <TopBarHistoryNav
           onBeforeNavigate={async () => {
             // Await the 400ms autosave debounce drain so a quick back-hop

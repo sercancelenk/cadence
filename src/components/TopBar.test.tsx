@@ -115,6 +115,40 @@ describe('TopBar quick access strip', () => {
   });
 });
 
+describe('TopBar sidebar toggle', () => {
+  const toggles = () => screen.queryAllByRole('button', { name: 'Toggle sidebar' });
+
+  it('is not in the desktop bar: the sidebar owns it, and the left group starts with back and forward', () => {
+    mount();
+    expect(toggles()).toHaveLength(0);
+    const first = document.querySelector('.topbar__left')!.querySelector('button, a');
+    expect(first?.getAttribute('aria-label')).toMatch(/back/i);
+  });
+
+  it('is the first control of the phone bar, once, wired to the handler', () => {
+    const onToggleNav = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/planning']}>
+        <TopBar navCollapsed onToggleNav={onToggleNav} mobile />
+      </MemoryRouter>,
+    );
+    expect(toggles()).toHaveLength(1);
+    expect(document.querySelector('.topbar__left')!.querySelector('button')).toBe(toggles()[0]);
+    expect(toggles()[0]!.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggles()[0]!);
+    expect(onToggleNav).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the drawer is open while it is', () => {
+    render(
+      <MemoryRouter initialEntries={['/planning']}>
+        <TopBar navCollapsed={false} onToggleNav={() => {}} mobile />
+      </MemoryRouter>,
+    );
+    expect(toggles()[0]!.getAttribute('aria-expanded')).toBe('true');
+  });
+});
+
 describe('TopBar team controls', () => {
   it('has no team switcher and no team status select, on a team route too', () => {
     mount('/teams/t1');

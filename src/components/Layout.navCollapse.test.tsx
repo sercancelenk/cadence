@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,16 +27,28 @@ vi.mock('../AppDataContext', () => ({
   useAppDataActions: () => ({ flushPendingSave: () => Promise.resolve() }),
   usePersistStatus: () => persist,
 }));
+// The real layout puts the one toggle in the sidebar on desktop and in the top bar on a phone; the mocks
+// mirror that so the tests click whichever one the layout exposes.
 vi.mock('./TopBar', () => ({
   TopBar: ({ onToggleNav, navCollapsed, mobile }: { onToggleNav: () => void; navCollapsed: boolean; mobile?: boolean }) => (
-    <button type="button" onClick={onToggleNav} data-collapsed={String(navCollapsed)} data-mobile={String(!!mobile)}>
-      toggle
-    </button>
+    <header data-testid="topbar" data-collapsed={String(navCollapsed)} data-mobile={String(!!mobile)}>
+      {mobile ? (
+        <button type="button" onClick={onToggleNav}>
+          toggle
+        </button>
+      ) : null}
+    </header>
   ),
 }));
 vi.mock('./AppSidebar', () => ({
-  AppSidebar: ({ collapsed }: { collapsed: boolean }) => (
-    <aside data-testid="sidebar" data-collapsed={String(collapsed)} />
+  AppSidebar: ({ collapsed, onToggleNav }: { collapsed: boolean; onToggleNav?: () => void }) => (
+    <aside data-testid="sidebar" data-collapsed={String(collapsed)}>
+      {onToggleNav ? (
+        <button type="button" onClick={onToggleNav}>
+          toggle
+        </button>
+      ) : null}
+    </aside>
   ),
 }));
 vi.mock('./MobileTabBar', () => ({ MobileTabBar: () => null }));
@@ -154,9 +166,19 @@ describe('Layout phone mode', () => {
 
   it('tells the top bar it is in the phone layout only below the phone breakpoint', () => {
     mount();
-    expect(screen.getByRole('button', { name: 'toggle' }).getAttribute('data-mobile')).toBe('false');
+    expect(screen.getByTestId('topbar').getAttribute('data-mobile')).toBe('false');
     act(() => setWidth(600));
-    expect(screen.getByRole('button', { name: 'toggle' }).getAttribute('data-mobile')).toBe('true');
+    expect(screen.getByTestId('topbar').getAttribute('data-mobile')).toBe('true');
+  });
+
+  it('hands the toggle to the sidebar on desktop and to the top bar on a phone, never both', () => {
+    mount();
+    expect(within(screen.getByTestId('sidebar')).getAllByRole('button', { name: 'toggle' })).toHaveLength(1);
+    expect(within(screen.getByTestId('topbar')).queryByRole('button', { name: 'toggle' })).toBeNull();
+    act(() => setWidth(600));
+    expect(within(screen.getByTestId('sidebar')).queryByRole('button', { name: 'toggle' })).toBeNull();
+    expect(within(screen.getByTestId('topbar')).getAllByRole('button', { name: 'toggle' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'toggle' })).toHaveLength(1);
   });
 });
 

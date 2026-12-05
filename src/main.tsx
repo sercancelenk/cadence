@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { TooltipLayer } from './components/ui/TooltipLayer';
+import { WindowChrome } from './components/WindowChrome';
 import { migrateLegacyStorage } from './lib/legacyStorageMigration';
 import { retireCloudSyncState } from './lib/retireCloudSyncState';
 import { registerServiceWorker } from './pwa';
@@ -24,6 +25,8 @@ if (!rootEl) {
 
 createRoot(rootEl).render(
   <StrictMode>
+    {/* First, and outside the boundary: the crash screen needs a draggable window too. */}
+    <WindowChrome />
     <ErrorBoundary>
       <App />
     </ErrorBoundary>

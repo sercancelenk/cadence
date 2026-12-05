@@ -261,7 +261,7 @@
 
 /* ============================================================
    Top bar. Every `.topbar*` rule lives in this block (guarded by topbarStyles.test.ts).
-   Row:  [menu][back][fwd] crumb      [quick access]      [search][+]      (3-column grid)
+   Row:  [back][fwd] crumb      [quick access]      [search][+]      (3-column grid; on a phone the sidebar toggle leads the row)
    The strip is centred on the bar itself, not on the leftover space. Every control is 36px tall;
    the quick-access tiles are the one 32px exception. The crumb gives way first (ellipsis), the
    strip drops from 5 to 3 items below 1100px, to 2 below 1000px and is gone below 920px and on phones (700px and below, one
@@ -302,6 +302,27 @@
   justify-content: flex-end;
   gap: 10px;
   justify-self: end;
+}
+
+/* Hidden macOS title bar (src/lib/windowChrome.ts; <html data-window-chrome="inset"> in Electron on
+   macOS outside fullscreen, never in a browser). The traffic lights sit at x 16 inside the bar, so the
+   left group starts after them. The reserve goes on the left group, not the bar, so the strip stays
+   centred on the window; it is divided by the UI scale because the bar is zoomed by it. The bar is
+   the drag handle and every control in it is no-drag. A full-window modal takes the drag away. */
+html[data-window-chrome='inset'] .topbar {
+  -webkit-app-region: drag;
+}
+
+html[data-window-chrome='inset'] .topbar__left {
+  padding-left: calc(var(--window-lights-reserve) / var(--ui-scale, 1));
+}
+
+html[data-window-chrome='inset'] .topbar :is(a, button, input, select, textarea, label, summary, [role='button'], [role='link'], [role='menu'], [role='menuitem'], [contenteditable], [tabindex]:not([tabindex='-1'])) {
+  -webkit-app-region: no-drag;
+}
+
+html[data-window-chrome='inset']:has(.app-modal-backdrop, .ai-backdrop, .updater-backdrop, .quick-add-backdrop, .welcome-tour__backdrop, .cmdp, .rich-image-lightbox, .notes-version-history, .sketch-workspace--fullscreen) .topbar {
+  -webkit-app-region: no-drag;
 }
 
 .topbar .icon-btn {
@@ -730,8 +751,46 @@
 }
 
 .app-shell--nav-collapsed .app-sidebar__brand {
+  /* The toggle stacks above the logo, so the row grows to hold both. */
+  flex-direction: column;
   justify-content: center;
+  gap: 0;
+  height: auto;
   padding: 0;
+}
+
+/* "Toggle sidebar": first in the DOM (first tab stop), drawn at the right end of the brand row. It is the
+   same node in the rail, where it moves above the logo, so focus stays on it when the sidebar collapses.
+   Quiet like the footer buttons; the top bar's tinted circles are a different group. The phone drawer has
+   no such button (the top bar keeps its opener). */
+.app-sidebar__toggle {
+  order: 3;
+  margin-left: auto;
+}
+
+:root .app-sidebar .app-sidebar__toggle.icon-btn {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+}
+
+:root .app-sidebar .app-sidebar__toggle.icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.app-sidebar__toggle .ui-ic {
+  width: 18px;
+  height: 18px;
+}
+
+.app-shell--nav-collapsed .app-sidebar__toggle {
+  order: 0;
+  margin-left: 0;
 }
 
 .app-sidebar__logo {
@@ -1067,24 +1126,39 @@
   flex-direction: column;
 }
 
-/* Icon rail on a short window (the 880x560 minimum is about 520px of content). Nine 40px rows plus a stacked
-   footer need about 590px, so below 600px the rail tightens: 32px rows and brand, and the footer buttons in a
-   2 x 2 grid of 32px targets under the save status. 464px of panel then holds 32 + 8 + 304 + 90 + padding.
+/* Icon rail on a short window (the 880x560 minimum is about 520px of content). The roomy rail (toggle, 32px
+   logo, nine 40px rows, stacked footer) needs a window of about 722px, so up to 740px (18px of slack for
+   rounding and fonts) the rail tightens: 32px rows, a 24px logo, and the footer buttons in a 2 x 2 grid of
+   32px targets under the save status. 464px of panel then holds the 32px toggle, the 24px logo, 304 of rows,
+   90 of footer and the tight padding, so the nine rows never scroll at any window height from 528px up
+   (guarded by e2e/shell-layout.spec.ts). Only rail selectors live here: the expanded sidebar is unaffected.
    Focus rings go inside the row, because the scrolling nav would clip an outer ring. */
-@media (max-height: 600px) {
+@media (max-height: 740px) {
   /* The rail's width rule above reads this token, so a short window only overrides the value. */
   .app-shell--nav-collapsed {
     --sidebar-w-collapsed: 76px;
   }
 
+  /* The brand block now stacks the 32px toggle above the logo (+32px), so the panel's own spacing and the
+     logo give back 20px: the nine rows still fit at 880x528 without a scrollbar. The toggle's 18px icon
+     already has 7px of its own box above it, so the panel's top padding is only 2px and those 4px go
+     under the logo instead, keeping it off the active Home pill. */
   .app-shell--nav-collapsed .app-sidebar {
-    gap: 4px;
-    padding: 8px 4px;
+    gap: 2px;
+    padding: 2px 4px 4px;
   }
 
   .app-shell--nav-collapsed .app-sidebar__brand {
-    height: 32px;
-    margin-bottom: 0;
+    margin-bottom: 4px;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__logo {
+    width: 24px;
+    height: 24px;
+  }
+
+  .app-shell--nav-collapsed .app-sidebar__toggle:focus-visible {
+    outline-offset: -2px;
   }
 
   .app-shell--nav-collapsed .app-sidebar__nav,

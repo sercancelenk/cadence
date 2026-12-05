@@ -322,3 +322,58 @@ describe('AppSidebar and the quick access strip', () => {
     expect(localStorage.getItem(QA_KEY)).toBeNull();
   });
 });
+
+describe('AppSidebar toggle', () => {
+  const mountWith = (collapsed: boolean, onToggleNav?: () => void) =>
+    render(
+      <MemoryRouter initialEntries={['/agenda']}>
+        <AppSidebar collapsed={collapsed} onToggleNav={onToggleNav} />
+      </MemoryRouter>,
+    );
+  const toggle = () => screen.getByRole('button', { name: 'Toggle sidebar' });
+
+  it('is one button, first in the sidebar, inside the brand row', () => {
+    mountWith(false, () => {});
+    expect(screen.getAllByRole('button', { name: 'Toggle sidebar' })).toHaveLength(1);
+    const aside = screen.getByRole('complementary', { name: 'Main navigation' });
+    expect(aside.querySelector('button, a')).toBe(toggle());
+    expect(toggle().closest('.app-sidebar__brand')).not.toBeNull();
+    expect(toggle().getAttribute('title')).toBe('Toggle sidebar');
+  });
+
+  it('says the sidebar is expanded while it is, and not once it is the rail', () => {
+    const { rerender } = mountWith(false, () => {});
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    rerender(
+      <MemoryRouter initialEntries={['/agenda']}>
+        <AppSidebar collapsed onToggleNav={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('is the same DOM node in both states, so focus survives the switch', () => {
+    const { rerender } = mountWith(false, () => {});
+    const before = toggle();
+    before.focus();
+    rerender(
+      <MemoryRouter initialEntries={['/agenda']}>
+        <AppSidebar collapsed onToggleNav={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(toggle()).toBe(before);
+    expect(document.activeElement).toBe(before);
+  });
+
+  it('calls the handler once per click', () => {
+    const onToggleNav = vi.fn();
+    mountWith(false, onToggleNav);
+    fireEvent.click(toggle());
+    expect(onToggleNav).toHaveBeenCalledTimes(1);
+  });
+
+  it('is absent when the shell passes no handler (the phone drawer; the top bar owns the toggle there)', () => {
+    mountWith(false);
+    expect(screen.queryByRole('button', { name: 'Toggle sidebar' })).toBeNull();
+  });
+});
