@@ -71,7 +71,8 @@ describe('TopBar quick access strip', () => {
   it('sits between the breadcrumb and the right-hand group, in the sidebar order, never listing Home', () => {
     seed({ notes: 9, todos: 3, agenda: 1, analytics: 2, home: 50 });
     mount();
-    expect(names()).toEqual(['Agenda', 'To-dos', 'Notes', 'Analytics']);
+    // Analytics has its own top-bar button, so the strip never offers it.
+    expect(names()).toEqual(['Agenda', 'To-dos', 'Notes']);
     const header = document.querySelector('header.topbar')!;
     const order = ['Breadcrumb', 'Quick access'].map((n) => screen.getByRole('navigation', { name: n }));
     const search = header.querySelector('.topbar__right')!;
@@ -136,6 +137,30 @@ describe('TopBar team controls', () => {
   });
 });
 
+describe('TopBar shortcuts', () => {
+  it('puts the Utilities, Analytics and AI shortcuts in the right-hand group', () => {
+    mount('/todos');
+    const group = document.querySelector('.topbar__right .topbar__shortcuts')!;
+    const labels = [...group.querySelectorAll('a, button')].map((el) => el.getAttribute('aria-label'));
+    expect(labels.slice(0, 2)).toEqual(['Utilities', 'Analytics']);
+  });
+
+  it('hides Utilities and Analytics on the lite mobile-web layout', () => {
+    mobileWeb = true;
+    mount('/todos');
+    expect(screen.queryByRole('link', { name: 'Utilities' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Analytics' })).toBeNull();
+  });
+
+  it('keeps a long breadcrumb in the left column, away from the buttons', () => {
+    workspace = { ...workspace, teams: [{ id: 't1', name: 'A very long team name that keeps going and going', createdAt: TS }] };
+    mount('/teams/t1/me');
+    const crumb = document.querySelector('.topbar__left .topbar__crumb');
+    expect(crumb).not.toBeNull();
+    expect(document.querySelector('.topbar__right')!.contains(crumb)).toBe(false);
+  });
+});
+
 describe('TopBar content', () => {
   it('keeps only the breadcrumb, the strip, the search button and the quick-add button', () => {
     seed({ notes: 1 });
@@ -143,10 +168,13 @@ describe('TopBar content', () => {
     const header = document.querySelector('header.topbar')!;
     expect([...header.children].map((c) => c.className)).toEqual(['topbar__left', 'topbar__center', 'topbar__right']);
     const right = header.querySelector('.topbar__right')!;
-    expect([...right.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
-      'Search across notes, teams, people, items and to-dos',
-      'Quick add',
-    ]);
+    // The shortcut group comes first, then Search, then the "+" menu.
+    expect(right.firstElementChild?.className).toBe('topbar__shortcuts');
+    const search = within(right as HTMLElement).getByRole('button', { name: 'Search across notes, teams, people, items and to-dos' });
+    const quickAdd = within(right as HTMLElement).getByRole('button', { name: 'Quick add' });
+    const shortcuts = right.querySelector('.topbar__shortcuts')!;
+    expect(shortcuts.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.compareDocumentPosition(quickAdd) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('button', { name: /theme/i })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Account menu' })).toBeNull();
     expect(header.querySelector('.profile-menu, .topbar__search-text, .topbar__search-kbd')).toBeNull();

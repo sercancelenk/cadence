@@ -596,6 +596,8 @@
 }
 
 .quick-fab__menu-item {
+  /* Also used for a router link (the top bar's "Set up AI"), which must not underline. */
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 10px;

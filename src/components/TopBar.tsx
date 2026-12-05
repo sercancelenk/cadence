@@ -9,10 +9,11 @@ import { useMobileWeb } from '../lib/runtime';
 import { TopBarHistoryNav } from './TopBarHistoryNav';
 import { SaveStatusIndicator } from './SaveStatusIndicator';
 import { QuickAddFab } from './QuickAddFab';
+import { TopBarShortcuts } from './TopBarShortcuts';
 import { QuickAccessStrip } from './QuickAccessStrip';
 import { Breadcrumb } from './Breadcrumb';
 import { breadcrumbFromPath } from './breadcrumbPath';
-import { visibleDestinations } from './sidebarDestinations';
+import { quickAccessCandidates as quickAccessCandidatesFor } from './sidebarDestinations';
 import { useQuickAccess } from './useQuickAccess';
 
 type TopBarProps = {
@@ -40,8 +41,9 @@ export function TopBar({ navCollapsed, onToggleNav, mobile = false }: TopBarProp
   // bar is mounted once for the whole session, so this is the single place the visits are counted.
   const { features } = useFeatures();
   const gamesEnabled = features.games;
+  // Destinations with their own top-bar button (Utilities, Analytics, Games) are never strip candidates.
   const quickAccessCandidates = useMemo(
-    () => visibleDestinations({ mobileWeb, gamesEnabled }),
+    () => quickAccessCandidatesFor({ mobileWeb, gamesEnabled }),
     [mobileWeb, gamesEnabled],
   );
   const quickAccess = useQuickAccess(user?.id ?? '', quickAccessCandidates);
@@ -92,6 +94,7 @@ export function TopBar({ navCollapsed, onToggleNav, mobile = false }: TopBarProp
       <div className="topbar__right">
         {/* The sidebar footer carries the save status; with the drawer closed it would be out of sight. */}
         {mobile ? <SaveStatusIndicator lastSaveError={lastSaveError} saving={saving} hasPendingSave={hasPendingSave} /> : null}
+        <TopBarShortcuts />
         {/* Global search trigger. Clicking (or focusing + Enter) opens the existing ⌘K command palette via
             a custom DOM event; the palette is the single source of truth for cross-app search. */}
         <button

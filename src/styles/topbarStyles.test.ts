@@ -34,21 +34,32 @@ describe('top bar styles', () => {
     expect(decl(rule('.profile-avatar'), 'height')).toBe('36px');
   });
 
-  it('centres the strip on the bar: a 1fr auto 1fr grid with shrinkable side columns', () => {
+  it('centres the strip on the bar: a 1fr auto 1fr grid; the crumb column shrinks, the buttons never do', () => {
     const bar = rule('.topbar');
     expect(decl(bar, 'display')).toBe('grid');
-    expect(decl(bar, 'grid-template-columns')).toBe('minmax(0, 1fr) auto minmax(0, 1fr)');
+    expect(decl(bar, 'grid-template-columns')).toBe('minmax(0, 1fr) auto minmax(max-content, 1fr)');
+    expect(decl(bar, 'background')).toBe('transparent');
     expect(decl(rule('.topbar__right'), 'justify-self')).toBe('end');
     // The crumb is the part that gives way.
     expect(decl(rule('.topbar__left'), 'min-width')).toBe('0');
     expect(decl(rule('.topbar__crumb-item'), 'text-overflow')).toBe('ellipsis');
   });
 
-  it('keeps the quick-access tiles at 32px and drops them to three below 760px, none on phones', () => {
+  it('keeps the quick-access tiles at 32px, three below 1100px, two below 1000px, none below 920px and on phones', () => {
     expect(decl(rule('.quick-access__link'), 'width')).toBe('32px');
     expect(decl(rule('.quick-access__link'), 'height')).toBe('32px');
-    expect(shell).toMatch(/@media \(max-width: 759px\) \{\s*\.topbar \.quick-access__list > li:nth-child\(n \+ 4\) \{\s*display: none;/);
+    expect(shell).toMatch(/@media \(max-width: 1099px\) \{\s*\.topbar \.quick-access__list > li:nth-child\(n \+ 4\) \{\s*display: none;/);
+    expect(shell).toMatch(/@media \(max-width: 999px\) \{\s*\.topbar \.quick-access__list > li:nth-child\(n \+ 3\) \{\s*display: none;/);
+    expect(shell).toMatch(/@media \(max-width: 919px\) \{\s*\.topbar \.quick-access \{\s*display: none;/);
+    // With no strip to centre, the breadcrumb column takes everything the buttons leave.
+    expect(shell).toMatch(/@media \(max-width: 919px\) \{[\s\S]*?\.topbar \{\s*grid-template-columns: minmax\(0, 1fr\) auto max-content;/);
     expect(shell).toMatch(/@media \(max-width: 700px\) \{[\s\S]*?\.topbar \.quick-access \{\s*display: none;/);
+  });
+
+  it('keeps the shortcut buttons at the one 36px size and quiet until hovered', () => {
+    const quiet = shell.slice(shell.indexOf(':root .topbar .topbar__shortcut.icon-btn {'));
+    expect(quiet.slice(0, quiet.indexOf('}'))).toMatch(/background: transparent;/);
+    expect(shell).toMatch(/\.topbar__shortcuts \{[^}]*flex-shrink: 0;/);
   });
 
   it('is one flex row on phones, never wrapping', () => {

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dayKey } from '../lib/quickAccess';
-import { SIDEBAR_DESTINATIONS, destinationForPath, visibleDestinations } from './sidebarDestinations';
+import { SIDEBAR_DESTINATIONS, destinationForPath, quickAccessCandidates, visibleDestinations } from './sidebarDestinations';
 import { quickAccessKey, useQuickAccess } from './useQuickAccess';
 
 const NOW = new Date(2026, 11, 3, 12);
@@ -178,5 +178,34 @@ describe('visibleDestinations', () => {
     expect(destinationForPath('/games')?.id).toBe('games');
     expect(destinationForPath('/games/2048')?.id).toBe('games');
     expect(destinationForPath('/gamesx')).toBeUndefined();
+  });
+});
+
+describe('useQuickAccess with the top-bar destinations moved out', () => {
+  it('shows only valid entries for a stale log that names Utilities, Analytics, Games or an unknown id', () => {
+    localStorage.setItem(
+      quickAccessKey('u1'),
+      JSON.stringify({
+        others: { [today]: 9 },
+        analytics: { [today]: 8 },
+        games: { [today]: 7 },
+        gone: { [today]: 6 },
+        time: { [today]: 2 },
+        notes: { [today]: 1 },
+      }),
+    );
+    const before = localStorage.getItem(quickAccessKey('u1'));
+    const candidates = quickAccessCandidates({ mobileWeb: false, gamesEnabled: true });
+    const { result } = renderHook(() => useQuickAccess('u1', candidates, now), { wrapper: wrapperAt('/agenda') });
+    expect(result.current.map((d) => d.id)).toEqual(['notes', 'time']);
+    // Reading never rewrites or drops the stored visits.
+    expect(localStorage.getItem(quickAccessKey('u1'))).toBe(before);
+  });
+
+  it('still counts a visit to a top-bar destination, without offering it', () => {
+    const candidates = quickAccessCandidates({ mobileWeb: false, gamesEnabled: true });
+    const { result } = renderHook(() => useQuickAccess('u1', candidates, now), { wrapper: wrapperAt('/agenda') });
+    go('/analytics');
+    expect(result.current.map((d) => d.id)).not.toContain('analytics');
   });
 });

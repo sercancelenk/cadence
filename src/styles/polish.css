@@ -47,7 +47,7 @@
 
 /* ── App shell ── */
 .app-shell {
-  background: var(--main-canvas);
+  background: var(--shell-bg);
 }
 
 .main--canvas {
@@ -205,16 +205,6 @@
   background: var(--surface-pressed);
 }
 
-/* ── Notes list items (Spotify library row feel) ── */
-.notes-page__list-item:hover {
-  background: var(--surface-hover);
-}
-
-.notes-page__list-item--active,
-.notes-page__list-item--active:hover {
-  background: var(--surface-pressed);
-}
-
 /* ── Command palette ── */
 .cmdp__panel {
   border-radius: var(--radius-md);
@@ -259,18 +249,8 @@
 }
 
 :root:not([data-theme='light']) .muted,
-:root:not([data-theme='light']) .field span,
-:root:not([data-theme='light']) .app-sidebar__section-label {
+:root:not([data-theme='light']) .field span {
   color: var(--muted);
-}
-
-:root:not([data-theme='light']) .app-sidebar__link {
-  color: var(--muted);
-}
-
-:root:not([data-theme='light']) .app-sidebar__link:hover,
-:root:not([data-theme='light']) .app-sidebar__link--active {
-  color: var(--text);
 }
 
 :root:not([data-theme='light']) .card,
