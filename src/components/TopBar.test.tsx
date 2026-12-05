@@ -192,6 +192,7 @@ describe('TopBar content', () => {
     mount();
     const btn = screen.getByRole('button', { name: 'Search across notes, teams, people, items and to-dos' });
     expect(btn.textContent).toBe('');
+    expect(btn.getAttribute('data-tone')).toBe('blue');
     expect(btn.getAttribute('title')).toMatch(/^Search \((⌘K|Ctrl\+K)\)$/);
     fireEvent.click(btn);
     fireEvent.keyDown(btn, { key: '/' });

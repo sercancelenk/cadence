@@ -100,6 +100,7 @@ export function TopBar({ navCollapsed, onToggleNav, mobile = false }: TopBarProp
         <button
           type="button"
           className="icon-btn topbar__search"
+          data-tone="blue"
           onClick={openSearch}
           onKeyDown={(e) => {
             if (e.key === '/') {

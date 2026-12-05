@@ -411,7 +411,7 @@
   }
 }
 
-/* Shortcuts: Utilities, Analytics and Games links and the AI menu, quiet until hovered. */
+/* Shortcuts: Utilities, Analytics and Games links and the AI menu. Each is a tone-tinted circle (data-tone), like Search. */
 .topbar__shortcuts {
   display: flex;
   align-items: center;
@@ -423,24 +423,46 @@
   flex-shrink: 0;
 }
 
-:root .topbar .topbar__shortcut.icon-btn {
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
+:root .topbar .topbar__shortcut.icon-btn,
+:root .topbar .topbar__search.icon-btn {
+  /* Transparent, not none: Windows High Contrast paints it, so the circle keeps an outline there. */
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  color: var(--tone);
   text-decoration: none;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
 }
 
-:root .topbar .topbar__shortcut.icon-btn:hover {
-  border-color: transparent;
-  background: var(--surface-hover);
-  color: var(--text);
+:root .topbar .topbar__shortcut.icon-btn:hover,
+:root .topbar .topbar__search.icon-btn:hover {
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--tone) 28%, transparent);
+  color: var(--tone);
 }
 
+/* The current page and an open AI menu: the same tint plus a ring, like the quick-access tiles. The ring
+   is the icon colour, so it takes the darker light-theme shade below; no `color` here on purpose. */
 :root .topbar .topbar__shortcut--active.icon-btn,
-:root .topbar .topbar__shortcut--active.icon-btn:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
+:root .topbar .topbar__shortcut--active.icon-btn:hover,
+:root .topbar .topbar__shortcut.icon-btn[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--tone) 28%, transparent);
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+/* Light theme: the tone tokens are tuned for 3:1 on white. On the warm window tint, under a 16-28% tint
+   of themselves, they fall below 3:1 (teal to 2.3:1), so the icon takes a darker shade of its tone. */
+:root[data-theme='light'] .topbar .topbar__shortcut.icon-btn,
+:root[data-theme='light'] .topbar .topbar__shortcut.icon-btn:hover,
+:root[data-theme='light'] .topbar .topbar__search.icon-btn,
+:root[data-theme='light'] .topbar .topbar__search.icon-btn:hover {
+  color: color-mix(in srgb, var(--tone) 80%, black);
+}
+
+/* Full strength: the tone replaces the muted grey, so the icon is not dimmed either. */
+.topbar .topbar__shortcut .ui-ic,
+.topbar .topbar__search .ui-ic {
+  opacity: 1;
 }
 
 .topbar__ai-menu {
@@ -452,8 +474,9 @@
   flex-shrink: 0;
 }
 
-/* The "+" menu: same size as the other icon buttons; the accent fill marks the primary action. */
+/* The "+" menu: the same 36px circle as the other icon buttons; the accent fill marks the primary action. */
 :root .topbar .quick-fab__btn.icon-btn {
+  border-radius: 50%;
   background: var(--accent);
   border-color: transparent;
   color: var(--accent-contrast);

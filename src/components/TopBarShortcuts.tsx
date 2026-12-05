@@ -79,6 +79,7 @@ function AiMenu({ connected }: { connected: boolean }) {
         type="button"
         ref={triggerRef}
         className="icon-btn topbar__shortcut topbar__ai-btn"
+        data-tone="ai"
         aria-label="AI"
         title="AI"
         aria-haspopup="menu"
@@ -161,6 +162,7 @@ export function TopBarShortcuts() {
             key={d.id}
             to={d.to}
             className={`icon-btn topbar__shortcut${active ? ' topbar__shortcut--active' : ''}`}
+            data-tone={d.tone}
             aria-label={d.label}
             aria-current={active ? 'page' : undefined}
             title={d.label}

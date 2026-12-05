@@ -57,6 +57,18 @@ describe('TopBarShortcuts links', () => {
     for (const el of Array.from(group.querySelectorAll('a, button'))) expect(el.getAttribute('title')).toBe(el.getAttribute('aria-label'));
   });
 
+  it('gives each button its own tone, with Analytics and Games side by side in different colours', () => {
+    mount();
+    const group = screen.getByRole('group', { name: 'Shortcuts' });
+    const tones = Array.from(group.querySelectorAll('a, button')).map((el) => [el.getAttribute('aria-label'), el.getAttribute('data-tone')]);
+    expect(tones).toEqual([
+      ['Utilities', 'slate'],
+      ['Analytics', 'pink'],
+      ['Games', 'teal'],
+      ['AI', 'ai'],
+    ]);
+  });
+
   it('opens the tools page, analytics and games directly', () => {
     mount();
     const href = (name: string) => screen.getByRole('link', { name }).getAttribute('href');

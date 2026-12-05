@@ -100,7 +100,7 @@ export const SIDEBAR_DESTINATIONS: readonly SidebarDestination[] = [
     matches: (p) => underPath(p, PATH_UTILITIES_TOOLS) && !OWN_TOOL_PATHS.some((own) => underPath(p, own)),
   },
   { id: 'analytics', placement: 'topbar', to: PATH_ANALYTICS, label: 'Analytics', Icon: IcChartBar, tone: 'pink', mobileWeb: false, matches: (p) => underPath(p, PATH_ANALYTICS) },
-  { id: 'games', placement: 'topbar', to: PATH_GAMES, label: 'Games', Icon: IcGamepad, tone: 'pink', mobileWeb: false, matches: (p) => underPath(p, PATH_GAMES) },
+  { id: 'games', placement: 'topbar', to: PATH_GAMES, label: 'Games', Icon: IcGamepad, tone: 'teal', mobileWeb: false, matches: (p) => underPath(p, PATH_GAMES) },
   { id: 'time', placement: 'page', to: PATH_UTILITIES_TOOLS_TIME, label: 'Time', Icon: IcClock, tone: 'teal', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_TOOLS_TIME) },
   { id: 'erd', placement: 'page', to: PATH_UTILITIES_TOOLS_ERD, label: 'ER diagram', Icon: IcLayoutGrid, tone: 'green', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_TOOLS_ERD) },
 ];
