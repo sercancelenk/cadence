@@ -440,6 +440,8 @@ function SudokuBoard({
                 "--n": size,
                 "--rows": boxRows,
                 "--cols": boxCols,
+                "--bxn": size / boxCols,
+                "--byn": size / boxRows,
               } as CSSProperties
             }
             onKeyDown={onKeyDown}
@@ -491,7 +493,13 @@ function SudokuBoard({
                     tabIndex={isSel || (selected === null && i === 0) ? 0 : -1}
                     aria-label={cellLabel(r, c, value, given, notes, conflict)}
                     aria-current={isSel ? "true" : undefined}
-                    style={{ "--wave": r + c } as CSSProperties}
+                    style={
+                      {
+                        "--wave": r + c,
+                        "--bx": Math.floor(c / boxCols),
+                        "--by": Math.floor(r / boxRows),
+                      } as CSSProperties
+                    }
                     onFocus={() => setSelected(i)}
                     onClick={() => setSelected(i)}
                   >

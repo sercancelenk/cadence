@@ -5,6 +5,7 @@ import { PATH_GAMES } from '../../lib/routes';
 import { GameEnd } from './GameEnd';
 import { GameInfo, type GameInfoContent } from './GameInfo';
 import { useBoardKeyFallback } from './useBoardKeyFallback';
+import { useStageTilt } from './useStageTilt';
 import './games.css';
 
 export type GameKind = 'sudoku' | 'pathway' | '2048';
@@ -64,6 +65,8 @@ export function GameFrame({
   const navigate = useNavigate();
   const surfaceRef = useRef<HTMLElement>(null);
   useBoardKeyFallback(surfaceRef, keyTarget);
+  const stageRef = useRef<HTMLDivElement>(null);
+  useStageTilt(surfaceRef, stageRef);
   return (
     <div className="page games games-frame">
       <div className="games-frame__bar">
@@ -105,7 +108,9 @@ export function GameFrame({
         <p className="games-frame__notice" role="status" aria-live="polite" data-tone={announcementTone}>
           {announcement ?? ''}
         </p>
-        <div className="games-surface__stage">{children}</div>
+        <div ref={stageRef} className="games-surface__stage">
+          {children}
+        </div>
         {actions || help ? (
           <footer className="games-surface__foot">
             {actions ? <div className="games-surface__actions">{actions}</div> : null}

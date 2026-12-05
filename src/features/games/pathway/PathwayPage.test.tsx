@@ -179,6 +179,264 @@ describe('PathwayPage board', () => {
   });
 });
 
+describe('PathwayPage drag finds the cell by hit testing', () => {
+  // A rectangle that would map every point to a cell different from the one the hit test reports.
+  const rect = { left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500, x: 0, y: 0, toJSON: () => ({}) };
+  const centre = (p: Cell) => ({ clientX: (p.c + 0.5) * 100, clientY: (p.r + 0.5) * 100 });
+  const original = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+  const hitTest = (impl: ((x: number, y: number) => Element | null) | undefined) =>
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, writable: true, value: impl });
+
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+  });
+  afterEach(() => {
+    if (original) Object.defineProperty(document, 'elementFromPoint', original);
+    else Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+
+  /** A fixture whose first three path cells are not on the diagonal, so a swapped row/column is visible. */
+  const offDiagonal = () => {
+    const fx = fixture(5);
+    expect(fx.solution.slice(0, 3).some((p) => p.r !== p.c)).toBe(true);
+    return fx;
+  };
+  const grid = () => board().querySelector('.pw__grid') as HTMLElement;
+
+  it('maps the hit cell to its own row and column, whatever the pointer coordinates are', () => {
+    const fx = offDiagonal();
+    seed(5, fx, 0);
+    mount();
+    // The pointer is always at the same place; only the hit test decides the cell.
+    const target = { current: cellAt(fx.solution[0]) as Element | null };
+    hitTest(() => target.current);
+    fireEvent.pointerDown(cellAt(fx.solution[0]), { button: 0, pointerId: 1, clientX: 450, clientY: 450 });
+    target.current = cellAt(fx.solution[1]);
+    fireEvent.pointerMove(board(), { pointerId: 1, clientX: 450, clientY: 450 });
+    target.current = cellAt(fx.solution[2]);
+    fireEvent.pointerMove(board(), { pointerId: 1, clientX: 451, clientY: 451 });
+    fireEvent.pointerUp(board(), { pointerId: 1 });
+    expect(stored()[5].current?.path).toEqual(fx.solution.slice(0, 3));
+  });
+
+  it('passes the pointer coordinates to the hit test', () => {
+    const fx = offDiagonal();
+    seed(5, fx, 0);
+    mount();
+    const spy = vi.fn(() => cellAt(fx.solution[0]));
+    hitTest(spy);
+    fireEvent.pointerDown(cellAt(fx.solution[0]), { button: 0, pointerId: 1, clientX: 123, clientY: 77 });
+    expect(spy).toHaveBeenCalledWith(123, 77);
+  });
+
+  it('counts a hit on something inside a cell (the number disc) as that cell', () => {
+    const fx = offDiagonal();
+    seed(5, fx, 0);
+    mount();
+    const one = fx.solution[0];
+    const inner = cellAt(one).querySelector('.pw__disc') as Element;
+    expect(inner).toBeTruthy();
+    hitTest(() => inner);
+    fireEvent.pointerDown(board(), { button: 0, pointerId: 1, clientX: 5, clientY: 5 });
+    expect(stored()[5].current?.path).toEqual([one]);
+  });
+
+  it('ignores a hit that is not on a cell, and does not fall back to the rectangle', () => {
+    const fx = offDiagonal();
+    seed(5, fx, 0);
+    mount();
+    // The rectangle would put this point on the first path cell.
+    hitTest(() => document.body);
+    fireEvent.pointerDown(board(), { button: 0, pointerId: 1, ...centre(fx.solution[0]) });
+    expect(stored()[5].current?.path ?? []).toEqual([]);
+    expect(onPath(fx.solution[0])).toBe(false);
+  });
+
+  it('ignores a hit on the grid element itself', () => {
+    const fx = offDiagonal();
+    seed(5, fx, 0);
+    mount();
+    hitTest(() => grid());
+    fireEvent.pointerDown(board(), { button: 0, pointerId: 1, ...centre(fx.solution[0]) });
+    expect(onPath(fx.solution[0])).toBe(false);
+  });
+
+  it('ignores a cell that belongs to another grid', () => {
+    const fx = offDiagonal();
+    seed(5, fx, 0);
+    mount();
+    const foreign = document.createElement('div');
+    foreign.className = 'pw__cell';
+    document.body.append(foreign);
+    hitTest(() => foreign);
+    fireEvent.pointerDown(board(), { button: 0, pointerId: 1, ...centre(fx.solution[0]) });
+    expect(onPath(fx.solution[0])).toBe(false);
+    foreign.remove();
+  });
+
+  it('ignores a hit outside the grid while dragging, and continues when the pointer is back on a cell', () => {
+    const fx = offDiagonal();
+    seed(5, fx, 0);
+    mount();
+    const target = { current: cellAt(fx.solution[0]) as Element };
+    hitTest(() => target.current);
+    fireEvent.pointerDown(cellAt(fx.solution[0]), { button: 0, pointerId: 1, ...centre(fx.solution[0]) });
+    target.current = document.body;
+    fireEvent.pointerMove(board(), { pointerId: 1, ...centre(fx.solution[1]) });
+    expect(stored()[5].current?.path).toEqual([fx.solution[0]]);
+    target.current = cellAt(fx.solution[1]);
+    fireEvent.pointerMove(board(), { pointerId: 1, ...centre(fx.solution[1]) });
+    expect(stored()[5].current?.path).toEqual(fx.solution.slice(0, 2));
+  });
+
+  it('treats a null hit (a point outside the viewport) as no cell, even where the rectangle would find one', () => {
+    const fx = offDiagonal();
+    seed(5, fx, 0);
+    mount();
+    const target = { current: null as Element | null };
+    hitTest(() => target.current);
+    // A press with no hit starts nothing, although the rectangle puts the point on the first path cell.
+    fireEvent.pointerDown(cellAt(fx.solution[0]), { button: 0, pointerId: 1, ...centre(fx.solution[0]) });
+    expect(onPath(fx.solution[0])).toBe(false);
+    expect(screen.getByRole('status').textContent).toBe('');
+    // During a stroke, a move with no hit is ignored and the stroke goes on once a cell is hit again.
+    target.current = cellAt(fx.solution[0]);
+    fireEvent.pointerDown(cellAt(fx.solution[0]), { button: 0, pointerId: 1, ...centre(fx.solution[0]) });
+    target.current = null;
+    fireEvent.pointerMove(board(), { pointerId: 1, ...centre(fx.solution[1]) });
+    expect(stored()[5].current?.path).toEqual([fx.solution[0]]);
+    target.current = cellAt(fx.solution[1]);
+    fireEvent.pointerMove(board(), { pointerId: 1, ...centre(fx.solution[1]) });
+    expect(stored()[5].current?.path).toEqual(fx.solution.slice(0, 2));
+  });
+
+  it('uses the rectangle maths when elementFromPoint is not a function', () => {
+    const fx = offDiagonal();
+    seed(5, fx, 0);
+    mount();
+    hitTest(undefined);
+    fireEvent.pointerDown(cellAt(fx.solution[0]), { button: 0, pointerId: 1, ...centre(fx.solution[0]) });
+    fireEvent.pointerMove(board(), { pointerId: 1, ...centre(fx.solution[1]) });
+    expect(stored()[5].current?.path).toEqual(fx.solution.slice(0, 2));
+  });
+
+  it('without hit testing and with no usable rectangle, a press does nothing', () => {
+    const fx = offDiagonal();
+    seed(5, fx, 0);
+    mount();
+    hitTest(undefined);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ ...rect, width: 0, height: 0 });
+    fireEvent.pointerDown(cellAt(fx.solution[0]), { button: 0, pointerId: 1, ...centre(fx.solution[0]) });
+    expect(onPath(fx.solution[0])).toBe(false);
+  });
+});
+
+describe('PathwayPage drag rectangle fallback (no hit testing available)', () => {
+  const original = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+  const R = { left: 50, top: 30, width: 500, height: 500 };
+  const rectOf = (over: Partial<typeof R> = {}) => {
+    const r = { ...R, ...over };
+    return { ...r, right: r.left + r.width, bottom: r.top + r.height, x: r.left, y: r.top, toJSON: () => ({}) };
+  };
+  beforeEach(() => {
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, writable: true, value: undefined });
+  });
+  afterEach(() => {
+    if (original) Object.defineProperty(document, 'elementFromPoint', original);
+    else Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+
+  /** Which cell the press at (x, y) lands on: the one that is refused or starts the path, or null. */
+  const pressedCell = (x: number, y: number, over: Partial<typeof R> = {}): string | null => {
+    const fx = fixture(5);
+    seed(5, fx, 0);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rectOf(over));
+    const view = mount();
+    fireEvent.pointerDown(board(), { button: 0, pointerId: 1, clientX: x, clientY: y });
+    const hit = screen
+      .getAllByRole('button', { name: /^Row \d+, column \d+/ })
+      .filter((el) => el.hasAttribute('data-rejected') || /on path/.test(el.getAttribute('aria-label') ?? ''))
+      .map((el) => el.getAttribute('aria-label')?.match(/^Row \d+, column \d+/)?.[0] ?? '');
+    const said = screen.getByRole('status').textContent;
+    view.unmount();
+    expect(hit.length).toBeLessThanOrEqual(1);
+    // A press that lands on no cell must not even produce a refusal message.
+    if (hit.length === 0) expect(said).toBe('');
+    return hit[0] ?? null;
+  };
+
+  it('measures from the rectangle origin, not from zero', () => {
+    // Cell (row 2, column 4) of a 5x5 grid whose rectangle starts at (50, 30): 100px cells.
+    expect(pressedCell(50 + 4 * 100 + 50, 30 + 1 * 100 + 50)).toBe('Row 2, column 5');
+    expect(pressedCell(50 + 1 * 100 + 50, 30 + 3 * 100 + 50)).toBe('Row 4, column 2');
+  });
+
+  it('maps the first and the last cell at the edges of the rectangle', () => {
+    expect(pressedCell(50, 30)).toBe('Row 1, column 1');
+    expect(pressedCell(50 + 499, 30 + 499)).toBe('Row 5, column 5');
+    expect(pressedCell(50, 30 + 499)).toBe('Row 5, column 1');
+    expect(pressedCell(50 + 499, 30)).toBe('Row 1, column 5');
+  });
+
+  it('ignores a point just outside any side of the rectangle', () => {
+    expect(pressedCell(49, 200)).toBeNull();
+    expect(pressedCell(550, 200)).toBeNull();
+    expect(pressedCell(200, 29)).toBeNull();
+    expect(pressedCell(200, 530)).toBeNull();
+  });
+
+  it('ignores a point when the rectangle has no height', () => {
+    expect(pressedCell(100, 40, { height: 0 })).toBeNull();
+  });
+
+  it('ignores a point when the rectangle has no width', () => {
+    expect(pressedCell(100, 40, { width: 0 })).toBeNull();
+  });
+});
+
+describe('PathwayPage hit testing bounds', () => {
+  const original = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+  afterEach(() => {
+    if (original) Object.defineProperty(document, 'elementFromPoint', original);
+    else Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+
+  it('maps the first cell of the grid (index 0) and the last (index size*size-1)', () => {
+    const fx = fixture(5);
+    seed(5, fx, 0);
+    mount();
+    const grid = board().querySelector('.pw__grid') as HTMLElement;
+    const cells = Array.from(grid.querySelectorAll(':scope > .pw__cell'));
+    expect(cells).toHaveLength(25);
+    const probe = (el: Element) => {
+      Object.defineProperty(document, 'elementFromPoint', { configurable: true, writable: true, value: () => el });
+      fireEvent.pointerDown(board(), { button: 0, pointerId: 1, clientX: 1, clientY: 1 });
+      const touched = Array.from(grid.querySelectorAll(':scope > .pw__cell')).filter((c) => c.hasAttribute('data-rejected') || /on path/.test(c.getAttribute('aria-label') ?? ''));
+      fireEvent.pointerUp(board(), { pointerId: 1 });
+      return touched.map((c) => c.getAttribute('aria-label')?.match(/^Row \d+, column \d+/)?.[0]);
+    };
+    expect(probe(cells[0])).toEqual(['Row 1, column 1']);
+    expect(probe(cells[24])).toEqual(['Row 5, column 5']);
+  });
+
+  it('ignores a cell-shaped element past the last grid slot', () => {
+    const fx = fixture(5);
+    seed(5, fx, 0);
+    mount();
+    const grid = board().querySelector('.pw__grid') as HTMLElement;
+    const stray = document.createElement('button');
+    stray.className = 'pw__cell';
+    // Index exactly size*size: the first position after the 25 cells.
+    grid.insertBefore(stray, grid.children[25] ?? null);
+    expect(Array.prototype.indexOf.call(grid.children, stray)).toBe(25);
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, writable: true, value: () => stray });
+    fireEvent.pointerDown(board(), { button: 0, pointerId: 1, clientX: 1, clientY: 1 });
+    expect(grid.querySelectorAll('[data-rejected]')).toHaveLength(0);
+    expect(onPath(fx.solution[0])).toBe(false);
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+});
+
 describe('PathwayPage keyboard', () => {
   it('an arrow towards the next cell extends the path from its last cell', () => {
     const fx = fixture(5);

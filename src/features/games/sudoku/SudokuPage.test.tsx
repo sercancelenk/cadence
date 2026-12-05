@@ -836,3 +836,57 @@ describe('SudokuPage keeps keyboard input working after a pointer press on the p
     expect(document.activeElement).toBe(key);
   });
 });
+
+describe('SudokuPage box style variables (drive the wider gaps between boxes)', () => {
+  const cells = () => screen.getAllByRole('button', { name: /^Row \d+, column \d+/ });
+  const vars = (el: HTMLElement) => ({ bx: el.style.getPropertyValue('--bx'), by: el.style.getPropertyValue('--by') });
+
+  it('6x6 (2x3 boxes): the board carries 2 boxes across and 3 down, each cell its box column and row', async () => {
+    mount();
+    await ready();
+    expect(board().style.getPropertyValue('--bxn')).toBe('2');
+    expect(board().style.getPropertyValue('--byn')).toBe('3');
+    const all = cells();
+    expect(all).toHaveLength(36);
+    for (const [i, el] of all.entries()) {
+      const r = Math.floor(i / 6);
+      const c = i % 6;
+      // Boxes are 2 rows by 3 columns: columns 0-2 / 3-5, rows 0-1 / 2-3 / 4-5.
+      expect(vars(el), `cell ${r},${c}`).toEqual({ bx: String(Math.floor(c / 3)), by: String(Math.floor(r / 2)) });
+    }
+    // Spot checks that a swapped row/column or box shape would fail.
+    expect(vars(cell(1, 3))).toEqual({ bx: '1', by: '0' });
+    expect(vars(cell(2, 2))).toEqual({ bx: '0', by: '1' });
+    expect(vars(cell(5, 5))).toEqual({ bx: '1', by: '2' });
+  });
+
+  it('9x9 (3x3 boxes): three boxes each way and the matching box indices', async () => {
+    writeGameSlot('u1', 'sudoku', { ...EMPTY_SLOT_SUDOKU, easy: { solved: 0, bestMs: null, current: { puzzle: generateSudoku('easy', seeded(5)), values: generateSudoku('easy', seeded(5)).givens, notes: Array.from({ length: 81 }, () => []), elapsedMs: 0 } } } satisfies SlotSudoku);
+    mount();
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }));
+    await waitFor(() => expect(cells()).toHaveLength(81));
+    expect(board().style.getPropertyValue('--bxn')).toBe('3');
+    expect(board().style.getPropertyValue('--byn')).toBe('3');
+    for (const [i, el] of cells().entries()) {
+      const r = Math.floor(i / 9);
+      const c = i % 9;
+      expect(vars(el), `cell ${r},${c}`).toEqual({ bx: String(Math.floor(c / 3)), by: String(Math.floor(r / 3)) });
+    }
+    expect(vars(cell(2, 3))).toEqual({ bx: '1', by: '0' });
+    expect(vars(cell(3, 2))).toEqual({ bx: '0', by: '1' });
+    expect(vars(cell(8, 8))).toEqual({ bx: '2', by: '2' });
+  });
+
+  it('the cells that share a box index are exactly the six cells of that 2x3 box', async () => {
+    seedMini();
+    mount();
+    await ready();
+    fireEvent.click(cell(3, 4));
+    const sameBox = cells().filter((el) => vars(el).bx === vars(cell(3, 4)).bx && vars(el).by === vars(cell(3, 4)).by);
+    // The box of (3,4) in a 2x3-box 6x6 is rows 2-3, columns 3-5: six cells.
+    expect(sameBox.map((el) => el.getAttribute('aria-label')?.match(/^Row \d+, column \d+/)?.[0])).toEqual([
+      'Row 3, column 4', 'Row 3, column 5', 'Row 3, column 6', 'Row 4, column 4', 'Row 4, column 5', 'Row 4, column 6',
+    ]);
+  });
+});

@@ -188,6 +188,17 @@ function PathwayBoard({ userId, size, onSize }: { userId: string; size: PathwayS
   );
 
   const cellFromPoint = (x: number, y: number): Cell | null => {
+    // The board can lean in 3D, so ask the browser which cell is under the point. The rectangle
+    // maths below is exact only for a flat board; it stays as the fallback where hit testing is
+    // not available. A null hit means the point is outside the viewport (a captured stroke that
+    // left the window): no cell is painted under it, so none is returned.
+    const grid = gridRef.current;
+    if (grid && typeof document.elementFromPoint === 'function') {
+      const cellEl = document.elementFromPoint(x, y)?.closest('.pw__cell');
+      if (!cellEl || cellEl.parentElement !== grid) return null;
+      const i = Array.prototype.indexOf.call(grid.children, cellEl);
+      return i >= 0 && i < size * size ? { r: Math.floor(i / size), c: i % size } : null;
+    }
     const rect = gridRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0 || rect.height <= 0) return null;
     const c = Math.floor(((x - rect.left) / rect.width) * size);
@@ -396,12 +407,19 @@ function PathwayBoard({ userId, size, onSize }: { userId: string; size: PathwayS
             })}
             <svg className="pw__svg" viewBox={`0 0 ${size} ${size}`} aria-hidden focusable="false">
               {path.length === 1 ? (
-                <circle className="pw__dot" cx={centre(path[0])[0]} cy={centre(path[0])[1]} r="0.26" style={{ fill: pathColour(0) }} />
+                <circle className="pw__dot" cx={centre(path[0])[0]} cy={centre(path[0])[1]} r="0.15" style={{ fill: pathColour(0) }} />
               ) : null}
               {path.slice(1).map((p, i) => {
                 const [x1, y1] = centre(path[i]);
                 const [x2, y2] = centre(p);
-                return <line key={i} className="pw__seg" pathLength="1" x1={x1} y1={y1} x2={x2} y2={y2} style={{ stroke: pathColour((i + 1) / (total - 1)) }} />;
+                return (
+                  <g key={i}>
+                    {/* The groove the cable lies in, then the cable, then the light along its top. */}
+                    <line className="pw__case" pathLength="1" x1={x1} y1={y1} x2={x2} y2={y2} />
+                    <line className="pw__seg" pathLength="1" x1={x1} y1={y1} x2={x2} y2={y2} style={{ stroke: pathColour((i + 1) / (total - 1)) }} />
+                    <line className="pw__gloss" pathLength="1" x1={x1} y1={y1} x2={x2} y2={y2} />
+                  </g>
+                );
               })}
               {head ? (
                 <g className="pw__head" style={{ transform: `translate(${head.c + 0.5}px, ${head.r + 0.5}px)` }}>

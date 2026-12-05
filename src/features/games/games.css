@@ -1624,7 +1624,8 @@ svg.games-art {
 /*
  * A digit with none left to place is dimmed and shows a check instead of a count. The key stays
  * operable, so its digit keeps AA contrast: --muted on --panel is 6.7:1 dark / 5.4:1 light
- * (whole-key opacity 0.5 gave 3.5:1 in the light theme).
+ * (whole-key opacity 0.5 gave 3.5:1 in the light theme). On the lifted key face of the game card the
+ * dark theme measures 4.2:1, which passes as large text (20px at weight 800).
  */
 .su__key[data-done] .su__key-digit {
   color: var(--muted);
@@ -1750,6 +1751,647 @@ svg.games-art {
   }
   to {
     opacity: 1;
+  }
+}
+
+/*
+ * Card frame (all three games): the game card reads as a page of the app, not as
+ * an app inside it. Neutral panel colour and the app's radius, a compact two-line header (title and
+ * buttons, then selector and stats) and a single reserved message line. The game's tint stays only behind the board.
+ */
+.games-surface {
+  gap: 8px;
+  padding: 14px 20px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.08));
+}
+
+.games-surface__top {
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Two deliberate lines: title and buttons, then the selector (if any) on the left and the stats on the right. */
+.games-surface__row--meta {
+  min-height: 30px;
+}
+
+.games-surface__row--meta > .games-stats:only-child {
+  margin-left: 0;
+}
+
+.games-surface__row--meta > .games-stats {
+  margin-left: auto;
+}
+
+.games-frame__title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.games-stats {
+  flex: 0 1 auto;
+  grid-auto-columns: auto;
+  column-gap: 18px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.games-stat {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+}
+
+.games-stat + .games-stat {
+  border-left: 0;
+}
+
+.games-stat strong,
+.games-stat__value,
+.games-stat__time {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.g2048__gain {
+  top: -16px;
+  right: 0;
+}
+
+.games-frame__notice {
+  height: auto;
+  min-height: 1.4em;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* On a narrow card the longest message wraps to two lines, so two lines are reserved and the board never moves when a message appears. */
+@media (max-width: 720px) {
+  .games-frame__notice {
+    min-height: 2.8em;
+  }
+}
+
+/* App-sized controls for a mouse; touch keeps the 44px targets. */
+@media (pointer: fine) {
+  .games-surface__top .games-btn {
+    min-width: 0;
+    min-height: 34px;
+    padding: 0 14px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .games-surface__top .games-info__btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .games-surface__top .games-seg__btn {
+    min-width: 0;
+    min-height: 30px;
+    padding: 0 12px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+
+/*
+ * ===== 3D boards (Sudoku, Pathway, 2048) =====
+ *
+ * Every board is a dark plate seen at an angle from a seat in front of it, carrying key caps: at rest
+ * a key is low, a key in play stands tall, the selected key or the head of the path is lit. One light
+ * sits high on the upper left and every shadow falls to the lower right. Nothing is a picture; the
+ * shape of a key is a stack of box-shadows (see "Key caps").
+ *
+ * Constraints these rules protect:
+ *  - `perspective` only reaches the direct children of the element that sets it. The board therefore
+ *    sits directly under a perspective parent (.su, .pw, .g2048); with the perspective further up the
+ *    tree the board was painted flat while the browser hit-tested it in perspective.
+ *  - The pointer leans the board by a few degrees (`useStageTilt` writes --games-tilt-* and reads
+ *    --games-rest-x, so the resting angle lives only here). The lean holds still while a button is
+ *    down; the slow float does not, so pointer input finds its cell by hit testing, never by the
+ *    board's rectangle. Nothing leans without a mouse or under reduced motion.
+ */
+.games-surface .games-surface__stage {
+  position: relative;
+  isolation: isolate;
+  padding: 8px 0 26px;
+  animation: games-stage-in 0.45s ease both;
+  --games-rest-x: 34deg;
+  /* Dark theme: light shows, shade does not, so the highlights carry the effect. */
+  --games-stage-halo: color-mix(in srgb, var(--games-tint) 36%, transparent);
+  --games-stage-cast: rgba(0, 0, 0, 0.45);
+  /* The plate between the keys, and what the keys are lit and shaded with. */
+  --games-plate: #0b0d15;
+  --games-edge: #000;
+  --games-pw-rest: 78%;
+  --games-face-lift: 11%;
+  --games-plate-lit: rgba(150, 165, 255, 0.14);
+  --games-plate-rim: rgba(255, 255, 255, 0.14);
+  --games-cap-hi: rgba(255, 255, 255, 0.34);
+  --games-cap-lo: rgba(0, 0, 0, 0.4);
+  --games-cap-rim: rgba(255, 255, 255, 0.42);
+  --games-cap-glint: rgba(255, 255, 255, 0.2);
+  --games-cap-shade: rgba(0, 0, 0, 0.36);
+  --games-plate-bevel:
+    inset 1.5px 1.5px 0 var(--games-cap-hi),
+    inset -1px -1px 0 rgba(0, 0, 0, 0.5),
+    inset 0 0 22px rgba(0, 0, 0, 0.55);
+  /* Focus ring of a board: a light tint of the game on the dark card (3:1 or better, WCAG 1.4.11). */
+  --games-focus: color-mix(in srgb, var(--games-tint) 55%, #fff);
+}
+
+/* Light theme: the highlights vanish on a pale card, so shade and a darker ring carry the effect. */
+:root[data-theme='light'] .games-surface .games-surface__stage {
+  --games-stage-halo: color-mix(in srgb, var(--games-tint) 34%, transparent);
+  --games-stage-cast: rgba(36, 30, 92, 0.42);
+  --games-plate: #2b3556;
+  --games-edge: #18214a;
+  --games-pw-rest: 100%;
+  --games-face-lift: 0%;
+  --games-plate-lit: rgba(190, 205, 255, 0.34);
+  --games-plate-rim: rgba(255, 255, 255, 0.5);
+  --games-cap-hi: rgba(255, 255, 255, 0.95);
+  --games-cap-lo: rgba(30, 41, 59, 0.3);
+  --games-cap-rim: rgba(255, 255, 255, 0.7);
+  --games-cap-glint: rgba(255, 255, 255, 0.7);
+  --games-cap-shade: rgba(30, 41, 80, 0.3);
+  --games-focus: color-mix(in srgb, var(--games-tint) 55%, #0b1024);
+}
+
+/* A halo of the game's tint behind the board; it fades out well inside the stage, so it has no edge. */
+.games-surface .games-surface__stage::before {
+  content: '';
+  position: absolute;
+  inset: 4% 6% 14%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--games-stage-halo), transparent);
+  filter: blur(28px);
+  pointer-events: none;
+}
+
+.games-surface :is(.su, .pw, .g2048) {
+  perspective: 2600px;
+  perspective-origin: 50% 35%;
+}
+
+/* The leaning plane: the Sudoku board and its digit pad lean together, as one surface. */
+.games-surface :is(.su__play, .pw__board, .g2048__board) {
+  transform: rotateX(var(--games-tilt-x, var(--games-rest-x))) rotateY(var(--games-tilt-y, 0deg));
+  transform-origin: 50% 62%;
+  transition:
+    transform 0.4s var(--games-ease),
+    box-shadow 0.3s ease,
+    border-color 0.3s ease;
+  animation:
+    games-stage-enter 1s var(--games-ease) both,
+    games-stage-float 7s ease-in-out 1s infinite;
+  will-change: transform;
+}
+
+.games-surface :is(.su__board, .su__pad, .pw__board, .g2048__board) {
+  filter: drop-shadow(0 24px 20px var(--games-stage-cast));
+}
+
+/* The plate. */
+.games-surface :is(.su__board, .su__pad, .pw__board, .g2048__board) {
+  background:
+    radial-gradient(120% 90% at 14% 0%, var(--games-plate-lit), transparent 60%),
+    var(--games-plate);
+  border-color: var(--games-plate-rim);
+  box-shadow: var(--games-plate-bevel);
+}
+
+/* A solved board keeps its win frame (the base rules for it are outranked by the plate above). */
+.games-surface :is(.su__board, .pw__board)[data-solved] {
+  border-color: var(--games-win);
+  box-shadow:
+    var(--games-plate-bevel),
+    0 0 0 2px var(--games-win),
+    0 0 36px -4px var(--games-win);
+}
+
+/*
+ * Focus ring of a board. The board is a focus stop of its own (Pathway, 2048); the ring follows its
+ * rounded outline and leans with it. Cells and keys keep their own rings.
+ */
+.games-surface :is(.pw__board, .g2048__board):focus-visible {
+  outline: 3px solid var(--games-focus);
+  outline-offset: 6px;
+}
+
+/*
+ * ----- Key caps -----
+ * One geometry for every key: a top face, a skirt that widens towards the base and a front wall that
+ * grows with the rise. A key's state only sets --key-cap (face colour), --key-rise (height above the
+ * plate in hundredths of a key), --key-edge (what the walls darken towards) and --key-glow.
+ * The face is lifted with `translate`, so the same key can still slide with `transform` (2048).
+ */
+.games-surface :is(.su__cell, .pw__cell, :where(.g2048__tiles) .games-tile) {
+  /* One hundredth of a cell: every measure of a key scales with the board. */
+  --key-u: calc(1cqw / var(--n));
+  --key-rise: 5;
+  --key-h: calc(var(--key-rise) * var(--key-u));
+  --key-s: calc(3 * var(--key-u));
+  --key-cap: var(--games-su-cell);
+  --key-edge: var(--games-edge);
+  --key-skirt: color-mix(in srgb, var(--key-cap) 70%, var(--key-edge));
+  --key-wall-hi: color-mix(in srgb, var(--key-cap) 54%, var(--key-edge));
+  --key-wall-lo: color-mix(in srgb, var(--key-cap) 36%, var(--key-edge));
+  --key-glow: transparent;
+  --key-shadow:
+    /* skirt, with the light catching its upper-left edge */
+    0 0 0 var(--key-s) var(--key-skirt),
+    calc(var(--key-u) * -1.2) calc(var(--key-u) * -1.2) 0 var(--key-s) var(--games-cap-rim),
+    /* front wall, two tones so it reads as a slope */
+    0 calc(var(--key-h) * 0.5) 0 var(--key-s) var(--key-wall-hi),
+    0 var(--key-h) 0 var(--key-s) var(--key-wall-lo),
+    /* backlight of a lit key */
+    0 0 calc(7 * var(--key-u)) calc(2 * var(--key-u)) var(--key-glow),
+    0 0 calc(22 * var(--key-u)) calc(4 * var(--key-u)) color-mix(in srgb, var(--key-glow) 45%, transparent),
+    /* contact shadow and cast shadow, both falling to the lower right */
+    calc(var(--key-u) * 1.5) calc(var(--key-h) + var(--key-u) * 2.5) calc(3 * var(--key-u)) calc(var(--key-s) - var(--key-u)) rgba(0, 0, 0, 0.6),
+    calc(var(--key-h) * 1.1 + var(--key-u) * 3) calc(var(--key-h) * 1.5 + var(--key-u) * 7) calc(10 * var(--key-u)) 0 rgba(0, 0, 0, 0.38),
+    /* the face: a crisp lit edge and shaded edge, then a soft dish lit from the upper left */
+    inset calc(var(--key-u) * 1.5) calc(var(--key-u) * 1.5) 0 0 var(--games-cap-hi),
+    inset calc(var(--key-u) * -1.5) calc(var(--key-u) * -1.5) 0 0 var(--games-cap-lo),
+    inset calc(var(--key-u) * 6) calc(var(--key-u) * 7) calc(var(--key-u) * 11) calc(var(--key-u) * -7) var(--games-cap-glint),
+    inset calc(var(--key-u) * -6) calc(var(--key-u) * -8) calc(var(--key-u) * 12) calc(var(--key-u) * -7) var(--games-cap-shade);
+  transition:
+    translate 0.16s var(--games-ease),
+    box-shadow 0.16s var(--games-ease),
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+/* A key being pressed dips almost to the plate. More specific than the "in play" rules below. */
+.games-surface .su__board .su__grid .su__cell:active,
+.games-surface .pw__board .pw__grid .pw__cell:active {
+  --key-rise: 1.2;
+}
+
+/* ----- 2048 ----- */
+
+/* Empty cells are wells sunk into the plate; the tiles are the keys standing over them. */
+.games-surface .g2048__cell {
+  border-radius: 19%;
+  background: color-mix(in srgb, var(--games-plate) 55%, #000);
+  box-shadow:
+    inset 0.5cqw 0.8cqw 1.4cqw rgba(0, 0, 0, 0.7),
+    inset -0.2cqw -0.3cqw 0 rgba(255, 255, 255, 0.08);
+}
+
+/* A tile is a key 21.25cqw wide. Its colour (--tb) is the key's face, so every tile colour is kept. */
+.games-surface .g2048__tiles .games-tile {
+  --key-u: 0.2125cqw;
+  --key-rise: 8;
+  --key-cap: var(--tb);
+  border-radius: calc(19 * var(--key-u));
+  background: var(--key-cap);
+  box-shadow: var(--key-shadow);
+  translate: 0 calc(var(--key-h) * -1);
+  /* The slide keeps its own timing; the lift and shadow follow the shared key transitions. */
+  transition:
+    transform 0.11s var(--games-ease),
+    translate 0.16s var(--games-ease),
+    box-shadow 0.16s var(--games-ease);
+}
+
+/* The 2048 tile and anything above it are the lit keys: a bright skirt and a backlight. */
+.games-surface .g2048__tiles .games-tile[data-v='2048'] {
+  --key-skirt: color-mix(in srgb, #fff 72%, var(--tb));
+  --key-glow: var(--tb);
+  box-shadow:
+    var(--key-shadow),
+    0 0 calc(28 * var(--key-u)) calc(2 * var(--key-u)) var(--tb);
+}
+
+.games-surface .g2048__tiles .games-tile[data-v='big'] {
+  --key-skirt: var(--games-t-2048-bg);
+  --key-glow: var(--games-t-2048-bg);
+  box-shadow:
+    var(--key-shadow),
+    0 0 calc(24 * var(--key-u)) 0 var(--games-t-2048-bg);
+}
+
+/* "No moves left" sits over the whole plate, above every tile, on a dark wash in both themes. */
+.games-surface .g2048__over {
+  background: color-mix(in srgb, var(--games-plate) 88%, transparent);
+  color: #f4f6ff;
+}
+
+/* ----- Pathway ----- */
+
+.games-surface .pw {
+  /* The rise of a key on the path; the path itself is drawn at the same height. */
+  --pw-rise: 13;
+}
+
+.games-surface .pw__cell {
+  --key-rise: 4;
+  --key-cap: color-mix(in srgb, var(--games-pw-tile) var(--games-pw-rest), #fff);
+}
+
+.games-surface .pw__cell[data-on-path] {
+  --key-rise: var(--pw-rise);
+  --key-cap: color-mix(in srgb, var(--games-pathway-a) 20%, var(--games-pw-tile-on));
+  --key-edge: color-mix(in srgb, var(--games-pathway-a) 55%, #000);
+}
+
+/* The key the path ends on is the lit one: a bright skirt and a backlight. */
+.games-surface .pw__cell[data-head] {
+  --key-skirt: var(--games-pw-head);
+  --key-glow: color-mix(in srgb, var(--games-pathway-a) 70%, transparent);
+}
+
+/* The key is the cell's ::before, so the numbered disc and the path ride on it. */
+.games-surface .pw__cell:not([data-open])::before {
+  inset: 7%;
+  border-radius: 21%;
+  background-color: var(--key-cap);
+  box-shadow: var(--key-shadow);
+  translate: 0 calc(var(--key-h) * -1);
+  transition: inherit;
+}
+
+/* Standing keys rise over their resting neighbours but stay under the path (z 1, later in the DOM) and the discs (z 2). */
+.games-surface .pw__cell[data-on-path]::before {
+  z-index: 1;
+}
+
+.games-surface .pw__cell[data-open]::before {
+  inset: 7%;
+  border-radius: 21%;
+}
+
+.games-surface .pw__cell[data-rejected]::after {
+  inset: 7%;
+  border-radius: 21%;
+  translate: 0 calc(var(--key-h) * -1);
+}
+
+.games-surface .pw__disc {
+  translate: 0 calc(var(--key-h) * -1);
+  transition: translate 0.16s var(--games-ease);
+}
+
+/* The path is drawn on the keys that stand tall. */
+.games-surface .pw__svg {
+  translate: 0 calc(var(--pw-rise) * -1cqw / var(--n));
+  filter: none;
+}
+
+/* The path is a cable lying in a groove on the caps, so the keys stay readable under it. */
+.games-surface .pw__seg {
+  stroke-width: 0.2;
+}
+
+.games-surface .pw__case {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.5);
+  stroke-width: 0.25;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  /* The shadow falls to the lower right, like every other shadow on the board. */
+  transform: translate(0.03px, 0.055px);
+  filter: blur(0.025px);
+  animation: pw-draw 0.14s ease-out;
+}
+
+.games-surface .pw__gloss {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 0.045;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  transform: translate(-0.035px, -0.04px);
+  animation: pw-draw 0.14s ease-out;
+}
+
+.games-surface .pw__dot {
+  filter: drop-shadow(0.03px 0.055px 0.02px rgba(0, 0, 0, 0.5));
+}
+
+/* ----- Sudoku ----- */
+
+.games-surface .su__board {
+  /* Extra air between the boxes, so a box reads as a block of keys. Keys keep one size. */
+  --bgap: 12cqw;
+  /* Room above the first row for keys that stand tall. */
+  padding-top: 12px;
+}
+
+.games-surface .su__grid {
+  --box-room: calc(var(--bgap) / var(--n) * (max(var(--bxn, 1), var(--byn, 1)) - 1) / 2);
+  overflow: visible;
+  padding: var(--box-room);
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.games-surface .su__cell {
+  margin: calc(7 * var(--key-u));
+  border: 0;
+  border-radius: calc(19 * var(--key-u));
+  font-size: calc(40cqw / var(--n));
+  /* Box position (--bx/--by from the page): each box is nudged away from the middle by half the extra gap per box step. */
+  left: calc((var(--bx, 0) - (var(--bxn, 1) - 1) / 2) * var(--bgap) / var(--n));
+  top: calc((var(--by, 0) - (var(--byn, 1) - 1) / 2) * var(--bgap) / var(--n));
+  translate: 0 calc(var(--key-h) * -1);
+  box-shadow: var(--key-shadow);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+/*
+ * Colour says what a key holds, as on Pathway: empty keys are plain, the puzzle's own digits sit on a
+ * cool grey-blue key and the player's digits on a key washed with the entry colour. The boxes are told
+ * apart by the wider gaps, not by a tint. `:where` keeps the specificity low, so the state colours
+ * below (same digit, conflict, selected) still win.
+ */
+.games-surface .su__cell--given {
+  --key-cap: color-mix(in srgb, var(--games-su-line) 20%, var(--games-su-cell));
+}
+
+.games-surface .su__cell:where(:not(.su__cell--given):has(.su__val)) {
+  --key-cap: color-mix(in srgb, var(--games-su-entry) 17%, var(--games-su-cell));
+}
+
+/* In the dark theme the faces are lifted towards white so they separate from the plate; state colours are untouched. */
+.games-surface .su__cell:not(.su__cell--same, .su__cell--selected, .su__cell--conflict) {
+  background-color: color-mix(in srgb, var(--key-cap) calc(100% - var(--games-face-lift)), #fff);
+}
+
+.games-surface .su__cell--same,
+.games-surface .su__cell--same.su__cell--peer {
+  --key-cap: var(--games-su-same);
+}
+
+.games-surface .su__cell--conflict,
+.games-surface .su__cell--conflict.su__cell--peer,
+.games-surface .su__cell--conflict.su__cell--same {
+  --key-cap: var(--games-su-conflict-bg);
+  --key-edge: color-mix(in srgb, var(--games-su-conflict-stripe) 80%, #000);
+}
+
+/* Keys in play stand tall: the selected one and every cell holding the player's own digit. */
+.games-surface .su__cell:not(.su__cell--given):has(.su__val) {
+  --key-rise: 14;
+}
+
+/* The selected key is the lit one: its own colour, a bright rim and a backlight on the plate. */
+.games-surface .su__cell--selected,
+.games-surface .su__cell--selected.su__cell--peer,
+.games-surface .su__cell--conflict.su__cell--selected {
+  --key-rise: 14;
+  --key-cap: var(--games-su-sel);
+  --key-skirt: color-mix(in srgb, var(--games-su-sel) 55%, #fff);
+  --key-glow: color-mix(in srgb, var(--games-su-sel) 80%, transparent);
+  box-shadow: var(--key-shadow);
+  z-index: 1;
+}
+
+.games-surface .su__val,
+.games-surface .su__notes {
+  position: relative;
+  z-index: 1;
+}
+
+.games-surface .su__cell:focus-visible {
+  outline-offset: calc(5 * var(--key-u));
+}
+
+/* ----- Sudoku digit pad: the same keys, on a plate of their own that leans with the board ----- */
+
+/*
+ * Height budget of the wide layout: the pad is as tall as the board (402px at the smallest board), and
+ * nine keys must keep at least 36px each. The keys therefore have no vertical margin: the 6px gap
+ * leaves room for a key's wall below it, and the plate's 9px padding for the lifted face and rim of the
+ * first key. Nine keys come out at about 37px; a taller key or a larger gap needs a taller board.
+ */
+.games-surface .su__pad {
+  gap: 6px;
+  padding: 9px 8px;
+  border: 1px solid var(--games-plate-rim);
+  border-radius: 18px;
+}
+
+.games-surface .su__key {
+  /* Fixed, not a share of the key: pad keys range from about 37px to 56px tall and keep one wall height. */
+  --key-u: 0.55px;
+  --key-rise: 7;
+  --key-h: calc(var(--key-rise) * var(--key-u));
+  --key-s: 2px;
+  --key-cap: color-mix(in srgb, var(--panel) calc(96% - var(--games-face-lift)), #fff);
+  --key-edge: var(--games-edge);
+  --key-skirt: color-mix(in srgb, var(--key-cap) 70%, var(--key-edge));
+  --key-wall-hi: color-mix(in srgb, var(--key-cap) 54%, var(--key-edge));
+  --key-wall-lo: color-mix(in srgb, var(--key-cap) 36%, var(--key-edge));
+  --key-glow: transparent;
+  --key-shadow:
+    0 0 0 var(--key-s) var(--key-skirt),
+    -1px -1px 0 var(--key-s) var(--games-cap-rim),
+    0 calc(var(--key-h) * 0.5) 0 var(--key-s) var(--key-wall-hi),
+    0 var(--key-h) 0 var(--key-s) var(--key-wall-lo),
+    1px calc(var(--key-h) + 2px) 3px var(--key-s) rgba(0, 0, 0, 0.6),
+    calc(var(--key-h) + 2px) calc(var(--key-h) * 1.5 + 4px) 8px 0 rgba(0, 0, 0, 0.35),
+    inset 1px 1px 0 0 var(--games-cap-hi),
+    inset -1px -1px 0 0 var(--games-cap-lo),
+    inset 3px 4px 7px -4px var(--games-cap-glint),
+    inset -3px -4px 8px -4px var(--games-cap-shade);
+  margin: 0 2px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--key-cap);
+  box-shadow: var(--key-shadow);
+  translate: 0 calc(var(--key-h) * -1);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  transition:
+    translate 0.16s var(--games-ease),
+    box-shadow 0.16s var(--games-ease),
+    background-color 0.15s ease;
+}
+
+.games-surface .su__key:hover:not(:disabled) {
+  --key-rise: 9;
+  border-color: transparent;
+  background: var(--key-cap);
+}
+
+.games-surface .su__key:active:not(:disabled) {
+  --key-rise: 2;
+  transform: none;
+}
+
+@keyframes games-stage-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The board comes up from the table: it turns in, scales up and settles. */
+@keyframes games-stage-enter {
+  from {
+    rotate: 1 0.7 0 -46deg;
+    scale: 0.86;
+    translate: 0 36px;
+  }
+  to {
+    rotate: 1 0.7 0 0deg;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes games-stage-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+/*
+ * Forced colours (Windows high contrast): backgrounds become the system canvas and box-shadows are
+ * dropped, so a key drawn by its face colour and shadows disappears. A system-colour border gives every
+ * key its outline back, and the states that were told apart by colour get the highlight colour.
+ */
+@media (forced-colors: active) {
+  .games-surface .su__cell,
+  .games-surface .pw__cell:not([data-open])::before {
+    border: 1px solid CanvasText;
+  }
+
+  .games-surface .su__cell--selected,
+  .games-surface .pw__cell[data-on-path]::before {
+    border: 3px solid Highlight;
+  }
+
+  .games-surface .pw__cell[data-rejected]::after {
+    border: 3px solid Highlight;
+  }
+
+  .games-surface .su__key {
+    border: 1px solid ButtonText;
+  }
+
+  .games-surface .su__key:disabled {
+    border-color: GrayText;
   }
 }
 
