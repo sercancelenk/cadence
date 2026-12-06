@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeData, type AppData } from '../../model';
-import { PersistBlockedError } from '../../lib/pendingSaveFlush';
+import { PersistBlockedError, PersistWriteError } from '../../lib/pendingSaveFlush';
 
 const TS = '2026-06-01T12:00:00.000Z';
 const note = (id: string, title: string) => ({ id, title, body: '', createdAt: TS, updatedAt: TS });
@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   exportZip: vi.fn(),
   openFile: vi.fn(),
   unreadable: { current: false },
+  blocked: { current: false },
 }));
 vi.mock('../ui/Toast', () => ({ useToast: () => h.toast }));
 vi.mock('../../AccountContext', () => ({ useAccount: () => ({ user: { id: 'u1' } }) }));
@@ -25,6 +26,7 @@ vi.mock('../../AppDataContext', () => ({
     importWorkspace: h.importWorkspace,
     getLatestSnapshot: () => h.latest.current,
     isWorkspaceUnreadable: () => h.unreadable.current,
+    isPersistBlocked: () => h.blocked.current,
   }),
 }));
 vi.mock('../../lib/syncApplyGuard', () => ({ prepareForRemoteApply: async () => undefined }));
@@ -122,6 +124,27 @@ describe('importing on the desktop app', () => {
     expect(h.toast.showSuccess).toHaveBeenCalledWith('Backup imported', expect.stringMatching(/1 note.*1 image restored/s));
     expect(onReplaced).not.toHaveBeenCalled();
     expect(result.current.dialog).toBeNull();
+  });
+
+  it('adds: leaves out locked notes under a different Notes passphrase and says how to get them', async () => {
+    const lockA = { saltB64: 'salt-a', verifierIvB64: 'iv-a', verifierCipherB64: 'v-a' };
+    const lockB = { saltB64: 'salt-b', verifierIvB64: 'iv-b', verifierCipherB64: 'v-b' };
+    const locked = (id: string) => ({ ...note(id, id), locked: true, cipher: { ivB64: 'iv', cipherB64: `c-${id}` } });
+    h.latest.current = normalizeData({ notes: [note('mine', 'Mine'), locked('mine-locked')], notesLock: lockA });
+    const workspace = JSON.parse(JSON.stringify(normalizeData({ notes: [note('theirs', 'Theirs'), locked('theirs-locked')], notesLock: lockB })));
+    cad.backupArchiveOpen!.mockResolvedValue(openedOk({ workspace }));
+    const { result } = setup();
+    await act(() => result.current.startImport());
+    await act(() => result.current.confirmImport('merge'));
+
+    const sent = cad.backupArchiveApply!.mock.calls[0]![0] as { workspace: AppData };
+    expect(sent.workspace.notes.map((n) => n.id)).toEqual(['mine', 'mine-locked', 'theirs']);
+    expect(sent.workspace.notesLock).toEqual(lockA);
+    expect(h.toast.showSuccess).not.toHaveBeenCalled();
+    expect(h.toast.showWarning).toHaveBeenCalledWith(
+      'Backup imported, some locked notes left out',
+      expect.stringMatching(/1 locked note was not added.*unlock it on the other device and export again, or choose Replace/s),
+    );
   });
 
   it('replaces: applies the backup as it is, keeps this device\'s AI key, and checks the Notes recovery', async () => {
@@ -460,5 +483,121 @@ describe('in a browser', () => {
     await act(() => result.current.startImport(new File(['x'], 'notes.txt')));
     expect(h.toast.showError).toHaveBeenCalledWith('Import failed', 'Choose a .zip backup or a .json workspace file.');
     expect(result.current.dialog).toBeNull();
+  });
+});
+
+describe('in a browser, when this browser cannot be written', () => {
+  beforeEach(() => {
+    window.cadence = undefined;
+    h.exportZip.mockReset();
+    h.openFile.mockReset();
+    h.importWorkspace.mockClear();
+  });
+  afterEach(() => {
+    h.blocked.current = false;
+  });
+
+  it.each([
+    ['storage is full', new PersistWriteError("This browser's storage for Cadence is full.")],
+    ['another tab saved first', new PersistBlockedError()],
+  ])('still exports the workspace in memory when %s, and says the browser copy is behind', async (_why, err) => {
+    h.flush.mockRejectedValue(err);
+    h.exportZip.mockResolvedValue({ filename: 'b.zip', attachmentCount: 0, attachmentMissing: 0 });
+    const { result } = setup();
+    await act(() => result.current.exportBackup());
+    expect(h.exportZip).toHaveBeenCalledWith('u1', h.latest.current);
+    expect(h.toast.showError).not.toHaveBeenCalled();
+    expect(h.toast.showSuccess).not.toHaveBeenCalled();
+    expect(h.toast.showWarning).toHaveBeenCalledWith(
+      'Backup saved, but not in this browser',
+      expect.stringMatching(/file has your latest changes; this browser's copy does not have them yet/),
+    );
+  });
+
+  it('says the browser copy is behind when the tab was already blocked (the flush then returns quietly)', async () => {
+    h.blocked.current = true;
+    h.exportZip.mockResolvedValue({ filename: 'b.zip', attachmentCount: 0, attachmentMissing: 0 });
+    const { result } = setup();
+    await act(() => result.current.exportBackup());
+    expect(h.exportZip).toHaveBeenCalledWith('u1', h.latest.current);
+    expect(h.toast.showSuccess).not.toHaveBeenCalled();
+    expect(h.toast.showWarning).toHaveBeenCalledWith('Backup saved, but not in this browser', expect.any(String));
+  });
+
+  it('does not export when the flush was cancelled because the workspace is being replaced', async () => {
+    h.flush.mockRejectedValue(new Error('Your latest changes were not saved because the workspace was replaced first.'));
+    const { result } = setup();
+    await act(() => result.current.exportBackup());
+    expect(h.exportZip).not.toHaveBeenCalled();
+    expect(h.toast.showError).toHaveBeenCalledWith('Export failed', expect.stringMatching(/replaced first/));
+  });
+
+  it('still refuses to import when the latest edits could not be saved', async () => {
+    h.flush.mockRejectedValue(new Error('full'));
+    h.openFile.mockResolvedValue({ ok: false, error: 'never reached' });
+    const { result } = setup();
+    await act(() => result.current.startImport(new File(['x'], 'b.zip')));
+    expect(h.openFile).not.toHaveBeenCalled();
+    expect(h.toast.showError).toHaveBeenCalledWith('Import failed', expect.stringMatching(/could not be saved/));
+  });
+
+  it('does not add a backup to a workspace that could not be read', async () => {
+    h.unreadable.current = true;
+    h.openFile.mockResolvedValue({
+      ok: true,
+      workspace: normalizeData({ notes: [note('theirs', 'Theirs')] }),
+      preview: { fileName: 'b.zip', kind: 'zip', counts: null, images: 0, imagesSkippedAtExport: 0, historyNotes: 0, historyVersions: 0 },
+      apply: async (w: AppData, imp: (x: AppData) => Promise<{ ok: true }>) => {
+        await imp(w);
+        return { ok: true as const, attachmentsImported: 0, attachmentsSkipped: 0 };
+      },
+    });
+    const { result } = setup();
+    await act(() => result.current.startImport(new File(['x'], 'b.zip')));
+    await act(() => result.current.confirmImport('merge'));
+    expect(h.importWorkspace).not.toHaveBeenCalled();
+    expect(h.toast.showError).toHaveBeenCalledWith('Import failed', expect.stringMatching(/could not be read.*Nothing was changed/s));
+  });
+});
+
+describe('on the desktop app, a failed save before export', () => {
+  it('still stops the export, as before', async () => {
+    h.flush.mockRejectedValue(new Error('disk full'));
+    const { result } = setup();
+    await act(() => result.current.exportBackup());
+    expect(cad.backupArchiveExport).not.toHaveBeenCalled();
+    expect(h.toast.showError).toHaveBeenCalledWith('Export failed', expect.stringMatching(/could not be saved/));
+  });
+});
+
+describe('the last-backup stamp in a browser', () => {
+  const KEY = 'cadence.web.lastExportAt.v1:u1';
+  beforeEach(() => {
+    window.cadence = undefined;
+    window.localStorage.removeItem(KEY);
+  });
+
+  it('is written when the backup file was made', async () => {
+    h.exportZip.mockResolvedValue({ filename: 'b.zip', attachmentCount: 0, attachmentMissing: 0 });
+    const { result } = setup();
+    await act(() => result.current.exportBackup());
+    expect(h.toast.showSuccess).toHaveBeenCalledWith('Backup saved', expect.any(String));
+    expect(Date.parse(window.localStorage.getItem(KEY) ?? '')).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it('is not written when the export failed', async () => {
+    h.exportZip.mockRejectedValue(new Error('zip failed'));
+    const { result } = setup();
+    await act(() => result.current.exportBackup());
+    expect(h.toast.showError).toHaveBeenCalledWith('Export failed', 'zip failed');
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('is not written by the desktop app', async () => {
+    window.cadence = cad as unknown as typeof window.cadence;
+    cad.backupArchiveExport = vi.fn(async () => ({ ok: true, path: '/x/b.zip', attachmentCount: 0 }));
+    const { result } = setup();
+    await act(() => result.current.exportBackup());
+    expect(window.localStorage.getItem(KEY)).toBeNull();
   });
 });

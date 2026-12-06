@@ -1,6 +1,27 @@
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import guideMd from '../../docs/USER-GUIDE.md?raw';
+import { isElectronApp } from '../lib/runtime';
+import { README_URL, webGuideHref } from '../lib/webEdition';
+
+/** The guide links the README relatively (`../README.md`); the web app does not serve it, so point at GitHub. */
+const WEB_LINKS: Components = {
+  a: ({ href, children, node: _node, ...rest }) => {
+    const target = webGuideHref(href);
+    if (target && target.startsWith(README_URL)) {
+      return (
+        <a {...rest} href={target} target="_blank" rel="noopener noreferrer">
+          {children}
+        </a>
+      );
+    }
+    return (
+      <a {...rest} href={href}>
+        {children}
+      </a>
+    );
+  },
+};
 
 /** In-app user guide — same content as docs/USER-GUIDE.md (single source of truth). */
 export function UserGuidePage() {
@@ -13,7 +34,9 @@ export function UserGuidePage() {
         </p>
       </header>
       <article className="guide-page__body markdown-body">
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>{guideMd}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={isElectronApp() ? undefined : WEB_LINKS}>
+          {guideMd}
+        </ReactMarkdown>
       </article>
     </div>
   );

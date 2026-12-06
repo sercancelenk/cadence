@@ -206,6 +206,17 @@ describe('Layout save failure banner', () => {
     expect(banner()).not.toBeNull();
   });
 
+  it('names a full browser storage in plain words, without a reason code', () => {
+    persist.lastSaveError = {
+      reason: 'storage-full',
+      error: "This browser's storage for Cadence is full. Your latest changes are not saved here yet. Export a backup now, then free space.",
+    };
+    mount();
+    expect(banner()?.textContent).toMatch(/Browser storage is full/);
+    expect(banner()?.textContent).toMatch(/Export a backup now, then free space/);
+    expect(banner()?.textContent).not.toMatch(/reason:|Autosave failed/);
+  });
+
   it('is absent while saves succeed', () => {
     mount();
     expect(banner()).toBeNull();

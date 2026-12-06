@@ -34,10 +34,22 @@
  *      deleted item — that is the documented, accepted trade-off of an
  *      append-only transfer.
  *   5. SINGLETONS ARE LOCAL. Workspace-level config (`profile`, `aiSettings`,
- *      `notesLock`, `utilityDocument`, …, `lastTeamId`) is NEVER taken from the
+ *      `notesLock`, `utilityDocument`, …, `lastTeamId`) is NEVER replaced by the
  *      remote — overwriting it could change the active team or, worse, swap a
  *      notes passphrase verifier and lock the user out. Only list collections
- *      are appended to.
+ *      are appended to, with one narrow exception for `notesLock` (rule 6).
+ *   6. LOCKED NOTES TRAVEL WITH THEIR LOCK. A locked note can only be opened
+ *      with the `notesLock` (salt + verifier) it was encrypted under.
+ *      - Local has NO lock and at least one incoming locked note is appended:
+ *        the incoming `notesLock` is adopted. Nobody can be locked out, because
+ *        there was no local lock to lose.
+ *      - Local HAS a lock: it is never replaced. Incoming locked notes are
+ *        appended only when the incoming lock is the same lock (same salt and
+ *        verifier). Otherwise they are NOT appended (they could never be opened
+ *        here) and `summary.skippedLockedNotes` counts them; links to them are
+ *        not appended either. Everything else merges as usual.
+ *      Local data is never touched in either case. The adopted lock survives
+ *      `normalizeData`'s orphan-lock cleanup because a locked note came with it.
  *
  * The result is a structural union. The caller is expected to feed it to
  * `replaceAll`, which runs `normalizeData` to re-assert model invariants
@@ -52,6 +64,7 @@ import type {
   Note,
   NoteGroup,
   NoteTodoLink,
+  NotesLock,
   Person,
   Team,
   TodoGroup,
@@ -71,6 +84,11 @@ export interface MergeAppendSummary {
   notifiedReminderIds: number;
   /** Sum of every appended entity — the single number to show the user. */
   total: number;
+  /**
+   * Incoming locked notes NOT appended because this device already has a
+   * different Notes passphrase lock (rule 6). Not part of `total`.
+   */
+  skippedLockedNotes: number;
 }
 
 export interface MergeAppendResult {
@@ -84,13 +102,12 @@ const SEP = '\u0000';
  * Stable content fingerprint for a note. Excludes volatile/identity fields
  * (`id`, timestamps, sort order, pin state) so the SAME note that lives on
  * two devices dedupes even when the ids diverged. Locked notes have no
- * plaintext to hash, so we fall back to the canonical locked-body signature,
- * then the ciphertext.
+ * plaintext to hash, so they compare by ciphertext only. The in-memory
+ * `lockedBodySignature` is deliberately ignored: a file copy never carries it,
+ * so mixing the two keys would let the same note slip through as a duplicate.
  */
 function noteSignature(n: Note): string {
-  const body = n.locked
-    ? (n.lockedBodySignature ?? n.cipher?.cipherB64 ?? '')
-    : (n.bodyPlainText ?? n.body ?? '');
+  const body = n.locked ? (n.cipher?.cipherB64 ?? '') : (n.bodyPlainText ?? n.body ?? '');
   return ['note', (n.title ?? '').trim(), n.locked ? '1' : '0', body.trim()].join(SEP);
 }
 
@@ -143,6 +160,15 @@ function appendMissing<T>(
   return { merged, added };
 }
 
+/** Same lock = same master-key salt and the same verifier; the recovery envelope may differ. */
+function sameNotesLock(a: NotesLock, b: NotesLock): boolean {
+  return (
+    a.saltB64 === b.saltB64 &&
+    a.verifierIvB64 === b.verifierIvB64 &&
+    a.verifierCipherB64 === b.verifierCipherB64
+  );
+}
+
 /** Union two id-less string lists (e.g. `notifiedReminderIds`) additively. */
 function appendMissingStrings(
   local: readonly string[],
@@ -172,7 +198,26 @@ function appendMissingStrings(
 export function mergeAppendWorkspace(local: AppData, remote: AppData): MergeAppendResult {
   const idOf = (x: { id: string }): string => x.id;
 
-  const notes = appendMissing<Note>(local.notes ?? [], remote.notes ?? [], idOf, noteSignature);
+  const localNotes = local.notes ?? [];
+  const notesAll = appendMissing<Note>(localNotes, remote.notes ?? [], idOf, noteSignature);
+  const appendedNotes = notesAll.merged.slice(localNotes.length);
+  const appendedLocked = appendedNotes.some((n) => n.locked);
+  // Rule 6: with a local lock, incoming locked notes come only if they share it.
+  const rejectIncomingLocked =
+    local.notesLock !== undefined &&
+    appendedLocked &&
+    (remote.notesLock === undefined || !sameNotesLock(local.notesLock, remote.notesLock));
+  const skippedNoteIds = new Set(
+    rejectIncomingLocked ? appendedNotes.filter((n) => n.locked).map((n) => n.id) : [],
+  );
+  const notes = rejectIncomingLocked
+    ? {
+        merged: [...localNotes, ...appendedNotes.filter((n) => !skippedNoteIds.has(n.id))],
+        added: notesAll.added - skippedNoteIds.size,
+      }
+    : notesAll;
+  const adoptRemoteLock =
+    local.notesLock === undefined && remote.notesLock !== undefined && appendedLocked;
   const noteGroups = appendMissing<NoteGroup>(local.noteGroups ?? [], remote.noteGroups ?? [], idOf);
   const todoItems = appendMissing<TodoItem>(
     local.todoItems ?? [],
@@ -192,7 +237,7 @@ export function mergeAppendWorkspace(local: AppData, remote: AppData): MergeAppe
   // re-import the same pair after independently-created link rows.
   const noteTodoLinks = appendMissing<NoteTodoLink>(
     local.noteTodoLinks ?? [],
-    remote.noteTodoLinks ?? [],
+    (remote.noteTodoLinks ?? []).filter((l) => !skippedNoteIds.has(l.noteId)),
     (l) => `${l.noteId}\0${l.todoId}`,
   );
 
@@ -216,13 +261,16 @@ export function mergeAppendWorkspace(local: AppData, remote: AppData): MergeAppe
       people.added +
       teams.added +
       notified.added,
+    skippedLockedNotes: skippedNoteIds.size,
   };
 
   // Singletons (profile, aiSettings, notesLock, utility*, lastTeamId, version)
   // are taken from LOCAL via the spread — the remote copies are intentionally
   // discarded so an import can never change this device's config or lock it.
+  // The only exception is adopting a lock where there was none (rule 6).
   const data: AppData = {
     ...local,
+    ...(adoptRemoteLock ? { notesLock: remote.notesLock } : {}),
     teams: teams.merged,
     people: people.merged,
     items: items.merged,
@@ -239,7 +287,10 @@ export function mergeAppendWorkspace(local: AppData, remote: AppData): MergeAppe
 
 /** Compact one-line description for toasts / logs ("Added 3 notes, 2 to-dos"). */
 export function describeMergeSummary(summary: MergeAppendSummary): string {
-  if (summary.total === 0) return 'Already up to date — nothing new to import.';
+  const skipped = describeSkippedLockedNotes(summary.skippedLockedNotes);
+  if (summary.total === 0) {
+    return skipped ? `Nothing else to import. ${skipped}` : 'Already up to date — nothing new to import.';
+  }
   const parts: string[] = [];
   const push = (n: number, singular: string, plural: string): void => {
     if (n > 0) parts.push(`${n} ${n === 1 ? singular : plural}`);
@@ -251,5 +302,20 @@ export function describeMergeSummary(summary: MergeAppendSummary): string {
   push(summary.noteGroups + summary.todoGroups, 'list', 'lists');
   push(summary.people, 'person', 'people');
   push(summary.teams, 'team', 'teams');
-  return `Imported ${parts.join(', ')}.`;
+  const lead = `Imported ${parts.join(', ')}.`;
+  return skipped ? `${lead} ${skipped}` : lead;
+}
+
+function describeSkippedLockedNotes(n: number): string {
+  if (n <= 0) return '';
+  if (n === 1) {
+    return (
+      '1 locked note was not added: it uses a different Notes passphrase than this device, so it could not be opened here. ' +
+      'To bring it over, unlock it on the other device and export again, or choose Replace.'
+    );
+  }
+  return (
+    `${n} locked notes were not added: they use a different Notes passphrase than this device, so they could not be opened here. ` +
+    'To bring them over, unlock them on the other device and export again, or choose Replace.'
+  );
 }

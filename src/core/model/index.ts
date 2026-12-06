@@ -1337,7 +1337,25 @@ function ensureNoteDomain(data: AppData): AppData {
  * Disk/sync snapshot. Omits unused note-list fields so workspaces created
  * before grouping stay byte-compatible until the user opts in.
  */
-export function compactAppDataForPersist(data: AppData): Record<string, unknown> {
+/**
+ * `lockedBodySignature` is derived from a locked note's plaintext: it is memory-only and never
+ * serialized (owner decision 2026-12-06). Every disk and backup exit goes through
+ * `compactAppDataForPersist`, which calls this; exits that send the plain model (sync push) call it directly.
+ */
+export function withoutLockedBodySignatures(data: AppData): AppData {
+  if (!(data.notes ?? []).some((n) => n.lockedBodySignature !== undefined)) return data;
+  return {
+    ...data,
+    notes: data.notes.map((n) => {
+      if (n.lockedBodySignature === undefined) return n;
+      const { lockedBodySignature: _plain, ...rest } = n;
+      return rest;
+    }),
+  };
+}
+
+export function compactAppDataForPersist(input: AppData): Record<string, unknown> {
+  const data = withoutLockedBodySignatures(input);
   const notes = data.notes.map((n) => {
     if (n.groupId) return n;
     const { groupId: _drop, ...rest } = n;
@@ -1760,10 +1778,9 @@ function parseNotes(raw: unknown): Note[] {
       attachmentRefs: locked && Array.isArray(o.attachmentRefs)
         ? o.attachmentRefs.filter((id): id is string => typeof id === 'string' && !!id.trim())
         : undefined,
-      lockedBodySignature:
-        locked && typeof o.lockedBodySignature === 'string' && o.lockedBodySignature
-          ? o.lockedBodySignature
-          : undefined,
+      // A stored value is a plaintext copy of the locked body (older builds wrote it): never carried on.
+      // The key stays (as undefined) so `withExtras` does not re-add the raw value as an unknown key.
+      lockedBodySignature: undefined,
       pinned: !!o.pinned,
       sortOrder: typeof o.sortOrder === 'number' ? o.sortOrder : undefined,
       lastOpenedAt: typeof o.lastOpenedAt === 'string' ? o.lastOpenedAt : undefined,

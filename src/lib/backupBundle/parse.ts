@@ -114,5 +114,18 @@ export function parseBundleEntries(files: Record<string, Uint8Array>): ParsedBac
     attachments.set(id, bytes);
   }
 
-  return { workspaceRaw, manifest, attachments };
+  // Counted the way the desktop preview counts them (electron/backupArchive.cjs historyEntry):
+  // one folder per note, revisions are every file but index.json.
+  const historyPrefix = root + 'note-history/';
+  const historyNotes = new Set<string>();
+  let revisions = 0;
+  for (const path of Object.keys(normalized)) {
+    if (!path.startsWith(historyPrefix)) continue;
+    const parts = path.slice(historyPrefix.length).split('/');
+    if (parts.length !== 2 || !parts[0] || !parts[1].endsWith('.json')) continue;
+    historyNotes.add(parts[0]);
+    if (parts[1] !== 'index.json') revisions += 1;
+  }
+
+  return { workspaceRaw, manifest, attachments, history: { notes: historyNotes.size, revisions } };
 }

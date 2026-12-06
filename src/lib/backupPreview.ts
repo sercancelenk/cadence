@@ -11,6 +11,8 @@ export type BackupPreview = {
   imagesSkippedAtExport: number;
   historyNotes: number;
   historyVersions: number;
+  /** False when the import runs in the browser, which keeps workspace and images but not note history. */
+  historyImported?: boolean;
 };
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -28,8 +30,12 @@ export function previewFromOpenResult(r: BackupArchiveOpenResult): BackupPreview
   };
 }
 
-/** One line per kind of content. A kind that is absent says so, because "No version history" is information. */
+/**
+ * One line per kind of content. A kind that is absent says so, because "No version history" is information.
+ * A browser import (`historyImported: false`) says that history in the file stays in the file.
+ */
 export function describeBackupContents(p: BackupPreview): string[] {
+  const historyImported = p.historyImported !== false;
   const lines: string[] = [];
   if (!p.counts) {
     lines.push('Notes and tasks');
@@ -42,10 +48,13 @@ export function describeBackupContents(p: BackupPreview): string[] {
     lines.push(parts.join(', '));
   }
   lines.push(p.images > 0 ? count(p.images, 'image', 'images') : 'No images');
+  const history = `Version history for ${count(p.historyNotes, 'note', 'notes')} (${count(p.historyVersions, 'version', 'versions')})`;
   lines.push(
-    p.historyNotes > 0
-      ? `Version history for ${count(p.historyNotes, 'note', 'notes')} (${count(p.historyVersions, 'version', 'versions')})`
-      : 'No version history',
+    p.historyNotes === 0
+      ? 'No version history'
+      : historyImported
+        ? history
+        : `${history}: not imported in the browser, the backup file keeps it`,
   );
   return lines;
 }

@@ -1,12 +1,15 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useId, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { AuthLocalFirstNotice } from '../components/AuthLocalFirstNotice';
+import { AuthBrandHeader } from '../components/AuthBrandHeader';
+import { usePageTitle } from '../components/pageTitle';
 import { Button } from '../components/ui/Button';
 import { useAccount } from '../providers/AccountContext';
 import { RECOVERY_CODE_COUNT, normalizeRecoveryCodes, splitPastedRecoveryCodes } from '../lib/accountRecovery';
 
 export function RecoverAccountPage() {
   const { user, loading, recoverWithCodes } = useAccount();
+  usePageTitle('Recover account');
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -14,6 +17,7 @@ export function RecoverAccountPage() {
   const [newPassword, setNewPassword] = useState('');
   const [newPassword2, setNewPassword2] = useState('');
   const [showPwd, setShowPwd] = useState(false);
+  const pwdId = useId();
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [pasted, setPasted] = useState(false);
@@ -32,6 +36,7 @@ export function RecoverAccountPage() {
 
   return (
     <div className="auth-screen">
+      <AuthBrandHeader />
       <div className="auth-card auth-card--wide">
         <h1 className="auth-card__title">Recover account</h1>
         <AuthLocalFirstNotice variant="recover" />
@@ -118,14 +123,21 @@ export function RecoverAccountPage() {
               </label>
             ))}
           </fieldset>
-          <label className="field">
+          {/* Not a wrapping <label>: the Show button inside it would take the label's name from the input. */}
+          <div className="field">
             <span>
-              New password
-              <button type="button" className="auth-link auth-link--inline" onClick={() => setShowPwd((v) => !v)}>
+              <label htmlFor={pwdId}>New password</label>
+              <button
+                type="button"
+                className="auth-link auth-link--inline"
+                aria-controls={pwdId}
+                onClick={() => setShowPwd((v) => !v)}
+              >
                 {showPwd ? 'Hide' : 'Show'}
               </button>
             </span>
             <input
+              id={pwdId}
               className="input"
               type={showPwd ? 'text' : 'password'}
               autoComplete="new-password"
@@ -133,7 +145,7 @@ export function RecoverAccountPage() {
               onChange={(e) => setNewPassword(e.target.value)}
               required
             />
-          </label>
+          </div>
           <label className="field">
             <span>Confirm new password</span>
             <input

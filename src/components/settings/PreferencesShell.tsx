@@ -13,6 +13,8 @@ export type PreferencesCategoryPanel = {
   id: SettingsCategoryId;
   /** When false, the category is hidden from the nav (e.g. empty integrations). */
   visible?: boolean;
+  /** Replaces the category's default description (e.g. browser wording in the web build). */
+  description?: string;
   content: ReactNode;
 };
 
@@ -116,7 +118,9 @@ export function PreferencesShell({
                     onClick={() => selectCategory(cat.id)}
                   >
                     <span className="preferences-shell__nav-label">{cat.label}</span>
-                    <span className="preferences-shell__nav-hint muted">{cat.description}</span>
+                    <span className="preferences-shell__nav-hint muted">
+                      {panelById.get(cat.id)?.description ?? cat.description}
+                    </span>
                   </button>
                 );
               })
@@ -135,7 +139,7 @@ export function PreferencesShell({
             <h2 id="preferences-detail-title" className="preferences-shell__detail-title">
               {activeDef.label}
             </h2>
-            <p className="preferences-shell__detail-desc muted">{activeDef.description}</p>
+            <p className="preferences-shell__detail-desc muted">{activePanel?.description ?? activeDef.description}</p>
           </header>
           <div className="preferences-shell__detail-body">
             {activePanel?.content ?? (

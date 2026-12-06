@@ -126,6 +126,7 @@
 }
 .welcome-tour__preset {
   appearance: none;
+  font-family: inherit;
   background: var(--surface);
   border: 1.5px solid var(--border);
   border-radius: 10px;

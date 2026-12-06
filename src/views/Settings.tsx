@@ -33,6 +33,7 @@ import { useBackupTransfer } from '../components/settings/useBackupTransfer';
 import { AppearanceSettingsSection } from '../components/settings/AppearanceSettingsSection';
 import { PreferencesShell } from '../components/settings/PreferencesShell';
 import { SaveDiagnosticsSection } from '../components/settings/SaveDiagnosticsSection';
+import { DesktopOnlyNote, WebBackupStatus, WebStorageDurability, WebVersionCard } from '../components/settings/WebEdition';
 import { BackupRetentionSettings } from '../components/settings/BackupRetentionSettings';
 import { BACKUP_RETENTION_CHANGED_EVENT, snapshotSafetyNetText } from '../lib/backupRetentionText';
 import { RecoveryCodesPanel } from '../components/RecoveryCodesPanel';
@@ -52,8 +53,9 @@ import {
 } from '../lib/features';
 import type { ReminderSyncStatus } from '../lib/reminderDelivery/types';
 import { supportsPwaOsSchedule } from '../lib/reminderDelivery/capabilities';
+import { WebNotificationPermission } from '../components/settings/WebNotificationPermission';
 
-function RemindersSettingsSection() {
+export function RemindersSettingsSection() {
   const toast = useToast();
   const [status, setStatus] = useState<ReminderSyncStatus | null>(null);
   const aliveRef = useRef(true);
@@ -106,8 +108,8 @@ function RemindersSettingsSection() {
   return (
     <>
       <p className="muted">
-        On a to-do, open the calendar control, pick a time, and leave &quot;Remind me&quot; on. Cadence schedules a
-        desktop notification for that slot.
+        On a to-do, open the calendar control, pick a time, and leave &quot;Remind me&quot; on. Cadence{' '}
+        {isElectron ? 'schedules a desktop notification' : 'shows a browser notification'} for that slot.
       </p>
       {isElectron && status?.platform === 'darwin' ? (
         <p className="muted" style={{ marginTop: 8 }}>
@@ -182,6 +184,8 @@ function RemindersSettingsSection() {
             Request notification permission
           </Button>
         </div>
+      ) : !isElectronApp() ? (
+        <WebNotificationPermission />
       ) : null}
     </>
   );
@@ -382,7 +386,11 @@ export function Settings() {
   return (
     <PreferencesShell
       title="Settings"
-      lead="Preferences for this device — appearance, security, backups, and integrations. Your notes stay in your workspace file; look-and-feel stays local."
+      lead={
+        isElectron
+          ? 'Preferences for this device — appearance, security, backups, and integrations. Your notes stay in your workspace file; look-and-feel stays local.'
+          : 'Preferences for this browser — appearance, account, backups, and integrations. Your workspace is stored in this browser; look-and-feel stays local.'
+      }
       panels={[
         {
           id: 'appearance',
@@ -514,6 +522,7 @@ export function Settings() {
         },
         {
           id: 'data',
+          description: isElectron ? undefined : 'Export, import, and browser storage.',
           content: (
             <>
               <BackupsRecoverySection
@@ -529,6 +538,14 @@ export function Settings() {
                 onExportJson={() => void exportJson()}
                 onExportFolder={() => void exportFullBundle()}
                 onImportFolder={() => void importFullBundle()}
+                webStatus={
+                  isElectron ? undefined : (
+                    <WebBackupStatus
+                      userId={user?.id}
+                      workspaceEmpty={data.notes.length + data.todoItems.length + data.items.length === 0}
+                    />
+                  )
+                }
                 fileInput={
                   <input
                     ref={fileRef}
@@ -556,11 +573,13 @@ export function Settings() {
               ) : null}
               <StorageCacheSection />
               <SaveDiagnosticsSection />
+              {isElectron ? null : <DesktopOnlyNote />}
             </>
           ),
         },
         {
           id: 'integrations',
+          description: isElectron ? undefined : 'AI assistant and browser reminders.',
           content: (
             <>
               {features.ai ? <AISettingsSection /> : null}
@@ -572,6 +591,7 @@ export function Settings() {
         },
         {
           id: 'about',
+          description: isElectron ? undefined : 'App profile, version, privacy, and the user guide.',
           content: (
             <>
               <AppProfileSection
@@ -580,14 +600,18 @@ export function Settings() {
                 source={source}
                 setPreset={setPreset}
               />
-              <CollapsibleCard
-                id="version"
-                title="Application version"
-                defaultOpen={false}
-                badge={formatAppVersion(appVersion).label}
-              >
-                <AppVersionDetails appVersion={appVersion} schemaVersion={data.version} />
-              </CollapsibleCard>
+              {isElectron ? (
+                <CollapsibleCard
+                  id="version"
+                  title="Application version"
+                  defaultOpen={false}
+                  badge={formatAppVersion(appVersion).label}
+                >
+                  <AppVersionDetails appVersion={appVersion} schemaVersion={data.version} />
+                </CollapsibleCard>
+              ) : (
+                <WebVersionCard schemaVersion={data.version} />
+              )}
               <CollapsibleCard id="user-guide" title="User guide" defaultOpen={false}>
                 <p className="muted">
                   Step-by-step help for daily use, backups, recovery codes, and moving data between devices. Nothing leaves
@@ -604,7 +628,7 @@ export function Settings() {
                   </Button>
                 </div>
               </CollapsibleCard>
-              {features.updateCheck ? (
+              {features.updateCheck && isElectron ? (
                 <>
                   <CollapsibleCard
                     id="updates"
@@ -1020,6 +1044,7 @@ export function BackupsRecoverySection({
   onExportFolder,
   onImportFolder,
   fileInput,
+  webStatus,
 }: {
   canExport: boolean;
   importBusy?: boolean;
@@ -1030,6 +1055,8 @@ export function BackupsRecoverySection({
   onExportFolder: () => void;
   onImportFolder: () => void;
   fileInput: ReactNode;
+  /** Web build only: last-backup line and where the data lives. */
+  webStatus?: ReactNode;
 }) {
   const { confirm } = useConfirm();
   const toast = useToast();
@@ -1210,10 +1237,11 @@ export function BackupsRecoverySection({
               ) : (
                 <>
                   One file with your <strong>notes, tasks, settings and images</strong>. Use it as a safety copy or to move
-                  to another device. Note version history is only kept in the desktop app.
+                  to another device.
                 </>
               )}
             </p>
+            {isElectron ? null : webStatus}
             <div className="backup-platform__actions">
               <Button
                 type="button"
@@ -1642,7 +1670,9 @@ function StorageCacheSection() {
       badge={stats && stats.ok ? formatBytes(stats.totalBytes) : undefined}
     >
       <p className="muted small" style={{ marginBottom: 12 }}>
-        Workspace size by area, plus disk usage on desktop. Cache buttons never touch your tasks, notes, or backups.
+        {isElectron
+          ? 'Workspace size by area, plus disk usage on desktop. Cache buttons never touch your tasks, notes, or backups.'
+          : 'Workspace size by area, and how this browser keeps it. Reloading web assets never touches your tasks or notes.'}
       </p>
 
       <div style={{ marginBottom: 16 }}>
@@ -1701,9 +1731,10 @@ function StorageCacheSection() {
       {!isElectron ? (
         <>
           <p className="muted small">
-            Disk diagnostics are only available in the desktop app. The PWA stores your workspace in this browser&apos;s
-            local storage — the breakdown above reflects your current data size.
+            Your workspace is stored in this browser&apos;s local storage — the breakdown above reflects your current
+            data size.
           </p>
+          <WebStorageDurability />
           <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
             <Button
               type="button"
@@ -2409,7 +2440,7 @@ function FeatureChips({ preset }: { preset: PresetName }) {
   const chips: { label: string; on: boolean }[] = [
     { label: 'AI assistant', on: f.ai },
     { label: 'Data export', on: f.dataExport },
-    { label: 'Auto updates', on: f.updateCheck },
+    ...(isElectronApp() ? [{ label: 'Auto updates', on: f.updateCheck }] : []),
   ];
   return (
     <ul className="app-profile__chips">
@@ -2443,11 +2474,15 @@ function FeatureGrid({
       on: features.dataExport,
       hint: 'JSON backup downloads from the Backup card.',
     },
-    {
-      label: 'Auto updates',
-      on: features.updateCheck,
-      hint: 'Periodic + manual checks against GitHub Releases.',
-    },
+    ...(isElectronApp()
+      ? [
+          {
+            label: 'Auto updates',
+            on: features.updateCheck,
+            hint: 'Periodic + manual checks against GitHub Releases.',
+          },
+        ]
+      : []),
   ];
   return (
     <ul className="app-profile__grid">

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { emptyData, nowIso, type AppData, type Note, type TodoItem } from './index';
+import { emptyData, normalizeData, nowIso, type AppData, type Note, type TodoItem } from './index';
 import { describeMergeSummary, mergeAppendWorkspace } from './mergeWorkspace';
+import { createNotesLock, decryptBodyWithMaster, encryptBodyWithMaster, unlockMaster } from '../../lib/notesCrypto';
 
 // A FIXED scaffold so `local` and `remote` share identical teams/people ids;
 // otherwise `emptyData()`'s random uuids would make every merge append the
@@ -183,19 +184,19 @@ describe('mergeAppendWorkspace', () => {
     expect(describeMergeSummary({
       notes: 0, noteGroups: 0, todoItems: 0, todoGroups: 0, noteTodoLinks: 0,
       items: 0, people: 0, teams: 0,
-      notifiedReminderIds: 0, total: 0,
+      notifiedReminderIds: 0, total: 0, skippedLockedNotes: 0,
     })).toMatch(/up to date/i);
 
     expect(describeMergeSummary({
       notes: 2, noteGroups: 0, todoItems: 1, todoGroups: 0, noteTodoLinks: 0,
       items: 0, people: 0, teams: 0,
-      notifiedReminderIds: 0, total: 3,
+      notifiedReminderIds: 0, total: 3, skippedLockedNotes: 0,
     })).toBe('Imported 2 notes, 1 to-do.');
 
     expect(describeMergeSummary({
       notes: 0, noteGroups: 0, todoItems: 0, todoGroups: 0, noteTodoLinks: 2,
       items: 0, people: 0, teams: 0,
-      notifiedReminderIds: 0, total: 2,
+      notifiedReminderIds: 0, total: 2, skippedLockedNotes: 0,
     })).toBe('Imported 2 links.');
   });
 
@@ -224,5 +225,123 @@ describe('mergeAppendWorkspace', () => {
     expect(data.noteTodoLinks?.[0]).toMatchObject({ id: 'l-local', noteId: 'n1', todoId: 't1' });
     expect(data.noteTodoLinks?.[1]).toMatchObject({ noteId: 'n2', todoId: 't2' });
     expect(summary.noteTodoLinks).toBe(1);
+  });
+});
+
+describe('mergeAppendWorkspace: locked notes travel with their lock (rule 6)', () => {
+  const PASS_A = 'passphrase-A-long';
+  const PASS_B = 'passphrase-B-long';
+
+  async function lockedWorkspace(passphrase: string, noteId: string, secret: string): Promise<AppData> {
+    const { lock, masterKey } = await createNotesLock(passphrase);
+    const cipher = await encryptBodyWithMaster(masterKey, secret);
+    return {
+      ...baseData(),
+      notesLock: lock,
+      notes: [note(noteId, { locked: true, body: '', bodyPlainText: undefined, cipher }), note(`${noteId}-open`)],
+      noteTodoLinks: [{ id: `l-${noteId}`, noteId, todoId: 't-x', createdAt: T }],
+    };
+  }
+
+  const snapshot = (d: AppData): string => JSON.stringify(d);
+
+  it('adopts the incoming lock when this device has none, and the note unlocks after normalisation', async () => {
+    const local = { ...baseData(), notes: [note('mine')] };
+    const before = snapshot(local);
+    const remote = await lockedWorkspace(PASS_A, 'secret-1', 'remote secret body');
+
+    const { data, summary } = mergeAppendWorkspace(local, remote);
+
+    expect(snapshot(local)).toBe(before);
+    expect(data.notes.slice(0, 1)).toEqual(local.notes);
+    expect(data.notesLock).toEqual(remote.notesLock);
+    expect(summary.skippedLockedNotes).toBe(0);
+    expect(summary.notes).toBe(2);
+
+    const normalized = normalizeData(JSON.parse(JSON.stringify(data)));
+    expect(normalized.notesLock).toEqual(remote.notesLock);
+    const imported = normalized.notes.find((n) => n.id === 'secret-1')!;
+    const key = await unlockMaster(PASS_A, normalized.notesLock!);
+    expect(key).not.toBeNull();
+    expect(await decryptBodyWithMaster(key!, imported.cipher!)).toBe('remote secret body');
+  });
+
+  it('adopts the incoming lock with its recovery envelope as is, even one made for another account', async () => {
+    const remote = await lockedWorkspace(PASS_A, 'secret-r', 'x');
+    const foreign = { ...remote, notesLock: { ...remote.notesLock!, recovery: { saltB64: 's', ivB64: 'i', cipherB64: 'c', accountId: 'other-account' } } };
+
+    const { data } = mergeAppendWorkspace({ ...baseData(), notes: [] }, foreign);
+
+    // Kept on purpose: without it "Forgot passphrase?" would go straight to the delete-and-reset dialog.
+    expect(data.notesLock).toEqual(foreign.notesLock);
+  });
+
+  it('dedupes the same locked note under another id even when only one side carries the in-memory signature', async () => {
+    const remote = await lockedWorkspace(PASS_A, 'secret-d', 'same body');
+    const inMemory = { ...remote.notes[0]!, id: 'secret-d-local', lockedBodySignature: '{"text":"same body"}' };
+    const local = { ...baseData(), notesLock: remote.notesLock, notes: [inMemory] };
+
+    const { data, summary } = mergeAppendWorkspace(local, { ...remote, notes: [remote.notes[0]!] });
+
+    expect(summary.notes).toBe(0);
+    expect(data.notes.map((n) => n.id)).toEqual(['secret-d-local']);
+  });
+
+  it('does not adopt a lock when no locked note is appended', async () => {
+    const remote = await lockedWorkspace(PASS_A, 'secret-1', 'x');
+    const local = { ...baseData(), notes: [...remote.notes] };
+
+    const { data } = mergeAppendWorkspace(local, remote);
+
+    expect(data.notesLock).toBeUndefined();
+  });
+
+  it('appends locked notes when both sides share the same lock', async () => {
+    const remote = await lockedWorkspace(PASS_A, 'secret-2', 'shared lock body');
+    const local = { ...baseData(), notesLock: remote.notesLock, notes: [note('mine')] };
+    const before = snapshot(local);
+
+    const { data, summary } = mergeAppendWorkspace(local, remote);
+
+    expect(snapshot(local)).toBe(before);
+    expect(data.notes.map((n) => n.id)).toEqual(['mine', 'secret-2', 'secret-2-open']);
+    expect(data.notesLock).toBe(local.notesLock);
+    expect(summary.skippedLockedNotes).toBe(0);
+  });
+
+  it('skips and counts incoming locked notes under a different lock, keeps the local lock, appends the rest', async () => {
+    const localLocked = await lockedWorkspace(PASS_B, 'local-secret', 'local body');
+    const local = { ...localLocked, noteTodoLinks: [] };
+    const before = snapshot(local);
+    const remote = await lockedWorkspace(PASS_A, 'secret-3', 'other lock body');
+
+    const { data, summary } = mergeAppendWorkspace(local, remote);
+
+    expect(snapshot(local)).toBe(before);
+    expect(data.notes.slice(0, local.notes.length)).toEqual(local.notes);
+    expect(data.notes.map((n) => n.id)).toEqual(['local-secret', 'local-secret-open', 'secret-3-open']);
+    expect(data.notesLock).toEqual(local.notesLock);
+    expect(data.noteTodoLinks).toEqual([]);
+    expect(summary.notes).toBe(1);
+    expect(summary.skippedLockedNotes).toBe(1);
+    expect(describeMergeSummary(summary)).toMatch(/1 locked note was not added.*export again, or choose Replace/);
+
+    const key = await unlockMaster(PASS_B, data.notesLock!);
+    expect(await decryptBodyWithMaster(key!, data.notes[0]!.cipher!)).toBe('local body');
+  });
+
+  it('treats an incoming locked note without any lock as not openable here when this device has a lock', async () => {
+    const local = await lockedWorkspace(PASS_B, 'local-secret', 'local body');
+    const remote: AppData = {
+      ...baseData(),
+      notes: [note('orphan', { locked: true, body: '', bodyPlainText: undefined, cipher: { ivB64: 'iv', cipherB64: 'c' } })],
+    };
+
+    const { data, summary } = mergeAppendWorkspace(local, remote);
+
+    expect(data.notes.map((n) => n.id)).not.toContain('orphan');
+    expect(summary.skippedLockedNotes).toBe(1);
+    expect(summary.total).toBe(0);
+    expect(describeMergeSummary(summary)).toMatch(/^Nothing else to import\. 1 locked note was not added/);
   });
 });

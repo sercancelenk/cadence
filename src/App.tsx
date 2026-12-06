@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactElement } from 'react';
 import { BrowserRouter, HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AccountProvider, useAccount } from './providers/AccountContext';
+import { usePersistentStorageRequest } from './lib/storageDurability';
 import { AuthGate, AuthProvider } from './providers/AuthContext';
 import { AppDataProvider, useElectronReminderBridge, usePersistStatus, usePwaReminderBridge, useReminderWatcher } from './providers/AppDataContext';
 import { Layout } from './components/Layout';
@@ -16,6 +17,7 @@ import { WelcomeTour } from './components/WelcomeTour';
 import { useAppDeepLink } from './hooks/useAppDeepLink';
 import { FeaturesProvider } from './lib/features';
 import { BreakReminderCard } from './features/breakReminder/BreakReminderCard';
+import { shellFallbackRoutes } from './views/NotFoundPage';
 import './app.css';
 
 // Each route lives in its own JS chunk. The Markdown editor and `react-markdown`
@@ -131,8 +133,11 @@ const routerBasename = (() => {
   // absolute Vite base) needs a basename for BrowserRouter to keep its
   // history segments aligned with the GitHub Pages sub-path.
   if (isFileProtocol || isElectronStyleBundle) return undefined;
-  const trimmed = baseUrl.replace(/\/+$/, '');
-  return trimmed || '/';
+  // Keep the trailing slash ('/cadence/app/'): links to Home then point at
+  // the app root the static host and the service worker scope actually use.
+  // Without it Home links to '/cadence/app', which lies outside the SW scope,
+  // so reloading Home offline failed. React Router supports a slashed basename.
+  return baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
 })();
 
 function BootLoading({ label }: { label: string }) {
@@ -146,6 +151,7 @@ function BootLoading({ label }: { label: string }) {
 function ProtectedShell() {
   const { user, loading } = useAccount();
   const location = useLocation();
+  usePersistentStorageRequest(user?.id);
   if (loading) return <BootLoading label="Loading session…" />;
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
   return (
@@ -283,6 +289,7 @@ function AppRoutes() {
               <Route path="people" element={<PeoplePage />} />
               <Route path="people/:personId" element={<PersonRoute />} />
             </Route>
+            {shellFallbackRoutes()}
           </Route>
         </Routes>
       </Suspense>

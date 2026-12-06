@@ -10,7 +10,53 @@
  * the browser would do a real fetch of that URL and, depending on the host,
  * return 404 from the static host. The new SW will start serving on the next
  * real navigation; that's enough for "silent" updates without losing state.
+ *
+ * When a new worker takes over a page that an older worker controlled, the
+ * page is told through `onServiceWorkerUpdate` so it can offer a reload. The
+ * reload itself is always the user's choice.
  */
+
+type UpdateListener = () => void;
+
+let updateReady = false;
+const updateListeners = new Set<UpdateListener>();
+
+/** True once a new service worker has replaced the one that served this page. */
+export function isServiceWorkerUpdateReady(): boolean {
+  return updateReady;
+}
+
+/** Called once when a new service worker takes over this page; returns the unsubscribe function. */
+export function onServiceWorkerUpdate(listener: UpdateListener): () => void {
+  updateListeners.add(listener);
+  return () => {
+    updateListeners.delete(listener);
+  };
+}
+
+function markUpdateReady(): void {
+  if (updateReady) return;
+  updateReady = true;
+  for (const listener of [...updateListeners]) listener();
+}
+
+/**
+ * Watches `controllerchange`. The first install also fires it (the worker calls `clients.claim()`),
+ * so only a change on a page that already had a controller counts as an update.
+ */
+export function watchServiceWorkerUpdates(container: ServiceWorkerContainer): void {
+  let hadController = !!container.controller;
+  container.addEventListener('controllerchange', () => {
+    if (hadController) markUpdateReady();
+    hadController = true;
+  });
+}
+
+/** Test seam: forget a previous update signal. */
+export function resetServiceWorkerUpdateForTests(): void {
+  updateReady = false;
+  updateListeners.clear();
+}
 
 function shouldRegister(): boolean {
   if (typeof window === 'undefined') return false;
@@ -34,6 +80,7 @@ export function registerServiceWorker(): void {
   if (!shouldRegister()) return;
 
   const swUrl = `${import.meta.env.BASE_URL || '/'}sw.js`;
+  watchServiceWorkerUpdates(navigator.serviceWorker);
 
   window.addEventListener('load', () => {
     navigator.serviceWorker

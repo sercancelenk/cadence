@@ -181,6 +181,7 @@ export async function graphToSceneJson(graph: { nodes: SketchNode[]; edges: Sket
   if (elements.length === 0) return { ok: false, error: 'There is nothing to draw.' };
   let json: string;
   try {
+    await import('../../features/sketch/excalidrawAssets');
     const { convertToExcalidrawElements } = await import('@excalidraw/excalidraw');
     json = buildSceneJson(convertToExcalidrawElements(elements));
   } catch {

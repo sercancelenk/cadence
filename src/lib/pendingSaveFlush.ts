@@ -25,6 +25,22 @@ export function isPersistBlockedError(err: unknown): err is PersistBlockedError 
   return err instanceof PersistBlockedError;
 }
 
+/**
+ * Thrown by an in-session flush when its own write reached the store and failed (storage full, I/O error).
+ * The workspace in memory is intact and current, so a browser export may still carry it out; a cancelled job
+ * (the workspace is being replaced) is a plain `Error`, not this, because memory may then be mid-replace.
+ */
+export class PersistWriteError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PersistWriteError';
+  }
+}
+
+export function isPersistWriteError(err: unknown): err is PersistWriteError {
+  return err instanceof PersistWriteError;
+}
+
 let flushFn: (() => Promise<void>) | null = null;
 
 /**

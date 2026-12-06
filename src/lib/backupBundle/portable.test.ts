@@ -115,6 +115,26 @@ describe('portable backup', () => {
     expect(saved.connections[0]).toMatchObject({ id: 'c1', name: 'Company', baseUrl: 'https://ai.corp.example.com/v1' });
   });
 
+  it('writes no plaintext signature of a locked note into the exported data.json (T006)', async () => {
+    attachmentMocks.collectReferencedAttachmentIds.mockReturnValue([]);
+    const SECRET = 'T006-PORTABLE-SECRET-MARK';
+    const base = normalizeData({
+      ...minimalWorkspace(),
+      notesLock: { saltB64: 's', verifierIvB64: 'i', verifierCipherB64: 'v' },
+      notes: [{ id: 'locked', title: 'L', body: '', locked: true, cipher: { ivB64: 'iv', cipherB64: 'ct' }, createdAt: TS, updatedAt: TS }],
+    } as never);
+    // In memory the editor keeps the signature; the export must not carry it.
+    const data: AppData = { ...base, notes: base.notes.map((n) => ({ ...n, lockedBodySignature: SECRET })) };
+    const zipStore = await import('./zipStore');
+    const pack = vi.spyOn(zipStore, 'zipStorePack');
+    const { exportPortableBackupZip } = await import('./portable');
+    await exportPortableBackupZip('user-1', data);
+    const json = new TextDecoder().decode((pack.mock.calls[0][0] as Record<string, Uint8Array>)[BACKUP_DATA_FILE]);
+    expect(json).not.toContain(SECRET);
+    expect(json).not.toContain('lockedBodySignature');
+    expect(JSON.parse(json).notes[0]).toMatchObject({ id: 'locked', locked: true, cipher: { ivB64: 'iv', cipherB64: 'ct' } });
+  });
+
   it('counts missing attachments during export', async () => {
     attachmentMocks.collectReferencedAttachmentIds.mockReturnValue(['note-missing12345']);
     attachmentMocks.readAttachmentBlobForSync.mockResolvedValue(null);

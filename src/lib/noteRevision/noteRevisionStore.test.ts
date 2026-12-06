@@ -166,16 +166,19 @@ describe('noteRevisionStore', () => {
       locked: true,
       cipher: { ivB64: 'iv', cipherB64: 'cipher' },
       attachmentRefs: ['att-1'],
-      lockedBodySignature: 'sig',
+      lockedBodySignature: 'PLAINTEXT-SIG-UNIQUE',
     };
     await tryAppendNoteRevision(null, locked, 'lock', { force: true });
     expect(append).toHaveBeenCalledWith(
       expect.objectContaining({
         attachmentIds: ['att-1'],
-        plainContentSignature: 'sig',
         cipher: locked.cipher,
       }),
     );
+    // Nothing derived from the plaintext reaches the revision store.
+    const sent = append.mock.calls[0]![0] as Record<string, unknown>;
+    expect(sent).not.toHaveProperty('plainContentSignature');
+    expect(JSON.stringify(sent)).not.toContain('PLAINTEXT-SIG-UNIQUE');
   });
 
   it('maps locked revisions to cipher patches', () => {
@@ -193,5 +196,26 @@ describe('noteRevisionStore', () => {
     expect(patch.locked).toBe(true);
     expect(patch.body).toBe('');
     expect(patch.cipher?.cipherB64).toBe('cipher');
+  });
+
+  it('still reads a locked revision written by an older build that carries plainContentSignature', () => {
+    const patch = revisionToNotePatch({
+      id: 'r3',
+      noteId: note.id,
+      createdAt: note.createdAt,
+      trigger: 'lock',
+      title: 'Secret',
+      summary: 'Locked',
+      locked: true,
+      cipher: { ivB64: 'iv', cipherB64: 'cipher' },
+      bodyFormat: 'prosemirror',
+      plainContentSignature: 'legacy-sig',
+    });
+    expect(patch.locked).toBe(true);
+    expect(patch.cipher).toEqual({ ivB64: 'iv', cipherB64: 'cipher' });
+    expect(patch.bodyFormat).toBe('prosemirror');
+    expect(patch.title).toBe('Secret');
+    expect(patch.lockedBodySignature).toBeUndefined();
+    expect(JSON.stringify(patch)).not.toContain('legacy-sig');
   });
 });

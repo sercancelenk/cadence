@@ -5,8 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Cadence — a local-first workspace for people, tasks, notes and goals." />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)" />
+    <!-- Web build deep-link restore. The static host answers unknown app URLs
+         with the site-root 404.html, which saves the requested URL in
+         sessionStorage and bounces to the app root. Put that URL back before
+         the router reads location. No-op under file:// (desktop) and when
+         nothing was saved. Keep the key in sync with landing/404.html. -->
+    <script id="cadence-deep-link-restore">
+      (function (w) {
+        try {
+          if (w.location.protocol === 'file:') return;
+          var KEY = 'cadence.pages.deepLink.v1';
+          var raw = w.sessionStorage.getItem(KEY);
+          if (raw === null) return;
+          w.sessionStorage.removeItem(KEY);
+          var saved = JSON.parse(raw);
+          if (!saved || typeof saved.url !== 'string' || typeof saved.at !== 'number') return;
+          var age = Date.now() - saved.at;
+          if (age < 0 || age > 60000) return;
+          var base = w.location.pathname;
+          if (base.charAt(base.length - 1) !== '/') return;
+          var url = saved.url;
+          if (url.charAt(0) !== '/' || url.charAt(1) === '/' || url.indexOf('\\') !== -1) return;
+          if (url.indexOf(base) !== 0 || url.length === base.length) return;
+          w.history.replaceState(null, '', url);
+        } catch (e) {
+          /* stay on the app root */
+        }
+      })(window);
+    </script>
     <!-- Pre-paint theme/scale so light/system users do not flash dark defaults. -->
     <script>
       (function () {
@@ -88,12 +116,9 @@
     <meta name="mobile-web-app-capable" content="yes" />
 
     <title>Cadence</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"
-      rel="stylesheet"
-    />
+    <!-- UI font: self-hosted, see src/styles/fonts.css. The web build gets its
+         security policy meta at build time (scripts/vite/webBuild.ts); the
+         desktop app gets its policy from electron/main.cjs instead. -->
   </head>
   <body>
     <div id="root"></div>

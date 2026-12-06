@@ -1,7 +1,9 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useId, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { IcPlus } from '../components/icons';
 import { AuthLocalFirstNotice } from '../components/AuthLocalFirstNotice';
+import { AuthBrandHeader } from '../components/AuthBrandHeader';
+import { usePageTitle } from '../components/pageTitle';
 import { Button } from '../components/ui/Button';
 import { useToast } from '../components/ui/Toast';
 import { useAccount } from '../AccountContext';
@@ -10,11 +12,13 @@ import { stashPendingRecoveryCodes } from '../lib/pendingRecoveryCodes';
 
 export function RegisterPage() {
   const { user, loading, register, hasLegacyData, refreshLegacyHint } = useAccount();
+  usePageTitle('Create account');
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [showPwd, setShowPwd] = useState(false);
+  const pwdId = useId();
   const [displayName, setDisplayName] = useState('');
   const [migrateLegacy, setMigrateLegacy] = useState(false);
   const [err, setErr] = useState('');
@@ -38,6 +42,7 @@ export function RegisterPage() {
 
   return (
     <div className="auth-screen">
+      <AuthBrandHeader />
       <div className="auth-card auth-card--wide">
         <h1 className="auth-card__title">Create account</h1>
         <AuthLocalFirstNotice variant="register" />
@@ -82,18 +87,21 @@ export function RegisterPage() {
               required
             />
           </label>
-          <label className="field">
+          {/* Not a wrapping <label>: the Show button inside it would take the label's name from the input. */}
+          <div className="field">
             <span>
-              Password (8+ characters)
+              <label htmlFor={pwdId}>Password (8+ characters)</label>
               <button
                 type="button"
                 className="auth-link auth-link--inline"
+                aria-controls={pwdId}
                 onClick={() => setShowPwd((v) => !v)}
               >
                 {showPwd ? 'Hide' : 'Show'}
               </button>
             </span>
             <input
+              id={pwdId}
               className="input"
               type={showPwd ? 'text' : 'password'}
               autoComplete="new-password"
@@ -104,7 +112,7 @@ export function RegisterPage() {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
-          </label>
+          </div>
           <label className="field">
             <span>Confirm password</span>
             <input

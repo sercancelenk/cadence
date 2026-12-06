@@ -11,8 +11,10 @@ import { backupSavedDetail, skippedImagesNote } from '../../lib/backupPrivacyCop
 import { exportPortableBackupZip, openPortableBackupFile } from '../../lib/backupBundle';
 import { parseRemoteSnapshot, snapshotParseErrorMessage } from '../../lib/syncSnapshotGuard';
 import { prepareForRemoteApply } from '../../lib/syncApplyGuard';
-import { isPersistBlockedError } from '../../lib/pendingSaveFlush';
+import { isPersistBlockedError, isPersistWriteError } from '../../lib/pendingSaveFlush';
 import { WORKSPACE_UNREADABLE_DETAIL, WORKSPACE_UNREADABLE_TITLE } from '../../lib/workspaceUnreadableCopy';
+import { isElectronApp } from '../../lib/runtime';
+import { recordBackupExport } from '../../lib/storageDurability';
 import type { BackupImportMode } from './BackupImportDialog';
 
 type ApplyOutcome = { ok: true; counts: RestoreCounts } | { ok: false; error: string };
@@ -45,7 +47,8 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = {}) {
   const toast = useToast();
   const { user } = useAccount();
-  const { importWorkspace, syncFromDisk, flushPendingSave, getLatestSnapshot, isWorkspaceUnreadable } = useAppData();
+  const { importWorkspace, syncFromDisk, flushPendingSave, getLatestSnapshot, isPersistBlocked, isWorkspaceUnreadable } =
+    useAppData();
   const [busy, setBusy] = useState(false);
   // State is read through a closure, so two calls in the same instant would both see `false`.
   const busyRef = useRef(false);
@@ -80,7 +83,24 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
       return;
     }
     try {
-      await flush();
+      // In a browser the file is the way out when the browser copy cannot be written (storage full, another tab
+      // saved first): memory holds a real workspace (checked above), so export it and say what was not saved.
+      // Only a refused write (blocked, or the write itself failed) is tolerated: a flush cancelled because the
+      // workspace is being replaced (account switch, restore) leaves memory mid-replace, so nothing is exported.
+      let browserCopyBehind = false;
+      if (isElectronApp()) {
+        await flush();
+      } else {
+        try {
+          await flushPendingSave();
+        } catch (err) {
+          if (!isPersistBlockedError(err) && !isPersistWriteError(err)) throw err;
+          browserCopyBehind = true;
+        }
+        // Already blocked before this flush (it then returns quietly): the browser copy is behind as well.
+        if (isPersistBlocked()) browserCopyBehind = true;
+        await prepareForRemoteApply();
+      }
       if (window.cadence?.backupArchiveExport) {
         // Leaves the encrypted data file like every export, so no AI keys go with it.
         const r = await window.cadence.backupArchiveExport(compactAppDataForPersist(stripAiSecrets(getLatestSnapshot())));
@@ -105,8 +125,21 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
         return;
       }
       const r = await exportPortableBackupZip(user.id, getLatestSnapshot());
+      // The file was written: Settings → Data & backup shows how old the newest copy outside the browser is.
+      if (!isElectronApp()) recordBackupExport(user.id);
       const detail = plural(r.attachmentCount, 'image', 'images') + ' included.';
-      if (r.attachmentMissing > 0) {
+      if (browserCopyBehind) {
+        const missing =
+          r.attachmentMissing > 0
+            ? ` ${plural(r.attachmentMissing, 'image', 'images')} could not be found on this device, so they are not in it.`
+            : '';
+        toast.showWarning(
+          'Backup saved, but not in this browser',
+          backupSavedDetail(
+            `The file has your latest changes; this browser's copy does not have them yet.${missing} ${detail}`,
+          ),
+        );
+      } else if (r.attachmentMissing > 0) {
         toast.showWarning(
           'Backup saved, but incomplete',
           backupSavedDetail(`${detail} ${plural(r.attachmentMissing, 'image', 'images')} could not be found on this device, so they are not in it.`),
@@ -117,7 +150,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
     } catch (err) {
       toast.showError('Export failed', err instanceof Error ? err.message : 'Could not build the backup.');
     }
-  }, [flush, getLatestSnapshot, isWorkspaceUnreadable, toast, user]);
+  }, [flush, flushPendingSave, getLatestSnapshot, isPersistBlocked, isWorkspaceUnreadable, toast, user]);
 
   const remember = useCallback(
     (o: OpenedBackup) => {
@@ -225,8 +258,9 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
         unreadable: false,
       };
     }
-    return { base: getLatestSnapshot(), unreadable: false };
-  }, [getLatestSnapshot]);
+    // An unreadable browser workspace is an empty scaffold in memory: adding to it would write over the stored copy.
+    return { base: getLatestSnapshot(), unreadable: isWorkspaceUnreadable() };
+  }, [getLatestSnapshot, isWorkspaceUnreadable]);
 
   /** Step two: add the backup to what is here, or replace what is here. */
   const confirmImport = useCallback(
@@ -277,6 +311,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
         }
         if (mode === 'replace') onReplaced?.();
         if (outcome.incomplete) toast.showWarning('Backup imported, but incomplete', detail);
+        else if (summary && summary.skippedLockedNotes > 0) toast.showWarning('Backup imported, some locked notes left out', detail);
         else toast.showSuccess('Backup imported', detail);
       } catch (err) {
         toast.showError('Import failed', err instanceof Error ? err.message : 'Could not import the backup.');

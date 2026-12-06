@@ -191,15 +191,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const { users } = await readDevAccounts();
       const u = users.find((x) => x.email === em);
       if (!u) {
-        // Distinct messages help the user (and us) diagnose mobile Safari
-        // localStorage / autofill issues. Defence-in-depth doesn't apply
-        // here because every account file lives on this user's own device.
-        console.warn(
-          '[cadence] login: no account for email',
-          em,
-          '— stored emails:',
-          users.map((x) => x.email),
-        );
+        // Distinct messages help diagnose mobile Safari localStorage / autofill
+        // issues. Counts only: e-mail addresses never go to the console.
+        console.warn('[cadence] login: no account for the typed address; stored accounts:', users.length);
         return {
           ok: false as const,
           error: `No account is registered for ${em} on this device. Did you create the account in another browser, or in private/incognito mode?`,
@@ -207,7 +201,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       }
       const ok = await pbkdf2VerifyPassword(password, u.saltB64, u.hashB64);
       if (!ok) {
-        console.warn('[cadence] login: password mismatch for', em, '(stored hash length:', u.hashB64.length, ')');
+        console.warn('[cadence] login: password mismatch (stored hash length:', u.hashB64.length, ')');
         return { ok: false as const, error: 'Incorrect password for this account.' };
       }
       writeDevSession(u.id);

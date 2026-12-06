@@ -13,7 +13,11 @@ Cadence is a **local-first** app: every note, todo, team, person, goal and remin
 2. **When you opt in to cloud sync (Google Drive)** — Cadence encrypts your snapshot **before** uploading it to **your own** Google Drive account, in a hidden per-app folder. The decryption key is your sync passphrase, which never leaves your device.
 3. **When you opt in to the AI assistant** — Cadence sends only the text you explicitly ask the assistant about (e.g. the contents of one task) to the AI provider you chose (Anthropic, OpenAI, Google), using **your own API key**. We never see this traffic.
 
-Cadence does not collect telemetry. Cadence does not phone home. Cadence does not run any analytics. There is no "Cadence server" to leak.
+Cadence does not collect telemetry and does not run any analytics. There is no "Cadence server" to leak. The app itself makes no network request apart from the three cases above: its fonts (the UI font and the Sketch hand-drawn fonts) ship inside the app, and the web app is served under a Content-Security-Policy that blocks scripts, fonts and images from other sites. What still reaches a third party:
+
+- **The web app's host.** The web app is served by GitHub Pages, which sees your IP address and the files your browser downloads (the app, and later its updates), like any web host.
+- **The landing page** (`sercancelenk.github.io/cadence/`, not the app) still loads its font from Google Fonts, so Google sees your IP address when you open it.
+- **The desktop app's update check** (a periodic background check, which a policy file can turn off) asks GitHub Releases for a newer version.
 
 ## Data Cadence stores locally
 
@@ -21,7 +25,8 @@ Cadence does not collect telemetry. Cadence does not phone home. Cadence does no
 |---|---|---|
 | Desktop (Electron) — `app.getPath('userData')` | The full AppData JSON (teams, people, items, todos, notes, settings) | AES-256-GCM with a key derived from your account password (scrypt) |
 | Desktop — same path | Backups: rolling 50-snapshot history | Same as above |
-| Browser PWA — `localStorage` | The same AppData JSON | Browser-managed (sandbox); Cadence does not add a second layer |
+| Browser PWA — `localStorage` | The same AppData JSON, **including your AI provider keys** (they are part of the workspace settings) | **Not encrypted.** The browser keeps it per origin, and the origin `https://sercancelenk.github.io` is shared with every other site published under that GitHub account, so any page served there can read it. Anyone using the same browser profile can read it too. |
+| Browser PWA — `IndexedDB` | Images you paste or attach to notes | **Not encrypted**; same shared origin as above |
 | Browser PWA — `localStorage` (sync keys) | Google OAuth tokens, sync record | Plaintext (see threat model below) |
 | Browser PWA — `sessionStorage` | Sync passphrase (only when "unlocked" for the current tab session) | Plaintext (cleared on tab close) |
 | Browser PWA — `IndexedDB`/`localStorage` (notes lock) | Notes-feature encryption key envelope (when you enabled Notes lock) | AES-256-GCM with a key derived from your Notes passphrase (PBKDF2) |

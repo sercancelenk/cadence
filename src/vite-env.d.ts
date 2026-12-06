@@ -253,6 +253,8 @@ interface ImportMetaEnv {
    * test can see the card. It is baked in at build time and no shipped build sets it.
    */
   readonly VITE_BREAK_REMINDER_TEST_MS?: string;
+  /** Release version stamped into the web (Pages) build, e.g. `2026.12.93`; `''` in every other build. */
+  readonly CADENCE_WEB_VERSION?: string;
 }
 
 /**

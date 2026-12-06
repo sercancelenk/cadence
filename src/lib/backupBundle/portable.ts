@@ -316,8 +316,9 @@ export async function openPortableBackupFile(
       counts: { notes: d.notes.length, todoItems: d.todoItems.length, teams: d.teams.length },
       images: read.bundle?.attachments.size ?? 0,
       imagesSkippedAtExport: manifest?.attachmentMissing ?? 0,
-      historyNotes: 0,
-      historyVersions: 0,
+      historyNotes: read.bundle?.history?.notes ?? 0,
+      historyVersions: read.bundle?.history?.revisions ?? 0,
+      historyImported: false,
     },
     apply: (workspace, importWorkspace) => applyReadPortable(read, workspace, userId, importWorkspace),
   };

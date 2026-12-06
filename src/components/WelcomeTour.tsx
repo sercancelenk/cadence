@@ -254,7 +254,7 @@ export function WelcomeTour() {
         <p>You can start using Cadence right now without configuring anything. When you&apos;re ready:</p>
         <ul className="welcome-tour__bullets">
           <li>
-            Use <Link to="/settings">Settings → Data &amp; backup</Link> to export or merge an
+            Use <Link to="/settings">Settings → Data &amp; backup</Link> to export or merge a
             portable backup when you want to move data between devices.
           </li>
           {features.ai ? (

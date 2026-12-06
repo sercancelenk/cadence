@@ -793,3 +793,33 @@
   /* The sparkles icon draws its own gradient; its tile takes the middle colour. */
   --tone: var(--ai-ic-b);
 }
+
+/* ── Web sign-in pages: product name, logo and the way back to the landing page ── */
+.auth-screen:has(> .auth-brand) {
+  align-content: center;
+  gap: 16px;
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 440px;
+}
+.auth-brand__logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.auth-brand__name {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.auth-brand__home {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--accent);
+  padding: 4px 0;
+}

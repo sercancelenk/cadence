@@ -197,6 +197,28 @@ export function withArchiveRecords(d) {
 }
 
 /**
+ * Locked notes under a real Notes lock (made with src/lib/notesCrypto.ts; passphrase `LOCKED_NOTES_PASSPHRASE`,
+ * bodies "Locked compat body one" / "... two"), one per month so both sit in different shards. The CURRENT build
+ * writes them without `lockedBodySignature` (T006); every older build must keep the notes and the lock unchanged.
+ * Downgrade-check only, like the archive records: make-fixture.mjs and the committed fixtures do not use this.
+ */
+export const LOCKED_NOTES_PASSPHRASE = 'compat-notes-passphrase';
+export const LOCKED_NOTES_LOCK = {
+  saltB64: 'YZqFf9qwUGu4PlgqMEf/Lw==',
+  verifierIvB64: 'tWNZ/YIoOvQLLmP4',
+  verifierCipherB64: 's5fhYLc/f0Yud7O40kXsPafEh89AjYCZkkshK+WJEzY=',
+};
+const lockedNote = (id, cipher, updatedAt) => ({ id, title: `Locked ${id}`, body: '', bodyFormat: 'markdown', locked: true, cipher, createdAt: updatedAt, updatedAt });
+export const lockedNotes = () => [
+  lockedNote('note-locked-0001', { ivB64: '7zVTNuRf/gU2xUxj', cipherB64: 'brJeU+AudZrNwvF6rNGjPPbCAZb300xQs5gbgzPB+CfGIVK4c0c=' }, '2026-01-20T10:00:00.000Z'),
+  lockedNote('note-locked-0002', { ivB64: 'Q0cGw83J8k3c8Vj+', cipherB64: 'O7ZIAQQWujC84Ngg05FeZd1yCbhnWNLL2BxkoY3Dz8IkHgQiEDM=' }, '2026-02-20T10:00:00.000Z'),
+];
+
+export function withLockedNotes(d) {
+  return { ...d, notesLock: LOCKED_NOTES_LOCK, notes: [...d.notes, ...lockedNotes()] };
+}
+
+/**
  * The CURRENT build adds archived and plain records of every kind to the signed-in workspace, through its own
  * parser, its real archive actions and its real serialiser. Also a legacy single document and JSON buffer (a user
  * who migrated long ago still has them), and the active tab ids a user would have.
@@ -209,7 +231,7 @@ export async function seedArchive(h, uid, renderer, { allTabs }) {
   // Loaded here, not at the top: renderer.mjs needs esbuild, which the vitest (jsdom) import of this file must not pull in.
   const { rendererSave } = await import('./renderer.mjs');
   await rendererSave(h, renderer, uid, (d) => {
-    let next = renderer.model.normalizeData(withArchiveRecords(d));
+    let next = renderer.model.normalizeData(withLockedNotes(withArchiveRecords(d)));
     for (const apply of ARCHIVE_TARGETS(renderer.actions, allTabs)) next = apply(next);
     return next;
   });

@@ -12,6 +12,8 @@ import { IcAlertTriangle, IcX } from './icons';
 import { PATH_SETTINGS } from '../lib/routes';
 import { isElectronApp } from '../lib/runtime';
 import { ErrorBoundary } from './ErrorBoundary';
+import { UpdateReadyNotice } from './UpdateReadyNotice';
+import { pageLabelForPath, usePageTitle } from './pageTitle';
 
 const MOBILE_BREAKPOINT = 700;
 /** Below this width the sidebar starts as the icon-only rail, until the user chooses otherwise. */
@@ -109,6 +111,32 @@ export function Layout() {
   }, [isMobile, drawerClosed]);
 
   const drawerOpen = isMobile && !drawerClosed;
+  // Web only (desktop keeps today's drawer): the phone drawer lists every destination, Escape closes
+  // it, focus moves into it on open and back to the control that opened it on close.
+  const webDrawer = isMobile && !isElectronApp();
+  const drawerOpener = useRef<HTMLElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!webDrawer || !drawerOpen) return undefined;
+    const active = document.activeElement;
+    drawerOpener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    document.querySelector<HTMLElement>('.app-sidebar a[href], .app-sidebar button:not([disabled])')?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      setDrawerClosed(true);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      const opener = drawerOpener.current;
+      drawerOpener.current = null;
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [webDrawer, drawerOpen]);
+
+  usePageTitle(pageLabelForPath(location.pathname));
 
   return (
     <div
@@ -122,6 +150,18 @@ export function Layout() {
         .filter(Boolean)
         .join(' ')}
     >
+      {/* First tab stop of the shell; drawn only while focused. Not an in-page anchor: the desktop
+          HashRouter would treat "#main-content" as a route. */}
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(e) => {
+          e.preventDefault();
+          focusMainContent(mainRef.current);
+        }}
+      >
+        Skip to content
+      </a>
       <TopBar
         navCollapsed={navCollapsed}
         onToggleNav={toggleNav}
@@ -130,7 +170,11 @@ export function Layout() {
       <SaveErrorBanner />
       <DataIntegrityBanner />
       <div className="app-shell__body">
-        <AppSidebar collapsed={navCollapsed && !isMobile} onToggleNav={isMobile ? undefined : toggleNav} />
+        <AppSidebar
+          collapsed={navCollapsed && !isMobile}
+          onToggleNav={isMobile ? undefined : toggleNav}
+          allDestinations={webDrawer}
+        />
         {drawerOpen ? (
           <button
             type="button"
@@ -140,7 +184,7 @@ export function Layout() {
             onClick={() => setDrawerClosed(true)}
           />
         ) : null}
-        <main className="main main--scroll main--canvas">
+        <main id="main-content" ref={mainRef} className="main main--scroll main--canvas">
           {/* Per-route boundary: a render crash in one page shows a recoverable
               error in the content area while keeping the sidebar / top bar
               usable so the user can navigate away. Keyed on the path so moving
@@ -151,11 +195,24 @@ export function Layout() {
         </main>
       </div>
       <BackToTopFab />
+      <UpdateReadyNotice />
       {isMobile ? (
         <MobileTabBar onToggleMore={() => setDrawerClosed((c) => !c)} moreActive={drawerOpen} />
       ) : null}
     </div>
   );
+}
+
+/**
+ * Moves focus to the page content. The tabindex exists only while focus is there: a permanent one
+ * would make every click on empty page space focus <main> instead of the body, which the game
+ * pages' arrow-key fallback relies on.
+ */
+function focusMainContent(main: HTMLElement | null) {
+  if (!main) return;
+  main.setAttribute('tabindex', '-1');
+  main.addEventListener('blur', () => main.removeAttribute('tabindex'), { once: true });
+  main.focus();
 }
 
 /**
@@ -241,10 +298,21 @@ function SaveErrorBanner() {
         <IcAlertTriangle size={16} />
       </span>
       <div className="save-error-banner__text">
-        <strong>Autosave failed.</strong>{' '}
-        <span className="save-error-banner__detail">
-          {detail} (reason: {reason})
-        </span>
+        {/* 'storage-full' = STORAGE_FULL_REASON in providers/AppDataContext (literal: tests mock that module). */}
+        {reason === 'storage-full' ? (
+          // Plain-language state: the detail is our own copy, no browser error text or reason code.
+          <>
+            <strong>Browser storage is full.</strong>{' '}
+            <span className="save-error-banner__detail">{detail}</span>
+          </>
+        ) : (
+          <>
+            <strong>Autosave failed.</strong>{' '}
+            <span className="save-error-banner__detail">
+              {detail} (reason: {reason})
+            </span>
+          </>
+        )}
       </div>
       <div className="save-error-banner__actions">
         <button

@@ -7,7 +7,9 @@
 
 ### A local-first workspace for the way you actually work.
 
-**People, tasks, notes and agenda — encrypted on your device.<br/>AI when you want it, off when you don't.**
+**People, tasks, notes and agenda — encrypted on your device in the desktop app.<br/>AI when you want it, off when you don't.**
+
+> The web app stores your data **unencrypted** in that browser's storage (`localStorage` and IndexedDB). Use the desktop app when you need encryption at rest.
 
 [![Release](https://github.com/sercancelenk/cadence/actions/workflows/release.yml/badge.svg)](https://github.com/sercancelenk/cadence/actions/workflows/release.yml)
 [![CI](https://github.com/sercancelenk/cadence/actions/workflows/ci.yml/badge.svg)](https://github.com/sercancelenk/cadence/actions/workflows/ci.yml)

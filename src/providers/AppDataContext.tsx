@@ -14,6 +14,7 @@ import { STORAGE_PREFIX } from '../lib/appBranding';
 import {
   isPersistBlockedError,
   PersistBlockedError,
+  PersistWriteError,
   registerFlushPendingSave,
   runBeforeFlushHooks,
   unregisterFlushPendingSave,
@@ -572,6 +573,114 @@ function writeLocalGeneration(userId: string, gen: number) {
   }
 }
 
+/** Banner copy when another tab saved first; the way out keeps this tab's version (export works while blocked). */
+export const WEB_WRITE_CONFLICT_DETAIL =
+  'Another tab changed this workspace, so this tab stopped saving to keep both versions. ' +
+  'To keep what is in this tab, export a backup first, then reload the page.';
+
+/** Distinct save-error reason for a full browser storage (decision: never show the raw DOMException). */
+export const STORAGE_FULL_REASON = 'storage-full';
+
+export const STORAGE_FULL_DETAIL =
+  "This browser's storage for Cadence is full. Your latest changes are not saved here yet. " +
+  'Export a backup now, then free space.';
+
+function isQuotaExceededError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const { name, code } = err as { name?: unknown; code?: unknown };
+  // 22 = QUOTA_EXCEEDED_ERR, 1014 = Firefox NS_ERROR_DOM_QUOTA_REACHED (older engines report only the code).
+  return (
+    name === 'QuotaExceededError' ||
+    name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    code === 22 ||
+    code === 1014
+  );
+}
+
+type LocalWriteFailure = { ok: false; reason: string; error: string; writeGeneration?: number };
+type LocalWriteResult = { ok: true; writeGeneration: number; superseded?: true } | LocalWriteFailure;
+
+function localWriteFailure(err: unknown, fallback: string): LocalWriteFailure {
+  if (isQuotaExceededError(err)) {
+    return { ok: false, reason: STORAGE_FULL_REASON, error: STORAGE_FULL_DETAIL };
+  }
+  return {
+    ok: false,
+    reason: 'localstorage-error',
+    error: err instanceof Error && err.message ? `Could not save to this browser: ${err.message}` : fallback,
+  };
+}
+
+/**
+ * Browser backend write: compare the stored generation with the one this tab last saw, write the data, then
+ * publish the next generation (data first, so a tab reacting to the generation event reads fresh data).
+ * Synchronous, so the pagehide path can use it; the async path wraps it in a Web Lock.
+ * `expectedGeneration: null` skips the compare (an explicit import replaces whatever is stored).
+ *
+ * `ownSyncGeneration` is the generation published by THIS tab's synchronous hide/pagehide write, and nothing
+ * else (null when there was none since the workspace was loaded), read once the lock is granted. A queued save
+ * captures `expectedGeneration` before it waits for the lock; that synchronous write runs later and stores the
+ * whole workspace in memory at that moment, a superset of the queued payload. When storage still holds exactly
+ * that write, the queued save is superseded: nothing is written over it, and the data IS in storage. Every other
+ * newer generation (another tab's write, even one this tab has seen or adopted) is a conflict.
+ */
+function writeWorkspaceToLocalStorage(
+  userId: string,
+  data: AppData,
+  expectedGeneration: number | null,
+  ownSyncGeneration: number | null = null,
+): LocalWriteResult {
+  const stored = readLocalGeneration(userId);
+  if (expectedGeneration !== null && stored > expectedGeneration) {
+    if (ownSyncGeneration !== null && ownSyncGeneration > expectedGeneration && stored === ownSyncGeneration) {
+      return { ok: true, writeGeneration: stored, superseded: true };
+    }
+    return { ok: false, reason: 'write-conflict', error: WEB_WRITE_CONFLICT_DETAIL, writeGeneration: stored };
+  }
+  try {
+    localStorage.setItem(storageKeyForUser(userId), appDataToPersistJson(data));
+  } catch (err) {
+    return localWriteFailure(err, 'Could not save your latest changes to this browser.');
+  }
+  // Without a lock (pagehide, engines without Web Locks) another tab may have published between the read above
+  // and the data write. Publishing `stored + 1` then would move the generation backwards and hide our write from
+  // that tab. Do not publish; block this tab instead (its memory still holds the edit for an export). Not a full
+  // fix: a tab that writes its data after ours but publishes later is not detected (docs/KNOWN-ISSUES.md K16).
+  if (readLocalGeneration(userId) !== stored) {
+    return {
+      ok: false,
+      reason: 'write-conflict',
+      error: WEB_WRITE_CONFLICT_DETAIL,
+      writeGeneration: readLocalGeneration(userId),
+    };
+  }
+  const next = Math.max(stored, expectedGeneration ?? 0) + 1;
+  writeLocalGeneration(userId, next);
+  return { ok: true, writeGeneration: next };
+}
+
+/**
+ * Serialises read-compare-write across tabs where the Web Locks API exists. Without it (old engines, tests) the
+ * plain compare still runs, so only two writes inside the same few milliseconds can interleave.
+ */
+async function withLocalWriteLock<T>(userId: string, fn: () => T): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (!locks || typeof locks.request !== 'function') return fn();
+  let ran = false;
+  let value: T | undefined;
+  try {
+    await locks.request(`${STORAGE_PREFIX}-write-${userId}`, () => {
+      ran = true;
+      value = fn();
+    });
+  } catch (err) {
+    // The lock could not be granted (for example a sandboxed frame): fall back to the plain compare.
+    if (!ran) return fn();
+    throw err;
+  }
+  return value as T;
+}
+
 /**
  * Persist the current snapshot to the underlying store (Electron file or
  * browser localStorage) and report success/failure to the caller. Unlike the
@@ -583,7 +692,9 @@ async function persist(
   userId: string,
   data: AppData,
   expectedGeneration: number,
-): Promise<{ ok: true; writeGeneration?: number } | { ok: false; reason: string; error?: string; writeGeneration?: number }> {
+  /** Browser backend only: the generation this tab's own hide/pagehide write published, read under the lock. */
+  ownSyncGeneration?: () => number | null,
+): Promise<{ ok: true; writeGeneration?: number; superseded?: true } | { ok: false; reason: string; error?: string; writeGeneration?: number }> {
   const payload = compactAppDataForPersist(data);
   const api = window.cadence;
   if (api?.saveData) {
@@ -598,16 +709,9 @@ async function persist(
       };
     }
   }
-  try {
-    localStorage.setItem(storageKeyForUser(userId), appDataToPersistJson(data));
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: 'localstorage-error',
-      error: err instanceof Error ? err.message : 'localStorage write failed.',
-    };
-  }
+  return withLocalWriteLock(userId, () =>
+    writeWorkspaceToLocalStorage(userId, data, expectedGeneration, ownSyncGeneration ? ownSyncGeneration() : null),
+  );
 }
 
 /** One queued write: the payload travels with the account it was made for. */
@@ -783,6 +887,17 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   /** The account `pendingSave` belongs to; `userIdRef` may already point at someone else. */
   const pendingSaveUid = useRef<string | null>(null);
   const writeGenerationRef = useRef(0);
+  /**
+   * Browser backend: the last write to localStorage failed, so memory holds edits storage does not have (the
+   * payload is no longer in `pendingSave`). Adopting another tab's write would drop them without a word.
+   */
+  const localWriteFailedRef = useRef(false);
+  /**
+   * Browser backend: the generation published by this tab's synchronous hide/pagehide write, set ONLY there on
+   * success and cleared whenever the workspace is (re)loaded. `writeGenerationRef` cannot serve: it also takes
+   * other tabs' generations (conflict outcomes, adopt), and a save skipped on such a number would be lost.
+   */
+  const ownSyncWriteGenRef = useRef<number | null>(null);
   /** Ignore stale main-process save errors briefly after import/restore sync. */
   const suppressSaveErrorsUntilRef = useRef(0);
   const persistWriteRef = useRef<(job: PersistJob) => Promise<PersistResult>>(async () => ({ ok: true }));
@@ -921,17 +1036,23 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       // that outcome means disk holds something this session has not seen.
       if (persistBlockedRef.current) return { ok: false, reason: PERSIST_BLOCKED };
       const gen = writeGenerationRef.current;
-      const r = await persist(uid, payload, gen);
+      // Browser backend: memory holds edits that are not in storage until a write lands (see handleExternalWrite).
+      // Set before the write so a throw, or another tab's write while this one waits for the lock, counts as unsaved.
+      const browserBackend = !window.cadence?.saveData;
+      if (browserBackend) localWriteFailedRef.current = true;
+      // `gen` is what this job expects; the getter is read under the lock to recognise this tab's own newer write.
+      let r = await persist(uid, payload, gen, () => ownSyncWriteGenRef.current);
+      // Defence in depth: a skip is only "saved" while this tab is not blocked; otherwise its edit is not stored.
+      if (r.ok && 'superseded' in r && r.superseded === true && persistBlockedRef.current) {
+        r = { ok: false, reason: PERSIST_BLOCKED };
+      }
+      if (browserBackend) localWriteFailedRef.current = !r.ok;
       if (r.ok) {
+        // The browser backend publishes its generation inside the write (under the lock) and returns it here.
         if (typeof r.writeGeneration === 'number') {
           writeGenerationRef.current = r.writeGeneration;
         } else if (window.cadence?.saveData) {
           writeGenerationRef.current = gen + 1;
-        } else {
-          // PWA/localStorage backend: advance and publish our generation so
-          // other tabs of this workspace can detect the change.
-          writeGenerationRef.current = gen + 1;
-          writeLocalGeneration(uid, writeGenerationRef.current);
         }
       } else {
         if (typeof r.writeGeneration === 'number') {
@@ -980,11 +1101,20 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         // record as saved, no error to clear and no shape fingerprint to advance.
         return r;
       }
+      if (r.ok && !window.cadence?.saveData && persistBlockedRef.current) {
+        // Browser backend: blocked while this job was in flight (the hide/pagehide write met another tab's save).
+        // `cancelPending` then reports the in-flight job as ok without its real outcome, so it is not "saved".
+        return r;
+      }
       if (r.ok) {
         setLastSavedAt(Date.now());
         // A superseded job reports ok even when a newer one was blocked; keep that error.
         if (!persistBlockedRef.current) setLastSaveError(null);
-        try { writeLastShape(uid, shapeOfData(payload)); } catch { /* best effort */ }
+        // A superseded browser job wrote nothing: storage holds this tab's newer snapshot, not `payload`.
+        const superseded = 'superseded' in r && r.superseded === true;
+        if (!superseded) {
+          try { writeLastShape(uid, shapeOfData(payload)); } catch { /* best effort */ }
+        }
       } else {
         if (typeof r.writeGeneration === 'number') {
           writeGenerationRef.current = r.writeGeneration;
@@ -1131,12 +1261,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
     const result = await runPersist(uid, next);
     await persistQueueRef.current.flush();
+    // Browser backend: persistence became blocked while this flush wrote (see the doc comment above); a result
+    // dropped by `cancelPending` reads as ok, so the block itself is the answer: the edit did not land.
+    if (!window.cadence?.saveData && persistBlockedRef.current) throw new PersistBlockedError();
     // The caller awaited this flush to know its data is on disk; saying so after
     // a failed write would let export / restore / key change go on regardless.
     if (!result.ok) {
       if (persistBlockedRef.current) throw new PersistBlockedError();
       if (shouldSurfacePersistError(result.reason)) {
-        throw new Error(result.error ?? `Your latest changes could not be saved (${result.reason}).`);
+        throw new PersistWriteError(result.error ?? `Your latest changes could not be saved (${result.reason}).`);
       }
     } else if (result.cancelled) {
       // Our own job was dropped before it started (a blocked flush or a workspace replace cancelled the queue):
@@ -1179,25 +1312,29 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       if (!payload) return;
       pendingSave.current = null;
       setHasPendingSave(false);
-      try {
-        localStorage.setItem(storageKeyForUser(uid), appDataToPersistJson(payload));
-        writeGenerationRef.current += 1;
-        writeLocalGeneration(uid, writeGenerationRef.current);
-      } catch (err) {
-        // A silent drop here (e.g. QuotaExceeded on a backgrounded mobile tab)
-        // is exactly the data loss we must never hide. Re-queue the payload so
-        // a later flush can retry, and surface a banner that becomes visible
-        // when the tab is foregrounded again.
-        pendingSave.current = payload;
-        setLastSaveError({
-          reason: 'localstorage-error',
-          error:
-            err instanceof Error
-              ? err.message
-              : 'Could not save your latest changes before the tab was hidden.',
-          at: Date.now(),
-        });
+      // Synchronous on purpose (the page may be gone after this handler), so no Web Lock: plain compare only.
+      const r = writeWorkspaceToLocalStorage(uid, payload, writeGenerationRef.current);
+      if (r.ok) {
+        writeGenerationRef.current = r.writeGeneration;
+        ownSyncWriteGenRef.current = r.writeGeneration;
+        localWriteFailedRef.current = false;
+        return;
       }
+      localWriteFailedRef.current = true;
+      if (r.reason === 'write-conflict') {
+        // Another tab saved after this one last looked: writing this snapshot would replace its work. Block like
+        // the async path; this tab's edits stay in memory so the user can still export them.
+        persistBlockedRef.current = true;
+        if (typeof r.writeGeneration === 'number') writeGenerationRef.current = r.writeGeneration;
+        setLastSaveError({ reason: r.reason, error: r.error, at: Date.now() });
+        return;
+      }
+      // A silent drop here (e.g. QuotaExceeded on a backgrounded mobile tab)
+      // is exactly the data loss we must never hide. Re-queue the payload so
+      // a later flush can retry, and surface a banner that becomes visible
+      // when the tab is foregrounded again.
+      pendingSave.current = payload;
+      setLastSaveError({ reason: r.reason, error: r.error, at: Date.now() });
     };
 
     const onPageHide = () => {
@@ -1248,6 +1385,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       persistBlockedRef.current = shouldBlockPersistOnLoad(loaded.loadError?.reason);
       workspaceUnreadableRef.current = persistBlockedRef.current;
       writeGenerationRef.current = loaded.writeGeneration;
+      localWriteFailedRef.current = false;
+      ownSyncWriteGenRef.current = null;
       if (loaded.loadError) {
         setLastSaveError({
           reason: loaded.loadError.reason,
@@ -1401,6 +1540,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     pendingSave.current = null;
     setHasPendingSave(false);
     writeGenerationRef.current = loaded.writeGeneration;
+    localWriteFailedRef.current = false;
+    ownSyncWriteGenRef.current = null;
     persistBlockedRef.current = loaded.loadError
       ? shouldBlockPersistOnLoad(loaded.loadError.reason)
       : false;
@@ -1514,14 +1655,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           };
         }
       } else {
-        try {
-          localStorage.setItem(storageKeyForUser(uid), appDataToPersistJson(normalized));
-        } catch (err) {
-          return {
-            ok: false,
-            error: err instanceof Error ? err.message : 'Could not write to browser storage.',
-          };
-        }
+        // Advance and publish the generation like a normal save, so another tab adopts the import (or blocks if
+        // it has unsaved edits) and can never write its pre-import memory over it. No compare: the user chose to
+        // replace what is stored.
+        const r = await withLocalWriteLock(uid, () => writeWorkspaceToLocalStorage(uid, normalized, null));
+        if (!r.ok) return { ok: false, error: r.error };
+        writeGenerationRef.current = r.writeGeneration;
       }
 
       setReady(false);
@@ -1552,7 +1691,11 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       // real local edit instead of being silently discarded by an adopt.
       await runBeforeFlushHooks();
       if (writeGenerationRef.current >= incomingGen) return;
-      const hasUnsavedLocalEdits = pendingSave.current !== null || saveTimer.current !== null;
+      // An earlier write conflict already blocked this tab: its memory holds edits storage does not have, kept
+      // there so the user can export them. Only an unreadable workspace (an empty scaffold) may adopt.
+      if (persistBlockedRef.current && !workspaceUnreadableRef.current) return;
+      const hasUnsavedLocalEdits =
+        pendingSave.current !== null || saveTimer.current !== null || localWriteFailedRef.current;
       if (hasUnsavedLocalEdits) {
         // Adopting would drop this tab's edits; saving would clobber the other
         // tab's write. Block writes and ask the user to reload — same contract
@@ -1560,7 +1703,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         persistBlockedRef.current = true;
         setLastSaveError({
           reason: 'write-conflict',
-          error: 'Another tab updated this workspace. Reload from storage to continue editing.',
+          error: WEB_WRITE_CONFLICT_DETAIL,
           at: Date.now(),
         });
         return;
@@ -2075,7 +2218,6 @@ export function useReminderWatcher() {
   const { data, update, ready } = useAppData();
   const electronReminders = typeof window !== 'undefined' && !!window.cadence?.syncReminders;
   const pwaOsReminders = supportsPwaOsSchedule();
-  const askedPermission = useRef(false);
   // Hold the freshest data + update fn in a ref so the timer effect itself
   // can stay mounted across renders. Putting `data.items` etc in the effect
   // deps means every keystroke that changes anything reachable from `data`
@@ -2104,10 +2246,8 @@ export function useReminderWatcher() {
     if (!ready) return;
     if (electronReminders) return;
 
-    if (!askedPermission.current && 'Notification' in window && Notification.permission === 'default') {
-      askedPermission.current = true;
-      void Notification.requestPermission();
-    }
+    // Notification permission is asked from the click that sets a reminder
+    // (requestNotificationPermissionFromGesture): Safari refuses a request made on load.
 
     let timeoutId: number | undefined;
     let intervalId: number | undefined;

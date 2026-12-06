@@ -1,5 +1,13 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import {
+  assetManifestPlugin,
+  excalidrawFontsPlugin,
+  gitHead,
+  gitReachableTags,
+  resolveWebVersion,
+  webCspPlugin,
+} from './scripts/vite/webBuild';
 
 /**
  * Build targets:
@@ -58,17 +66,29 @@ const isEnterprise = distribution === 'enterprise';
 // static files at its root and be uploaded as a single artifact.
 const outDir = isPwa ? 'dist/app' : 'dist';
 
+// Release shown by the web build (the desktop app asks Electron instead):
+// CADENCE_APP_VERSION when CI sets it, else the newest stable `v*` tag
+// reachable from HEAD (pages.yml checks out with tags for this), plus
+// `+<short sha>` when HEAD is past that tag, else ''.
+const webVersion = resolveWebVersion({
+  isPwa,
+  envVersion: process.env.CADENCE_APP_VERSION,
+  listTags: () => gitReachableTags(process.cwd()),
+  head: () => gitHead(process.cwd()),
+});
+
 function isReactCoreVendor(id: string): boolean {
   return /node_modules\/(react|react-dom|scheduler)(\/|$)/.test(id);
 }
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), excalidrawFontsPlugin(), webCspPlugin(isPwa), assetManifestPlugin(isPwa)],
   base,
   define: {
     'import.meta.env.CADENCE_PWA': JSON.stringify(isPwa ? '1' : ''),
     'import.meta.env.LEEADMAN_PWA': JSON.stringify(isPwa ? '1' : ''),
     'import.meta.env.CADENCE_DISTRIBUTION': JSON.stringify(isEnterprise ? 'enterprise' : ''),
+    'import.meta.env.CADENCE_WEB_VERSION': JSON.stringify(webVersion),
   },
   server: { port: 5173, strictPort: true },
   // esbuild 0.28+ errors when pre-bundling deps for legacy Safari targets because

@@ -2,6 +2,7 @@ import { RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from
 import { IcBell, IcCalendar, IcChevronLeft, IcChevronRight, IcClock, IcX } from '../icons';
 import type { ReminderRepeat } from '../../model';
 import { cancelPendingReminderSlots } from '../../lib/reminderDelivery/cancelReminderSlots';
+import { requestNotificationPermissionFromGesture } from '../../lib/reminderDelivery/notificationPermission';
 import {
   buildReminderToggleOffPatch,
   buildReminderToggleOnPatch,
@@ -304,6 +305,8 @@ export function SchedulePopover({
     const next = !reminderOn;
     setReminderOn(next);
     if (next) {
+      // This click is the user gesture the browser permission prompt needs (Safari requires one).
+      void requestNotificationPermissionFromGesture();
       const iso = dueAt || isoFromDateAndTime(selectedDate, time);
       onPatch(buildReminderToggleOnPatch(iso, !!dueAt));
     } else {

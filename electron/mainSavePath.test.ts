@@ -9,6 +9,7 @@ import zlib from 'node:zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { parseBundleEntries } from '../src/lib/backupBundle/parse';
 import { zipStoreUnpack } from '../src/lib/backupBundle/zipStore';
+import { compactAppDataForPersist, normalizeData } from '../src/core/model';
 
 /**
  * Loads the real `electron/main.cjs` against a stubbed Electron and drives its
@@ -251,6 +252,51 @@ describe.each([
     expect(result.ok).toBe(true);
     expect(load()?.notes?.map((n) => n.id).sort()).toEqual(['n1', 'n2']);
     expect(dataFiles().some((name) => name.endsWith('.tmp'))).toBe(false);
+  });
+
+  it('a save by this build removes a locked note\'s plaintext signature from every live data file (T006)', async () => {
+    const SECRET = 'T006-PLAINTEXT-SECRET-MARK';
+    const lockedNote = (updatedAt: string, id: string) => ({
+      id,
+      title: 'Locked',
+      body: '',
+      locked: true,
+      cipher: { ivB64: 'AAAAAAAAAAAAAAAA', cipherB64: 'c2VjcmV0' },
+      updatedAt,
+      createdAt: updatedAt,
+    });
+    // What an older build wrote: the signature next to the ciphertext, one note in an older month's shard.
+    const legacy = workspace([
+      { ...lockedNote('2025-03-02T10:00:00.000Z', 'old-locked'), lockedBodySignature: `{"text":"${SECRET}"}` },
+      { ...lockedNote('2026-01-15T10:00:00.000Z', 'new-locked'), lockedBodySignature: `{"text":"${SECRET}"}` },
+    ]);
+    const first = await save(legacy);
+    expect(first.ok).toBe(true);
+    expect(dataFiles().some((f) => fs.readFileSync(path.join(userDataDir, f), 'utf8').includes(SECRET))).toBe(true);
+    expect(dataFiles().filter((f) => /-\d{4}-\d{2}\.json$/.test(f)).length, 'monthly shards written').toBeGreaterThan(1);
+
+    // This build: load, keep a signature in memory (as the editor does), save through the renderer's compaction.
+    const inMemory = normalizeData(load());
+    expect(inMemory.notes.map((n) => n.lockedBodySignature)).toEqual([undefined, undefined]);
+    const edited = { ...inMemory, notes: inMemory.notes.map((n) => ({ ...n, lockedBodySignature: SECRET })) };
+    const second = await save(compactAppDataForPersist(edited), first.writeGeneration);
+    expect(second.ok).toBe(true);
+    for (const f of dataFiles()) {
+      expect(fs.readFileSync(path.join(userDataDir, f), 'utf8'), f).not.toContain(SECRET);
+    }
+    const back = load() as { notes: Array<Record<string, unknown>> };
+    expect(back.notes.map((n) => n.id).sort()).toEqual(['new-locked', 'old-locked']);
+    for (const n of back.notes) {
+      expect(n).not.toHaveProperty('lockedBodySignature');
+      expect(n.cipher).toEqual({ ivB64: 'AAAAAAAAAAAAAAAA', cipherB64: 'c2VjcmV0' });
+    }
+
+    // The quit-time synchronous exit (`data:flushSync`) gets the same compacted payload.
+    const flushed = flushSync(compactAppDataForPersist(edited), second.writeGeneration);
+    expect(flushed.ok).toBe(true);
+    for (const f of dataFiles()) {
+      expect(fs.readFileSync(path.join(userDataDir, f), 'utf8'), f).not.toContain(SECRET);
+    }
   });
 
   it('advances the write generation on every save', async () => {

@@ -676,3 +676,13 @@
   color: #0a1020;
   pointer-events: none;
 }
+
+/* Phone: a grid track is at least as wide as its card's content, so the per-team table pushed its card
+   past a 390px screen and the page scrolled sideways. The card may shrink and its table scrolls
+   inside it instead. */
+@media (max-width: 700px) {
+  .analytics-page .grid-2 > .card {
+    min-width: 0;
+    overflow-x: auto;
+  }
+}

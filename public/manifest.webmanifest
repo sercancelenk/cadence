@@ -6,9 +6,8 @@
   "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#1a1d24",
-  "theme_color": "#1a1d24",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
   "lang": "en",
   "categories": ["productivity", "utilities"],
   "icons": [
@@ -40,13 +39,13 @@
     {
       "name": "To-dos",
       "short_name": "To-dos",
-      "url": "./#/todos",
+      "url": "./todos",
       "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Agenda",
       "short_name": "Agenda",
-      "url": "./#/agenda",
+      "url": "./agenda",
       "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]

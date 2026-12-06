@@ -55,7 +55,7 @@ function writeInputFromSnapshot(
       cipher: snapshot.cipher,
       bodyFormat: snapshot.bodyFormat,
       ...(snapshot.attachmentRefs?.length ? { attachmentIds: snapshot.attachmentRefs } : {}),
-      ...(snapshot.lockedBodySignature ? { plainContentSignature: snapshot.lockedBodySignature } : {}),
+      // No `plainContentSignature`: it is derived from the plaintext and must never be stored (T006).
     };
   }
   return {
@@ -146,7 +146,8 @@ export function revisionToNotePatch(revision: NoteRevisionPayload): Partial<Note
       bodyFormat: revision.bodyFormat,
       bodyPlainText: undefined,
       attachmentRefs: revision.attachmentIds,
-      lockedBodySignature: revision.plainContentSignature,
+      // Older builds stored a plaintext-derived `plainContentSignature`; never bring it back into the note.
+      lockedBodySignature: undefined,
     };
   }
   return {

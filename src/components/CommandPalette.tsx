@@ -114,24 +114,44 @@ export function CommandPalette() {
   // where `preventDefault()` is a no-op or fires more than once.
   const openRef = useRef(open);
   openRef.current = open;
+  // The control that had focus when the palette opened (the top-bar Search button, or wherever ⌘K
+  // was pressed). Dismissing returns focus there; running a command does not, since the command
+  // decides where the user goes next.
+  const opener = useRef<HTMLElement | null>(null);
+  const dismiss = useCallback(() => {
+    setOpen(false);
+    const target = opener.current;
+    opener.current = null;
+    if (target?.isConnected) target.focus();
+  }, []);
 
   useEffect(() => {
+    function rememberOpener() {
+      if (openRef.current) return;
+      const active = document.activeElement;
+      opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    }
     function onKey(e: KeyboardEvent) {
       const isModK = (e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K');
       if (isModK) {
         e.preventDefault();
-        setOpen((v) => !v);
+        if (openRef.current) dismiss();
+        else {
+          rememberOpener();
+          setOpen(true);
+        }
         return;
       }
       if (e.key === 'Escape' && openRef.current) {
         e.preventDefault();
-        setOpen(false);
+        dismiss();
       }
     }
     // Any other UI element can dispatch this event (see CMD_PALETTE_OPEN_EVENT)
     // — used by the top-bar search button so the palette is a single source
     // of truth for global search.
     function onOpenRequest() {
+      rememberOpener();
       setOpen(true);
     }
     window.addEventListener('keydown', onKey);
@@ -140,14 +160,17 @@ export function CommandPalette() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener(CMD_PALETTE_OPEN_EVENT, onOpenRequest);
     };
-  }, []);
+  }, [dismiss]);
 
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => {
+    opener.current = null;
+    setOpen(false);
+  }, []);
   if (!open) return null;
-  return <CommandPaletteDialog onClose={close} />;
+  return <CommandPaletteDialog onClose={close} onDismiss={dismiss} />;
 }
 
-function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
+function CommandPaletteDialog({ onClose, onDismiss }: { onClose: () => void; onDismiss: () => void }) {
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -202,7 +225,7 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="cmdp" role="dialog" aria-modal="true" aria-label="Command palette" onClick={onClose}>
+    <div className="cmdp" role="dialog" aria-modal="true" aria-label="Command palette" onClick={onDismiss}>
       <div className="cmdp__panel" onClick={(e) => e.stopPropagation()}>
         <div className="cmdp__input-wrap">
           <input

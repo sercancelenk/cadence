@@ -15,6 +15,8 @@ export function resetNoteRevisionPolicyForTests(): void {
   tracks.clear();
 }
 
+// The in-memory `lockedBodySignature` is never stored, so a disk-loaded locked note compared with its in-memory self
+// differs once: that costs one redundant revision, never a missed one.
 function contentSignature(note: NoteRevisionSnapshot): string {
   const bodyKey = note.locked
     ? note.lockedBodySignature ??

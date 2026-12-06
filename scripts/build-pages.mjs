@@ -7,31 +7,41 @@
  *
  *   dist/
  *   ├── index.html              ← marketing landing (from landing/)
+ *   ├── 404.html                ← deep-link bounce + "not found" (from landing/)
  *   ├── landing.css
  *   ├── icon.svg, favicon-32.png, …   (shared brand assets)
  *   ├── screenshots/*.png       ← from docs/screenshots
  *   └── app/                    ← the PWA bundle (built by Vite separately)
  *       ├── index.html
- *       ├── 404.html
  *       ├── manifest.webmanifest
  *       ├── sw.js
  *       └── assets/…
  *
  * This script does NOT run Vite — call it AFTER `npm run build:pwa` so
  * `dist/app/` already exists. We only do the file shuffle for the landing,
- * the shared icons, the screenshots, and the SPA 404 fallback.
+ * the shared icons, the screenshots, and the site-root 404 page.
  *
  * Why a script (rather than shell)? Because the project supports Windows
  * + Linux contributors too and `cp -r` semantics differ across platforms.
  * Node's `fs.cp` is consistent everywhere.
  */
-import { cp, mkdir, readdir, copyFile, access, rm } from 'node:fs/promises';
+import { cp, mkdir, readdir, copyFile, access, rm, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
+const APP_BASE_PLACEHOLDER = '__CADENCE_APP_BASE__';
+
+/** Same lookup as vite.config.ts for PWA builds. */
+function pagesAppBase() {
+  const base = process.env.CADENCE_BASE || process.env.LEEADMAN_BASE || '/cadence/app/';
+  if (!/^\/([^/'"\\<>]+\/)+$/.test(base)) {
+    throw new Error(`App base must look like /<site>/app/ (got ${base}).`);
+  }
+  return base;
+}
 
 async function ensureDir(p) {
   await mkdir(p, { recursive: true });
@@ -113,15 +123,26 @@ async function main() {
     );
   }
 
-  // 4. SPA 404 fallback inside the PWA subtree. GitHub Pages serves any
-  //    unknown URL under /cadence/app/* with this file, letting React Router
-  //    (HashRouter) handle deep-link refreshes.
-  const appIndex = join(dist, 'app', 'index.html');
-  const appNotFound = join(dist, 'app', '404.html');
-  if (existsSync(appIndex)) {
-    await copyFile(appIndex, appNotFound);
-    console.log(`✓ app/index.html  → app/404.html`);
+  // 4. Site-root 404.html. GitHub Pages serves only the SITE-ROOT 404.html
+  //    for unknown URLs (an app/404.html is never used), so the app's deep
+  //    links rely on this page: it saves the URL and bounces to the app root
+  //    (see landing/404.html and the restore script in index.html). The app
+  //    base must be the one Vite built with, so read it the same way
+  //    vite.config.ts does and check it against the built index.html.
+  const appBase = pagesAppBase();
+  const appIndexHtml = await readFile(join(dist, 'app', 'index.html'), 'utf8');
+  if (!appIndexHtml.includes(`"${appBase}assets/`)) {
+    throw new Error(
+      `dist/app/index.html was not built with base ${appBase}; set CADENCE_BASE to the Vite base.`,
+    );
   }
+  const notFoundPath = join(dist, '404.html');
+  const notFoundHtml = await readFile(notFoundPath, 'utf8');
+  if (!notFoundHtml.includes(APP_BASE_PLACEHOLDER)) {
+    throw new Error(`landing/404.html lost its ${APP_BASE_PLACEHOLDER} placeholder.`);
+  }
+  await writeFile(notFoundPath, notFoundHtml.split(APP_BASE_PLACEHOLDER).join(appBase));
+  console.log(`✓ landing/404.html  → dist/404.html (app base ${appBase})`);
 
   console.log('\nPages bundle assembled in dist/.');
 }

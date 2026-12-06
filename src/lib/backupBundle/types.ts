@@ -19,6 +19,11 @@ export type ParsedBackupBundle = {
   manifest: BackupManifest | null;
   /** attachment id → raw bytes */
   attachments: Map<string, Uint8Array>;
+  /**
+   * Note history the file carries (`note-history/<noteId>/<file>.json`, desktop backups). Counted for
+   * the import preview only: the browser does not import history.
+   */
+  history?: { notes: number; revisions: number };
 };
 
 export type BackupImportResult = {

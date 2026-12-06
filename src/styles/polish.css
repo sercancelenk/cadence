@@ -266,3 +266,33 @@
 :root:not([data-theme='light']) .card__title {
   color: var(--text);
 }
+
+/* ── Minimum target size (WCAG 2.5.8) ──
+   These controls are drawn smaller than 24x24 CSS px. An invisible, centred ::after grows the area
+   that takes the pointer to at least 24x24; the drawn size and the layout do not change. */
+.toast__close,
+.todos-row__check,
+.planning-focus__check,
+.planning-focus__unpin,
+.planning-card__check,
+.planning-card__star,
+.auth-link--inline {
+  position: relative;
+}
+.toast__close::after,
+.todos-row__check::after,
+.planning-focus__check::after,
+.planning-focus__unpin::after,
+.planning-card__check::after,
+.planning-card__star::after,
+.auth-link--inline::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100%;
+  height: 100%;
+  min-width: 24px;
+  min-height: 24px;
+  transform: translate(-50%, -50%);
+}

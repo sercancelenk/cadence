@@ -1,3 +1,5 @@
+// Must stay above the Excalidraw import: sets the font asset path it reads.
+import './excalidrawAssets';
 import {
   forwardRef,
   useCallback,

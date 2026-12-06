@@ -1,12 +1,15 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useId, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { IcLogIn } from '../components/icons';
 import { AuthLocalFirstNotice } from '../components/AuthLocalFirstNotice';
+import { AuthBrandHeader } from '../components/AuthBrandHeader';
+import { usePageTitle } from '../components/pageTitle';
 import { Button } from '../components/ui/Button';
 import { useAccount } from '../AccountContext';
 
 export function LoginPage() {
   const { user, loading, login, pendingReauth } = useAccount();
+  usePageTitle('Sign in');
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? '/';
@@ -14,6 +17,7 @@ export function LoginPage() {
   const [email, setEmail] = useState(pendingReauth?.email ?? '');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
+  const pwdId = useId();
   const [err, setErr] = useState('');
 
   // When the session resume detects a missing data key (e.g. process
@@ -38,6 +42,7 @@ export function LoginPage() {
 
   return (
     <div className="auth-screen">
+      <AuthBrandHeader />
       <div className="auth-card auth-card--wide">
         <h1 className="auth-card__title">Sign in</h1>
         <AuthLocalFirstNotice variant="login" />
@@ -74,18 +79,21 @@ export function LoginPage() {
               required
             />
           </label>
-          <label className="field">
+          {/* Not a wrapping <label>: the Show button inside it would take the label's name from the input. */}
+          <div className="field">
             <span>
-              Password
+              <label htmlFor={pwdId}>Password</label>
               <button
                 type="button"
                 className="auth-link auth-link--inline"
+                aria-controls={pwdId}
                 onClick={() => setShowPwd((v) => !v)}
               >
                 {showPwd ? 'Hide' : 'Show'}
               </button>
             </span>
             <input
+              id={pwdId}
               className="input"
               type={showPwd ? 'text' : 'password'}
               autoComplete="current-password"
@@ -96,7 +104,7 @@ export function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
-          </label>
+          </div>
           {err ? <p className="auth-err">{err}</p> : null}
           <Button type="submit" variant="primary" className="auth-form__submit" icon={<IcLogIn size={18} />}>
             Sign in

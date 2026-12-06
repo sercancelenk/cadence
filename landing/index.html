@@ -7,17 +7,17 @@
 
     <meta
       name="description"
-      content="Cadence is a local-first workspace for people, tasks, notes, agenda and developer tools. AES-256-GCM encrypted on your device. Move data with portable backups — no cloud account. Optional BYO-key AI. Free and open source."
+      content="Cadence is a local-first workspace for people, tasks, notes, agenda and developer tools. AES-256-GCM encrypted in the desktop app; the web app keeps data unencrypted in your browser. Move data with portable backups — no cloud account. Optional BYO-key AI. Free and open source."
     />
     <meta name="theme-color" content="#0c0f15" />
     <meta name="color-scheme" content="dark" />
 
     <!-- Open Graph + Twitter card so a paste into Slack/iMessage/Twitter
          renders a real preview instead of a bare URL. -->
-    <meta property="og:title" content="Cadence — local-first workspace, encrypted on your device" />
+    <meta property="og:title" content="Cadence — local-first workspace, encrypted in the desktop app" />
     <meta
       property="og:description"
-      content="People, tasks, notes, agenda, and ephemeral developer tools. Encrypted at rest. Portable backups between devices. AI when you want it."
+      content="People, tasks, notes, agenda, and ephemeral developer tools. Encrypted at rest in the desktop app. Portable backups between devices. AI when you want it."
     />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="./icon-512.png" />
@@ -100,7 +100,9 @@
             <p class="lede">
               People, tasks, notes, agenda and a built-in
               <strong>developer toolkit</strong> — all in one calm interface.
-              <strong>Encrypted on your device</strong> with AES-256-GCM.
+              <strong>Encrypted on your device</strong> with AES-256-GCM in the
+              desktop app; the web app stores your data unencrypted in that
+              browser's storage.
               No cloud account, no SaaS we forgot to renew. Move data between
               devices with a <strong>portable backup file</strong> when you
               need to. Bring your own AI key when you want help; turn it off
@@ -194,14 +196,16 @@
                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
               </svg>
             </div>
-            <h3>Encrypted at rest on your device</h3>
+            <h3>Encrypted at rest in the desktop app</h3>
             <p>
               The desktop data file is wrapped in <strong>AES-256-GCM</strong>
               with a key derived from your account password via
               <code>scrypt</code>. Notes get an additional opt-in passphrase
               lockbox. Note version history and images are sealed with the same key.
               Portable backups are <strong>not encrypted</strong> — keep the
-              file somewhere private. Nothing leaves your machine unless
+              file somewhere private. The web app does not encrypt: it keeps
+              your data in that browser's storage, readable by anyone who can
+              use that browser profile. Nothing leaves your machine unless
               you export it.
             </p>
           </article>

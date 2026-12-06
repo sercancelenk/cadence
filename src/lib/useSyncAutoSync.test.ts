@@ -221,6 +221,26 @@ describe('runSyncCycle (steady state — record exists)', () => {
     unsubscribe();
   });
 
+  it('never pushes a locked note\'s plaintext signature to the remote (T006)', async () => {
+    const SECRET = 'T006-SYNC-SECRET-MARK';
+    const pushed: unknown[] = [];
+    const fake = makeFakeBackend(
+      { etag: 'rev-1', localFingerprint: '"old-fingerprint"', lastSyncedAt: '2026-05-19T00:00:00.000Z' },
+      { push: (data) => { pushed.push(data); return { kind: 'ok', etag: 'rev-2' }; } },
+    );
+    const local = {
+      ...makeData('local'),
+      notes: [{ id: 'n1', title: 'L', body: '', locked: true, cipher: { ivB64: 'iv', cipherB64: 'ct' }, lockedBodySignature: SECRET }],
+    } as unknown as AppData;
+
+    const action = await runSyncCycle({ backend: fake.backend, localData: local, applyRemote: () => {} });
+
+    expect(action).toBe('pushed');
+    expect(JSON.stringify(pushed)).not.toContain(SECRET);
+    expect((pushed[0] as AppData).notes[0]).toMatchObject({ id: 'n1', locked: true, cipher: { ivB64: 'iv', cipherB64: 'ct' } });
+    expect(local.notes[0]!.lockedBodySignature).toBe(SECRET);
+  });
+
   it('does a conditional pull when local is clean', async () => {
     // We need a fingerprint that matches the local data so the cycle
     // sees "clean". The easiest way to get one is to compute it from

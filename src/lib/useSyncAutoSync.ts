@@ -36,7 +36,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useAccount } from '../AccountContext';
 import { useAppData } from '../AppDataContext';
 import type { AppData } from '../model';
-import { shapeOfData } from '../model';
+import { shapeOfData, withoutLockedBodySignatures } from '../model';
 import { collectReferencedAttachmentIds } from './richTextAttachmentIndex';
 import { parseRemoteSnapshot, snapshotParseErrorMessage } from './syncSnapshotGuard';
 import { prepareForRemoteApply } from './syncApplyGuard';
@@ -341,7 +341,7 @@ export async function runSyncCycle(args: {
       await flushLocal();
       const freshLocal = getLocal();
       assertWritable();
-      const pushOutcome = await backend.push(freshLocal);
+      const pushOutcome = await backend.push(withoutLockedBodySignatures(freshLocal));
       if (pushOutcome.kind === 'ok') {
         const fp = await safeFingerprint(freshLocal);
         backend.setRecord({
@@ -369,7 +369,7 @@ export async function runSyncCycle(args: {
 
   if (currentFingerprint && currentFingerprint !== record.localFingerprint) {
     assertWritable();
-    const pushOutcome = await backend.push(freshLocal, record.etag);
+    const pushOutcome = await backend.push(withoutLockedBodySignatures(freshLocal), record.etag);
     if (pushOutcome.kind === 'ok') {
       backend.setRecord({
         etag: pushOutcome.etag,

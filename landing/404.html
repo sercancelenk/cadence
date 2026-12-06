@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Page not found · Cadence</title>
+    <!--
+      GitHub Pages serves this file (site root only) for every unknown URL.
+      The app is a single-page app, so its deep links (/<site>/app/todos …)
+      are "unknown" to the static host. For those we save the requested URL
+      in sessionStorage and bounce to the app root; the app's index.html puts
+      the URL back before React Router starts. Any other unknown URL shows the
+      page below. Paths are origin-relative, so a custom domain works as long
+      as the app is built with the matching CADENCE_BASE.
+      `__CADENCE_APP_BASE__` is replaced by scripts/build-pages.mjs.
+      Keep the storage key in sync with index.html (cadence-deep-link-restore).
+    -->
+    <script id="cadence-404-redirect">
+      (function (w) {
+        var KEY = 'cadence.pages.deepLink.v1';
+        var APP_BASE = '__CADENCE_APP_BASE__';
+        var SITE_BASE = APP_BASE.replace(/[^\/]+\/$/, '');
+        var loc = w.location;
+        var path = loc.pathname;
+        var isAppRoot = path === APP_BASE || path === APP_BASE + 'index.html';
+        var inApp = path.indexOf(APP_BASE) === 0;
+        var mode = 'not-found';
+        if (inApp && !isAppRoot) {
+          try {
+            w.sessionStorage.setItem(
+              KEY,
+              JSON.stringify({ url: path + loc.search + loc.hash, at: Date.now() }),
+            );
+          } catch (e) {
+            /* storage blocked: still open the app, on its home page */
+          }
+          w.document.documentElement.className = 'is-redirecting';
+          loc.replace(APP_BASE);
+          return;
+        }
+        // The app root itself answered 404 (e.g. a stale offline cache). Do not
+        // redirect to it again: that would loop.
+        if (isAppRoot) mode = 'app-unavailable';
+        w.document.addEventListener('DOMContentLoaded', function () {
+          var doc = w.document;
+          doc.documentElement.setAttribute('data-mode', mode);
+          var home = doc.getElementById('home-link');
+          var app = doc.getElementById('app-link');
+          if (home) home.setAttribute('href', SITE_BASE);
+          if (app) app.setAttribute('href', APP_BASE);
+        });
+      })(window);
+    </script>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0a0a0a;
+        --panel: #1c1c1c;
+        --text: #f4f4f5;
+        --muted: #a1a1aa;
+        --accent: #f5c26b;
+        --accent-text: #1a1206;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          color-scheme: light;
+          --bg: #f5f5f5;
+          --panel: #ffffff;
+          --text: #18181b;
+          --muted: #52525b;
+          --accent: #b45309;
+          --accent-text: #ffffff;
+        }
+      }
+      .is-redirecting body {
+        visibility: hidden;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        line-height: 1.5;
+      }
+      main {
+        max-width: 28rem;
+        margin: 1.5rem;
+        padding: 2rem;
+        border-radius: 16px;
+        background: var(--panel);
+        text-align: center;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.5rem;
+      }
+      p {
+        margin: 0 0 1.5rem;
+        color: var(--muted);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        justify-content: center;
+      }
+      a {
+        display: inline-block;
+        padding: 0.6rem 1.1rem;
+        border-radius: 999px;
+        border: 1px solid var(--muted);
+        color: var(--text);
+        text-decoration: none;
+        font-weight: 600;
+      }
+      a.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-text);
+      }
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      .when-app-unavailable,
+      [data-mode='app-unavailable'] .when-not-found {
+        display: none;
+      }
+      [data-mode='app-unavailable'] .when-app-unavailable {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="when-not-found">
+        <h1>Page not found</h1>
+        <p>There is nothing at this address. The link may be mistyped, or the page may have moved.</p>
+      </div>
+      <div class="when-app-unavailable">
+        <h1>Cadence could not load</h1>
+        <p>Check your connection and try again.</p>
+      </div>
+      <div class="actions">
+        <a id="app-link" class="primary" href="/">Open Cadence</a>
+        <a id="home-link" href="/">Cadence home page</a>
+      </div>
+    </main>
+  </body>
+</html>

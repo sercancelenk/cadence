@@ -59,7 +59,7 @@ export function HomeTeams() {
             setName('');
           }}
         >
-          <input className="input input--grow" placeholder="Team name" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="input input--grow" placeholder="Team name" aria-label="Team name" value={name} onChange={(e) => setName(e.target.value)} />
           <Button type="submit" variant="primary" icon={<IcPlus size={18} />}>
             Create team
           </Button>

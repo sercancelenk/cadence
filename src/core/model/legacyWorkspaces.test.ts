@@ -26,12 +26,25 @@ type Rec = Record<string, unknown>;
 const load = (file: string): Rec => JSON.parse(readFileSync(join(DIR, file), 'utf8')) as Rec;
 const byId = <T extends { id: string }>(xs: readonly T[]) => new Map(xs.map((x) => [x.id, x]));
 
+/**
+ * Fields this version drops ON PURPOSE when it reads an older file.
+ * `lockedBodySignature` is a plaintext copy of a locked note's body; it is removed on purpose
+ * (owner decision 2026-12-06, T006). Its absence is asserted explicitly below.
+ * Nothing else may ever be added to this set without an owner decision: every other field a
+ * past version wrote must come back unchanged.
+ */
+const DROPPED_ON_PURPOSE = new Set(['lockedBodySignature']);
+
 /** Fields the file actually carries must come back with the same value. */
 function expectCarried(fromFile: Rec, loaded: unknown, what: string) {
   const got = loaded as Rec | undefined;
   expect(got, `${what} is missing after load`).toBeDefined();
   for (const [key, value] of Object.entries(fromFile)) {
     if (value === undefined) continue;
+    if (DROPPED_ON_PURPOSE.has(key)) {
+      expect(got![key], `${what}.${key} must be dropped`).toBeUndefined();
+      continue;
+    }
     expect(got![key], `${what}.${key}`).toEqual(value);
   }
 }
@@ -53,6 +66,13 @@ describe('workspaces written by past versions', () => {
   it('has a fixture for every era', () => {
     expect(files.length).toBeGreaterThanOrEqual(11);
     for (const f of files) expect(((load(f).notes ?? []) as unknown[]).length, f).toBeGreaterThan(0);
+  });
+
+  it('has fixtures whose locked note carries the legacy plaintext signature', () => {
+    const carrying = files.filter((f) =>
+      ((load(f).notes ?? []) as Rec[]).some((n) => n.id === 'n-locked' && n.lockedBodySignature === 'sig-1'),
+    );
+    expect(carrying.length).toBeGreaterThan(0);
   });
 
   describe.each(files)('%s', (file) => {
@@ -80,6 +100,30 @@ describe('workspaces written by past versions', () => {
       const { baseWorkspace } = splitWorkspaceForMonthlyShards(onDisk, { retainBaseBulk: true });
       const merged = mergeBaseWithShards(baseWorkspace, []);
       expectSameContent(load(file), normalizeData(merged), `${file} (base only)`);
+    });
+
+    it('drops the plaintext signature of a locked note on load, save and shard split, and keeps the note', () => {
+      const fromFile = ((load(file).notes ?? []) as Rec[]).find((n) => n.id === 'n-locked');
+      if (!fromFile) return;
+      const loaded = normalizeData(load(file));
+      const onDisk = JSON.parse(JSON.stringify(compactAppDataForPersist(loaded)));
+      const { baseWorkspace, shards } = splitWorkspaceForMonthlyShards(onDisk, { retainBaseBulk: true });
+      const split = normalizeData(mergeBaseWithShards(baseWorkspace, Object.values(shards)));
+      const stages: Array<[string, unknown]> = [
+        ['after load', loaded.notes.find((n) => n.id === 'n-locked')],
+        ['after compactAppDataForPersist', (onDisk.notes as Rec[]).find((n) => n.id === 'n-locked')],
+        ['after shard split', split.notes.find((n) => n.id === 'n-locked')],
+      ];
+      for (const [stage, value] of stages) {
+        const n = value as Rec | undefined;
+        expect(n, `${file} ${stage}`).toBeDefined();
+        expect(n!.lockedBodySignature, `${file} ${stage}`).toBeUndefined();
+        for (const key of ['cipher', 'locked', 'title', 'attachmentRefs']) {
+          expect(n![key], `${file} ${stage}: ${key}`).toEqual(fromFile[key]);
+        }
+      }
+      expect(JSON.stringify(onDisk)).not.toContain('lockedBodySignature');
+      expect(JSON.stringify(onDisk)).not.toContain('sig-1');
     });
 
     it('does not turn a locked note into an empty shell', () => {

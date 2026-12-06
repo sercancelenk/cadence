@@ -39,7 +39,8 @@ export type NoteRevisionWriteInput = {
   bodyPlainText?: string;
   cipher?: { ivB64: string; cipherB64: string };
   attachmentIds?: string[];
-  plainContentSignature?: string;
+  // Deliberately no `plainContentSignature`: a value derived from a locked note's plaintext is never written.
+  // Revisions written by older builds may still carry it; `NoteRevisionPayload` keeps reading it.
 };
 
 /** Fields needed to compare and persist a note revision. */

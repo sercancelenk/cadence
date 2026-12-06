@@ -53,15 +53,31 @@ function idbOpen(userId: string): Promise<IDBDatabase> {
 
 async function idbPut(userId: string, attachmentId: string, blob: Blob): Promise<void> {
   const db = await idbOpen(userId);
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(IDB_STORE, 'readwrite');
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB write failed.'));
-    tx.objectStore(IDB_STORE).put(blob, attachmentId);
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('IndexedDB write failed.'));
+      // A refused Blob (WebKit private sessions) can abort the transaction without an error event;
+      // without this the write would never settle and the upload would hang silently.
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write was aborted.'));
+      tx.objectStore(IDB_STORE).put(blob, attachmentId);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** Shown when the browser refuses to store an image; nothing is added to the note in that case. */
+export const IMAGE_NOT_SAVED_IN_BROWSER =
+  'This image could not be saved in this browser, so it was not added. Private browsing or full browser storage can block images.';
+
+/** The browser's storage refused the image (IndexedDB open or write failed). */
+export class AttachmentNotSavedError extends Error {
+  constructor(cause: unknown) {
+    super(IMAGE_NOT_SAVED_IN_BROWSER, { cause });
+    this.name = 'AttachmentNotSavedError';
+  }
 }
 
 async function idbGet(userId: string, attachmentId: string): Promise<Blob | null> {
@@ -125,7 +141,11 @@ export async function storeRichTextImage(
     await storeViaElectron(attachmentId, compressed.blob, compressed.mimeType);
     await mirrorAttachmentToIdb(userId, attachmentId, compressed.blob);
   } else {
-    await idbPut(userId, attachmentId, compressed.blob);
+    try {
+      await idbPut(userId, attachmentId, compressed.blob);
+    } catch (err) {
+      throw new AttachmentNotSavedError(err);
+    }
   }
 
   // Keep an in-memory blob URL so the image renders immediately after paste

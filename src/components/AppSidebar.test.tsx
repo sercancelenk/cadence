@@ -80,10 +80,17 @@ describe('AppSidebar layout', () => {
     expect(href('Teams')).toBe('/teams');
   });
 
-  it('lists only what the lite mobile-web menu offers', () => {
+  it('lists every destination in the web phone drawer (the shell passes allDestinations there)', () => {
     mobileWeb = true;
-    mount();
-    expect(linkNames()).toEqual(['Agenda', 'Planning', 'To-dos', 'Notes']);
+    gamesOn = true;
+    render(
+      <MemoryRouter initialEntries={['/agenda']}>
+        <AppSidebar collapsed={false} allDestinations />
+      </MemoryRouter>,
+    );
+    expect(linkNames()).toEqual([
+      'Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Sketch', 'Document', 'JSON / YAML', 'Teams', 'Utilities', 'Analytics', 'Games',
+    ]);
   });
 
   it('ignores a collapsed-groups value saved by an older version, and leaves it in place', () => {

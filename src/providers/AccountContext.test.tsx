@@ -28,6 +28,7 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountProvider, useAccount } from './AccountContext';
+import { STORAGE_PREFIX } from '../lib/appBranding';
 
 type SessionResp = {
   user: { id: string; email: string; displayName?: string } | null;
@@ -164,5 +165,42 @@ describe('AccountContext / session-resume re-auth flow', () => {
 
     await waitFor(() => expect(screen.getByTestId('user').textContent).toBe('pin@cadence.app'));
     await waitFor(() => expect(screen.getByTestId('reauth').textContent).toBe(''));
+  });
+});
+
+describe('AccountContext / browser sign-in diagnostics', () => {
+  it('never writes an e-mail address to the console', async () => {
+    localStorage.setItem(
+      `${STORAGE_PREFIX}-browser-accounts`,
+      JSON.stringify({
+        users: [{ id: 'u-stored', email: 'stored.person@example.com', saltB64: 'AAAAAAAAAAAAAAAAAAAAAA==', hashB64: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', createdAt: '2026-01-01T00:00:00.000Z' }],
+      }),
+    );
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation(() => undefined),
+    );
+    let api: ReturnType<typeof useAccount> | null = null;
+    function Capture() {
+      api = useAccount();
+      return null;
+    }
+    render(
+      <AccountProvider>
+        <Capture />
+      </AccountProvider>,
+    );
+    await waitFor(() => expect(api?.loading).toBe(false));
+    let unknown: { ok: boolean } | undefined;
+    let wrong: { ok: boolean } | undefined;
+    await act(async () => {
+      unknown = await api!.login('typed.person@example.com', 'whatever-password');
+      wrong = await api!.login('stored.person@example.com', 'not-the-password');
+    });
+    expect(unknown?.ok).toBe(false);
+    expect(wrong?.ok).toBe(false);
+    const printed = spies.flatMap((s) => s.mock.calls).map((args) => JSON.stringify(args)).join('\n');
+    expect(printed).not.toMatch(/@/);
+    spies.forEach((s) => s.mockRestore());
+    localStorage.clear();
   });
 });

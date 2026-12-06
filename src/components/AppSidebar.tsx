@@ -4,7 +4,7 @@ import { IcChartBar, IcLayoutGrid, IcTarget, IcUser, IcUsers } from './icons';
 import { useAppDataSelector } from '../AppDataContext';
 import { noteArchiveLens } from '../model';
 import { brandIconUrl } from '../lib/appBranding';
-import { useMobileWeb } from '../lib/runtime';
+import { useFeatures } from '../lib/features';
 import { teamLeader, teamMe, teamPeople as teamPeopleRoute, teamBase, teamSkipLevel } from '../lib/teamPaths';
 import { NavToggleButton } from './NavToggleButton';
 import { AppSidebarFooter } from './AppSidebarFooter';
@@ -37,6 +37,11 @@ type Props = {
   collapsed: boolean;
   /** Desktop layouts pass this to show the "Toggle sidebar" button in the brand row; the phone drawer leaves it out. */
   onToggleNav?: () => void;
+  /**
+   * The web phone drawer: the top bar has no room for its shortcuts there, so the drawer lists every
+   * destination the desktop sidebar and top-bar buttons offer (Games only with its flag on).
+   */
+  allDestinations?: boolean;
 };
 
 /**
@@ -44,9 +49,16 @@ type Props = {
  * it, every parent render re-runs the badge scans over every note and todo.
  * Its props are a boolean and a callback the shell keeps stable, so the comparison is always cheap.
  */
-export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav }: Props) {
-  const mobileWeb = useMobileWeb();
-  const destinations = useMemo(() => visibleDestinations({ mobileWeb, gamesEnabled: false, placement: 'sidebar' }), [mobileWeb]);
+export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav, allDestinations = false }: Props) {
+  const { features } = useFeatures();
+  const gamesEnabled = features.games;
+  const destinations = useMemo(
+    () =>
+      allDestinations
+        ? visibleDestinations({ mobileWeb: false, gamesEnabled }).filter((d) => d.placement !== 'page')
+        : visibleDestinations({ mobileWeb: false, gamesEnabled: false, placement: 'sidebar' }),
+    [allDestinations, gamesEnabled],
+  );
   const m = useMatch({ path: '/teams/:teamId/*', end: false });
   const teamId = m?.params.teamId;
   const sidebarData = useAppDataSelector(
