@@ -13,7 +13,7 @@ Four changes, one release:
 3. **⌘S and ⇧⌘S on both Tools pages behave like Notes.**
 4. **The list (folder) icon in the Notes sidebar is yellow with a gradient.**
 
-Product promise that outranks all of it: a user never loses a document they wrote, including across version upgrades (see `.cursor/rules/zero-data-loss.mdc` and `AGENTS.md`).
+Product promise that outranks all of it: a user never loses a document they wrote, including across version upgrades (see `docs/rules/zero-data-loss.md` and `AGENTS.md`).
 
 ## Goals
 

@@ -66,7 +66,7 @@ LinkedIn games (one puzzle per day, streaks, leaderboards) are deliberately abse
 ## Constraints
 
 - Local-first, offline, no backend, no telemetry.
-- Trust invariant: `AGENTS.md`, `.cursor/rules/zero-data-loss.mdc`. The games feature must not import
+- Trust invariant: `AGENTS.md`, `docs/rules/zero-data-loss.md`. The games feature must not import
   from `src/core/model`, `AppDataContext` or any persistence/backup module.
 - Strict TypeScript, no `any`. English identifiers and UI copy (the app's UI is English).
 - Names: do not use "Zip", "Queens" or other LinkedIn game names in UI, routes or code. "2048" and

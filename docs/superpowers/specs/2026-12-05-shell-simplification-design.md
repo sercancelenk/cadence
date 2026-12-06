@@ -55,7 +55,7 @@ filled pill; counts sit right-aligned; the Notes page's inner list uses the same
 - `SIDEBAR_DESTINATIONS` in `src/components/sidebarDestinations.ts` is the single list the sidebar,
   the quick-access strip and breadcrumb matching derive from. Keep one list.
 - Tooltips come from the global tooltip layer via `title`.
-- Trust invariant: `AGENTS.md`, `.cursor/rules/zero-data-loss.mdc`. `TopBarHistoryNav` keeps its
+- Trust invariant: `AGENTS.md`, `docs/rules/zero-data-loss.md`. `TopBarHistoryNav` keeps its
   `flushPendingSave` hook untouched.
 
 ## Approaches considered

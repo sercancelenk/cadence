@@ -1199,11 +1199,9 @@ Issues and pull requests are welcome. Please:
 
 ### AI coding agents
 
-This repo ships agent context and a reusable Cursor rule "team" (`AGENTS.md` plus
-`.cursor/rules/`: `developer-expert`, `code-review-expert`, `frontend-expert`,
-`technical-architect`, `devops-expert`, `test-expert`) that steer AI agents toward
-production-ready, zero-data-loss work. See [AI agent rules & project context](docs/AI-AGENT-RULES.md) for
-how they're built, how to use them, and how to reuse the setup in other projects.
+This repo ships agent context for Claude Code: `AGENTS.md` (project map and owner rules) and
+`docs/rules/` (`zero-data-loss`, `no-speculation`), plus a read-only data-safety reviewer agent in
+`.claude/agents/data-safety-reviewer.md`. They steer AI agents toward verified, zero-data-loss work.
 
 ---
 

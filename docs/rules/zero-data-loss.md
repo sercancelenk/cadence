@@ -1,8 +1,3 @@
----
-description: ZERO DATA LOSS — sacred trust invariant for Cadence (version upgrades, load/save, migrations)
-alwaysApply: true
----
-
 # ZERO DATA LOSS (non-negotiable)
 
 Cadence is a **local-first** app. Users trust us with notes, todos, and locked content.

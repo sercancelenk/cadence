@@ -1,8 +1,3 @@
----
-description: NO SPECULATION — state only verified facts; verify by reading/running, or say plainly that it is unknown
-alwaysApply: true
----
-
 # NO SPECULATION (non-negotiable)
 
 Do not guess. Every claim in a reply, plan, design or code comment must be one of:

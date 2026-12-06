@@ -125,7 +125,7 @@
 - [ ] **Step 2: Failing tests** for derivation: archiving parent makes child lists and their notes effectively archived with `note.archived` untouched; restoring returns identical `parentId`/`sortOrder`; earlier-archived child stays archived after parent restore.
 - [ ] **Step 3: Failing tests** for `removeNoteGroup`: sub-lists and notes move to the parent (root → ungrouped); counts before/after equal; `moveNoteGroup` rejects moving into own descendant and depth over 5.
 - [ ] **Step 4: Implement** model field, tolerant parser, tree helpers, and actions; switch every notes visibility check (active/archived lists, counts, selection auto-switch in `useNotesSelection.ts:48`, search, command palette) to the effective helpers.
-- [ ] **Step 5: Verify** suite against legacy fixtures and backup restore paths named in `.cursor/rules/zero-data-loss.mdc`; **Commit** `feat(notes): nested note lists with derived archive`.
+- [ ] **Step 5: Verify** suite against legacy fixtures and backup restore paths named in `docs/rules/zero-data-loss.md`; **Commit** `feat(notes): nested note lists with derived archive`.
 
 ### Task 6: Sidebar tree UX
 

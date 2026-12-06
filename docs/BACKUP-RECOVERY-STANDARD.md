@@ -2,7 +2,7 @@
 
 The rules every change to backups, restores, imports, exports and key changes must follow. They come from real
 defects found in review; each rule names the test that enforces it. A change that breaks a rule does not ship.
-This builds on `.cursor/rules/zero-data-loss.mdc` (the trust invariant) and does not replace it.
+This builds on `docs/rules/zero-data-loss.md` (the trust invariant) and does not replace it.
 
 ## Vocabulary
 

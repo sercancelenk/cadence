@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - **Nothing is committed.** The owner asked for no commits; omit commit steps and leave all changes in the working tree.
-- Zero data loss (`.cursor/rules/zero-data-loss.mdc`): additive fields only, `DATA_VERSION` unchanged, legacy `utilityDocument` is never written or deleted, unknown keys survive.
+- Zero data loss (`docs/rules/zero-data-loss.md`): additive fields only, `DATA_VERSION` unchanged, legacy `utilityDocument` is never written or deleted, unknown keys survive.
 - English identifiers, comments and messages. No `any`. Colocate `*.test.ts(x)`.
 - Every task: write the failing test, watch it fail, implement, watch it pass. After each task run `npx tsc --noEmit`.
 - Gate commands: `npx vitest run <path>`, `npx tsc --noEmit`, final `npx vitest run --coverage`, `npm run build:web`, `npx playwright test`.
