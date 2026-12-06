@@ -45,6 +45,23 @@ PNG files here are copied to `dist/screenshots/` when you run `npm run build:pag
 
 These were captured from the web build in a headless browser with the demo workspace; the AI replies were canned, so the pictures show the real interface, not live model output.
 
+## Refreshed 2026-12-06 from the 2026.12.93 desktop build
+
+`home`, `notes`, `todos`, `agenda`, `planning`, `settings` and `analytics` were retaken, and these were added:
+
+| File | What it shows | On the landing page |
+|------|----------------|---------------------|
+| `team.png` | A team overview (`/teams/<id>`) | Teams |
+| `games-sudoku.png` | Sudoku, Mini grid | Games |
+| `games.png` | Games hub with the break reminder | not yet |
+| `games-2048.png` | 2048 after a few moves | not yet |
+| `archive.png` | The Archive page | not yet |
+
+How: the released macOS build was started with Playwright (`_electron`) in a throwaway data folder
+(`CADENCE_USER_DATA_DIR`), a new account imported the demo workspace with **Replace what's here**, window 1360×1040
+(pictures are 2720×2080), dark theme. They show the page content only: the macOS window buttons are not in the
+picture, so the top-left corner has an empty gap where they sit. The three AI pictures were not retaken.
+
 ## After adding files
 
 ```bash

@@ -67,6 +67,7 @@
       <nav class="topnav__links">
         <a href="#features">Features</a>
         <a href="#tools">Tools</a>
+        <a href="#games">Games</a>
         <a href="#ai">AI</a>
         <a href="#backup">Backup</a>
         <a href="#privacy">Privacy</a>
@@ -88,7 +89,7 @@
           <div class="hero__copy">
             <p class="kicker">
               <span class="kicker__dot" aria-hidden></span>
-              Local-first · v0.2 in active use
+              Local-first · macOS, Windows and the browser
             </p>
 
             <h1 class="display">
@@ -115,18 +116,20 @@
                 href="https://github.com/sercancelenk/cadence/releases/latest"
                 rel="noopener noreferrer"
                 target="_blank"
+                data-download="auto"
               >
-                Download for macOS
-                <span class="btn__hint">.dmg · Apple Silicon + Intel</span>
+                Download the desktop app
+                <span class="btn__hint" data-download-hint>macOS .dmg · Windows .exe</span>
               </a>
             </div>
 
             <ul class="hero__bullets" aria-label="Highlights">
-              <li><span aria-hidden>●</span> macOS desktop · iOS / Android PWA</li>
+              <li><span aria-hidden>●</span> macOS and Windows desktop · iOS / Android PWA</li>
               <li><span aria-hidden>●</span> Portable backups to move between devices</li>
               <li><span aria-hidden>●</span> Auto-snapshots + boot integrity checks</li>
               <li><span aria-hidden>●</span> Teams, planning, notes + activity report</li>
               <li><span aria-hidden>●</span> Developer tools: ERD, sketch, encode, codegen</li>
+              <li><span aria-hidden>●</span> Break-time games: 2048, Pathway, Sudoku</li>
               <li><span aria-hidden>●</span> Free and open source</li>
             </ul>
           </div>
@@ -145,13 +148,13 @@
         <figure class="showcase__frame">
           <img
             src="./screenshots/home.png"
-            alt="Cadence home: a grouped, colour-coded menu on the left; today's focus, schedule and quick access on the right"
-            width="2160"
-            height="1650"
+            alt="Cadence home: a flat, colour-coded sidebar on the left; today's focus, schedule and quick access on the right; Utilities, Analytics, Games, AI and search in the top bar"
+            width="2720"
+            height="2080"
           />
         </figure>
         <p class="showcase__caption">
-          Home in dark mode. Workspace, AI, Insights, Utilities, People and Account each fold away, and every destination has its own colour.
+          Home in dark mode. Nine destinations in one flat sidebar, each with its own colour; Utilities, Analytics, Games, AI and search sit in the top bar.
         </p>
       </section>
 
@@ -262,7 +265,7 @@
             <ul class="checklist">
               <li>Stat cards for teams, tasks and people</li>
               <li>Continue where you left off on your last team</li>
-              <li>Global search pill in the top bar</li>
+              <li>Search and shortcuts to recent pages in the top bar</li>
             </ul>
           </div>
           <figure class="feature__media">
@@ -276,11 +279,10 @@
             <h3>A rich notebook with lockbox, code and diagrams.</h3>
             <p>
               Two-pane macOS-Notes-style view with a resizable sidebar and
-              clear folder → note hierarchy. Reading defaults to
-              <strong>Preview</strong>; one click flips into
-              <strong>Edit</strong> with a full formatting toolbar
-              (Bold, Italic, Headings, Lists, Tables, Links —
-              with <kbd>⌘B</kbd> / <kbd>⌘I</kbd> / <kbd>⌘K</kbd> shortcuts).
+              clear folder → note hierarchy. Open a note and write: a full
+              formatting toolbar (Bold, Italic, Headings, Lists, Tables,
+              Links, Images, Dates), <kbd>⌘B</kbd> / <kbd>⌘I</kbd> shortcuts,
+              and <kbd>/</kbd> to insert a block.
             </p>
             <p>
               Code blocks are syntax-highlighted by language (Notion-style
@@ -291,7 +293,7 @@
             </p>
             <ul class="checklist">
               <li>Five sort modes + drag-reorder inside the pinned tier</li>
-              <li>Active · Archived segment — shelve without deleting</li>
+              <li>Archive a note instead of deleting it; restore it from the Archive page</li>
               <li>Syntax-highlighted code · Mermaid diagrams</li>
               <li>Find &amp; replace in the editor · body search in ⌘K</li>
               <li>Nested note lists with sub-lists</li>
@@ -299,7 +301,7 @@
             </ul>
           </div>
           <figure class="feature__media">
-            <img src="./screenshots/notes.png" alt="Cadence notes view with resizable sidebar and markdown preview" loading="lazy" />
+            <img src="./screenshots/notes.png" alt="Cadence notes: the note list on the left and a meeting note open in the editor with its formatting toolbar" loading="lazy" />
           </figure>
         </div>
 
@@ -308,9 +310,9 @@
             <div class="feature__eyebrow">Tasks</div>
             <h3>Lists that respect priority — with room for real notes.</h3>
             <p>
-              Group tasks by project; each group has its own priority
-              (P0 / P1 / P2 / P3). Drag items between groups and order them
-              within each. Every task can carry optional
+              Group tasks into lists; lists and tasks carry a priority, and
+              every task a status (To do, WIP, Done). Drag items between
+              lists and order them within each. Every task can carry optional
               <strong>Markdown details</strong> (same rich editor as Notes —
               including syntax-highlighted code and Mermaid) — use <em>Add details</em> when
               you create a task, or the 📝 toggle on any row. Set recurring
@@ -325,18 +327,18 @@
             </ul>
           </div>
           <figure class="feature__media">
-            <img src="./screenshots/todos.png" alt="Cadence to-dos view with priority groups, status filters and optional Markdown details per task" loading="lazy" />
+            <img src="./screenshots/todos.png" alt="Cadence to-dos: a list with priority badges, statuses, due dates and linked notes on each task" loading="lazy" />
           </figure>
         </div>
 
         <div class="feature feature--reverse">
           <div class="feature__copy">
             <div class="feature__eyebrow">Agenda</div>
-            <h3>Tomorrow at a glance, this month in context.</h3>
+            <h3>Overdue, today and the week ahead.</h3>
             <p>
-              A read-only calendar view of every reminder, due date and
-              recurring task across the workspace. Click any day to jump
-              to its detail; click any item to deep-link to the underlying
+              Every reminder, due task and personal to-do for the next seven
+              days in one list, with what is overdue on top. Mark an item
+              done where it stands, or click it to deep-link to the underlying
               note or task. Lives offline; never asks for calendar permission.
             </p>
           </div>
@@ -358,6 +360,7 @@
             </p>
             <ul class="checklist">
               <li>Linked to your existing to-do lists</li>
+              <li>Pin up to 10 tasks as today&apos;s focus</li>
               <li>Drag between quadrants, or let AI suggest them (optional)</li>
               <li>100% local — no sync required to plan</li>
             </ul>
@@ -385,7 +388,7 @@
             </ul>
           </div>
           <figure class="feature__media">
-            <img src="./screenshots/home.png" alt="Cadence teams and people workspaces" loading="lazy" />
+            <img src="./screenshots/team.png" alt="A Cadence team overview: open tasks, goals and reminders on top, a card for each member with 1:1 and Workspace buttons, quick add and active goals below" loading="lazy" />
           </figure>
         </div>
 
@@ -420,13 +423,14 @@
             <div class="feature__eyebrow">Utilities</div>
             <h3>Scratch pad and structured-data bench.</h3>
             <p>
-              Not everything belongs in a note or a todo. The
-              <strong>Utilities</strong> sidebar holds workspace tools that
-              live beside your data — no separate app to open.
+              Not everything belongs in a note or a todo.
+              <strong>Document</strong>, <strong>JSON / YAML</strong> and
+              <strong>Sketch</strong> sit in the sidebar beside your notes
+              — no separate app to open.
             </p>
             <p>
               <strong>Document</strong> is a rich-text scratch pad with the
-              same Preview / Edit tabs as Notes, and it holds several
+              same editor as Notes, and it holds several
               documents in tabs you can add, rename and close. <strong>JSON / YAML</strong>
               is a CodeMirror bench: syntax highlighting, validation, code
               folding, pretty-print, and a side-by-side <strong>Diff</strong>
@@ -458,7 +462,7 @@
             <div class="feature__eyebrow">Tools</div>
             <h3>A developer toolkit that never touches your notes.</h3>
             <p>
-              Under <strong>Utilities → Tools</strong>: encode/decode, hashes,
+              Behind the <strong>Utilities</strong> button in the top bar: encode/decode, hashes,
               text helpers, time/cron, codegen, a lite ER diagram, and an
               Excalidraw-style sketch board. Built for the moments between
               tickets — paste a curl, decode a JWT, sketch a box diagram —
@@ -489,6 +493,34 @@ JSON sample → TypeScript interfaces
 
 ERD / Sketch → Export PNG or JSON
             · never autosaved to workspace</code></pre>
+          </figure>
+        </div>
+
+        <div id="games" class="feature">
+          <div class="feature__copy">
+            <div class="feature__eyebrow">Games</div>
+            <h3>A few minutes away from the work.</h3>
+            <p>
+              Three small games live behind the <strong>Games</strong> button
+              in the top bar: <strong>2048</strong>, <strong>Pathway</strong>
+              (draw one path through every cell, passing the numbers in
+              order) and <strong>Sudoku</strong>. The boards are key-cap
+              keyboards you play with the keys, the mouse or touch.
+            </p>
+            <p>
+              An optional <strong>break reminder</strong> nudges you after
+              45, 60 or 90 minutes of work, with a shortcut to Games. It is
+              off until you switch it on.
+            </p>
+            <ul class="checklist">
+              <li>Sudoku in Mini, Easy, Medium and Hard · Pathway in 5×5, 6×6 and 7×7</li>
+              <li>2048 with arrow keys, WASD or swipe</li>
+              <li>Scores stay on this device, outside your workspace and backups</li>
+              <li>No account, no ads, works offline</li>
+            </ul>
+          </div>
+          <figure class="feature__media">
+            <img src="./screenshots/games-sudoku.png" alt="Cadence Sudoku: a mini grid drawn as raised key caps with a digit pad on the left" loading="lazy" />
           </figure>
         </div>
       </section>
@@ -885,10 +917,13 @@ ERD / Sketch → Export PNG or JSON
           <div class="privacy-card">
             <h3>Archive without deleting</h3>
             <p>
-              Notes and to-dos support an <strong>Active · Archived</strong>
-              segment. Shelving hides items from default views (and archived
-              notes from ⌘K search) while keeping them in your encrypted
-              workspace until you delete them. Settings shows a per-area
+              Notes, to-dos, documents, JSON / YAML tabs, ER diagrams,
+              sketches and team records can be archived. One
+              <strong>Archive</strong> page lists them by kind, lets you
+              read an item and puts it back where it was with
+              <strong>Restore</strong>. Archiving hides items from default
+              views (and archived notes from ⌘K search) while keeping them in
+              your encrypted workspace until you delete them. Settings shows a per-area
               storage breakdown so you can see what archived content still
               occupies.
             </p>
@@ -970,6 +1005,7 @@ ERD / Sketch → Export PNG or JSON
               href="https://github.com/sercancelenk/cadence/releases/latest"
               rel="noopener noreferrer"
               target="_blank"
+              data-download="mac"
               >Download .dmg
             </a>
             <p class="download-card__hint">
@@ -992,22 +1028,23 @@ ERD / Sketch → Export PNG or JSON
           </article>
 
           <article class="download-card">
-            <div class="download-card__platform">Windows · Linux</div>
-            <h3>Experimental local build</h3>
+            <div class="download-card__platform">Windows</div>
+            <h3>Desktop installer</h3>
             <p>
-              The code runs cleanly on both. There's no signed CI release
-              yet — build locally from source with the documented one-line
-              setup. Encryption + backup + auto-update all behave the same.
+              A 64-bit installer (.exe) is published with every release,
+              next to the macOS build. Encryption, backups and auto-update
+              work the same way. Linux: build from source.
             </p>
             <a
               class="btn btn--ghost btn--lg"
-              href="https://github.com/sercancelenk/cadence#windows--linux-builds-experimental-not-in-ci"
+              href="https://github.com/sercancelenk/cadence/releases/latest"
               rel="noopener noreferrer"
               target="_blank"
-              >Read the build notes</a
+              data-download="win"
+              >Download .exe</a
             >
             <p class="download-card__hint">
-              Promoted into CI when there's real demand.
+              Newer than the macOS build and less widely tested.
             </p>
           </article>
         </div>
@@ -1056,5 +1093,54 @@ ERD / Sketch → Export PNG or JSON
         </p>
       </div>
     </footer>
+
+    <script>
+      // Point the download buttons at the files of the latest release, so a click starts the download.
+      // "auto" follows the visitor's system; "mac" and "win" are fixed. If GitHub cannot be reached, or the
+      // release has no such file, a button keeps its link to the Releases page.
+      (function () {
+        var buttons = document.querySelectorAll('[data-download]');
+        if (!buttons.length || !window.fetch) return;
+
+        var ua = navigator.userAgent || '';
+        var platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+        // An iPad reports itself as a Mac; touch points tell them apart.
+        var handheld = /iPhone|iPad|iPod|Android/i.test(ua) || (/Mac/i.test(platform) && navigator.maxTouchPoints > 1);
+        var system = handheld ? null : /Win/i.test(platform) ? 'win' : /Mac/i.test(platform) ? 'mac' : null;
+        var prefix = 'https://github.com/sercancelenk/cadence/releases/download/';
+
+        fetch('https://api.github.com/repos/sercancelenk/cadence/releases/latest', {
+          headers: { Accept: 'application/vnd.github+json' },
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('GitHub answered ' + res.status);
+            return res.json();
+          })
+          .then(function (release) {
+            var files = { mac: null, win: null };
+            (release.assets || []).forEach(function (asset) {
+              var url = asset.browser_download_url || '';
+              if (url.indexOf(prefix) !== 0) return;
+              if (/\.dmg$/i.test(asset.name)) files.mac = url;
+              if (/\.exe$/i.test(asset.name)) files.win = url;
+            });
+            var version = String(release.tag_name || '').replace(/^v/, '');
+
+            buttons.forEach(function (button) {
+              var wanted = button.getAttribute('data-download');
+              var key = wanted === 'auto' ? system : wanted;
+              var url = key ? files[key] : null;
+              if (!url) return;
+              button.href = url;
+              button.removeAttribute('target');
+              var hint = button.querySelector('[data-download-hint]');
+              if (hint) hint.textContent = (key === 'mac' ? 'macOS .dmg' : 'Windows .exe') + (version ? ' · ' + version : '');
+            });
+          })
+          .catch(function () {
+            /* The buttons already point to the Releases page. */
+          });
+      })();
+    </script>
   </body>
 </html>
