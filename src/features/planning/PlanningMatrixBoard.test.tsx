@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TodoGroup, TodoItem } from '../../model';
@@ -182,6 +182,50 @@ describe('PlanningMatrixBoard interactions', () => {
     const handle = screen.getByRole('button', { name: 'Drag "a" to reorder or move' });
     expect(handle.getAttribute('aria-roledescription')).toBe('sortable');
     expect(card('a').getAttribute('draggable')).toBeNull();
+  });
+
+  it('an Unsorted card has one checkbox, for selection; done sits in the labelled status menu', () => {
+    const handlers = { ...noopHandlers, onToggleComplete: vi.fn(), onStatusChange: vi.fn() };
+    mountBoard([item('a')], { handlers });
+    const el = card('a');
+    const boxes = within(el).getAllByRole('checkbox');
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].getAttribute('aria-label')).toBe('Select "a"');
+    expect(boxes[0].tagName).toBe('INPUT');
+    expect(within(el).queryByRole('checkbox', { name: /done/i })).toBeNull();
+    expect(el.querySelector('.planning-card__check')).toBeNull();
+
+    // Ticking the box selects; it never completes the task.
+    fireEvent.click(boxes[0]);
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    expect(handlers.onToggleComplete).not.toHaveBeenCalled();
+    expect(handlers.onStatusChange).not.toHaveBeenCalled();
+
+    // Done is a named choice in the status menu.
+    fireEvent.click(within(el).getByRole('button', { name: 'Status: To do' }));
+    fireEvent.click(within(el).getByRole('menuitem', { name: 'Done' }));
+    expect(handlers.onStatusChange).toHaveBeenCalledWith(idOf('a'), 'done');
+  });
+
+  it('Space on a focused Unsorted card toggles its selection', () => {
+    mountBoard([item('a'), item('b')]);
+    fireEvent.keyDown(card('a'), { key: ' ' });
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    expect((screen.getByLabelText('Select "a"') as HTMLInputElement).checked).toBe(true);
+    fireEvent.keyDown(card('a'), { key: ' ' });
+    expect(screen.getByText('Select all')).toBeTruthy();
+  });
+
+  it('a quadrant card keeps its labelled done box and has no select box', () => {
+    const handlers = { ...noopHandlers, onToggleComplete: vi.fn() };
+    mountBoard([item('d', { planImportant: true, planUrgent: true })], { handlers });
+    const el = card('d');
+    const boxes = within(el).getAllByRole('checkbox');
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].getAttribute('aria-label')).toBe('Mark "d" done');
+    expect(within(el).queryByLabelText('Select "d"')).toBeNull();
+    fireEvent.click(boxes[0]);
+    expect(handlers.onToggleComplete).toHaveBeenCalledWith(idOf('d'));
   });
 
   it('shows Assign only on Delegate cards when there are people', () => {

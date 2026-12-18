@@ -50,12 +50,15 @@ function useDismiss(open: boolean, close: () => void, ref: RefObject<HTMLElement
 function CardMenu({
   label,
   title,
+  ariaLabel,
   className,
   menuClassName,
   children,
 }: {
   label: ReactNode;
   title: string;
+  /** Accessible name when the visible label alone is too terse; must contain the visible text. */
+  ariaLabel?: string;
   className: string;
   menuClassName: string;
   children: (close: () => void) => ReactNode;
@@ -71,6 +74,7 @@ function CardMenu({
         className={className}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={ariaLabel}
         title={title}
         onClick={() => setOpen((v) => !v)}
       >
@@ -140,6 +144,10 @@ export function PlanningTaskCard({
   const [draft, setDraft] = useState(item.title);
   const clickTimer = useRef<number | null>(null);
   const statusMeta = TODO_STATUS_OPTIONS.find((o) => o.value === item.status);
+  // Unsorted cards carry the bulk-select box at the left of the title. A second bare square
+  // for "done" next to it was easy to hit by mistake, so there "done" lives only in the
+  // labelled status menu in the footer.
+  const showDoneToggle = currentQuadrant !== PLANNING_UNSORTED_META.id;
 
   useEffect(
     () => () => {
@@ -214,17 +222,19 @@ export function PlanningTaskCard({
             onClick={(e) => onSelect?.(item.id, e.shiftKey)}
           />
         ) : null}
-        <button
-          type="button"
-          className={`planning-card__check${checked ? ' planning-card__check--on' : ''}`}
-          aria-label={checked ? `Reopen "${item.title}"` : `Mark "${item.title}" done`}
-          title={checked ? `Reopen "${item.title}"` : `Mark "${item.title}" done`}
-          aria-checked={checked}
-          role="checkbox"
-          onClick={() => handlers.onToggleComplete(item.id)}
-        >
-          <span className="planning-card__check-box" aria-hidden />
-        </button>
+        {showDoneToggle ? (
+          <button
+            type="button"
+            className={`planning-card__check${checked ? ' planning-card__check--on' : ''}`}
+            aria-label={checked ? `Reopen "${item.title}"` : `Mark "${item.title}" done`}
+            title={checked ? `Reopen "${item.title}"` : `Mark "${item.title}" done`}
+            aria-checked={checked}
+            role="checkbox"
+            onClick={() => handlers.onToggleComplete(item.id)}
+          >
+            <span className="planning-card__check-box" aria-hidden />
+          </button>
+        ) : null}
         {renaming ? (
           <input
             className="planning-card__title-input"
@@ -333,7 +343,8 @@ export function PlanningTaskCard({
             ) : null}
             <CardMenu
               label={statusMeta?.shortLabel ?? item.status}
-              title={`Status: ${statusMeta?.label ?? item.status}`}
+              title={`Status: ${statusMeta?.label ?? item.status} · change it or mark the task done`}
+              ariaLabel={`Status: ${statusMeta?.shortLabel ?? item.status}`}
               className={`planning-card__status planning-card__status--${item.status}`}
               menuClassName="planning-card__status-menu"
             >

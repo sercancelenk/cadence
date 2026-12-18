@@ -25,21 +25,39 @@ const handle = (page: Page, title: string) =>
 /**
  * Drags with real pointer moves: dnd-kit's PointerSensor starts only after the pointer
  * travels 5px with the button down, which a single-jump `dragTo` does not reliably do.
+ *
+ * Each stage waits for what the board shows before going on, instead of firing the whole
+ * gesture blind: the handle must be on screen and on top (hover's actionability check), the
+ * drag must have started (dnd-kit renders the overlay copy of the card), and the live preview
+ * must have reached `dropTarget` before the button is released. Releasing earlier drops the
+ * card wherever the last rendered preview was, and a failure now says which stage broke.
  */
-async function dragHandle(page: Page, from: Locator, to: Locator, offset?: { x: number; y: number }) {
+async function dragHandle(page: Page, from: Locator, to: Locator, dropTarget: Locator, offset?: { x: number; y: number }) {
+  const overlay = page.locator('.planning-card--overlay');
+  await from.scrollIntoViewIfNeeded();
+  await from.hover();
   const a = await from.boundingBox();
-  const b = await to.boundingBox();
-  if (!a || !b) throw new Error('drag source or target is not visible');
+  if (!a) throw new Error('drag source is not visible');
   const sx = a.x + a.width / 2;
   const sy = a.y + a.height / 2;
-  const tx = b.x + (offset ? offset.x : b.width / 2);
-  const ty = b.y + (offset ? offset.y : b.height / 2);
   await page.mouse.move(sx, sy);
   await page.mouse.down();
   await page.mouse.move(sx + 8, sy + 8, { steps: 4 });
+  await expect(overlay, 'the drag did not start').toBeVisible();
+
+  const b = await to.boundingBox();
+  if (!b) throw new Error('drop target is not visible');
+  const tx = b.x + (offset ? offset.x : b.width / 2);
+  const ty = b.y + (offset ? offset.y : b.height / 2);
+  const viewport = page.viewportSize();
+  if (viewport && (tx < 0 || ty < 0 || tx > viewport.width || ty > viewport.height)) {
+    throw new Error(`drop point ${Math.round(tx)},${Math.round(ty)} is outside the ${viewport.width}x${viewport.height} viewport`);
+  }
   await page.mouse.move(tx, ty, { steps: 15 });
   await page.mouse.move(tx, ty + 1, { steps: 2 });
+  await expect(dropTarget, 'the drag preview never reached the drop target').toHaveClass(/planning-quadrant--drop-target/);
   await page.mouse.up();
+  await expect(overlay, 'the drag did not end').toHaveCount(0);
 }
 
 test('planning: add all from to-dos, drag into a quadrant, reorder, keyboard move, rename and undo', async ({ page }) => {
@@ -64,7 +82,7 @@ test('planning: add all from to-dos, drag into a quadrant, reorder, keyboard mov
 
   // Drag A by its handle into Do first.
   const doFirst = quadrant(page, 'Do first');
-  await dragHandle(page, handle(page, a), doFirst);
+  await dragHandle(page, handle(page, a), doFirst, doFirst);
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([a]);
 
   // Keyboard: focus B, press 1 → Do first (end).
@@ -73,7 +91,7 @@ test('planning: add all from to-dos, drag into a quadrant, reorder, keyboard mov
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([a, b]);
 
   // Reorder inside Do first: B above A, and it stays after a reload.
-  await dragHandle(page, handle(page, b), card(page, a), { x: 40, y: 4 });
+  await dragHandle(page, handle(page, b), card(page, a), doFirst, { x: 40, y: 4 });
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);
   await page.reload();
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);

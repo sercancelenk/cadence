@@ -409,11 +409,17 @@
   color: var(--warn);
 }
 
+/* Flex, not a fixed grid: the head holds a different number of controls per column
+   (Unsorted: grip, select box, title, star; quadrants: grip, done box, title, star), and a
+   fixed track list pushed the title to the right and the star onto a second row. */
 .planning-card__head {
-  display: grid;
-  grid-template-columns: auto auto 1fr auto;
+  display: flex;
   gap: 8px;
-  align-items: start;
+  align-items: flex-start;
+}
+
+.planning-card__head > :not(.planning-card__title-link):not(.planning-card__title-input) {
+  flex-shrink: 0;
 }
 
 .planning-card__handle {
@@ -439,6 +445,7 @@
 .planning-card__title-link {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 0;
   border: none;
@@ -984,9 +991,13 @@
   background: color-mix(in srgb, var(--accent) 7%, var(--panel));
 }
 
+/* Same native checkbox as "Select all" in the Unsorted toolbar, so the two read as one control. */
 .planning-card__select {
-  margin: 0;
+  margin: 2px 0 0;
+  width: 15px;
+  height: 15px;
   accent-color: var(--accent);
+  cursor: pointer;
 }
 
 .planning-card__title-input {
@@ -1040,6 +1051,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  cursor: pointer;
+}
+
+.planning-unsorted__select-all input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
