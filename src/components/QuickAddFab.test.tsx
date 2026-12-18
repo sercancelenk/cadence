@@ -21,7 +21,34 @@ vi.mock('../AppDataContext', () => ({
   useAppDataSelector: <T,>(select: (d: unknown) => T) =>
     select({ todoGroups: [{ id: 'g1', name: 'Inbox', archived: false, sortOrder: 0 }], notesLock: undefined }),
 }));
-vi.mock('./ui/RichTextEditor', () => ({ RichTextEditor: () => <div data-testid="rte" /> }));
+// Stands in for the rich editor: a textarea whose text is turned into a one-paragraph doc, the
+// way the real editor reports a change.
+vi.mock('./ui/RichTextEditor', () => ({
+  RichTextEditor: (props: {
+    placeholder?: string;
+    onChange: (payload: { doc: unknown; plainText: string }) => void;
+  }) => (
+    <textarea
+      data-testid="rte"
+      aria-label="Note body"
+      placeholder={props.placeholder}
+      onChange={(e) => {
+        const text = e.target.value;
+        props.onChange({
+          doc: {
+            type: 'doc',
+            content: [
+              text
+                ? { type: 'paragraph', content: [{ type: 'text', text }] }
+                : { type: 'paragraph' },
+            ],
+          },
+          plainText: text,
+        });
+      }}
+    />
+  ),
+}));
 
 import { QuickAddFab } from './QuickAddFab';
 
@@ -85,28 +112,28 @@ describe('QuickAddFab on the Sketch route', () => {
     expect((screen.getByLabelText('Task title') as HTMLTextAreaElement).value).toBe('Draft task');
   });
 
-  it('keeps a note draft and its single provisional note when leaving Sketch with the dialog open', () => {
+  it('keeps a note draft and its single provisional note when leaving Sketch with the dialog open', async () => {
     renderAt(PATH_UTILITIES_TOOLS_SKETCH);
     act(() => openQuickAdd('note'));
     expect(actions.addNote).toHaveBeenCalledTimes(1);
-    fireEvent.change(screen.getByPlaceholderText('Untitled'), { target: { value: 'Draft note' } });
+    fireEvent.change(await screen.findByLabelText('Note body'), { target: { value: 'Draft note' } });
 
     go(PATH_NOTES);
-    expect((screen.getByPlaceholderText('Untitled') as HTMLInputElement).value).toBe('Draft note');
+    expect((screen.getByLabelText('Note body') as HTMLTextAreaElement).value).toBe('Draft note');
     // A remount would create a second provisional note and orphan the first.
     expect(actions.addNote).toHaveBeenCalledTimes(1);
     expect(actions.removeNote).not.toHaveBeenCalled();
   });
 
-  it('keeps a note draft and one provisional note across non-Sketch -> Sketch -> non-Sketch', () => {
+  it('keeps a note draft and one provisional note across non-Sketch -> Sketch -> non-Sketch', async () => {
     renderAt(PATH_NOTES);
     act(() => openQuickAdd('note'));
-    fireEvent.change(screen.getByPlaceholderText('Untitled'), { target: { value: 'Draft note' } });
+    fireEvent.change(await screen.findByLabelText('Note body'), { target: { value: 'Draft note' } });
 
     go(PATH_UTILITIES_TOOLS_SKETCH);
-    expect((screen.getByPlaceholderText('Untitled') as HTMLInputElement).value).toBe('Draft note');
+    expect((screen.getByLabelText('Note body') as HTMLTextAreaElement).value).toBe('Draft note');
     go(PATH_TODOS);
-    expect((screen.getByPlaceholderText('Untitled') as HTMLInputElement).value).toBe('Draft note');
+    expect((screen.getByLabelText('Note body') as HTMLTextAreaElement).value).toBe('Draft note');
     expect(actions.addNote).toHaveBeenCalledTimes(1);
     expect(actions.removeNote).not.toHaveBeenCalled();
   });
@@ -120,7 +147,7 @@ describe('QuickAddFab on the Sketch route', () => {
     expect(actions.addNote).toHaveBeenCalledTimes(1);
     expect(actions.removeNote).toHaveBeenCalledTimes(1);
     expect(actions.removeNote).toHaveBeenCalledWith('note-provisional');
-    expect(screen.queryByPlaceholderText('Untitled')).toBeNull();
+    expect(screen.queryByLabelText('Note body')).toBeNull();
   });
 
   it('opens the menu from the command-palette event on any route and does not carry it to the next page', () => {
@@ -132,5 +159,48 @@ describe('QuickAddFab on the Sketch route', () => {
 
     act(() => openQuickAddMenu());
     expect(screen.getByRole('menu', { name: 'Quick add' })).toBeTruthy();
+  });
+});
+
+describe('QuickAddFab note dialog has no title field', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    nav = null;
+  });
+  afterEach(() => cleanup());
+
+  it('asks only for the note text, not a separate title', async () => {
+    renderAt(PATH_TODOS);
+    act(() => openQuickAdd('note'));
+    expect(await screen.findByLabelText('Note body')).toBeTruthy();
+    expect(screen.queryByText('Title')).toBeNull();
+    expect(screen.queryByPlaceholderText('Untitled')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /title/i })).toBeNull();
+  });
+
+  it('keeps Add note disabled until the note has text', async () => {
+    renderAt(PATH_TODOS);
+    act(() => openQuickAdd('note'));
+    const add = screen.getByRole('button', { name: 'Add note' }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    fireEvent.change(await screen.findByLabelText('Note body'), { target: { value: 'Hello' } });
+    expect(add.disabled).toBe(false);
+  });
+
+  it('saves the first line of the text as the stored title, never "Untitled"', async () => {
+    renderAt(PATH_TODOS);
+    act(() => openQuickAdd('note'));
+    fireEvent.change(await screen.findByLabelText('Note body'), {
+      target: { value: 'Shopping list\nmilk\neggs' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(actions.patchNote).toHaveBeenCalledTimes(1);
+    const [id, patch] = actions.patchNote.mock.calls[0] as unknown as [string, Record<string, unknown>];
+    expect(id).toBe('note-provisional');
+    expect(patch.title).toBe('Shopping list');
+    expect(patch.bodyFormat).toBe('prosemirror');
+    expect(patch.bodyPlainText).toBe('Shopping list\nmilk\neggs');
+    expect(typeof patch.body).toBe('string');
+    expect(actions.removeNote).not.toHaveBeenCalled();
   });
 });
