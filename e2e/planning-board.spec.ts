@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { completeOnboarding, registerSmokeUser, route } from './helpers';
 
 async function addTodo(page: Page, title: string) {
@@ -9,11 +9,38 @@ async function addTodo(page: Page, title: string) {
   await expect(page.getByText(title)).toBeVisible();
 }
 
-const quadrant = (page: Page, name: string) => page.getByRole('region', { name: `${name} quadrant` });
+const quadrant = (page: Page, name: string) => page.getByRole('region', { name: `${name} quadrant`, exact: true });
+/** `data-planning-card` holds the task id (a uuid); the title is in `data-planning-title`. */
+const card = (page: Page, title: string) =>
+  page.locator(`[data-planning-title="${title}"]:not(.planning-card--overlay)`);
 const cardTitles = (page: Page, region: string, stamp: number) =>
   quadrant(page, region)
-    .locator('[data-planning-card]')
-    .evaluateAll((els, s) => els.map((el) => el.getAttribute('data-planning-card') ?? '').filter((t) => t.includes(String(s))), stamp);
+    .locator('[data-planning-title]')
+    .evaluateAll((els, s) => els.map((el) => el.getAttribute('data-planning-title') ?? '').filter((t) => t.includes(String(s))), stamp);
+/** Exact: a substring match on the title would also hit the `Drag "…"` handle. */
+const titleButton = (page: Page, title: string) => card(page, title).getByRole('button', { name: title, exact: true });
+const handle = (page: Page, title: string) =>
+  page.getByRole('button', { name: `Drag "${title}" to reorder or move`, exact: true });
+
+/**
+ * Drags with real pointer moves: dnd-kit's PointerSensor starts only after the pointer
+ * travels 5px with the button down, which a single-jump `dragTo` does not reliably do.
+ */
+async function dragHandle(page: Page, from: Locator, to: Locator, offset?: { x: number; y: number }) {
+  const a = await from.boundingBox();
+  const b = await to.boundingBox();
+  if (!a || !b) throw new Error('drag source or target is not visible');
+  const sx = a.x + a.width / 2;
+  const sy = a.y + a.height / 2;
+  const tx = b.x + (offset ? offset.x : b.width / 2);
+  const ty = b.y + (offset ? offset.y : b.height / 2);
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  await page.mouse.move(sx + 8, sy + 8, { steps: 4 });
+  await page.mouse.move(tx, ty, { steps: 15 });
+  await page.mouse.move(tx, ty + 1, { steps: 2 });
+  await page.mouse.up();
+}
 
 test('planning: add all from to-dos, drag into a quadrant, reorder, keyboard move, rename and undo', async ({ page }) => {
   await registerSmokeUser(page);
@@ -37,31 +64,31 @@ test('planning: add all from to-dos, drag into a quadrant, reorder, keyboard mov
 
   // Drag A by its handle into Do first.
   const doFirst = quadrant(page, 'Do first');
-  await page.getByRole('button', { name: `Drag "${a}" to reorder or move` }).dragTo(doFirst);
+  await dragHandle(page, handle(page, a), doFirst);
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([a]);
 
   // Keyboard: focus B, press 1 → Do first (end).
-  await page.locator(`[data-planning-card="${b}"]`).focus();
+  await card(page, b).focus();
   await page.keyboard.press('1');
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([a, b]);
 
   // Reorder inside Do first: B above A, and it stays after a reload.
-  const cardA = page.locator(`[data-planning-card="${a}"]`);
-  await page.getByRole('button', { name: `Drag "${b}" to reorder or move` }).dragTo(cardA, { targetPosition: { x: 40, y: 4 } });
+  await dragHandle(page, handle(page, b), card(page, a), { x: 40, y: 4 });
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);
   await page.reload();
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);
 
   // Rename in place.
   const renamed = `Plan-C renamed ${stamp}`;
-  await page.locator(`[data-planning-card="${c}"]`).getByRole('button', { name: c }).dblclick();
-  await page.getByLabel('Task title').fill(renamed);
-  await page.getByLabel('Task title').press('Enter');
-  await expect(page.locator(`[data-planning-card="${renamed}"]`)).toBeVisible();
+  await titleButton(page, c).dblclick();
+  const renameBox = page.getByLabel('Task title', { exact: true });
+  await renameBox.fill(renamed);
+  await renameBox.press('Enter');
+  await expect(card(page, renamed)).toBeVisible();
 
   // Edit dialog: set priority and save.
-  await page.locator(`[data-planning-card="${renamed}"]`).getByRole('button', { name: renamed }).click();
-  const edit = page.getByRole('dialog', { name: 'Edit task' });
+  await titleButton(page, renamed).click();
+  const edit = page.getByRole('dialog', { name: 'Edit task', exact: true });
   await edit.getByLabel('Priority').selectOption({ index: 1 });
   await edit.getByRole('button', { name: /^save$/i }).click();
   await expect(edit).toBeHidden();
@@ -69,6 +96,6 @@ test('planning: add all from to-dos, drag into a quadrant, reorder, keyboard mov
   // Clear Do first, then Undo brings both back.
   await doFirst.getByRole('button', { name: /^clear/i }).click();
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([]);
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);
 });

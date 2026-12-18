@@ -21,6 +21,11 @@ export type AppModalProps = {
   size?: AppModalSize;
   layout?: 'default' | 'flex';
   closeOnBackdrop?: boolean;
+  /**
+   * Opt-in: called on Escape instead of `onClose`, so a dialog with unsaved
+   * edits can ask before it closes. Unset keeps the default (Escape closes).
+   */
+  onEscape?: () => void;
   showCloseButton?: boolean;
   ariaLabel?: string;
   className?: string;
@@ -88,6 +93,7 @@ export function AppModal({
   size = 'md',
   layout = 'default',
   closeOnBackdrop = true,
+  onEscape,
   showCloseButton = false,
   ariaLabel,
   className = '',
@@ -101,6 +107,8 @@ export function AppModal({
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
 
   useEffect(() => {
     const previousActive = document.activeElement;
@@ -114,7 +122,7 @@ export function AppModal({
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        onCloseRef.current();
+        (onEscapeRef.current ?? onCloseRef.current)();
         return;
       }
       if (event.key !== 'Tab' || !panel) return;

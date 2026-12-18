@@ -189,6 +189,7 @@ export function PlanningTaskCard({
       aria-label={item.title}
       aria-keyshortcuts="1 2 3 4 0 Enter F2"
       data-planning-card={item.id}
+      data-planning-title={item.title}
       onKeyDown={overlay ? undefined : onCardKeyDown}
     >
       <div className="planning-card__head">
@@ -442,7 +443,7 @@ export function PlanningQuadrantCell({
             type="button"
             className="planning-quadrant__collapse"
             aria-expanded={!collapsed}
-            aria-controls={listId}
+            aria-controls={collapsed ? undefined : listId}
             aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
             onClick={onToggleCollapsed}
           >

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Person, Team } from '../../model';
-import { addTaskForPerson, delegateOptions } from './delegates';
+import type { Item, Person, Team } from '../../model';
+import { addTaskForPerson, assignTaskToPerson, delegateOptions } from './delegates';
 
 const AT = '2026-10-25T09:00:00.000Z';
 const person = (id: string, name: string, teamId = 't1', over: Partial<Person> = {}): Person => ({ id, teamId, name, createdAt: AT, ...over });
@@ -52,5 +52,37 @@ describe('addTaskForPerson', () => {
 
   it('passes on a refused save', () => {
     expect(addTaskForPerson({ people: [person('p1', 'Ana')] }, () => false, 'p1', 'x')).toBe(false);
+  });
+});
+
+describe('assignTaskToPerson', () => {
+  const task = (over: Partial<Item> = {}): Item =>
+    ({ id: 'i1', personId: 'p1', kind: 'task', title: 'Ship it', body: '', done: false, createdAt: AT, updatedAt: AT, ...over }) as Item;
+
+  it('adds the task once and reports a second assign of the same to-do without adding', () => {
+    const items: Item[] = [];
+    const addItem = vi.fn((personId: string, kind: 'task', fields: { title: string }) => {
+      items.push(task({ id: `i${items.length + 1}`, personId, kind, title: fields.title }));
+      return true;
+    });
+    const snapshot = () => ({ people: [person('p1', 'Ana')], items });
+    expect(assignTaskToPerson(snapshot(), addItem, 'p1', 'Ship it')).toBe('added');
+    expect(assignTaskToPerson(snapshot(), addItem, 'p1', ' Ship it ')).toBe('exists');
+    expect(addItem).toHaveBeenCalledTimes(1);
+    expect(items).toHaveLength(1);
+  });
+
+  it('adds again when the earlier task is done or archived, or belongs to someone else', () => {
+    const addItem = vi.fn(() => true);
+    const people = [person('p1', 'Ana'), person('p2', 'Bo')];
+    expect(assignTaskToPerson({ people, items: [task({ done: true })] }, addItem, 'p1', 'Ship it')).toBe('added');
+    expect(assignTaskToPerson({ people, items: [task({ archived: true })] }, addItem, 'p1', 'Ship it')).toBe('added');
+    expect(assignTaskToPerson({ people, items: [task()] }, addItem, 'p2', 'Ship it')).toBe('added');
+    expect(addItem).toHaveBeenCalledTimes(3);
+  });
+
+  it('fails when the person is gone or the save is refused', () => {
+    expect(assignTaskToPerson({ people: [], items: [] }, vi.fn(() => true), 'p1', 'Ship it')).toBe('failed');
+    expect(assignTaskToPerson({ people: [person('p1', 'Ana')], items: [] }, vi.fn(() => false), 'p1', 'Ship it')).toBe('failed');
   });
 });

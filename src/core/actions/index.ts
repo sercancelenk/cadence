@@ -1034,7 +1034,6 @@ export function updateTodoItem(
       | 'dueAt'
       | 'done'
       | 'status'
-      | 'priority'
       | 'remindAt'
       | 'remindRepeat'
       | 'planInHub'
@@ -1044,7 +1043,10 @@ export function updateTodoItem(
       | 'planOrder'
       | 'archived'
     >
-  >,
+  > & {
+    /** Omitted or `undefined` keeps the priority; `''` clears it (same as `dueAt: ''`). */
+    priority?: Priority | '';
+  },
 ): AppData {
   let clearedNotify = false;
   const todoItems = data.todoItems.map((x) => {

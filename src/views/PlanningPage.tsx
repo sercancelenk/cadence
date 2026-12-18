@@ -3,10 +3,11 @@ import { useAppDataActions, useAppDataSelector } from '../AppDataContext';
 import { axesRestorePatches } from '../features/planning/axesUndo';
 import type { PlanningCardHandlers } from '../features/planning/PlanningMatrix';
 import type { PlanningTodoPatch } from '../features/planning/PlanningTodoPreviewDialog';
+import { addToPlanningHub, placeAllInPlanning } from '../features/planning/planningMutations';
 import { capturePlanningFields, planningRestorePatches } from '../features/planning/planningUndo';
 import { useAccount } from '../AccountContext';
 import { hasUsableConnection } from '../lib/ai/connections';
-import { addTaskForPerson, delegateOptions } from '../lib/ai/delegates';
+import { addTaskForPerson, assignTaskToPerson, delegateOptions } from '../lib/ai/delegates';
 import { linkedNotesFor } from '../lib/ai/linkedNotes';
 import { useFeatures } from '../lib/features';
 import { useToast } from '../components/ui/Toast';
@@ -31,11 +32,8 @@ import {
   PLANNING_FOCUS_MAX,
   PLANNING_QUADRANT_META,
   PLANNING_UNSORTED_META,
-  planningOrderAtEnd,
-  planningPatchForAddToHub,
   planningPlacementPatches,
   planningPatchForRemoveFromHub,
-  pickIdsToAddToPlanningHub,
   planningQuadrantFromItem,
   type PlanningQuadrant,
 } from '../lib/planningMatrix';
@@ -125,19 +123,6 @@ export function PlanningPage() {
     [getLatestSnapshot, toast, update],
   );
 
-  /** Patches that place each id at the end (or `index`) of `quadrant`, applied in order on `data`. */
-  const placeAll = useCallback((data: AppData, ids: string[], quadrant: PlanningQuadrant, index?: number): AppData => {
-    let next = data;
-    ids.forEach((id, i) => {
-      const hub = filterPlanningHubItems(next.todoItems);
-      const at = index === undefined ? Number.MAX_SAFE_INTEGER : index + i;
-      for (const p of planningPlacementPatches(hub, id, quadrant, at)) {
-        next = updateTodoItemFn(next, p.id, p.patch);
-      }
-    });
-    return next;
-  }, []);
-
   const placeItem = useCallback(
     (itemId: string, quadrant: PlanningQuadrant, index: number) => {
       const item = hubItems.find((x) => x.id === itemId);
@@ -147,11 +132,11 @@ export function PlanningPage() {
       const changedQuadrant = planningQuadrantFromItem(item) !== quadrant;
       applyPlanningChange(
         patches.map((p) => p.id),
-        (data) => placeAll(data, [itemId], quadrant, index),
+        (data) => placeAllInPlanning(data, [itemId], quadrant, index),
         changedQuadrant ? `Moved to ${quadrantTitle(quadrant)}` : null,
       );
     },
-    [applyPlanningChange, hubItems, placeAll],
+    [applyPlanningChange, hubItems],
   );
 
   const moveMany = useCallback(
@@ -165,11 +150,11 @@ export function PlanningPage() {
       for (const item of hubItems) if (planningQuadrantFromItem(item) === quadrant) touched.add(item.id);
       applyPlanningChange(
         [...touched],
-        (data) => placeAll(data, moving, quadrant),
+        (data) => placeAllInPlanning(data, moving, quadrant),
         `${moving.length === 1 ? 'Moved' : `Moved ${moving.length} tasks`} to ${quadrantTitle(quadrant)}`,
       );
     },
-    [applyPlanningChange, hubItems, placeAll],
+    [applyPlanningChange, hubItems],
   );
 
   const removeMany = useCallback(
@@ -193,16 +178,9 @@ export function PlanningPage() {
       if (ids.length === 0) return;
       let addedCount = 0;
       const applied = update((data) => {
-        const toAdd = pickIdsToAddToPlanningHub(data.todoItems, ids);
-        addedCount = toAdd.length;
-        if (toAdd.length === 0) return data;
-        let next = data;
-        let order = planningOrderAtEnd(filterPlanningHubItems(data.todoItems), quadrant);
-        for (const id of toAdd) {
-          next = updateTodoItemFn(next, id, planningPatchForAddToHub(quadrant, quadrant === 'unsorted' ? undefined : order));
-          order += 1024;
-        }
-        return next;
+        const result = addToPlanningHub(data, ids, quadrant);
+        addedCount = result.added;
+        return result.data;
       });
       if (!applied) {
         toast.showWarning('Could not update planning', 'Saving is temporarily blocked.');
@@ -343,7 +321,12 @@ export function PlanningPage() {
       const item = todoItems.find((x) => x.id === itemId);
       const person = delegates.find((d) => d.id === personId);
       if (!item || !person) return;
-      if (!addTaskForPerson(getLatestSnapshot(), addItem, personId, item.title)) {
+      const result = assignTaskToPerson(getLatestSnapshot(), addItem, personId, item.title);
+      if (result === 'exists') {
+        toast.showInfo(`Already in ${person.name}'s tasks`, 'Nothing was added. Their open task has the same title.');
+        return;
+      }
+      if (result === 'failed') {
         toast.showWarning('Could not assign', `${person.name} is no longer on your teams, or saving is blocked.`);
         return;
       }

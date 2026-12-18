@@ -8,8 +8,10 @@ afterEach(cleanup);
 
 const AT = '2026-10-24T10:00:00.000Z';
 const groups: TodoGroup[] = [{ id: 'g1', name: 'Work', sortOrder: 1, createdAt: AT }];
-const item = (id: string, over: Partial<TodoItem> = {}): TodoItem =>
-  ({ id, groupId: 'g1', title: id, status: 'todo', done: false, sortOrder: 1, createdAt: AT, updatedAt: AT, planInHub: true, ...over }) as TodoItem;
+/** Ids differ from titles on purpose, like real uuids, so a locator that mixes them up fails here. */
+const idOf = (title: string) => `id-${title}`;
+const item = (title: string, over: Partial<TodoItem> = {}): TodoItem =>
+  ({ id: idOf(title), groupId: 'g1', title, status: 'todo', done: false, sortOrder: 1, createdAt: AT, updatedAt: AT, planInHub: true, ...over }) as TodoItem;
 
 const noopHandlers = {
   onToggleFocus: () => {},
@@ -96,14 +98,22 @@ describe('PlanningMatrixBoard interactions', () => {
     );
     return { handlers, onMoveMany, onRemoveMany };
   }
-  const card = (title: string) => document.querySelector(`[data-planning-card="${title}"]`) as HTMLElement;
+  const card = (title: string) => document.querySelector(`[data-planning-title="${title}"]`) as HTMLElement;
+
+  it('marks each card with its id and its title in separate attributes', () => {
+    mountBoard([item('a')]);
+    const el = card('a');
+    expect(el).toBeTruthy();
+    expect(el.getAttribute('data-planning-card')).toBe(idOf('a'));
+    expect(el.getAttribute('data-planning-title')).toBe('a');
+  });
 
   it('keys 1–4 on a focused card move it; 0 sends it back to Unsorted', () => {
     const { handlers } = mountBoard([item('a'), item('b', { planImportant: true, planUrgent: true })]);
     fireEvent.keyDown(card('a'), { key: '2' });
-    expect(handlers.onMove).toHaveBeenCalledWith('a', 'schedule');
+    expect(handlers.onMove).toHaveBeenCalledWith(idOf('a'), 'schedule');
     fireEvent.keyDown(card('b'), { key: '0' });
-    expect(handlers.onMove).toHaveBeenCalledWith('b', 'unsorted');
+    expect(handlers.onMove).toHaveBeenCalledWith(idOf('b'), 'unsorted');
     fireEvent.keyDown(card('b'), { key: '1' });
     expect(handlers.onMove).toHaveBeenCalledTimes(2);
   });
@@ -114,14 +124,14 @@ describe('PlanningMatrixBoard interactions', () => {
     fireEvent.click(screen.getByLabelText('Select "c"'), { shiftKey: true });
     expect(screen.getByText('3 selected')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delegate' }));
-    expect(onMoveMany).toHaveBeenCalledWith(['a', 'b', 'c'], 'delegate');
+    expect(onMoveMany).toHaveBeenCalledWith(['a', 'b', 'c'].map(idOf), 'delegate');
   });
 
   it('a key on a selected card moves the whole selection', () => {
     const { onMoveMany, handlers } = mountBoard([item('a'), item('b')]);
     fireEvent.click(screen.getByLabelText('Select all'));
     fireEvent.keyDown(card('a'), { key: '1' });
-    expect(onMoveMany).toHaveBeenCalledWith(['a', 'b'], 'do');
+    expect(onMoveMany).toHaveBeenCalledWith(['a', 'b'].map(idOf), 'do');
     expect(handlers.onMove).not.toHaveBeenCalled();
   });
 
@@ -130,7 +140,7 @@ describe('PlanningMatrixBoard interactions', () => {
     const { onRemoveMany } = mountBoard([item('a', DO), item('b', DO), item('c')]);
     const doFirst = screen.getByRole('region', { name: 'Do first quadrant' });
     fireEvent.click(doFirst.querySelector('.planning-quadrant__clear')!);
-    expect(onRemoveMany).toHaveBeenCalledWith(['a', 'b']);
+    expect(onRemoveMany).toHaveBeenCalledWith(['a', 'b'].map(idOf));
   });
 
   it('folds Eliminate and remembers it', () => {
@@ -146,10 +156,23 @@ describe('PlanningMatrixBoard interactions', () => {
     window.localStorage.removeItem('cadence.planning.eliminateCollapsed');
   });
 
+  it('a folded Eliminate does not point aria-controls at a list that is not there', () => {
+    window.localStorage.removeItem('cadence.planning.eliminateCollapsed');
+    mountBoard([item('e', { planImportant: false, planUrgent: false })]);
+    const expanded = screen.getByRole('button', { name: 'Collapse Eliminate' });
+    const listId = expanded.getAttribute('aria-controls');
+    expect(listId && document.getElementById(listId)).toBeTruthy();
+    fireEvent.click(expanded);
+    const folded = screen.getByRole('button', { name: 'Expand Eliminate' });
+    const controls = folded.getAttribute('aria-controls');
+    expect(controls === null || document.getElementById(controls) !== null).toBe(true);
+    window.localStorage.removeItem('cadence.planning.eliminateCollapsed');
+  });
+
   it('cards in the user order inside a quadrant', () => {
     mountBoard([item('x', { planOrder: 2 }), item('y', { planOrder: 1 }), item('z')]);
-    const titles = [...document.querySelectorAll('.planning-matrix__unsorted [data-planning-card]')].map((el) =>
-      el.getAttribute('data-planning-card'),
+    const titles = [...document.querySelectorAll('.planning-matrix__unsorted [data-planning-title]')].map((el) =>
+      el.getAttribute('data-planning-title'),
     );
     expect(titles).toEqual(['y', 'x', 'z']);
   });
@@ -181,7 +204,7 @@ describe('PlanningMatrixBoard interactions', () => {
     expect(screen.getAllByRole('button', { name: 'Assign' })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Ayşe/ }));
-    expect(handlers.onDelegate).toHaveBeenCalledWith('d', 'p1');
+    expect(handlers.onDelegate).toHaveBeenCalledWith(idOf('d'), 'p1');
   });
 });
 
@@ -198,7 +221,7 @@ describe('PlanningTaskCard title', () => {
       const title = screen.getByRole('button', { name: 'a' });
       fireEvent.click(title, { detail: 1 });
       vi.advanceTimersByTime(300);
-      expect(handlers.onPreview).toHaveBeenCalledWith('a');
+      expect(handlers.onPreview).toHaveBeenCalledWith(idOf('a'));
 
       fireEvent.click(title, { detail: 1 });
       fireEvent.click(title, { detail: 2 });
@@ -208,7 +231,7 @@ describe('PlanningTaskCard title', () => {
       const input = screen.getByLabelText('Task title');
       fireEvent.change(input, { target: { value: 'Renamed' } });
       fireEvent.keyDown(input, { key: 'Enter' });
-      expect(handlers.onRename).toHaveBeenCalledWith('a', 'Renamed');
+      expect(handlers.onRename).toHaveBeenCalledWith(idOf('a'), 'Renamed');
     } finally {
       vi.useRealTimers();
     }
@@ -230,5 +253,22 @@ describe('PlanningTaskCard title', () => {
     fireEvent.change(screen.getByLabelText('Task title'), { target: { value: '   ' } });
     fireEvent.blur(screen.getByLabelText('Task title'));
     expect(handlers.onRename).not.toHaveBeenCalled();
+  });
+
+  it('typing a digit in the rename box edits the title and does not move the card', () => {
+    const handlers = { ...noopHandlers, onMove: vi.fn(), onRename: vi.fn() };
+    render(
+      <MemoryRouter>
+        <PlanningMatrixBoard hubItems={[item('a')]} groups={groups} focusIds={new Set()} handlers={handlers} onPlace={() => {}} onMoveMany={() => {}} onRemoveMany={() => {}} />
+      </MemoryRouter>,
+    );
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'a' }));
+    const input = screen.getByLabelText('Task title');
+    for (const key of ['1', '2', '0']) fireEvent.keyDown(input, { key });
+    expect(handlers.onMove).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: 'a1' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(handlers.onRename).toHaveBeenCalledWith(idOf('a'), 'a1');
+    expect(handlers.onMove).not.toHaveBeenCalled();
   });
 });
