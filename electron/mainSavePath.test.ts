@@ -934,8 +934,11 @@ describe('attachments across a key change', () => {
     const reg = call<{ ok: boolean; user?: { id: string } }>('account:register', { email: 'ro@example.com', password: 'old-password-1' });
     expect(reg.ok).toBe(true);
     writeImage('attachment-0011');
-    const dir = path.join(userDataDir, 'attachments', reg.user?.id as string);
-    fs.chmodSync(dir, 0o500);
+    const file = path.join(userDataDir, 'attachments', reg.user?.id as string, 'attachment-0011.cadenc');
+    // A directory where the re-keyed copy must go makes that write fail for every user. A read-only
+    // folder would not: root ignores its permission bits, so the write would succeed there.
+    const staged = `${file}.rekey`;
+    fs.mkdirSync(staged);
     try {
       const changed = call<{ ok: boolean; error?: string }>('account:changePassword', {
         oldPassword: 'old-password-1',
@@ -943,7 +946,7 @@ describe('attachments across a key change', () => {
       });
       expect(changed.ok).toBe(false);
     } finally {
-      fs.chmodSync(dir, 0o700);
+      fs.rmSync(staged, { recursive: true, force: true });
     }
     expect(readImage('attachment-0011')?.equals(PNG)).toBe(true);
     call('account:logout', {});
