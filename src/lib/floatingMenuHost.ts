@@ -20,3 +20,25 @@ export function floatingMenuHost(from: Element | null | undefined): HTMLElement 
   if (node && node.parentElement === body && node instanceof HTMLElement) return node;
   return body;
 }
+
+/** Layer the selection bubble uses on an ordinary page (below the app's dialogs). */
+export const FLOATING_MENU_BASE_Z_INDEX = 40;
+
+/**
+ * Stacking layer for a floating menu shown for `from` (the editor). On a page that is the base
+ * layer; inside a dialog (quick add, a modal backdrop) the menu must sit above that dialog's
+ * layer, or the dialog's backdrop paints over it and the menu can be neither seen nor clicked.
+ * The menu is mounted under the top-level host, so one more than the highest `z-index` among the
+ * editor's ancestors puts it above them all.
+ */
+export function floatingMenuZIndex(from: Element | null | undefined): number {
+  let highest = FLOATING_MENU_BASE_Z_INDEX - 1;
+  const view = from?.ownerDocument?.defaultView;
+  let node: Element | null | undefined = from;
+  while (node && view && node !== node.ownerDocument.body) {
+    const z = Number.parseInt(view.getComputedStyle(node).zIndex, 10);
+    if (Number.isFinite(z) && z > highest) highest = z;
+    node = node.parentElement;
+  }
+  return highest + 1;
+}

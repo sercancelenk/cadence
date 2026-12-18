@@ -1024,7 +1024,8 @@
   display: none;
 }
 
-/* Selection bubble toolbar — portaled to body; match App & menus scale. */
+/* Selection bubble toolbar — mounted under the app's top-level container (see floatingMenuHost),
+   never loose in <body>, where React cannot deliver its clicks; match App & menus scale. */
 .rich-bubble-menu {
   zoom: var(--ui-scale, 1);
   display: flex;
