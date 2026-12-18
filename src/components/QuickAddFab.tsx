@@ -17,6 +17,7 @@ import {
   type RichTextBodyFields,
 } from '../lib/richTextBody';
 import { PATH_LOGIN, PATH_NOTES, PATH_REGISTER, PATH_TODOS } from '../lib/routes';
+import { deriveStoredTitleFromPlainText } from '../features/notes/noteDisplay';
 import { AutoResizeTextarea } from './ui/AutoResizeTextarea';
 import {
   QUICK_ADD_MENU_EVENT,
@@ -220,12 +221,7 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
   const sweepPristineProvisionalNote = () => {
     // Cancel / teardown of a never-submitted note should not leave an empty row.
     const provisionalId = provisionalNoteIdRef.current;
-    if (
-      mode !== 'note' ||
-      !provisionalId ||
-      title.trim() ||
-      !richBodyFieldsIsEmpty(bodyFields)
-    ) {
+    if (mode !== 'note' || !provisionalId || !richBodyFieldsIsEmpty(bodyFields)) {
       return;
     }
     // Read the note as it is now, without subscribing this dialog to every note edit.
@@ -273,7 +269,7 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
   const canSubmit =
     mode === 'task'
       ? title.trim().length > 0 && taskTargetReady
-      : title.trim().length > 0 || bodyHasContent;
+      : bodyHasContent;
 
   const attachmentUserId = user?.id ?? 'anonymous';
 
@@ -295,15 +291,14 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
     }
     const id = noteId ?? addNote();
     provisionalNoteIdRef.current = null;
-    const notePatch: Parameters<typeof patchNote>[1] = {
-      title: title.trim() || 'Untitled',
-    };
-    if (bodyHasContent) {
-      notePatch.body = bodyFields.body;
-      notePatch.bodyFormat = bodyFields.bodyFormat;
-      notePatch.bodyPlainText = bodyFields.bodyPlainText;
-    }
-    patchNote(id, notePatch);
+    // Notes have no separate title: like the Notes page editor, the stored title is the body's
+    // first line (empty for an image-only or table-only note).
+    patchNote(id, {
+      title: deriveStoredTitleFromPlainText(bodyFields.bodyPlainText ?? ''),
+      body: bodyFields.body,
+      bodyFormat: bodyFields.bodyFormat,
+      bodyPlainText: bodyFields.bodyPlainText,
+    });
     onClose();
     navigate(PATH_NOTES);
   };
@@ -420,26 +415,16 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
             </>
           ) : (
             <>
-              <label className="quick-add-dialog__field">
-                <span className="quick-add-dialog__label">Title</span>
-                <input
-                  className="input"
-                  placeholder="Untitled"
-                  value={title}
-                  autoFocus
-                  onChange={(e) => setTitle(e.target.value)}
-                />
-              </label>
-              <label className="quick-add-dialog__field">
-                <span className="quick-add-dialog__label">Body</span>
+              <div className="quick-add-dialog__field">
                 <Suspense fallback={<div className="quick-add-dialog__loading muted small">Loading editor…</div>}>
                   {noteId ? (
                     <RichTextEditor
                       value={bodyFields.body}
                       valueFormat={bodyFields.bodyFormat ?? 'auto'}
                       onChange={(payload) => setBodyFields(richTextPayloadToBodyFields(payload))}
-                      placeholder="Write here…"
+                      placeholder="Write your note…"
                       minHeight={180}
+                      autoFocus
                       attachmentScope={{ documentKind: 'note', documentId: noteId }}
                       attachmentUserId={attachmentUserId}
                     />
@@ -447,7 +432,7 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
                     <div className="quick-add-dialog__loading muted small">Preparing editor…</div>
                   )}
                 </Suspense>
-              </label>
+              </div>
               {hasNotesLock ? (
                 <p className="quick-add-dialog__hint muted small">
                   Notes are encrypted. This note will be added unlocked; you can lock it from the Notes page
