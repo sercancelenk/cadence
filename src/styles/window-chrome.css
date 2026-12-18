@@ -41,8 +41,8 @@ html[data-window-chrome='inset']
 
 /* Floating surfaces that can be drawn over the top bar or the strip: a drag region takes the click
    from any control on top of it that is not itself `no-drag`, whatever its z-index. The text
-   selection toolbar and the slash menu (tippy, appended to <body>) follow the selection up into the
-   top bar when the selected line is near it; the notes context menus, the schedule popover and the
+   selection toolbar (tippy, under the app's top-level container) and the slash menu (tippy, appended
+   to <body>) follow the selection up into the top bar when the selected line is near it; the notes context menus, the schedule popover and the
    saved-docs menu clamp to 8-12px from the window top. The roles cover every other menu, dialog and
    list popup. All of them come later in the DOM than the bar and the strip, so `no-drag` wins. */
 html[data-window-chrome='inset']

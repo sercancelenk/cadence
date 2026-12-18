@@ -4,7 +4,11 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { IcListTodo } from '../icons';
 import { AiActionsMenu } from '../ai/AiActionsMenu';
 import { createEditorTarget, type AiEditorTarget } from '../../lib/ai/editorTarget';
-import { floatingMenuHost } from '../../lib/floatingMenuHost';
+import {
+  FLOATING_MENU_BASE_Z_INDEX,
+  floatingMenuHost,
+  floatingMenuZIndex,
+} from '../../lib/floatingMenuHost';
 import { isSafeEditorLinkUrl } from '../../lib/richTextEditorExtensions';
 import { taskTitleFromEditorSelection } from '../../lib/richTextSelectionTask';
 import { readRichTextBubbleToolbarState } from '../../lib/richTextToolbarState';
@@ -118,7 +122,11 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
       tippyOptions={{
         duration: 120,
         placement: 'top',
-        zIndex: 40,
+        zIndex: FLOATING_MENU_BASE_Z_INDEX,
+        // In a dialog (quick add "New note"), lift the menu above the dialog's backdrop.
+        onShow: (instance) => {
+          instance.popper.style.zIndex = String(floatingMenuZIndex(editor.view.dom));
+        },
         // Transparent tippy chrome — the menu paints its own surface
         // (avoids the default dark shell + white pill double frame).
         theme: 'cadence-bubble',

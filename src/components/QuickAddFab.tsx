@@ -37,6 +37,46 @@ function emptyBodyFields(): RichTextBodyFields {
   return { body: '', bodyFormat: undefined, bodyPlainText: undefined };
 }
 
+/** Containers that hold text but are not content by themselves when their text is blank. */
+const TEXT_CONTAINER_TYPES = new Set([
+  'doc',
+  'paragraph',
+  'heading',
+  'text',
+  'hardBreak',
+  'blockquote',
+  'codeBlock',
+  'bulletList',
+  'orderedList',
+  'listItem',
+  'taskList',
+  'taskItem',
+]);
+
+type DocNode = { type?: unknown; content?: unknown };
+
+function docHasNonTextContent(node: DocNode): boolean {
+  const type = typeof node.type === 'string' ? node.type : '';
+  if (type === 'table') return true;
+  const children = Array.isArray(node.content) ? (node.content as DocNode[]) : [];
+  if (children.length === 0) return type !== '' && !TEXT_CONTAINER_TYPES.has(type);
+  return children.some(docHasNonTextContent);
+}
+
+/**
+ * True when the note has something worth saving: visible text, or a non-text block such as an
+ * image or a table. A doc of empty lines or spaces is not structurally empty, but is blank.
+ */
+function noteBodyHasContent(fields: RichTextBodyFields): boolean {
+  if (richBodyFieldsIsEmpty(fields)) return false;
+  if (fields.bodyPlainText?.trim()) return true;
+  try {
+    return docHasNonTextContent(JSON.parse(fields.body) as DocNode);
+  } catch {
+    return false;
+  }
+}
+
 function todoBodyExtras(fields: RichTextBodyFields) {
   // Image-only / table-only docs have empty plainText but must still save.
   if (richBodyFieldsIsEmpty(fields)) return undefined;
@@ -221,9 +261,9 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
   const sweepPristineProvisionalNote = () => {
     // Cancel / teardown of a never-submitted note should not leave an empty row.
     const provisionalId = provisionalNoteIdRef.current;
-    if (mode !== 'note' || !provisionalId || !richBodyFieldsIsEmpty(bodyFields)) {
-      return;
-    }
+    // Decided from the stored note only: the dialog's draft is written on submit, so a draft
+    // that was typed and then cancelled is discarded and must not leave an empty row behind.
+    if (mode !== 'note' || !provisionalId) return;
     // Read the note as it is now, without subscribing this dialog to every note edit.
     const note = getLatestSnapshot().notes.find((n) => n.id === provisionalId);
     const stillPristine =
@@ -264,12 +304,8 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
   const taskTargetReady =
     creatingList ? newListName.trim().length > 0 : !!groupId && groupId !== NEW_LIST_TOKEN;
 
-  const bodyHasContent = !richBodyFieldsIsEmpty(bodyFields);
-
   const canSubmit =
-    mode === 'task'
-      ? title.trim().length > 0 && taskTargetReady
-      : bodyHasContent;
+    mode === 'task' ? title.trim().length > 0 && taskTargetReady : noteBodyHasContent(bodyFields);
 
   const attachmentUserId = user?.id ?? 'anonymous';
 
@@ -397,7 +433,8 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
                 )}
               </div>
               {showDetails ? (
-                <label className="quick-add-dialog__field">
+                // Not a <label>: a label hands clicks to its first button, the editor's toolbar.
+                <div className="quick-add-dialog__field">
                   <span className="quick-add-dialog__label">Details</span>
                   <Suspense fallback={<div className="quick-add-dialog__loading muted small">Loading editor…</div>}>
                     <RichTextEditor
@@ -410,7 +447,7 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
                       attachmentUserId={attachmentUserId}
                     />
                   </Suspense>
-                </label>
+                </div>
               ) : null}
             </>
           ) : (
@@ -423,6 +460,7 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
                       valueFormat={bodyFields.bodyFormat ?? 'auto'}
                       onChange={(payload) => setBodyFields(richTextPayloadToBodyFields(payload))}
                       placeholder="Write your note…"
+                      ariaLabel="Note body"
                       minHeight={180}
                       autoFocus
                       attachmentScope={{ documentKind: 'note', documentId: noteId }}

@@ -107,6 +107,8 @@ export type RichTextEditorProps = {
   onAiAction?: (actionId: string, text: string, target: AiEditorTarget) => void;
   /** Hands the live editor to a read-only consumer (e.g. the copy-content button); `null` on teardown. */
   onEditorReady?: (editor: Editor | null) => void;
+  /** Accessible name of the editable area, for editors with no visible label. Read once, at mount. */
+  ariaLabel?: string;
 };
 
 function contentKey(
@@ -247,6 +249,7 @@ export function RichTextEditor({
   aiHost,
   onAutoFocusHandled,
   onEditorReady,
+  ariaLabel,
 }: RichTextEditorProps) {
   const [editorNotice, setEditorNotice] = useState<string | null>(null);
   const [imageLightbox, setImageLightbox] = useState<ImageLightboxState | null>(null);
@@ -654,6 +657,7 @@ export function RichTextEditor({
       attributes: {
         class: 'rich-editor__prose',
         spellcheck: 'true',
+        ...(ariaLabel ? { 'aria-label': ariaLabel } : {}),
       },
       // Compact plain text for any TipTap path that serializes the slice directly.
       clipboardTextSerializer: (slice) => {

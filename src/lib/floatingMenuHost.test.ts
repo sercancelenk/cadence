@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { floatingMenuHost } from './floatingMenuHost';
+import { FLOATING_MENU_BASE_Z_INDEX, floatingMenuHost, floatingMenuZIndex } from './floatingMenuHost';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -32,5 +32,28 @@ describe('floatingMenuHost', () => {
     document.body.innerHTML = '<div id="root"></div>';
     const root = document.getElementById('root');
     expect(floatingMenuHost(root)).toBe(root);
+  });
+});
+
+describe('floatingMenuZIndex', () => {
+  it('uses the base layer on an ordinary page', () => {
+    document.body.innerHTML = '<div id="root"><main class="main"><div id="pm"></div></main></div>';
+    expect(floatingMenuZIndex(document.getElementById('pm'))).toBe(FLOATING_MENU_BASE_Z_INDEX);
+  });
+
+  it('sits above the dialog backdrop that holds the editor (quick add)', () => {
+    document.body.innerHTML =
+      '<div id="root"><header class="topbar"><div class="quick-add-backdrop" style="position:fixed;z-index:90"><form><div id="pm"></div></form></div></header></div>';
+    expect(floatingMenuZIndex(document.getElementById('pm'))).toBe(91);
+  });
+
+  it('takes the highest layer among nested ancestors', () => {
+    document.body.innerHTML =
+      '<div id="root"><div style="position:relative;z-index:220"><div style="position:relative;z-index:5"><div id="pm"></div></div></div></div>';
+    expect(floatingMenuZIndex(document.getElementById('pm'))).toBe(221);
+  });
+
+  it('falls back to the base layer for a missing element', () => {
+    expect(floatingMenuZIndex(null)).toBe(FLOATING_MENU_BASE_Z_INDEX);
   });
 });
