@@ -21,6 +21,8 @@ const cardTitles = (page: Page, region: string, stamp: number) =>
 const titleButton = (page: Page, title: string) => card(page, title).getByRole('button', { name: title, exact: true });
 const handle = (page: Page, title: string) =>
   page.getByRole('button', { name: `Drag "${title}" to reorder or move`, exact: true });
+/** The sortable list row around a card: dnd-kit moves it with an inline transform. */
+const sortableItem = (page: Page, title: string) => page.locator('li.planning-quadrant__item', { has: card(page, title) });
 /** A plain-text spot on the card (its list name), away from the grip and every control. */
 const cardBody = (page: Page, title: string) => card(page, title).locator('.planning-card__list-name');
 
@@ -32,10 +34,18 @@ const cardBody = (page: Page, title: string) => card(page, title).locator('.plan
  * Each stage waits for what the board shows before going on, instead of firing the whole
  * gesture blind: the press point must be on screen and on top (hover's actionability check), the
  * drag must have started (dnd-kit renders the overlay copy of the card), and the live preview
- * must have reached `dropTarget` before the button is released. Releasing earlier drops the
+ * must have reached `dropTarget` (and, for a reorder, `opts.shifted` must have slid out of the
+ * way) before the button is released. Releasing earlier drops the
  * card wherever the last rendered preview was, and a failure now says which stage broke.
  */
-async function dragFrom(page: Page, from: Locator, to: Locator, dropTarget: Locator, offset?: { x: number; y: number }) {
+async function dragFrom(
+  page: Page,
+  from: Locator,
+  to: Locator,
+  dropTarget: Locator,
+  offset?: { x: number; y: number },
+  opts: { shifted?: Locator } = {},
+) {
   const overlay = page.locator('.planning-card--overlay');
   await from.scrollIntoViewIfNeeded();
   await from.hover();
@@ -59,6 +69,14 @@ async function dragFrom(page: Page, from: Locator, to: Locator, dropTarget: Loca
   await page.mouse.move(tx, ty, { steps: 15 });
   await page.mouse.move(tx, ty + 1, { steps: 2 });
   await expect(dropTarget, 'the drag preview never reached the drop target').toHaveClass(/planning-quadrant--drop-target/);
+  if (opts.shifted) {
+    // Inside one quadrant the drop target is lit from the start, so it says nothing about the
+    // insert position; the card being passed slides down once the preview is above it.
+    await expect(opts.shifted, 'the insert position never moved past the target card').toHaveAttribute(
+      'style',
+      /translate3d\(0px, [1-9]/,
+    );
+  }
   await page.mouse.up();
   await expect(overlay, 'the drag did not end').toHaveCount(0);
 }
@@ -94,7 +112,7 @@ test('planning: add all from to-dos, drag into a quadrant (by grip and by card b
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([a, b]);
 
   // Reorder inside Do first: B above A, and it stays after a reload.
-  await dragFrom(page, handle(page, b), card(page, a), doFirst, { x: 40, y: 4 });
+  await dragFrom(page, handle(page, b), card(page, a), doFirst, { x: 40, y: 4 }, { shifted: sortableItem(page, a) });
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);
   await page.reload();
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);

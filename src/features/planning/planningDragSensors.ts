@@ -6,7 +6,8 @@ import type { PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent }
  * where the pointer has its own job must never pick the card up: text fields (selecting text
  * in the rename box), the select box, open popup menus, and anything marked `data-no-dnd`.
  * Buttons (title, star, done box, Move, status, Remove) are not listed: a click there never
- * travels the activation distance, and pressing on the title and moving is a drag.
+ * travels the activation distance, and pressing on the title and moving is a drag. The touch
+ * sensor does skip them (see `TOUCH_NO_DRAG_SELECTOR`).
  */
 const NO_DRAG_SELECTOR = [
   'input',
@@ -26,6 +27,21 @@ export function isPlanningNoDragTarget(target: EventTarget | null): boolean {
 
 function isOnHandle(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(DRAG_HANDLE_SELECTOR) !== null;
+}
+
+/**
+ * The card's own buttons (title, star, done box, Move, status, Remove) and menu items. The
+ * pointer sensor can let a press there through, since a click never travels the activation
+ * distance; the touch sensor cannot: its delay starts a drag on a finger held still past it and
+ * then swallows the click, so a slow tap on a button would do nothing. The grip is not listed.
+ */
+const TOUCH_NO_DRAG_SELECTOR = 'button:not([data-drag-handle]), [role="menuitem"]';
+
+function isTouchNoDragTarget(target: EventTarget | null): boolean {
+  return (
+    isPlanningNoDragTarget(target) ||
+    (target instanceof Element && target.closest(TOUCH_NO_DRAG_SELECTOR) !== null)
+  );
 }
 
 const [pointerActivator] = PointerSensor.activators;
@@ -51,13 +67,16 @@ export class PlanningPointerSensor extends PointerSensor {
   ];
 }
 
-/** Long-press drag for touch, with the same no-drag controls as the pointer sensor. */
+/**
+ * Long-press drag for touch on the card body. Besides the pointer sensor's no-drag controls it
+ * skips every card button and menu item, so a slow tap there stays a tap.
+ */
 export class PlanningTouchSensor extends TouchSensor {
   static activators: typeof TouchSensor.activators = [
     {
       eventName: 'onTouchStart',
       handler: (event: ReactTouchEvent, options) => {
-        if (isPlanningNoDragTarget(event.nativeEvent.target)) return false;
+        if (isTouchNoDragTarget(event.nativeEvent.target)) return false;
         return touchActivator.handler(event, options);
       },
     },

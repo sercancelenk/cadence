@@ -91,6 +91,15 @@ function pointer(type: string, target: EventTarget, x: number, y: number, pointe
   });
 }
 
+/** One touch event at (x, y), with React caught up afterwards. */
+function touch(type: 'touchStart' | 'touchMove' | 'touchEnd', target: EventTarget, x: number, y: number) {
+  const point = { clientX: x, clientY: y, pageX: x, pageY: y, identifier: 0, target };
+  const touches = type === 'touchEnd' ? [] : [point];
+  act(() => {
+    fireEvent[type](target as Element, { touches, changedTouches: [point] });
+  });
+}
+
 /** dnd-kit renders the overlay copy of the card only once a drag has started. */
 const dragOverlay = () => document.querySelector('.planning-card--overlay');
 const cardOf = (title: string) => document.querySelector(`[data-planning-title="${title}"]:not(.planning-card--overlay)`) as HTMLElement;
@@ -290,6 +299,62 @@ describe('PlanningMatrixBoard whole-card drag: clicks stay clicks', () => {
     expect(dragOverlay()).toBeNull();
     pointer('pointerup', document, at.x, at.y + 40, 'touch');
     expect(onPlace).not.toHaveBeenCalled();
+  });
+
+  it('a touch held past the long-press delay on the star still toggles it and starts no drag', () => {
+    vi.useFakeTimers();
+    try {
+      const onToggleFocus = vi.fn();
+      const { onPlace } = mount([item('a')], { onToggleFocus });
+      const star = screen.getByRole('button', { name: 'Add to today focus' });
+      const at = centre(layoutOf(star));
+      touch('touchStart', star, at.x, at.y);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(dragOverlay(), 'a long tap on a card button must not pick the card up').toBeNull();
+      touch('touchEnd', star, at.x, at.y);
+      fireEvent.click(star, { detail: 1 });
+      expect(onToggleFocus).toHaveBeenCalledWith(idOf('a'));
+      expect(onPlace).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the drag overlay keeps the look of the quadrant the card came from', () => {
+    mount([item('a')]);
+    const source = screen.getByRole('button', { name: 'Drag "a" to reorder or move' });
+    const from = centre(layoutOf(source));
+    const to = centre(SECTIONS.do);
+    pointer('pointerdown', source, from.x, from.y);
+    pointer('pointermove', document, from.x + 8, from.y + 8);
+    for (let i = 1; i <= 8; i++) {
+      pointer('pointermove', document, from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8);
+    }
+    const overlay = dragOverlay();
+    expect(overlay).not.toBeNull();
+    expect(document.querySelector('section[data-quadrant="do"] [data-planning-title="a"]'), 'the preview did not reach Do first').not.toBeNull();
+    expect(overlay?.querySelector('[role="checkbox"][aria-label^="Mark"]'), 'the overlay grew a done box mid-drag').toBeNull();
+    pointer('pointerup', document, to.x, to.y);
+  });
+
+  it('a long press on the card body still starts a touch drag', () => {
+    vi.useFakeTimers();
+    try {
+      mount([item('a')]);
+      const body = cardOf('a').querySelector('.planning-card__list-name') as Element;
+      const at = centre(layoutOf(body));
+      touch('touchStart', body, at.x, at.y);
+      expect(dragOverlay()).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(dragOverlay(), 'the long press did not pick the card up').not.toBeNull();
+      touch('touchEnd', body, at.x, at.y);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keyboard drag still starts from the handle and Escape cancels it', async () => {

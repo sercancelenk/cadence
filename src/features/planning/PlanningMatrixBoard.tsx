@@ -266,6 +266,12 @@ export function PlanningMatrixBoard({
     [activeId, columns],
   );
   const activeItem = activeId ? itemById.get(activeId) ?? null : null;
+  // The overlay copy keeps the look of the card where the drag began: following the live
+  // preview would swap its done box and select box each time it crosses Unsorted.
+  const activeOrigin = useMemo(
+    () => (activeId ? findQuadrant(baseColumns, activeId) : null),
+    [activeId, baseColumns],
+  );
 
   const itemsFor = (q: PlanningQuadrant) =>
     columns[q].map((id) => itemById.get(id)).filter((x): x is TodoItem => x !== undefined);
@@ -322,7 +328,7 @@ export function PlanningMatrixBoard({
       <div className="planning-matrix__head">
         <h2 className="planning-matrix__title">Eisenhower matrix</h2>
         <p className="planning-matrix__lead muted small">
-          {hubItems.length}/{PLANNING_HUB_MAX_ITEMS} in hub · drag the handle to sort or move · keys 1–4 on a card ·
+          {hubItems.length}/{PLANNING_HUB_MAX_ITEMS} in hub · drag a card to sort or move · keys 1–4 on a card ·
           today focus up to {PLANNING_FOCUS_MAX}
         </p>
         {!onClassifyWithAi && aiNeedsSetup ? (
@@ -410,7 +416,7 @@ export function PlanningMatrixBoard({
               item={activeItem}
               groupName={groupById.get(activeItem.groupId)?.name ?? 'List'}
               focused={focusIds.has(activeItem.id)}
-              currentQuadrant={overQuadrant ?? 'unsorted'}
+              currentQuadrant={activeOrigin ?? 'unsorted'}
               handlers={boardHandlers}
               overlay
             />
