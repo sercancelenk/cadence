@@ -123,9 +123,12 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
         duration: 120,
         placement: 'top',
         zIndex: FLOATING_MENU_BASE_Z_INDEX,
-        // In a dialog (quick add "New note"), lift the menu above the dialog's backdrop.
+        // In a dialog (quick add "New note"), lift the menu above the dialog's backdrop. Through
+        // `setProps`: tippy rewrites the popper's z-index from its props right after `onShow`
+        // and on every later `setProps` (the bubble calls it on each editor update).
         onShow: (instance) => {
-          instance.popper.style.zIndex = String(floatingMenuZIndex(editor.view.dom));
+          const zIndex = floatingMenuZIndex(editor.view.dom);
+          if (instance.props.zIndex !== zIndex) instance.setProps({ zIndex });
         },
         // Transparent tippy chrome — the menu paints its own surface
         // (avoids the default dark shell + white pill double frame).

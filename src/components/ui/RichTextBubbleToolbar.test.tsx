@@ -11,6 +11,12 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+type TippyLike = {
+  popper: HTMLElement;
+  props: { zIndex: number };
+  setProps: (props: Partial<{ zIndex: number }>) => void;
+};
+
 vi.mock('@tiptap/react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tiptap/react')>();
   function BubbleMenu({
@@ -18,7 +24,11 @@ vi.mock('@tiptap/react', async (importOriginal) => {
     tippyOptions,
   }: {
     children?: ReactNode;
-    tippyOptions?: { appendTo?: unknown; onShow?: (instance: { popper: HTMLElement }) => void };
+    tippyOptions?: {
+      appendTo?: unknown;
+      zIndex?: number;
+      onShow?: (instance: TippyLike) => void;
+    };
   }) {
     const ref = useRef<HTMLDivElement | null>(null);
     useEffect(() => {
@@ -30,7 +40,23 @@ vi.mock('@tiptap/react', async (importOriginal) => {
       popper.setAttribute('data-tippy-root', '');
       popper.appendChild(el);
       host.appendChild(popper);
-      tippyOptions?.onShow?.({ popper });
+      // As tippy does: onShow, then the popper's z-index is (re)written from props, and again on
+      // every later setProps (the bubble calls it on each editor update).
+      const props = { zIndex: tippyOptions?.zIndex ?? 9999 };
+      const applyStyles = () => {
+        popper.style.zIndex = String(props.zIndex);
+      };
+      const instance: TippyLike = {
+        popper,
+        props,
+        setProps: (next) => {
+          Object.assign(props, next);
+          applyStyles();
+        },
+      };
+      tippyOptions?.onShow?.(instance);
+      applyStyles();
+      instance.setProps({});
       return () => popper.remove();
     }, [tippyOptions]);
     return (
