@@ -11,10 +11,11 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+type TippyProps = { zIndex: number; popperOptions?: { strategy?: 'fixed' | 'absolute' } };
 type TippyLike = {
   popper: HTMLElement;
-  props: { zIndex: number };
-  setProps: (props: Partial<{ zIndex: number }>) => void;
+  props: TippyProps;
+  setProps: (props: Partial<TippyProps>) => void;
 };
 
 vi.mock('@tiptap/react', async (importOriginal) => {
@@ -27,6 +28,7 @@ vi.mock('@tiptap/react', async (importOriginal) => {
     tippyOptions?: {
       appendTo?: unknown;
       zIndex?: number;
+      popperOptions?: { strategy?: 'fixed' | 'absolute' };
       onShow?: (instance: TippyLike) => void;
     };
   }) {
@@ -42,9 +44,11 @@ vi.mock('@tiptap/react', async (importOriginal) => {
       host.appendChild(popper);
       // As tippy does: onShow, then the popper's z-index is (re)written from props, and again on
       // every later setProps (the bubble calls it on each editor update).
-      const props = { zIndex: tippyOptions?.zIndex ?? 9999 };
+      // Popper then positions the popper with the strategy from props.
+      const props: TippyProps = { zIndex: tippyOptions?.zIndex ?? 9999, popperOptions: tippyOptions?.popperOptions };
       const applyStyles = () => {
         popper.style.zIndex = String(props.zIndex);
+        popper.style.position = props.popperOptions?.strategy ?? 'absolute';
       };
       const instance: TippyLike = {
         popper,
@@ -282,6 +286,55 @@ describe('selection bubble inside a dialog', () => {
     } finally {
       cleanup();
       backdrop.remove();
+    }
+  });
+});
+
+describe('selection bubble positioning', () => {
+  async function showBubbleIn(container: HTMLElement) {
+    render(
+      <RichTextEditor value={PM} valueFormat="prosemirror" onChange={() => {}} onCreateTaskFromSelection={() => {}} />,
+      { container },
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    const dom = container.querySelector('.ProseMirror') as TiptapDom;
+    await act(async () => {
+      dom.editor.chain().focus().setTextSelection({ from: 1, to: 9 }).run();
+    });
+    return document.querySelector('[data-tippy-root]') as HTMLElement;
+  }
+
+  it('measures against a scrolling modal it is mounted in, so it stays on the selection', async () => {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'app-modal-backdrop';
+    backdrop.style.position = 'fixed';
+    backdrop.style.overflowY = 'auto';
+    document.body.appendChild(backdrop);
+    try {
+      const popper = await showBubbleIn(backdrop);
+      expect(popper.parentElement).toBe(backdrop);
+      expect(popper.style.position).toBe('absolute');
+      await act(async () => press(bubbleButton('Bold')));
+      expect((backdrop.querySelector('.ProseMirror') as TiptapDom).editor.isActive('bold')).toBe(true);
+    } finally {
+      cleanup();
+      backdrop.remove();
+    }
+  });
+
+  it('stays fixed to the viewport on an ordinary page', async () => {
+    const root = document.createElement('div');
+    root.id = 'root';
+    document.body.appendChild(root);
+    try {
+      const popper = await showBubbleIn(root);
+      expect(popper.parentElement).toBe(root);
+      expect(popper.style.position).toBe('fixed');
+    } finally {
+      cleanup();
+      root.remove();
     }
   });
 });

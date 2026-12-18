@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { FLOATING_MENU_BASE_Z_INDEX, floatingMenuHost, floatingMenuZIndex } from './floatingMenuHost';
+import { FLOATING_MENU_BASE_Z_INDEX, floatingMenuHost, floatingMenuStrategy, floatingMenuZIndex } from './floatingMenuHost';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -55,5 +55,27 @@ describe('floatingMenuZIndex', () => {
 
   it('falls back to the base layer for a missing element', () => {
     expect(floatingMenuZIndex(null)).toBe(FLOATING_MENU_BASE_Z_INDEX);
+  });
+});
+
+describe('floatingMenuStrategy', () => {
+  it('keeps the menu fixed to the viewport under the React root', () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    expect(floatingMenuStrategy(root)).toBe('fixed');
+    root.remove();
+  });
+
+  it('positions against a fixed overlay (a modal backdrop), which scrolls its own content', () => {
+    const backdrop = document.createElement('div');
+    backdrop.style.position = 'fixed';
+    document.body.appendChild(backdrop);
+    expect(floatingMenuStrategy(backdrop)).toBe('absolute');
+    backdrop.remove();
+  });
+
+  it('stays fixed for body or a missing host', () => {
+    expect(floatingMenuStrategy(document.body)).toBe('fixed');
+    expect(floatingMenuStrategy(null)).toBe('fixed');
   });
 });
