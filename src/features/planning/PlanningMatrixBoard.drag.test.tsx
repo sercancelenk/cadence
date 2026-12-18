@@ -217,6 +217,18 @@ describe('PlanningMatrixBoard pointer drag (jsdom layout stub)', () => {
     expect(onPlace).toHaveBeenCalledWith(idOf('d'), 'schedule', 0);
   });
 
+  it('dragging a resize bar resizes the board and never picks up a card', () => {
+    const { onPlace } = mount([item('a'), item('b')]);
+    const bar = screen.getByRole('separator', { name: 'Resize grid columns' });
+    const before = bar.getAttribute('aria-valuenow');
+    pointer('pointerdown', bar, 300, 100);
+    for (let i = 1; i <= 6; i++) pointer('pointermove', window, 300 + i * 10, 100);
+    expect(dragOverlay()).toBeNull();
+    pointer('pointerup', window, 360, 100);
+    expect(onPlace).not.toHaveBeenCalled();
+    expect(bar.getAttribute('aria-valuenow')).not.toBe(before);
+  });
+
   it('drags a card by its body, not only by the handle', () => {
     const { onPlace } = mount([item('a'), item('b')]);
     drag('a', centre(SECTIONS.do), 12, cardOf('a').querySelector('.planning-card__list-name') ?? undefined);

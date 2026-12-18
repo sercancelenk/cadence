@@ -185,6 +185,8 @@ test('planning: resize the board, swap boxes, keep it after a reload, reset, sta
   await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2 + 120, { steps: 10 });
   await page.mouse.up();
   await expect.poll(() => height(doFirst)).toBeGreaterThan(before + 100);
+  // A resize bar is never a card drag source.
+  await expect(page.locator('.planning-card--overlay')).toHaveCount(0);
 
   // Swap Do first with Unsorted from the box menu.
   await page.getByRole('button', { name: 'Move Do first box', exact: true }).click();
@@ -192,8 +194,8 @@ test('planning: resize the board, swap boxes, keep it after a reload, reset, sta
   await expect(doFirst).toHaveClass(/planning-matrix__side/);
   await expect(page.getByRole('button', { name: 'Move Do first box', exact: true })).toBeFocused();
 
-  // Cards still drag between boxes in their new places.
-  await dragHandle(page, handle(page, a), doFirst, doFirst);
+  // Cards still drag between boxes in their new places, by the card body too.
+  await dragFrom(page, cardBody(page, a), doFirst, doFirst);
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([a]);
 
   // The layout is remembered.
