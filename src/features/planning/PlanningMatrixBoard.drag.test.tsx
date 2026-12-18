@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TodoGroup, TodoItem } from '../../model';
 import type { PlanningQuadrant } from '../../lib/planningMatrix';
+import { defaultPlanningBoardLayout, planningBoardLayoutKey, serialisePlanningBoardLayout } from '../../lib/planningBoardLayout';
 import { PlanningMatrixBoard } from './PlanningMatrixBoard';
 
 /**
@@ -37,6 +38,8 @@ const SECTIONS: Record<PlanningQuadrant, Box> = {
   eliminate: { x: 310, y: 210, w: 300, h: 200 },
   unsorted: { x: 620, y: 0, w: 300, h: 420 },
 };
+/** The geometry in use; a test that rearranges the boxes swaps in its own. */
+let current: Record<PlanningQuadrant, Box> = SECTIONS;
 const CARD_TOP = 60;
 const CARD_H = 50;
 const CARD_GAP = 8;
@@ -49,9 +52,9 @@ function layoutOf(el: Element): Box {
   const section = el.closest('section[data-quadrant]');
   const q = section?.getAttribute('data-quadrant') as PlanningQuadrant | undefined;
   const li = el.closest('li.planning-quadrant__item');
-  if (section && q && el === section) return SECTIONS[q];
+  if (section && q && el === section) return current[q];
   if (section && q && li) {
-    const s = SECTIONS[q];
+    const s = current[q];
     const index = [...section.querySelectorAll('li.planning-quadrant__item')].indexOf(li);
     const row = { x: s.x + 10, y: s.y + CARD_TOP + index * (CARD_H + CARD_GAP), w: s.w - 20, h: CARD_H };
     if (el.classList.contains('planning-card__handle')) return { x: row.x + 6, y: row.y + 6, w: 16, h: 16 };
@@ -74,6 +77,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   restoreRect?.();
+  current = SECTIONS;
+  localStorage.clear();
 });
 
 function pointerEvent(type: string, x: number, y: number, pointerType = 'mouse') {
@@ -121,7 +126,7 @@ function drag(title: string, to: { x: number; y: number }, steps = 12, grab?: El
   pointer('pointerup', document, to.x, to.y);
 }
 
-function mount(hubItems: TodoItem[], handlerOverrides: Partial<typeof noopHandlers> = {}) {
+function mount(hubItems: TodoItem[], handlerOverrides: Partial<typeof noopHandlers> = {}, userId?: string) {
   const onPlace = vi.fn();
   const handlers = { ...noopHandlers, ...handlerOverrides };
   render(
@@ -134,6 +139,7 @@ function mount(hubItems: TodoItem[], handlerOverrides: Partial<typeof noopHandle
         onPlace={onPlace}
         onMoveMany={() => {}}
         onRemoveMany={() => {}}
+        userId={userId}
       />
     </MemoryRouter>,
   );
@@ -187,6 +193,28 @@ describe('PlanningMatrixBoard pointer drag (jsdom layout stub)', () => {
     const { onPlace } = mount([item('a')]);
     drag('a', { x: 2000, y: 2000 });
     expect(onPlace).not.toHaveBeenCalled();
+  });
+
+  it('still drags across boxes after the user swapped Do first into the side column', () => {
+    localStorage.setItem(
+      planningBoardLayoutKey('u1'),
+      serialisePlanningBoardLayout({
+        ...defaultPlanningBoardLayout(),
+        slots: ['unsorted', 'schedule', 'delegate', 'eliminate', 'do'],
+      }),
+    );
+    // Drawn where the swapped layout puts them: Unsorted top left, Do first in the side column.
+    current = { ...SECTIONS, unsorted: SECTIONS.do, do: SECTIONS.unsorted };
+    const DO = { planImportant: true, planUrgent: true };
+    const { onPlace } = mount([item('a'), item('b'), item('d', DO)], {}, 'u1');
+    expect(document.querySelector('section[data-quadrant="do"]')?.classList.contains('planning-matrix__side')).toBe(true);
+    drag('a', { x: current.do.x + 50, y: current.do.y + CARD_TOP + CARD_H + 20 });
+    expect(onPlace).toHaveBeenCalledTimes(1);
+    expect(onPlace).toHaveBeenCalledWith(idOf('a'), 'do', 1);
+    onPlace.mockClear();
+    // And back from the side column into a grid quadrant.
+    drag('d', { x: current.schedule.x + 150, y: current.schedule.y + 100 });
+    expect(onPlace).toHaveBeenCalledWith(idOf('d'), 'schedule', 0);
   });
 
   it('drags a card by its body, not only by the handle', () => {

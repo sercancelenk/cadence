@@ -270,10 +270,6 @@
   box-shadow: inset 0 0 0 2px var(--plan-q-accent);
 }
 
-.planning-matrix__grid + .planning-quadrant--unsorted {
-  margin-top: 4px;
-}
-
 .planning-quadrant__head {
   padding: 10px 12px 10px 14px;
   border-bottom: 1px solid color-mix(in srgb, var(--plan-q-accent) 22%, var(--border));
@@ -890,7 +886,11 @@
   margin-top: 6px;
 }
 
-/* ---- Board layout: matrix + Unsorted side column ------------------------ */
+/* ---- Board layout: 2x2 grid + side column ---------------------------------
+ * Narrow windows (<= 1100px) stack the boxes and ignore custom sizes; wide windows
+ * read the sizes from custom properties the board sets inline (see layoutStyle /
+ * gridStyle in PlanningMatrixBoard.tsx), with the splitters as 12px tracks in place
+ * of the old 12px gaps. */
 .planning-matrix__layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
@@ -898,26 +898,153 @@
   align-items: start;
 }
 
-.planning-matrix__unsorted {
-  position: sticky;
-  top: 12px;
-  max-height: calc(100vh - 140px);
-}
-
-.planning-matrix__unsorted .planning-quadrant__list {
+.planning-matrix__side .planning-quadrant__list {
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.planning-splitter {
+  display: none;
+}
+
+@media (min-width: 1101px) {
+  .planning-matrix__layout {
+    grid-template-columns: var(--plan-layout-cols, minmax(0, 1fr) 12px minmax(260px, 320px));
+    gap: 0;
+  }
+  .planning-matrix__side {
+    position: sticky;
+    top: 12px;
+    max-height: calc(100vh - 140px);
+  }
+  .planning-matrix__grid {
+    grid-template-columns: var(--plan-grid-cols, minmax(0, 1fr) 12px minmax(0, 1fr));
+    grid-template-rows: var(--plan-grid-rows, auto 12px auto 12px);
+    gap: 0;
+  }
+  .planning-matrix__slot--0 { grid-column: 1; grid-row: 1; }
+  .planning-matrix__slot--1 { grid-column: 3; grid-row: 1; }
+  .planning-matrix__slot--2 { grid-column: 1; grid-row: 3; }
+  .planning-matrix__slot--3 { grid-column: 3; grid-row: 3; }
+  /* A row with a set height scrolls its cards instead of growing. */
+  .planning-matrix__slot--fixed .planning-quadrant__list {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .planning-splitter {
+    display: block;
+    position: relative;
+    align-self: stretch;
+    touch-action: none;
+    border-radius: 6px;
+  }
+  .planning-splitter:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .planning-splitter--vertical {
+    cursor: col-resize;
+    min-height: 40px;
+  }
+  .planning-splitter--horizontal {
+    cursor: row-resize;
+  }
+  .planning-splitter--col { grid-column: 2; grid-row: 1 / 4; }
+  .planning-splitter--row0 { grid-column: 1 / -1; grid-row: 2; }
+  .planning-splitter--row1 { grid-column: 1 / -1; grid-row: 4; }
+  /* The visible grip line: faint until hovered, focused or dragged. */
+  .planning-splitter::after {
+    content: '';
+    position: absolute;
+    border-radius: 2px;
+    background: var(--border);
+    opacity: 0;
+    transition: opacity 120ms ease, background-color 120ms ease;
+  }
+  .planning-splitter--vertical::after {
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 3px;
+    transform: translateX(-50%);
+  }
+  .planning-splitter--horizontal::after {
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 3px;
+    transform: translateY(-50%);
+  }
+  .planning-splitter:hover::after {
+    opacity: 1;
+  }
+  .planning-splitter:focus-visible::after,
+  .planning-splitter:active::after {
+    opacity: 1;
+    background: var(--accent);
+  }
+}
+
+body.planning-resizing,
+body.planning-resizing * {
+  user-select: none;
 }
 
 @media (max-width: 1100px) {
   .planning-matrix__layout {
     grid-template-columns: 1fr;
   }
-  .planning-matrix__unsorted {
-    position: static;
+  .planning-matrix__side {
     max-height: 420px;
     order: -1;
   }
+}
+
+.planning-quadrant__layout-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 3px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.planning-quadrant__layout-btn:hover,
+.planning-quadrant__layout-btn[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--plan-q-accent) 14%, transparent);
+  color: var(--text);
+}
+
+.planning-quadrant__layout-btn:focus-visible,
+.planning-matrix__layout-menu:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Board and box layout menus open downwards, aligned to the button's right edge. */
+.planning-box__menu {
+  top: calc(100% + 4px);
+  bottom: auto;
+  left: auto;
+  right: 0;
+  min-width: 210px;
+}
+
+.planning-box__menu .planning-card__move-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.planning-matrix__layout-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .planning-quadrant__head {

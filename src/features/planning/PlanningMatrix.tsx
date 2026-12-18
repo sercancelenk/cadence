@@ -47,7 +47,7 @@ function useDismiss(open: boolean, close: () => void, ref: RefObject<HTMLElement
   }, [open, close, ref]);
 }
 
-function CardMenu({
+export function CardMenu({
   label,
   title,
   ariaLabel,
@@ -424,8 +424,13 @@ export type PlanningQuadrantCellProps = {
   onToggleCollapsed?: () => void;
   onClear?: () => void;
   toolbar?: ReactNode;
+  /** Extra header controls (the box's layout menu). */
+  headerActions?: ReactNode;
   className?: string;
 };
+
+/** DOM id of a box, for `aria-controls` on the resize bars. */
+export const planningBoxId = (q: PlanningQuadrant) => `planning-box-${q}`;
 
 export function PlanningQuadrantCell({
   quadrant,
@@ -445,6 +450,7 @@ export function PlanningQuadrantCell({
   onToggleCollapsed,
   onClear,
   toolbar,
+  headerActions,
   className = '',
 }: PlanningQuadrantCellProps) {
   const { setNodeRef } = useDroppable({ id: planningContainerId(quadrant), data: { quadrant } });
@@ -452,6 +458,7 @@ export function PlanningQuadrantCell({
   return (
     <section
       ref={setNodeRef}
+      id={planningBoxId(quadrant)}
       className={`planning-quadrant planning-quadrant--${quadrant}${dropActive ? ' planning-quadrant--drop-target' : ''}${
         collapsed ? ' planning-quadrant--collapsed' : ''
       } ${className}`.trim()}
@@ -484,6 +491,7 @@ export function PlanningQuadrantCell({
             Clear
           </button>
         ) : null}
+        {headerActions}
       </header>
       {toolbar}
       {collapsed ? null : (

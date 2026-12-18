@@ -16,7 +16,7 @@ import {
   type UniqueIdentifier,
 } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { IcSparkles } from '../../components/icons';
 import type { DelegateOption } from '../../lib/ai/delegates';
@@ -32,12 +32,23 @@ import {
   type PlanningQuadrant,
 } from '../../lib/planningMatrix';
 import {
+  PLANNING_SIDE_SLOT,
+  PLANNING_SLOT_NAMES,
+  PLANNING_SPLITTER_SIZE,
+  isDefaultPlanningBoardLayout,
+  type PlanningBoardLayout,
+} from '../../lib/planningBoardLayout';
+import {
   PLANNING_CONTAINER_PREFIX,
   PLANNING_MOVE_TARGETS,
   PlanningQuadrantCell,
   PlanningTaskCard,
   type PlanningCardHandlers,
 } from './PlanningMatrix';
+import { PlanningBoxMoveMenu, PlanningLayoutMenu, planningBoxMoveLabel } from './PlanningBoardLayoutMenus';
+import { PlanningSplitter } from './PlanningSplitter';
+import { usePlanningBoardLayout } from './usePlanningBoardLayout';
+import { usePlanningBoardResize } from './usePlanningBoardResize';
 
 type Columns = Record<PlanningQuadrant, string[]>;
 
@@ -52,6 +63,30 @@ function readCollapsed(): boolean {
   } catch {
     return false;
   }
+}
+
+const SPLIT = `${PLANNING_SPLITTER_SIZE}px`;
+
+/**
+ * Track sizes as CSS custom properties: the stylesheet uses them only on wide windows,
+ * so the stacked layout below 1100px ignores custom sizes without forgetting them.
+ */
+function layoutStyle(layout: PlanningBoardLayout): CSSProperties {
+  const side = layout.sideWidth === null ? 'minmax(260px, 320px)' : `minmax(240px, ${layout.sideWidth}px)`;
+  const main = 'minmax(0, 1fr)';
+  return {
+    '--plan-layout-cols': layout.side === 'end' ? `${main} ${SPLIT} ${side}` : `${side} ${SPLIT} ${main}`,
+  } as CSSProperties;
+}
+
+function gridStyle(layout: PlanningBoardLayout): CSSProperties {
+  // Integer fr weights (summing to 1000) so rounding never leaves part of the width unused.
+  const left = Math.round(layout.colSplit * 1000);
+  const row = (h: number | null) => (h === null ? 'auto' : `${h}px`);
+  return {
+    '--plan-grid-cols': `minmax(0, ${left}fr) ${SPLIT} minmax(0, ${1000 - left}fr)`,
+    '--plan-grid-rows': `${row(layout.rows[0])} ${SPLIT} ${row(layout.rows[1])} ${SPLIT}`,
+  } as CSSProperties;
 }
 
 function quadrantOfContainerId(id: UniqueIdentifier): PlanningQuadrant | null {
@@ -83,6 +118,8 @@ export type PlanningMatrixBoardProps = {
   onClassifyWithAi?: () => void;
   /** AI is switched on but no connection is set up yet: shows a link to the AI settings instead. */
   aiNeedsSetup?: boolean;
+  /** Signed-in user: the board layout is remembered per user on this device. Empty: not remembered. */
+  userId?: string;
 };
 
 export function PlanningMatrixBoard({
@@ -96,6 +133,7 @@ export function PlanningMatrixBoard({
   delegates,
   onClassifyWithAi,
   aiNeedsSetup = false,
+  userId = '',
 }: PlanningMatrixBoardProps) {
   const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
   const byQuadrant = useMemo(() => groupPlanningItemsByQuadrant(hubItems), [hubItems]);
@@ -131,6 +169,38 @@ export function PlanningMatrixBoard({
       return next;
     });
   }, []);
+
+  // ---- Box layout (places and sizes; a device-only UI preference) -----------
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const layoutApi = usePlanningBoardLayout(userId);
+  const { layout, apply: applyLayout } = layoutApi;
+  const boxTitle = useCallback(
+    (q: PlanningQuadrant) =>
+      q === 'unsorted' ? PLANNING_UNSORTED_META.title : PLANNING_QUADRANT_META.find((m) => m.id === q)?.title ?? q,
+    [],
+  );
+  const splitters = usePlanningBoardResize(rootRef, layoutApi, boxTitle);
+  const [layoutNote, setLayoutNote] = useState('');
+  const focusAfterMove = useRef<PlanningQuadrant | null>(null);
+
+  const swapBoxes = (a: PlanningQuadrant, b: PlanningQuadrant) => {
+    const i = layout.slots.indexOf(a);
+    const j = layout.slots.indexOf(b);
+    applyLayout({ type: 'swap', a, b });
+    focusAfterMove.current = a;
+    setLayoutNote(`${boxTitle(a)} moved to ${PLANNING_SLOT_NAMES[j]}. ${boxTitle(b)} moved to ${PLANNING_SLOT_NAMES[i]}.`);
+  };
+
+  // A swap remounts the moved box (grid cell and side column are different parents):
+  // put focus back on its layout button so keyboard users keep their place.
+  useEffect(() => {
+    const box = focusAfterMove.current;
+    if (!box) return;
+    focusAfterMove.current = null;
+    const label = planningBoxMoveLabel(boxTitle(box));
+    const buttons = rootRef.current?.querySelectorAll<HTMLElement>('button[aria-label]') ?? [];
+    [...buttons].find((el) => el.getAttribute('aria-label') === label)?.focus();
+  }, [layout, boxTitle]);
 
   // ---- Unsorted multi-select -------------------------------------------------
   const [selectedRaw, setSelectedRaw] = useState<Set<string>>(() => new Set());
@@ -323,8 +393,52 @@ export function PlanningMatrixBoard({
       </div>
     ) : null;
 
+  const renderBox = (box: PlanningQuadrant, slot: number) => {
+    const meta = box === 'unsorted' ? PLANNING_UNSORTED_META : PLANNING_QUADRANT_META.find((m) => m.id === box);
+    if (!meta) return null;
+    const fixedRow = slot < PLANNING_SIDE_SLOT && layout.rows[slot < 2 ? 0 : 1] !== null;
+    const placement =
+      slot === PLANNING_SIDE_SLOT
+        ? 'planning-matrix__side'
+        : `planning-matrix__slot planning-matrix__slot--${slot}${fixedRow ? ' planning-matrix__slot--fixed' : ''}`;
+    const targets = layout.slots
+      .map((other, otherSlot) => ({ box: other, title: boxTitle(other), slot: otherSlot }))
+      .filter((t) => t.box !== box);
+    const shared = {
+      quadrant: box,
+      title: meta.title,
+      hint: meta.hint,
+      items: itemsFor(box),
+      groupById,
+      focusIds,
+      handlers: boardHandlers,
+      dropActive: activeId !== null && overQuadrant === box,
+      className: placement,
+      headerActions: <PlanningBoxMoveMenu title={meta.title} targets={targets} onSwap={(other) => swapBoxes(box, other)} />,
+    };
+    if (box === 'unsorted') {
+      return <PlanningQuadrantCell key={box} {...shared} selectable selectedIds={selected} onSelect={onSelect} toolbar={unsortedToolbar} />;
+    }
+    return (
+      <PlanningQuadrantCell
+        key={box}
+        {...shared}
+        delegates={delegates}
+        collapsible={box === 'eliminate'}
+        collapsed={box === 'eliminate' && eliminateCollapsed && activeId === null}
+        onToggleCollapsed={box === 'eliminate' ? toggleEliminate : undefined}
+        onClear={() => onRemoveMany(baseColumns[box])}
+      />
+    );
+  };
+  const sideBox = renderBox(layout.slots[PLANNING_SIDE_SLOT], PLANNING_SIDE_SLOT);
+  const sideSplitter = <PlanningSplitter orientation="vertical" className="planning-splitter--side" {...splitters.side} />;
+
   return (
-    <div className="planning-matrix">
+    <div className="planning-matrix" ref={rootRef}>
+      <p className="sr-only planning-matrix__layout-note" aria-live="polite" role="status">
+        {layoutNote}
+      </p>
       <div className="planning-matrix__head">
         <h2 className="planning-matrix__title">Eisenhower matrix</h2>
         <p className="planning-matrix__lead muted small">
@@ -336,6 +450,18 @@ export function PlanningMatrixBoard({
             <IcSparkles size={16} /> Set up AI
           </Link>
         ) : null}
+        <PlanningLayoutMenu
+          side={layout.side}
+          isDefault={isDefaultPlanningBoardLayout(layout)}
+          onSide={(side) => {
+            applyLayout({ type: 'setSide', side });
+            setLayoutNote(`Side column moved to the ${side === 'start' ? 'left' : 'right'}.`);
+          }}
+          onReset={() => {
+            applyLayout({ type: 'reset' });
+            setLayoutNote('Board layout reset to the default.');
+          }}
+        />
         {onClassifyWithAi ? (
           <button
             type="button"
@@ -373,42 +499,20 @@ export function PlanningMatrixBoard({
           },
         }}
       >
-        <div className="planning-matrix__layout">
-          <div className="planning-matrix__grid">
-            {PLANNING_QUADRANT_META.map((meta) => (
-              <PlanningQuadrantCell
-                key={meta.id}
-                quadrant={meta.id}
-                title={meta.title}
-                hint={meta.hint}
-                items={itemsFor(meta.id)}
-                groupById={groupById}
-                focusIds={focusIds}
-                handlers={boardHandlers}
-                delegates={delegates}
-                dropActive={activeId !== null && overQuadrant === meta.id}
-                collapsible={meta.id === 'eliminate'}
-                collapsed={meta.id === 'eliminate' && eliminateCollapsed && activeId === null}
-                onToggleCollapsed={meta.id === 'eliminate' ? toggleEliminate : undefined}
-                onClear={() => onRemoveMany(baseColumns[meta.id])}
-              />
-            ))}
+        <div className="planning-matrix__layout" style={layoutStyle(layout)}>
+          {layout.side === 'start' ? sideBox : null}
+          {layout.side === 'start' ? sideSplitter : null}
+          <div className="planning-matrix__grid" style={gridStyle(layout)}>
+            {renderBox(layout.slots[0], 0)}
+            <PlanningSplitter orientation="vertical" className="planning-splitter--col" {...splitters.col} />
+            {renderBox(layout.slots[1], 1)}
+            <PlanningSplitter orientation="horizontal" className="planning-splitter--row0" {...splitters.row0} />
+            {renderBox(layout.slots[2], 2)}
+            {renderBox(layout.slots[3], 3)}
+            <PlanningSplitter orientation="horizontal" className="planning-splitter--row1" {...splitters.row1} />
           </div>
-          <PlanningQuadrantCell
-            quadrant={PLANNING_UNSORTED_META.id}
-            title={PLANNING_UNSORTED_META.title}
-            hint={PLANNING_UNSORTED_META.hint}
-            items={itemsFor('unsorted')}
-            groupById={groupById}
-            focusIds={focusIds}
-            handlers={boardHandlers}
-            dropActive={activeId !== null && overQuadrant === 'unsorted'}
-            selectable
-            selectedIds={selected}
-            onSelect={onSelect}
-            toolbar={unsortedToolbar}
-            className="planning-matrix__unsorted"
-          />
+          {layout.side === 'end' ? sideSplitter : null}
+          {layout.side === 'end' ? sideBox : null}
         </div>
         <DragOverlay dropAnimation={{ duration: 160, easing: 'ease-out' }}>
           {activeItem ? (

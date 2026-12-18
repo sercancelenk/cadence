@@ -425,6 +425,7 @@ export function PlanningPage() {
           delegates={delegates}
           onClassifyWithAi={aiEnabled ? () => setClassifyOpen(true) : undefined}
           aiNeedsSetup={features.ai && !aiEnabled}
+          userId={user?.id ?? ''}
         />
       </div>
 

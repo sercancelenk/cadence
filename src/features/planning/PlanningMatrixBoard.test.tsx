@@ -171,7 +171,7 @@ describe('PlanningMatrixBoard interactions', () => {
 
   it('cards in the user order inside a quadrant', () => {
     mountBoard([item('x', { planOrder: 2 }), item('y', { planOrder: 1 }), item('z')]);
-    const titles = [...document.querySelectorAll('.planning-matrix__unsorted [data-planning-title]')].map((el) =>
+    const titles = [...document.querySelectorAll('[data-quadrant="unsorted"] [data-planning-title]')].map((el) =>
       el.getAttribute('data-planning-title'),
     );
     expect(titles).toEqual(['y', 'x', 'z']);

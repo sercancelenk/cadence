@@ -144,3 +144,72 @@ test('planning: add all from to-dos, drag into a quadrant (by grip and by card b
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);
 });
+
+test('planning: resize the board, swap boxes, keep it after a reload, reset, stacked on narrow windows', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await registerSmokeUser(page);
+  await page.goto(route('/todos'));
+  await completeOnboarding(page);
+
+  const stamp = Date.now();
+  const a = `Layout-A ${stamp}`;
+  await addTodo(page, a);
+  await page.goto(route('/planning'));
+  await page.getByRole('button', { name: /add from to-dos/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add from to-dos' });
+  await dialog.getByRole('searchbox').fill(String(stamp));
+  await dialog.getByRole('checkbox', { name: /select all/i }).check();
+  await dialog.getByRole('button', { name: /^add 1 task/i }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => cardTitles(page, 'Unsorted', stamp)).toEqual([a]);
+
+  const doFirst = quadrant(page, 'Do first');
+  const schedule = quadrant(page, 'Schedule');
+  const width = async (l: Locator) => (await l.boundingBox())?.width ?? 0;
+  const height = async (l: Locator) => (await l.boundingBox())?.height ?? 0;
+
+  // Keyboard: the column bar moves 2% per Right arrow.
+  const colBar = page.getByRole('separator', { name: 'Resize grid columns' });
+  await colBar.focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+  await expect(colBar).toHaveAttribute('aria-valuenow', '60');
+  expect(await width(doFirst)).toBeGreaterThan(await width(schedule));
+
+  // Pointer: drag the top row bar 120px down.
+  const rowBar = page.getByRole('separator', { name: 'Resize top row' });
+  const before = await height(doFirst);
+  const bar = await rowBar.boundingBox();
+  if (!bar) throw new Error('row bar is not visible');
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2 + 120, { steps: 10 });
+  await page.mouse.up();
+  await expect.poll(() => height(doFirst)).toBeGreaterThan(before + 100);
+
+  // Swap Do first with Unsorted from the box menu.
+  await page.getByRole('button', { name: 'Move Do first box', exact: true }).click();
+  await page.getByRole('menuitem', { name: /swap with unsorted/i }).click();
+  await expect(doFirst).toHaveClass(/planning-matrix__side/);
+  await expect(page.getByRole('button', { name: 'Move Do first box', exact: true })).toBeFocused();
+
+  // Cards still drag between boxes in their new places.
+  await dragHandle(page, handle(page, a), doFirst, doFirst);
+  await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([a]);
+
+  // The layout is remembered.
+  await page.reload();
+  await expect(quadrant(page, 'Do first')).toHaveClass(/planning-matrix__side/);
+  await expect(page.getByRole('separator', { name: 'Resize grid columns' })).toHaveAttribute('aria-valuenow', '60');
+
+  // Narrow window: stacked boxes, no resize bars; the custom layout is kept for later.
+  await page.setViewportSize({ width: 1000, height: 1000 });
+  await expect(page.getByRole('separator', { name: 'Resize grid columns' })).toBeHidden();
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await expect(page.getByRole('separator', { name: 'Resize grid columns' })).toHaveAttribute('aria-valuenow', '60');
+
+  // Reset puts everything back.
+  await page.getByRole('button', { name: 'Board layout', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Reset layout' }).click();
+  await expect(quadrant(page, 'Unsorted')).toHaveClass(/planning-matrix__side/);
+  await expect(page.getByRole('separator', { name: 'Resize grid columns' })).toHaveAttribute('aria-valuenow', '50');
+});
