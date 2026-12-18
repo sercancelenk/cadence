@@ -7,6 +7,7 @@ import { createEditorTarget, type AiEditorTarget } from '../../lib/ai/editorTarg
 import {
   FLOATING_MENU_BASE_Z_INDEX,
   floatingMenuHost,
+  floatingMenuStrategy,
   floatingMenuZIndex,
 } from '../../lib/floatingMenuHost';
 import { isSafeEditorLinkUrl } from '../../lib/richTextEditorExtensions';
@@ -126,9 +127,14 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
         // In a dialog (quick add "New note"), lift the menu above the dialog's backdrop. Through
         // `setProps`: tippy rewrites the popper's z-index from its props right after `onShow`
         // and on every later `setProps` (the bubble calls it on each editor update).
+        // In a scrolled modal, position against the modal (see `floatingMenuStrategy`).
         onShow: (instance) => {
           const zIndex = floatingMenuZIndex(editor.view.dom);
-          if (instance.props.zIndex !== zIndex) instance.setProps({ zIndex });
+          const strategy = floatingMenuStrategy(floatingMenuHost(editor.view.dom));
+          const next: { zIndex?: number; popperOptions?: { strategy: 'fixed' | 'absolute' } } = {};
+          if (instance.props.zIndex !== zIndex) next.zIndex = zIndex;
+          if (instance.props.popperOptions?.strategy !== strategy) next.popperOptions = { strategy };
+          if (Object.keys(next).length > 0) instance.setProps(next);
         },
         // Transparent tippy chrome — the menu paints its own surface
         // (avoids the default dark shell + white pill double frame).

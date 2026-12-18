@@ -42,3 +42,19 @@ export function floatingMenuZIndex(from: Element | null | undefined): number {
   }
   return highest + 1;
 }
+
+/**
+ * Popper positioning strategy for a menu mounted under `host`.
+ *
+ * On the page the host is `#root`, and `fixed` keeps the menu on the selection whatever scrolls.
+ * A body-level overlay (a modal backdrop) is itself `position: fixed`, scrolls its own content and
+ * blurs what is behind it with `backdrop-filter`. That filter makes the overlay the containing
+ * block of a fixed menu, which Popper does not detect, so a `fixed` menu inside a scrolled overlay
+ * lands off the selection by the overlay's scroll. `absolute` measures against the overlay,
+ * scroll included, which is what Popper does correctly.
+ */
+export function floatingMenuStrategy(host: Element | null | undefined): 'fixed' | 'absolute' {
+  const view = host?.ownerDocument?.defaultView;
+  if (!host || !view || host === host.ownerDocument.body) return 'fixed';
+  return view.getComputedStyle(host).position === 'fixed' ? 'absolute' : 'fixed';
+}
