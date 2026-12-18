@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "sercan-team": {
+      "source": {
+        "source": "github",
+        "repo": "sercancelenk/claude-team"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "principal-team@sercan-team": true
+  }
+}
