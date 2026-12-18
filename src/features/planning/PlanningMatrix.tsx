@@ -111,9 +111,11 @@ export type PlanningTaskCardProps = {
   selectable?: boolean;
   selected?: boolean;
   onSelect?: (id: string, range: boolean) => void;
-  /** Drag handle wiring from the sortable wrapper. */
+  /** Keyboard drag wiring (activator node, sortable attributes, key listener) for the grip. */
   handleRef?: (el: HTMLElement | null) => void;
   handleProps?: Record<string, unknown>;
+  /** Pointer and touch drag listeners, spread on the whole card. */
+  dragProps?: Record<string, unknown>;
   dragging?: boolean;
   /** Rendered in the drag overlay: no interactive parts. */
   overlay?: boolean;
@@ -134,6 +136,7 @@ export function PlanningTaskCard({
   onSelect,
   handleRef,
   handleProps,
+  dragProps,
   dragging = false,
   overlay = false,
 }: PlanningTaskCardProps) {
@@ -198,6 +201,7 @@ export function PlanningTaskCard({
       aria-keyshortcuts="1 2 3 4 0 Enter F2"
       data-planning-card={item.id}
       data-planning-title={item.title}
+      {...dragProps}
       onKeyDown={overlay ? undefined : onCardKeyDown}
     >
       <div className="planning-card__head">
@@ -208,6 +212,7 @@ export function PlanningTaskCard({
           aria-label={`Drag "${item.title}" to reorder or move`}
           title="Drag to reorder or move to another quadrant"
           tabIndex={overlay ? -1 : 0}
+          data-drag-handle=""
           {...handleProps}
         >
           <IcGrip size={14} />
@@ -375,7 +380,7 @@ export function PlanningTaskCard({
   );
 }
 
-type SortableCardProps = Omit<PlanningTaskCardProps, 'handleRef' | 'handleProps' | 'dragging' | 'overlay'>;
+type SortableCardProps = Omit<PlanningTaskCardProps, 'handleRef' | 'handleProps' | 'dragProps' | 'dragging' | 'overlay'>;
 
 function SortablePlanningCard(props: SortableCardProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -383,12 +388,17 @@ function SortablePlanningCard(props: SortableCardProps) {
     data: { quadrant: props.currentQuadrant },
   });
   const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition };
+  // The whole card answers pointer and touch; the keyboard activator stays on the grip, which
+  // keeps its sortable role and label and is where focus returns after a keyboard drop. One
+  // key listener on the card would fight its own 1–4/0/Enter/F2/Space shortcuts.
+  const { onKeyDown, ...pointerListeners } = listeners ?? {};
   return (
     <li ref={setNodeRef} style={style} className="planning-quadrant__item">
       <PlanningTaskCard
         {...props}
         handleRef={setActivatorNodeRef}
-        handleProps={{ ...attributes, ...listeners }}
+        handleProps={{ ...attributes, onKeyDown }}
+        dragProps={pointerListeners}
         dragging={isDragging}
       />
     </li>

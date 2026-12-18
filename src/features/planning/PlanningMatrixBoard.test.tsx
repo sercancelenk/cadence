@@ -177,10 +177,11 @@ describe('PlanningMatrixBoard interactions', () => {
     expect(titles).toEqual(['y', 'x', 'z']);
   });
 
-  it('only the handle starts a drag; menus and Remove are plain buttons', () => {
+  it('the grip keeps the sortable role for keyboard drag; the card is not a native HTML5 draggable', () => {
     mountBoard([item('a')]);
     const handle = screen.getByRole('button', { name: 'Drag "a" to reorder or move' });
     expect(handle.getAttribute('aria-roledescription')).toBe('sortable');
+    expect(card('a').getAttribute('aria-roledescription')).toBeNull();
     expect(card('a').getAttribute('draggable')).toBeNull();
   });
 

@@ -5,10 +5,8 @@ import {
   getFirstCollision,
   KeyboardSensor,
   MeasuringStrategy,
-  PointerSensor,
   pointerWithin,
   rectIntersection,
-  TouchSensor,
   useSensor,
   useSensors,
   type CollisionDetection,
@@ -23,6 +21,7 @@ import { Link } from 'react-router-dom';
 import { IcSparkles } from '../../components/icons';
 import type { DelegateOption } from '../../lib/ai/delegates';
 import { PATH_SETTINGS } from '../../lib/routes';
+import { PlanningPointerSensor, PlanningTouchSensor } from './planningDragSensors';
 import type { TodoGroup, TodoItem } from '../../model';
 import {
   PLANNING_FOCUS_MAX,
@@ -184,8 +183,11 @@ export function PlanningMatrixBoard({
 
   // ---- Drag and drop --------------------------------------------------------
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    // Pointer listeners sit on the whole card, so the distance is what keeps a click a click.
+    useSensor(PlanningPointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(PlanningTouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    // Keyboard drag starts only from the grip (its activator node), so Space and Enter on the
+    // card itself stay the card's own shortcuts.
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 

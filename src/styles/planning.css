@@ -330,9 +330,15 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--panel) 92%, var(--bg));
   padding: 8px 10px;
+  /* The whole card is a drag source: show it, and keep a press-and-move from selecting text.
+     The rename box opts back in so its text can still be selected. */
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .planning-card--dragging {
+  cursor: grabbing;
   opacity: 0.42;
   transform: scale(0.97);
   box-shadow:
@@ -1010,6 +1016,10 @@
   padding: 1px 6px;
   background: var(--bg);
   color: var(--text);
+  /* The card turns text selection off; the rename box needs it back. */
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .planning-card__menu-wrap {

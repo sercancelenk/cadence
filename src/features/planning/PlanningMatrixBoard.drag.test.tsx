@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TodoGroup, TodoItem } from '../../model';
@@ -76,28 +76,35 @@ afterEach(() => {
   restoreRect?.();
 });
 
-function pointerEvent(type: string, x: number, y: number) {
+function pointerEvent(type: string, x: number, y: number, pointerType = 'mouse') {
   const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1 });
   Object.defineProperty(ev, 'isPrimary', { value: true });
   Object.defineProperty(ev, 'pointerId', { value: 1 });
-  Object.defineProperty(ev, 'pointerType', { value: 'mouse' });
+  Object.defineProperty(ev, 'pointerType', { value: pointerType });
   return ev;
 }
 
 /** One event, with React (and dnd-kit's effects) fully caught up afterwards. */
-function pointer(type: string, target: EventTarget, x: number, y: number) {
+function pointer(type: string, target: EventTarget, x: number, y: number, pointerType = 'mouse') {
   act(() => {
-    target.dispatchEvent(pointerEvent(type, x, y));
+    target.dispatchEvent(pointerEvent(type, x, y, pointerType));
   });
 }
 
+/** dnd-kit renders the overlay copy of the card only once a drag has started. */
+const dragOverlay = () => document.querySelector('.planning-card--overlay');
+const cardOf = (title: string) => document.querySelector(`[data-planning-title="${title}"]:not(.planning-card--overlay)`) as HTMLElement;
+
 const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 
-/** Presses the handle, moves past the 5px activation distance, then walks to `to` in steps. */
-function drag(title: string, to: { x: number; y: number }, steps = 12) {
-  const handle = screen.getByRole('button', { name: `Drag "${title}" to reorder or move` });
-  const from = centre(layoutOf(handle));
-  pointer('pointerdown', handle, from.x, from.y);
+/**
+ * Presses `grab` (the handle unless given), moves past the 5px activation distance, then
+ * walks to `to` in steps.
+ */
+function drag(title: string, to: { x: number; y: number }, steps = 12, grab?: Element) {
+  const source = grab ?? screen.getByRole('button', { name: `Drag "${title}" to reorder or move` });
+  const from = centre(layoutOf(source));
+  pointer('pointerdown', source, from.x, from.y);
   pointer('pointermove', document, from.x + 8, from.y + 8);
   for (let i = 1; i <= steps; i++) {
     pointer('pointermove', document, from.x + ((to.x - from.x) * i) / steps, from.y + ((to.y - from.y) * i) / steps);
@@ -105,15 +112,16 @@ function drag(title: string, to: { x: number; y: number }, steps = 12) {
   pointer('pointerup', document, to.x, to.y);
 }
 
-function mount(hubItems: TodoItem[]) {
+function mount(hubItems: TodoItem[], handlerOverrides: Partial<typeof noopHandlers> = {}) {
   const onPlace = vi.fn();
+  const handlers = { ...noopHandlers, ...handlerOverrides };
   render(
     <MemoryRouter>
       <PlanningMatrixBoard
         hubItems={hubItems}
         groups={groups}
         focusIds={new Set()}
-        handlers={noopHandlers}
+        handlers={handlers}
         onPlace={onPlace}
         onMoveMany={() => {}}
         onRemoveMany={() => {}}
@@ -170,5 +178,148 @@ describe('PlanningMatrixBoard pointer drag (jsdom layout stub)', () => {
     const { onPlace } = mount([item('a')]);
     drag('a', { x: 2000, y: 2000 });
     expect(onPlace).not.toHaveBeenCalled();
+  });
+
+  it('drags a card by its body, not only by the handle', () => {
+    const { onPlace } = mount([item('a'), item('b')]);
+    drag('a', centre(SECTIONS.do), 12, cardOf('a').querySelector('.planning-card__list-name') ?? undefined);
+    expect(onPlace).toHaveBeenCalledTimes(1);
+    expect(onPlace).toHaveBeenCalledWith(idOf('a'), 'do', 0);
+  });
+
+  it('drags a card by its title text too, and the release does not open the editor', () => {
+    vi.useFakeTimers();
+    try {
+      const onPreview = vi.fn();
+      const { onPlace } = mount([item('a')], { onPreview });
+      const title = screen.getByRole('button', { name: 'a' });
+      drag('a', centre(SECTIONS.do), 12, title);
+      // A browser fires a click after the release when it lands on the same element;
+      // dnd-kit swallows clicks right after a drag ends.
+      act(() => {
+        title.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      });
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(onPlace).toHaveBeenCalledWith(idOf('a'), 'do', 0);
+      expect(onPreview).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('PlanningMatrixBoard whole-card drag: clicks stay clicks', () => {
+  /** A press with a little hand jitter (under the 5px activation distance), then a click. */
+  function press(el: Element, jitter = 3) {
+    const at = centre(layoutOf(el));
+    pointer('pointerdown', el, at.x, at.y);
+    pointer('pointermove', document, at.x + jitter, at.y);
+    expect(dragOverlay(), 'a press under the activation distance must not start a drag').toBeNull();
+    pointer('pointerup', document, at.x + jitter, at.y);
+    fireEvent.click(el, { detail: 1 });
+  }
+
+  it('the star toggles focus and does not drag', () => {
+    const onToggleFocus = vi.fn();
+    const { onPlace } = mount([item('a')], { onToggleFocus });
+    press(screen.getByRole('button', { name: 'Add to today focus' }));
+    expect(onToggleFocus).toHaveBeenCalledWith(idOf('a'));
+    expect(onPlace).not.toHaveBeenCalled();
+  });
+
+  it('the done box toggles completion and does not drag', () => {
+    const DO = { planImportant: true, planUrgent: true };
+    const onToggleComplete = vi.fn();
+    const { onPlace } = mount([item('a', DO)], { onToggleComplete });
+    press(screen.getByRole('checkbox', { name: 'Mark "a" done' }));
+    expect(onToggleComplete).toHaveBeenCalledWith(idOf('a'));
+    expect(onPlace).not.toHaveBeenCalled();
+  });
+
+  it('a single click on the title opens the editor', () => {
+    vi.useFakeTimers();
+    try {
+      const onPreview = vi.fn();
+      mount([item('a')], { onPreview });
+      press(screen.getByRole('button', { name: 'a' }));
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(onPreview).toHaveBeenCalledWith(idOf('a'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the select box never starts a drag, even when the pointer slides off it', () => {
+    const { onPlace } = mount([item('a'), item('b')]);
+    const box = screen.getByRole('checkbox', { name: 'Select "a"' });
+    const at = centre(layoutOf(box));
+    pointer('pointerdown', box, at.x, at.y);
+    pointer('pointermove', document, at.x + 40, at.y + 40);
+    expect(dragOverlay()).toBeNull();
+    pointer('pointerup', document, at.x + 40, at.y + 40);
+    fireEvent.click(box, { shiftKey: false });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    expect(onPlace).not.toHaveBeenCalled();
+  });
+
+  it('selecting text in the rename box does not drag the card', () => {
+    const onRename = vi.fn();
+    const { onPlace } = mount([item('a')], { onRename });
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'a' }));
+    const input = screen.getByLabelText('Task title') as HTMLInputElement;
+    const at = centre(layoutOf(input));
+    pointer('pointerdown', input, at.x, at.y);
+    pointer('pointermove', document, at.x + 60, at.y);
+    pointer('pointermove', document, centre(SECTIONS.do).x, centre(SECTIONS.do).y);
+    expect(dragOverlay()).toBeNull();
+    pointer('pointerup', document, centre(SECTIONS.do).x, centre(SECTIONS.do).y);
+    expect(onPlace).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Task title')).toBe(input);
+  });
+
+  it('a touch on the card body is left to the delayed touch sensor, so the list can still scroll', () => {
+    const { onPlace } = mount([item('a')]);
+    const body = cardOf('a').querySelector('.planning-card__list-name') as Element;
+    const at = centre(layoutOf(body));
+    pointer('pointerdown', body, at.x, at.y, 'touch');
+    pointer('pointermove', document, at.x, at.y + 40, 'touch');
+    expect(dragOverlay()).toBeNull();
+    pointer('pointerup', document, at.x, at.y + 40, 'touch');
+    expect(onPlace).not.toHaveBeenCalled();
+  });
+
+  it('keyboard drag still starts from the handle and Escape cancels it', async () => {
+    const { onPlace } = mount([item('a')]);
+    const handle = screen.getByRole('button', { name: 'Drag "a" to reorder or move' });
+    act(() => {
+      handle.focus();
+    });
+    fireEvent.keyDown(handle, { key: ' ', code: 'Space' });
+    expect(cardOf('a').classList.contains('planning-card--dragging')).toBe(true);
+    // dnd-kit's keyboard sensor starts listening for keys one task after it picks the card up.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+    // The overlay copy lingers for the drop animation; the source card is the reliable signal.
+    expect(cardOf('a').classList.contains('planning-card--dragging')).toBe(false);
+    expect(onPlace).not.toHaveBeenCalled();
+  });
+
+  it('a key on the focused card itself still runs the card shortcut, not a drag', () => {
+    const onMove = vi.fn();
+    mount([item('a')], { onMove });
+    const el = cardOf('a');
+    act(() => {
+      el.focus();
+    });
+    fireEvent.keyDown(el, { key: ' ', code: 'Space' });
+    expect(dragOverlay()).toBeNull();
+    fireEvent.keyDown(el, { key: '2', code: 'Digit2' });
+    expect(onMove).toHaveBeenCalledWith(idOf('a'), 'schedule');
   });
 });

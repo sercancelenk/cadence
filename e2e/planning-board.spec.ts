@@ -21,18 +21,21 @@ const cardTitles = (page: Page, region: string, stamp: number) =>
 const titleButton = (page: Page, title: string) => card(page, title).getByRole('button', { name: title, exact: true });
 const handle = (page: Page, title: string) =>
   page.getByRole('button', { name: `Drag "${title}" to reorder or move`, exact: true });
+/** A plain-text spot on the card (its list name), away from the grip and every control. */
+const cardBody = (page: Page, title: string) => card(page, title).locator('.planning-card__list-name');
 
 /**
- * Drags with real pointer moves: dnd-kit's PointerSensor starts only after the pointer
- * travels 5px with the button down, which a single-jump `dragTo` does not reliably do.
+ * Drags with real pointer moves from `from` (the grip or any other spot on the card):
+ * dnd-kit's PointerSensor starts only after the pointer travels 5px with the button down,
+ * which a single-jump `dragTo` does not reliably do.
  *
  * Each stage waits for what the board shows before going on, instead of firing the whole
- * gesture blind: the handle must be on screen and on top (hover's actionability check), the
+ * gesture blind: the press point must be on screen and on top (hover's actionability check), the
  * drag must have started (dnd-kit renders the overlay copy of the card), and the live preview
  * must have reached `dropTarget` before the button is released. Releasing earlier drops the
  * card wherever the last rendered preview was, and a failure now says which stage broke.
  */
-async function dragHandle(page: Page, from: Locator, to: Locator, dropTarget: Locator, offset?: { x: number; y: number }) {
+async function dragFrom(page: Page, from: Locator, to: Locator, dropTarget: Locator, offset?: { x: number; y: number }) {
   const overlay = page.locator('.planning-card--overlay');
   await from.scrollIntoViewIfNeeded();
   await from.hover();
@@ -60,7 +63,7 @@ async function dragHandle(page: Page, from: Locator, to: Locator, dropTarget: Lo
   await expect(overlay, 'the drag did not end').toHaveCount(0);
 }
 
-test('planning: add all from to-dos, drag into a quadrant, reorder, keyboard move, rename and undo', async ({ page }) => {
+test('planning: add all from to-dos, drag into a quadrant (by grip and by card body), reorder, keyboard move, rename and undo', async ({ page }) => {
   await registerSmokeUser(page);
   await page.goto(route('/todos'));
   await completeOnboarding(page);
@@ -82,7 +85,7 @@ test('planning: add all from to-dos, drag into a quadrant, reorder, keyboard mov
 
   // Drag A by its handle into Do first.
   const doFirst = quadrant(page, 'Do first');
-  await dragHandle(page, handle(page, a), doFirst, doFirst);
+  await dragFrom(page, handle(page, a), doFirst, doFirst);
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([a]);
 
   // Keyboard: focus B, press 1 → Do first (end).
@@ -91,10 +94,16 @@ test('planning: add all from to-dos, drag into a quadrant, reorder, keyboard mov
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([a, b]);
 
   // Reorder inside Do first: B above A, and it stays after a reload.
-  await dragHandle(page, handle(page, b), card(page, a), doFirst, { x: 40, y: 4 });
+  await dragFrom(page, handle(page, b), card(page, a), doFirst, { x: 40, y: 4 });
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);
   await page.reload();
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);
+
+  // The whole card is a drag source: drag C by its body (not the grip) into Schedule.
+  const schedule = quadrant(page, 'Schedule');
+  await dragFrom(page, cardBody(page, c), schedule, schedule);
+  await expect.poll(() => cardTitles(page, 'Schedule', stamp)).toEqual([c]);
+  await expect.poll(() => cardTitles(page, 'Unsorted', stamp)).toEqual([]);
 
   // Rename in place.
   const renamed = `Plan-C renamed ${stamp}`;
