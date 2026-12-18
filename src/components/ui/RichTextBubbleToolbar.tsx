@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { IcListTodo } from '../icons';
 import { AiActionsMenu } from '../ai/AiActionsMenu';
 import { createEditorTarget, type AiEditorTarget } from '../../lib/ai/editorTarget';
+import { floatingMenuHost } from '../../lib/floatingMenuHost';
 import { isSafeEditorLinkUrl } from '../../lib/richTextEditorExtensions';
 import { taskTitleFromEditorSelection } from '../../lib/richTextSelectionTask';
 import { readRichTextBubbleToolbarState } from '../../lib/richTextToolbarState';
@@ -123,9 +124,11 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
         theme: 'cadence-bubble',
         arrow: false,
         offset: [0, 8],
-        // Body + fixed: nested CSS `zoom` on `.main` skews Popper offsets.
-        // `.rich-bubble-menu` applies `--ui-scale` for App & menus size.
-        appendTo: () => document.body,
+        // Outside `.main` (its CSS `zoom` skews Popper offsets) but inside the
+        // React root: tippy moving the menu into `document.body` left every
+        // button's `onClick` unreachable. `.rich-bubble-menu` applies
+        // `--ui-scale` for App & menus size.
+        appendTo: () => floatingMenuHost(editor.view.dom),
         popperOptions: { strategy: 'fixed' },
       }}
       shouldShow={({ editor: ed, state }) => {
