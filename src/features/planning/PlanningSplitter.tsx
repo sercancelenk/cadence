@@ -7,14 +7,17 @@ export type PlanningSplitterProps = {
    */
   orientation: 'vertical' | 'horizontal';
   label: string;
-  /** Omitted while the size follows the content; `valueText` then says so. */
-  valueNow?: number;
+  /** The current size, measured where the size follows the content (`valueText` then says so). */
+  valueNow: number;
   valueMin: number;
   valueMax: number;
   valueText?: string;
   controls?: string;
   className?: string;
-  /** Pointer drag: called once at the start, then with the distance from the start point. */
+  /**
+   * Pointer drag: called once at the start, then with the distance from the start point,
+   * at most once per animation frame (the latest distance wins), and once more on release.
+   */
   onDragStart: () => void;
   onDrag: (deltaPx: number) => void;
   onDragEnd: () => void;
@@ -29,9 +32,22 @@ export type PlanningSplitterProps = {
 
 const BODY_CLASS = 'planning-resizing';
 
+/** One callback per frame; without `requestAnimationFrame` (no rendering), straight away. */
+function requestFrame(fn: () => void): number {
+  if (typeof window.requestAnimationFrame !== 'function') {
+    fn();
+    return 0;
+  }
+  return window.requestAnimationFrame(fn);
+}
+function cancelFrame(id: number) {
+  if (id && typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(id);
+}
+
 /**
  * A resize bar (WAI-ARIA window splitter). The drag listens on `window` rather than relying
- * on pointer capture, so a fast pointer that leaves the bar keeps resizing.
+ * on pointer capture, so a fast pointer that leaves the bar keeps resizing. Pointer moves are
+ * batched to one `onDrag` per animation frame, so the board renders at most once a frame.
  */
 export function PlanningSplitter({
   orientation,
@@ -64,10 +80,22 @@ export function PlanningSplitter({
     e.currentTarget.focus();
     const start = orientation === 'vertical' ? e.clientX : e.clientY;
     onDragStart();
+    let pending: number | null = null;
+    let frame = 0;
+    const flush = () => {
+      frame = 0;
+      if (pending === null) return;
+      const d = pending;
+      pending = null;
+      cb.current.onDrag(d);
+    };
     const move = (ev: PointerEvent) => {
-      cb.current.onDrag((orientation === 'vertical' ? ev.clientX : ev.clientY) - start);
+      pending = (orientation === 'vertical' ? ev.clientX : ev.clientY) - start;
+      if (!frame) frame = requestFrame(flush);
     };
     const stop = () => {
+      cancelFrame(frame);
+      frame = 0;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel);
@@ -76,10 +104,14 @@ export function PlanningSplitter({
       stopRef.current = null;
     };
     const up = () => {
+      // The last position may still wait for its frame: apply it before the drag ends.
+      const last = pending;
       stop();
+      if (last !== null) cb.current.onDrag(last);
       cb.current.onDragEnd();
     };
     const cancel = () => {
+      pending = null;
       stop();
       cb.current.onDragCancel();
     };

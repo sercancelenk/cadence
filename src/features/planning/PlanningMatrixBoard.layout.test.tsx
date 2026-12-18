@@ -94,10 +94,17 @@ describe('Planning board layout: defaults', () => {
     expect(col.getAttribute('tabindex')).toBe('0');
     const top = separator('Resize top row');
     expect(top.getAttribute('aria-orientation')).toBe('horizontal');
-    expect(top.hasAttribute('aria-valuenow')).toBe(false);
+    // Nothing measurable in jsdom: the bar still has a value, inside its range.
+    expect(top.getAttribute('aria-valuenow')).toBe(String(PLANNING_ROW_MIN_HEIGHT));
     expect(top.getAttribute('aria-valuetext')).toBe('Fits content');
+    expect(col.getAttribute('aria-valuemin')).toBe('15');
+    expect(col.getAttribute('aria-valuemax')).toBe('85');
     expect(gridVar('--plan-grid-rows')).toBe('auto 12px auto 12px');
-    expect(layoutVar('--plan-layout-cols')).toBe('minmax(0, 1fr) 12px minmax(260px, 320px)');
+    expect(gridVar('--plan-grid-cols')).toBe(
+      'minmax(min(240px, calc(50% - 6px)), 500fr) 12px minmax(min(240px, calc(50% - 6px)), 500fr)',
+    );
+    expect(layoutVar('--plan-layout-cols')).toBe('minmax(0, 1fr) 12px minmax(260px, min(320px, calc(100% - 504px)))');
+    expect(separator(/Resize side column/).getAttribute('aria-valuenow')).toBe('320');
     expect(stored()).toBeNull();
   });
 
@@ -121,7 +128,9 @@ describe('Planning board layout: keyboard resizing', () => {
     fireEvent.keyDown(col, { key: 'ArrowLeft', shiftKey: true });
     expect(col.getAttribute('aria-valuenow')).toBe('42');
     expect(stored()?.colSplit).toBeCloseTo(0.42);
-    expect(gridVar('--plan-grid-cols')).toBe('minmax(0, 420fr) 12px minmax(0, 580fr)');
+    expect(gridVar('--plan-grid-cols')).toBe(
+      'minmax(min(240px, calc(50% - 6px)), 420fr) 12px minmax(min(240px, calc(50% - 6px)), 580fr)',
+    );
     fireEvent.keyDown(col, { key: 'Home' });
     expect(col.getAttribute('aria-valuenow')).toBe('15');
     fireEvent.keyDown(col, { key: 'End' });
@@ -152,7 +161,7 @@ describe('Planning board layout: keyboard resizing', () => {
     expect(stored()?.rows).toEqual([PLANNING_ROW_MIN_HEIGHT, 1600]);
 
     fireEvent.doubleClick(top);
-    expect(top.hasAttribute('aria-valuenow')).toBe(false);
+    expect(top.getAttribute('aria-valuetext')).toBe('Fits content');
     expect(stored()?.rows).toEqual([null, 1600]);
   });
 
@@ -162,13 +171,13 @@ describe('Planning board layout: keyboard resizing', () => {
     expect(side.getAttribute('aria-label')).toBe('Resize side column (Unsorted)');
     fireEvent.keyDown(side, { key: 'ArrowLeft' });
     expect(side.getAttribute('aria-valuenow')).toBe('336');
-    expect(layoutVar('--plan-layout-cols')).toBe('minmax(0, 1fr) 12px minmax(240px, 336px)');
+    expect(layoutVar('--plan-layout-cols')).toBe('minmax(0, 1fr) 12px minmax(240px, min(336px, calc(100% - 504px)))');
     fireEvent.keyDown(side, { key: 'ArrowRight', shiftKey: true });
     expect(side.getAttribute('aria-valuenow')).toBe('272');
     fireEvent.keyDown(side, { key: 'Home' });
     expect(side.getAttribute('aria-valuenow')).toBe('240');
     fireEvent.keyDown(side, { key: 'Enter' });
-    expect(side.hasAttribute('aria-valuenow')).toBe(false);
+    expect(side.getAttribute('aria-valuenow')).toBe('320');
     expect(side.getAttribute('aria-valuetext')).toBe('Default width');
   });
 });
@@ -199,16 +208,43 @@ const pointer = (type: string, target: EventTarget, x: number, y: number) =>
     target.dispatchEvent(pointerEvent(type, x, y));
   });
 
+/** Animation frames under the test's control: `frame()` runs the ones waiting. */
+let frames = new Map<number, FrameRequestCallback>();
+function stubFrames() {
+  frames = new Map();
+  let next = 1;
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((fn) => {
+    frames.set(next, fn);
+    return next++;
+  });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+    frames.delete(id);
+  });
+}
+const frame = () =>
+  act(() => {
+    const due = [...frames.values()];
+    frames.clear();
+    due.forEach((fn) => fn(performance.now()));
+  });
+
 describe('Planning board layout: pointer resizing', () => {
   let restore: (() => void) | null = null;
-  afterEach(() => restore?.());
+  beforeEach(stubFrames);
+  afterEach(() => {
+    restore?.();
+    vi.restoreAllMocks();
+  });
 
   it('drags the column bar; stores only on release; keeps each column at least 240px', () => {
     restore = stubRects({ do: { x: 0, y: 0, w: 300, h: 200 }, schedule: { x: 312, y: 0, w: 300, h: 200 } });
     mount();
     const col = separator('Resize grid columns');
+    expect(col.getAttribute('aria-valuemin')).toBe('40');
+    expect(col.getAttribute('aria-valuemax')).toBe('60');
     pointer('pointerdown', col, 306, 100);
     pointer('pointermove', window, 366, 100);
+    frame();
     expect(col.getAttribute('aria-valuenow')).toBe('60');
     expect(stored()).toBeNull();
     expect(document.body.classList.contains('planning-resizing')).toBe(true);
@@ -227,16 +263,24 @@ describe('Planning board layout: pointer resizing', () => {
     restore = stubRects({ do: { x: 0, y: 0, w: 300, h: 180 }, schedule: { x: 312, y: 0, w: 300, h: 220 } });
     mount();
     const top = separator('Resize top row');
+    // Fits its content: the bar reports the measured height of the taller box.
+    expect(top.getAttribute('aria-valuenow')).toBe('220');
+    expect(top.getAttribute('aria-valuetext')).toBe('Fits content, 220 pixels');
     pointer('pointerdown', top, 100, 226);
     pointer('pointermove', window, 100, 326);
+    frame();
     // Starts from the taller box of the row.
     expect(top.getAttribute('aria-valuenow')).toBe('320');
+    pointer('pointermove', window, 100, 400);
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
-    expect(top.hasAttribute('aria-valuenow')).toBe(false);
+    // The move still waiting for its frame is dropped with the rest of the drag.
+    frame();
+    expect(top.getAttribute('aria-valuetext')).toBe('Fits content, 220 pixels');
     pointer('pointermove', window, 100, 500);
-    expect(top.hasAttribute('aria-valuenow')).toBe(false);
+    frame();
+    expect(top.getAttribute('aria-valuetext')).toBe('Fits content, 220 pixels');
     expect(stored()).toBeNull();
   });
 
@@ -244,12 +288,62 @@ describe('Planning board layout: pointer resizing', () => {
     restore = stubRects({ layout: { x: 0, y: 0, w: 1100, h: 600 }, unsorted: { x: 780, y: 0, w: 320, h: 600 } });
     mount();
     const side = separator(/Resize side column/);
+    // 1100 - 12 - (240 * 2 + 12) = 596
+    expect(side.getAttribute('aria-valuemax')).toBe('596');
+    expect(side.getAttribute('aria-valuetext')).toBe('Default width, 320 pixels');
     pointer('pointerdown', side, 774, 100);
     pointer('pointermove', window, 0, 100);
     pointer('pointerup', window, 0, 100);
-    // 1100 - 12 - (240 * 2 + 12) = 596
     expect(side.getAttribute('aria-valuenow')).toBe('596');
     expect(stored()?.sideWidth).toBe(596);
+  });
+
+  it('a width saved on a wider window is reported as drawn and steps from there', () => {
+    store({ sideWidth: 1200 });
+    restore = stubRects({ layout: { x: 0, y: 0, w: 1100, h: 600 }, unsorted: { x: 504, y: 0, w: 596, h: 600 } });
+    mount();
+    const side = separator(/Resize side column/);
+    expect(side.getAttribute('aria-valuenow')).toBe('596');
+    expect(side.getAttribute('aria-valuemax')).toBe('596');
+    // Narrower by one step from what is drawn, not from the saved 1200px.
+    fireEvent.keyDown(side, { key: 'ArrowRight' });
+    expect(side.getAttribute('aria-valuenow')).toBe('580');
+    expect(stored()?.sideWidth).toBe(580);
+  });
+
+  it('a saved column share outside what the grid allows is reported as drawn', () => {
+    store({ colSplit: 0.85 });
+    restore = stubRects({ do: { x: 0, y: 0, w: 360, h: 200 }, schedule: { x: 372, y: 0, w: 240, h: 200 } });
+    mount();
+    const col = separator('Resize grid columns');
+    expect(col.getAttribute('aria-valuenow')).toBe('60');
+    expect(col.getAttribute('aria-valuetext')).toBe('Left 60%, right 40%');
+    fireEvent.keyDown(col, { key: 'ArrowLeft' });
+    expect(col.getAttribute('aria-valuenow')).toBe('58');
+  });
+
+  it('renders at most once a frame during a drag and stores once, on release', () => {
+    restore = stubRects({ do: { x: 0, y: 0, w: 300, h: 200 }, schedule: { x: 312, y: 0, w: 300, h: 200 } });
+    mount();
+    const col = separator('Resize grid columns');
+    const grid = document.querySelector<HTMLElement>('.planning-matrix__grid')!;
+    const writes = vi.spyOn(Storage.prototype, 'setItem');
+    pointer('pointerdown', col, 306, 100);
+    const before = grid.style.getPropertyValue('--plan-grid-cols');
+    for (let x = 310; x <= 350; x += 10) pointer('pointermove', window, x, 100);
+    // Five moves, no frame yet: nothing redrawn, one frame waiting.
+    expect(grid.style.getPropertyValue('--plan-grid-cols')).toBe(before);
+    expect(frames.size).toBe(1);
+    frame();
+    // The frame applies the latest position only.
+    expect(col.getAttribute('aria-valuenow')).toBe('57');
+    pointer('pointermove', window, 366, 100);
+    // Released before the frame: the last position still counts.
+    pointer('pointerup', window, 366, 100);
+    expect(frames.size).toBe(0);
+    expect(col.getAttribute('aria-valuenow')).toBe('60');
+    expect(writes.mock.calls.filter(([k]) => k === KEY)).toHaveLength(1);
+    expect(stored()?.colSplit).toBeCloseTo(0.6);
   });
 });
 
@@ -288,7 +382,7 @@ describe('Planning board layout: rearranging boxes', () => {
     const children = [...document.querySelector('.planning-matrix__layout')!.children];
     expect(children[0]).toBe(box('unsorted'));
     expect(children[2].classList.contains('planning-matrix__grid')).toBe(true);
-    expect(layoutVar('--plan-layout-cols')).toBe('minmax(240px, 400px) 12px minmax(0, 1fr)');
+    expect(layoutVar('--plan-layout-cols')).toBe('minmax(240px, min(400px, calc(100% - 504px))) 12px minmax(0, 1fr)');
     expect(layoutNote().textContent).toContain('Side column moved to the left.');
 
     fireEvent.click(layoutMenu());

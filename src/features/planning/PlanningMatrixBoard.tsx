@@ -34,8 +34,9 @@ import {
 import {
   PLANNING_SIDE_SLOT,
   PLANNING_SLOT_NAMES,
-  PLANNING_SPLITTER_SIZE,
   isDefaultPlanningBoardLayout,
+  planningGridTracks,
+  planningLayoutColumns,
   type PlanningBoardLayout,
 } from '../../lib/planningBoardLayout';
 import {
@@ -65,28 +66,17 @@ function readCollapsed(): boolean {
   }
 }
 
-const SPLIT = `${PLANNING_SPLITTER_SIZE}px`;
-
 /**
  * Track sizes as CSS custom properties: the stylesheet uses them only on wide windows,
  * so the stacked layout below 1100px ignores custom sizes without forgetting them.
  */
 function layoutStyle(layout: PlanningBoardLayout): CSSProperties {
-  const side = layout.sideWidth === null ? 'minmax(260px, 320px)' : `minmax(240px, ${layout.sideWidth}px)`;
-  const main = 'minmax(0, 1fr)';
-  return {
-    '--plan-layout-cols': layout.side === 'end' ? `${main} ${SPLIT} ${side}` : `${side} ${SPLIT} ${main}`,
-  } as CSSProperties;
+  return { '--plan-layout-cols': planningLayoutColumns(layout) } as CSSProperties;
 }
 
 function gridStyle(layout: PlanningBoardLayout): CSSProperties {
-  // Integer fr weights (summing to 1000) so rounding never leaves part of the width unused.
-  const left = Math.round(layout.colSplit * 1000);
-  const row = (h: number | null) => (h === null ? 'auto' : `${h}px`);
-  return {
-    '--plan-grid-cols': `minmax(0, ${left}fr) ${SPLIT} minmax(0, ${1000 - left}fr)`,
-    '--plan-grid-rows': `${row(layout.rows[0])} ${SPLIT} ${row(layout.rows[1])} ${SPLIT}`,
-  } as CSSProperties;
+  const { cols, rows } = planningGridTracks(layout);
+  return { '--plan-grid-cols': cols, '--plan-grid-rows': rows } as CSSProperties;
 }
 
 function quadrantOfContainerId(id: UniqueIdentifier): PlanningQuadrant | null {

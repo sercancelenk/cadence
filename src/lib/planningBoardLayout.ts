@@ -166,3 +166,40 @@ export function planningBoardLayoutReducer(
 export function planningSlotOf(layout: PlanningBoardLayout, box: PlanningQuadrant): number {
   return layout.slots.indexOf(box);
 }
+
+// ---- CSS tracks ------------------------------------------------------------
+
+const SPLIT = `${PLANNING_SPLITTER_SIZE}px`;
+/** What the 2x2 grid needs for two columns of the minimum width: both columns and the bar between. */
+export const PLANNING_GRID_MIN_WIDTH = 2 * PLANNING_BOX_MIN_WIDTH + PLANNING_SPLITTER_SIZE;
+
+/**
+ * The layout's column tracks (grid, side bar, side column, in visual order). The side column
+ * never takes the room the grid needs: its maximum is the layout width (`100%`) less the grid
+ * minimum and the side bar. Enforced at render time, so a width saved on a wide window cannot
+ * squeeze the grid after the window shrinks. Below that, the side column keeps its own minimum.
+ */
+export function planningLayoutColumns(layout: PlanningBoardLayout): string {
+  const room = `calc(100% - ${PLANNING_GRID_MIN_WIDTH + PLANNING_SPLITTER_SIZE}px)`;
+  const side =
+    layout.sideWidth === null
+      ? `minmax(260px, min(320px, ${room}))`
+      : `minmax(${PLANNING_BOX_MIN_WIDTH}px, min(${layout.sideWidth}px, ${room}))`;
+  const main = 'minmax(0, 1fr)';
+  return layout.side === 'end' ? `${main} ${SPLIT} ${side}` : `${side} ${SPLIT} ${main}`;
+}
+
+/**
+ * Grid tracks. Each column keeps the minimum width whatever share is saved; a grid too
+ * narrow for two such columns splits evenly (`100%` is the grid width, minus half the bar).
+ * Integer fr weights (summing to 1000) so rounding never leaves part of the width unused.
+ */
+export function planningGridTracks(layout: PlanningBoardLayout): { cols: string; rows: string } {
+  const left = Math.round(layout.colSplit * 1000);
+  const min = `min(${PLANNING_BOX_MIN_WIDTH}px, calc(50% - ${PLANNING_SPLITTER_SIZE / 2}px))`;
+  const row = (h: number | null) => (h === null ? 'auto' : `${h}px`);
+  return {
+    cols: `minmax(${min}, ${left}fr) ${SPLIT} minmax(${min}, ${1000 - left}fr)`,
+    rows: `${row(layout.rows[0])} ${SPLIT} ${row(layout.rows[1])} ${SPLIT}`,
+  };
+}

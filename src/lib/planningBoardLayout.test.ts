@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PLANNING_BOX_MIN_WIDTH,
   PLANNING_COL_SPLIT_MAX,
+  PLANNING_GRID_MIN_WIDTH,
   PLANNING_COL_SPLIT_MIN,
   PLANNING_ROW_MAX_HEIGHT,
   PLANNING_ROW_MIN_HEIGHT,
@@ -12,6 +13,8 @@ import {
   parsePlanningBoardLayout,
   planningBoardLayoutKey,
   planningBoardLayoutReducer as reduce,
+  planningGridTracks,
+  planningLayoutColumns,
   planningSlotOf,
   serialisePlanningBoardLayout,
   type PlanningBoardLayout,
@@ -154,5 +157,31 @@ describe('planningBoardLayout helpers', () => {
     expect(clampNumber(5, 0, 3)).toBe(3);
     expect(clampNumber(-1, 0, 3)).toBe(0);
     expect(clampNumber(2, 0, 3)).toBe(2);
+  });
+});
+
+describe('CSS tracks: minimum sizes hold at render time, whatever the window', () => {
+  const MIN_COL = 'min(240px, calc(50% - 6px))';
+
+  it('grid columns keep 240px each (or half of a narrower grid) whatever share is saved', () => {
+    expect(PLANNING_GRID_MIN_WIDTH).toBe(2 * PLANNING_BOX_MIN_WIDTH + 12);
+    expect(planningGridTracks(D()).cols).toBe(`minmax(${MIN_COL}, 500fr) 12px minmax(${MIN_COL}, 500fr)`);
+    expect(planningGridTracks({ ...D(), colSplit: 0.15 }).cols).toBe(`minmax(${MIN_COL}, 150fr) 12px minmax(${MIN_COL}, 850fr)`);
+    // Weights always sum to 1000.
+    expect(planningGridTracks({ ...D(), colSplit: 0.3333 }).cols).toBe(`minmax(${MIN_COL}, 333fr) 12px minmax(${MIN_COL}, 667fr)`);
+  });
+
+  it('rows: content height, or the saved px, each followed by its bar', () => {
+    expect(planningGridTracks(D()).rows).toBe('auto 12px auto 12px');
+    expect(planningGridTracks({ ...D(), rows: [300, null] }).rows).toBe('300px 12px auto 12px');
+  });
+
+  it('the side column never takes the room the grid needs (layout width less 2x240 + 2 bars)', () => {
+    const room = 'calc(100% - 504px)';
+    expect(planningLayoutColumns(D())).toBe(`minmax(0, 1fr) 12px minmax(260px, min(320px, ${room}))`);
+    expect(planningLayoutColumns({ ...D(), sideWidth: 1200 })).toBe(`minmax(0, 1fr) 12px minmax(240px, min(1200px, ${room}))`);
+    expect(planningLayoutColumns({ ...D(), side: 'start', sideWidth: 400 })).toBe(
+      `minmax(240px, min(400px, ${room})) 12px minmax(0, 1fr)`,
+    );
   });
 });
