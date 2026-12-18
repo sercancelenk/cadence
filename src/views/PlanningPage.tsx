@@ -1,6 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useAppDataActions, useAppDataSelector } from '../AppDataContext';
 import { axesRestorePatches } from '../features/planning/axesUndo';
+import type { PlanningCardHandlers } from '../features/planning/PlanningMatrix';
+import type { PlanningTodoPatch } from '../features/planning/PlanningTodoPreviewDialog';
+import { capturePlanningFields, planningRestorePatches } from '../features/planning/planningUndo';
+import { useAccount } from '../AccountContext';
 import { hasUsableConnection } from '../lib/ai/connections';
 import { addTaskForPerson, delegateOptions } from '../lib/ai/delegates';
 import { linkedNotesFor } from '../lib/ai/linkedNotes';
@@ -16,7 +20,6 @@ import {
   PlanningFocusStrip,
   PlanningMatrixBoard,
   PlanningTodoPreviewDialog,
-  planningGroupNameForItem,
   usePlanningFocusDayRollover,
 } from '../features/planning';
 import {
@@ -26,14 +29,17 @@ import {
   filterPlanningCandidates,
   filterPlanningHubItems,
   PLANNING_FOCUS_MAX,
-  planningAxesForQuadrant,
+  PLANNING_QUADRANT_META,
+  PLANNING_UNSORTED_META,
+  planningOrderAtEnd,
   planningPatchForAddToHub,
+  planningPlacementPatches,
   planningPatchForRemoveFromHub,
   pickIdsToAddToPlanningHub,
   planningQuadrantFromItem,
   type PlanningQuadrant,
 } from '../lib/planningMatrix';
-import { isTodoOpen, type TodoStatus } from '../model';
+import { isTodoOpen, type AppData, type TodoStatus } from '../model';
 
 const AIEisenhowerDialog = lazy(() =>
   import('../components/AIEisenhowerDialog').then((m) => ({ default: m.AIEisenhowerDialog })),
@@ -41,6 +47,7 @@ const AIEisenhowerDialog = lazy(() =>
 
 export function PlanningPage() {
   const toast = useToast();
+  const { user } = useAccount();
   const { update, updateTodoItem, getLatestSnapshot, addItem } = useAppDataActions();
   const { features } = useFeatures();
   const aiSettings = useAppDataSelector((d) => d.aiSettings);
@@ -75,15 +82,114 @@ export function PlanningPage() {
   const unsortedItems = useMemo(() => hubItems.filter((i) => planningQuadrantFromItem(i) === 'unsorted'), [hubItems]);
   const atCapacity = !canAddToPlanningHub(hubItems.length);
 
-  const moveToQuadrant = useCallback(
-    (itemId: string, quadrant: PlanningQuadrant) => {
-      updateTodoItem(itemId, planningAxesForQuadrant(quadrant));
+  const quadrantTitle = (q: PlanningQuadrant) =>
+    q === 'unsorted' ? PLANNING_UNSORTED_META.title : PLANNING_QUADRANT_META.find((m) => m.id === q)?.title ?? q;
+
+  /**
+   * One planning board change in one save, with Undo for a while afterwards.
+   * Undo restores only the planning fields, and only on tasks nobody moved since.
+   */
+  const applyPlanningChange = useCallback(
+    (ids: string[], mutate: (data: AppData) => AppData, title: string | null) => {
+      if (ids.length === 0) return;
+      const before = capturePlanningFields(getLatestSnapshot().todoItems, ids);
+      const applied = update(mutate);
+      if (!applied) {
+        toast.showWarning('Could not update planning', 'Saving is temporarily blocked.');
+        return;
+      }
+      if (!title) return;
+      const after = capturePlanningFields(getLatestSnapshot().todoItems, ids);
+      toast.show({
+        kind: 'success',
+        title,
+        durationMs: 8_000,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            const { restore, skipped } = planningRestorePatches(getLatestSnapshot().todoItems, before, after);
+            if (restore.length > 0) {
+              update((data) => {
+                let next = data;
+                for (const r of restore) next = updateTodoItemFn(next, r.id, r.patch);
+                return next;
+              });
+            }
+            if (skipped > 0) {
+              toast.showWarning('Some tasks were left as they are', `${skipped} changed since, so Undo did not touch them.`);
+            }
+          },
+        },
+      });
     },
-    [updateTodoItem],
+    [getLatestSnapshot, toast, update],
+  );
+
+  /** Patches that place each id at the end (or `index`) of `quadrant`, applied in order on `data`. */
+  const placeAll = useCallback((data: AppData, ids: string[], quadrant: PlanningQuadrant, index?: number): AppData => {
+    let next = data;
+    ids.forEach((id, i) => {
+      const hub = filterPlanningHubItems(next.todoItems);
+      const at = index === undefined ? Number.MAX_SAFE_INTEGER : index + i;
+      for (const p of planningPlacementPatches(hub, id, quadrant, at)) {
+        next = updateTodoItemFn(next, p.id, p.patch);
+      }
+    });
+    return next;
+  }, []);
+
+  const placeItem = useCallback(
+    (itemId: string, quadrant: PlanningQuadrant, index: number) => {
+      const item = hubItems.find((x) => x.id === itemId);
+      if (!item) return;
+      const patches = planningPlacementPatches(hubItems, itemId, quadrant, index);
+      if (patches.length === 0) return;
+      const changedQuadrant = planningQuadrantFromItem(item) !== quadrant;
+      applyPlanningChange(
+        patches.map((p) => p.id),
+        (data) => placeAll(data, [itemId], quadrant, index),
+        changedQuadrant ? `Moved to ${quadrantTitle(quadrant)}` : null,
+      );
+    },
+    [applyPlanningChange, hubItems, placeAll],
+  );
+
+  const moveMany = useCallback(
+    (ids: string[], quadrant: PlanningQuadrant) => {
+      const moving = ids.filter((id) => {
+        const item = hubItems.find((x) => x.id === id);
+        return item && planningQuadrantFromItem(item) !== quadrant;
+      });
+      if (moving.length === 0) return;
+      const touched = new Set(moving);
+      for (const item of hubItems) if (planningQuadrantFromItem(item) === quadrant) touched.add(item.id);
+      applyPlanningChange(
+        [...touched],
+        (data) => placeAll(data, moving, quadrant),
+        `${moving.length === 1 ? 'Moved' : `Moved ${moving.length} tasks`} to ${quadrantTitle(quadrant)}`,
+      );
+    },
+    [applyPlanningChange, hubItems, placeAll],
+  );
+
+  const removeMany = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return;
+      applyPlanningChange(
+        ids,
+        (data) => {
+          let next = data;
+          for (const id of ids) next = updateTodoItemFn(next, id, planningPatchForRemoveFromHub());
+          return next;
+        },
+        ids.length === 1 ? 'Removed from Planning' : `Removed ${ids.length} tasks from Planning`,
+      );
+    },
+    [applyPlanningChange],
   );
 
   const addManyToHub = useCallback(
-    (ids: string[]) => {
+    (ids: string[], quadrant: PlanningQuadrant = 'unsorted') => {
       if (ids.length === 0) return;
       let addedCount = 0;
       const applied = update((data) => {
@@ -91,8 +197,10 @@ export function PlanningPage() {
         addedCount = toAdd.length;
         if (toAdd.length === 0) return data;
         let next = data;
+        let order = planningOrderAtEnd(filterPlanningHubItems(data.todoItems), quadrant);
         for (const id of toAdd) {
-          next = updateTodoItemFn(next, id, planningPatchForAddToHub());
+          next = updateTodoItemFn(next, id, planningPatchForAddToHub(quadrant, quadrant === 'unsorted' ? undefined : order));
+          order += 1024;
         }
         return next;
       });
@@ -107,19 +215,13 @@ export function PlanningPage() {
         return;
       }
       setAddOpen(false);
-      toast.showSuccess(
-        addedCount === 1 ? 'Added to planning hub' : `Added ${addedCount} tasks to planning hub`,
-      );
+      const where = quadrant === 'unsorted' ? 'planning hub' : quadrantTitle(quadrant);
+      toast.showSuccess(addedCount === 1 ? `Added to ${where}` : `Added ${addedCount} tasks to ${where}`);
     },
     [toast, todoItems, update],
   );
 
-  const removeFromHub = useCallback(
-    (itemId: string) => {
-      updateTodoItem(itemId, planningPatchForRemoveFromHub());
-    },
-    [updateTodoItem],
-  );
+  const removeFromHub = useCallback((itemId: string) => removeMany([itemId]), [removeMany]);
 
   const toggleFocus = useCallback(
     (itemId: string) => {
@@ -229,6 +331,61 @@ export function PlanningPage() {
     [update],
   );
 
+  const renameItem = useCallback(
+    (itemId: string, title: string) => {
+      if (!updateTodoItem(itemId, { title })) toast.showWarning('Could not rename', 'Saving is temporarily blocked.');
+    },
+    [toast, updateTodoItem],
+  );
+
+  const delegateItem = useCallback(
+    (itemId: string, personId: string) => {
+      const item = todoItems.find((x) => x.id === itemId);
+      const person = delegates.find((d) => d.id === personId);
+      if (!item || !person) return;
+      if (!addTaskForPerson(getLatestSnapshot(), addItem, personId, item.title)) {
+        toast.showWarning('Could not assign', `${person.name} is no longer on your teams, or saving is blocked.`);
+        return;
+      }
+      toast.show({
+        kind: 'success',
+        title: `Added to ${person.name}'s tasks`,
+        description: 'Your to-do stays as it is.',
+        durationMs: 8_000,
+        action: { label: 'Remove from Planning', onClick: () => removeMany([itemId]) },
+      });
+    },
+    [addItem, delegates, getLatestSnapshot, removeMany, todoItems, toast],
+  );
+
+  const saveEdit = useCallback(
+    (itemId: string, patch: PlanningTodoPatch): boolean => {
+      const leaves = patch.status === 'done' || patch.status === 'cancelled';
+      const ok = update((data) => {
+        let out = updateTodoItemFn(data, itemId, patch);
+        if (leaves) out = updateTodoItemFn(out, itemId, { planFocusToday: false, planInHub: false });
+        return out;
+      });
+      if (!ok) toast.showWarning('Could not save', 'Saving is temporarily blocked.');
+      return ok;
+    },
+    [toast, update],
+  );
+
+  const cardHandlers = useMemo<PlanningCardHandlers>(
+    () => ({
+      onToggleFocus: toggleFocus,
+      onRemoveFromHub: removeFromHub,
+      onToggleComplete: toggleComplete,
+      onStatusChange: setItemStatus,
+      onMove: (id, quadrant) => moveMany([id], quadrant),
+      onPreview: setPreviewId,
+      onRename: renameItem,
+      onDelegate: delegates.length > 0 ? delegateItem : undefined,
+    }),
+    [delegateItem, delegates.length, moveMany, removeFromHub, renameItem, setItemStatus, toggleComplete, toggleFocus],
+  );
+
   return (
     <div className="page page--wide planning-page">
       <header className="page-head planning-page__head">
@@ -278,12 +435,11 @@ export function PlanningPage() {
           hubItems={hubItems}
           groups={todoGroups}
           focusIds={focusIds}
-          onMoveToQuadrant={moveToQuadrant}
-          onToggleFocus={toggleFocus}
-          onRemoveFromHub={removeFromHub}
-          onToggleComplete={toggleComplete}
-          onStatusChange={setItemStatus}
-          onPreview={setPreviewId}
+          handlers={cardHandlers}
+          onPlace={placeItem}
+          onMoveMany={moveMany}
+          onRemoveMany={removeMany}
+          delegates={delegates}
           onClassifyWithAi={aiEnabled ? () => setClassifyOpen(true) : undefined}
           aiNeedsSetup={features.ai && !aiEnabled}
         />
@@ -307,6 +463,7 @@ export function PlanningPage() {
       {addOpen ? (
         <AddToPlanningModal
           candidates={candidates}
+          groups={todoGroups}
           hubCount={hubItems.length}
           atCapacity={atCapacity}
           onAddMany={addManyToHub}
@@ -316,8 +473,11 @@ export function PlanningPage() {
 
       {previewItem ? (
         <PlanningTodoPreviewDialog
+          key={previewItem.id}
           item={previewItem}
-          groupName={planningGroupNameForItem(previewItem, todoGroups)}
+          groups={todoGroups}
+          attachmentUserId={user?.id ?? 'anonymous'}
+          onSave={(patch) => saveEdit(previewItem.id, patch)}
           onClose={() => setPreviewId(null)}
         />
       ) : null}

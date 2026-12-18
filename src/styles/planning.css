@@ -876,3 +876,321 @@
   gap: 6px;
   margin-top: 6px;
 }
+
+/* ---- Board layout: matrix + Unsorted side column ------------------------ */
+.planning-matrix__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  gap: 12px;
+  align-items: start;
+}
+
+.planning-matrix__unsorted {
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 140px);
+}
+
+.planning-matrix__unsorted .planning-quadrant__list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 1100px) {
+  .planning-matrix__layout {
+    grid-template-columns: 1fr;
+  }
+  .planning-matrix__unsorted {
+    position: static;
+    max-height: 420px;
+    order: -1;
+  }
+}
+
+.planning-quadrant__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.planning-quadrant__title {
+  flex: 1;
+}
+
+.planning-quadrant__hint {
+  flex-basis: 100%;
+  order: 10;
+}
+
+.planning-quadrant__collapse,
+.planning-quadrant__clear {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.planning-quadrant__collapse:hover,
+.planning-quadrant__clear:hover {
+  background: color-mix(in srgb, var(--plan-q-accent) 14%, transparent);
+  color: var(--text);
+}
+
+.planning-quadrant--collapsed {
+  min-height: 0;
+}
+
+.planning-quadrant__item {
+  list-style: none;
+}
+
+.planning-quadrant--drop-target {
+  outline: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -2px;
+}
+
+/* ---- Card -------------------------------------------------------------- */
+.planning-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.planning-card__handle {
+  border: 0;
+  background: transparent;
+  padding: 2px;
+  border-radius: 4px;
+  touch-action: none;
+}
+
+.planning-card__handle:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.planning-card--overlay {
+  box-shadow: 0 14px 34px color-mix(in srgb, #000 24%, transparent);
+  cursor: grabbing;
+  background: var(--panel);
+}
+
+.planning-card--selected {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}
+
+.planning-card__select {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.planning-card__title-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 1px 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.planning-card__menu-wrap {
+  position: relative;
+}
+
+.planning-card__move-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+
+.planning-card__kbd {
+  font: inherit;
+  font-size: 10px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.planning-card__assign-menu {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+/* ---- Unsorted selection toolbar --------------------------------------- */
+.planning-unsorted__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.planning-unsorted__select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.planning-unsorted__bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.planning-unsorted__bulk-btn {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.planning-unsorted__bulk-btn:hover {
+  border-color: var(--accent);
+}
+
+.planning-unsorted__bulk-btn--danger {
+  color: var(--danger, #c0392b);
+}
+
+/* ---- Add from to-dos -------------------------------------------------- */
+.planning-add-dialog__content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  flex: 1;
+}
+
+.planning-add-dialog__notice--warn {
+  color: var(--warn, #b7791f);
+}
+
+.planning-add-dialog__select-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.planning-add-dialog__select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.planning-add-dialog__list-filter,
+.planning-add-dialog__target select {
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.planning-add-dialog__row-meta {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.planning-add-dialog__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planning-add-dialog__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.planning-add-dialog__target {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---- Edit dialog ------------------------------------------------------ */
+.planning-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.planning-edit__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.planning-edit__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.planning-edit__label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.planning-edit__field input,
+.planning-edit__field select {
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--text);
+  min-width: 0;
+}
+
+.planning-edit__field--title input {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.planning-edit__due {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.planning-edit__due input {
+  flex: 1;
+}
+
+.planning-todo-preview__open {
+  margin-right: auto;
+}

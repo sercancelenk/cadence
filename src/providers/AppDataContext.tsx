@@ -352,6 +352,7 @@ type Api = {
         | 'planImportant'
         | 'planUrgent'
         | 'planFocusToday'
+        | 'planOrder'
         | 'archived'
       >
     >,

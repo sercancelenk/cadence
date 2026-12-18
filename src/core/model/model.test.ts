@@ -1634,6 +1634,7 @@ describe('normalizeData — exhaustive parse/load/migration', () => {
           planImportant: true,
           planUrgent: false,
           planFocusToday: true,
+          planOrder: 3.5,
           createdAt: TS,
           updatedAt: TS,
         },
@@ -1644,6 +1645,7 @@ describe('normalizeData — exhaustive parse/load/migration', () => {
           status: 'todo',
           done: false,
           planInHub: 'yes',
+          planOrder: 'first',
           createdAt: TS,
           updatedAt: TS,
         },
@@ -1654,6 +1656,8 @@ describe('normalizeData — exhaustive parse/load/migration', () => {
     expect(norm.todoItems[0]?.planUrgent).toBe(false);
     expect(norm.todoItems[0]?.planFocusToday).toBe(true);
     expect(norm.todoItems[1]?.planInHub).toBeUndefined();
+    expect(norm.todoItems[0]?.planOrder).toBe(3.5);
+    expect(norm.todoItems[1]?.planOrder).toBeUndefined();
   });
 
   it('creates Genel todo group when todoGroups array is empty', () => {

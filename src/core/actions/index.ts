@@ -1041,6 +1041,7 @@ export function updateTodoItem(
       | 'planImportant'
       | 'planUrgent'
       | 'planFocusToday'
+      | 'planOrder'
       | 'archived'
     >
   >,
@@ -1082,6 +1083,7 @@ export function updateTodoItem(
       const planImportant = 'planImportant' in patch ? patch.planImportant : x.planImportant;
       const planUrgent = 'planUrgent' in patch ? patch.planUrgent : x.planUrgent;
       const planFocusToday = 'planFocusToday' in patch ? patch.planFocusToday : x.planFocusToday;
+      const planOrder = 'planOrder' in patch ? patch.planOrder : x.planOrder;
       const nextArchive: ArchiveStamp =
         patch.archived !== undefined ? archiveStamp(patch.archived, x) : x;
       const nextArchived = nextArchive.archived;
@@ -1148,6 +1150,7 @@ export function updateTodoItem(
         planImportant,
         planUrgent,
         planFocusToday: resolvedPlanFocusToday,
+        planOrder,
         archived: nextArchived,
         archivedAt: nextArchive.archivedAt,
         remindAt,
