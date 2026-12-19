@@ -16,9 +16,9 @@ import {
   type UniqueIdentifier,
 } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { IcSparkles } from '../../components/icons';
+import { IcGrip, IcSparkles } from '../../components/icons';
 import type { DelegateOption } from '../../lib/ai/delegates';
 import { PATH_SETTINGS } from '../../lib/routes';
 import { PlanningPointerSensor, PlanningTouchSensor } from './planningDragSensors';
@@ -48,10 +48,21 @@ import {
 } from './PlanningMatrix';
 import { PlanningBoxMoveMenu, PlanningLayoutMenu, planningBoxMoveLabel } from './PlanningBoardLayoutMenus';
 import { PlanningSplitter } from './PlanningSplitter';
+import {
+  isPlanningArrowKey,
+  planningBoxGripLabel,
+  planningBoxInDirection,
+  planningBoxOfActive,
+} from './planningBoxMove';
 import { usePlanningBoardLayout } from './usePlanningBoardLayout';
 import { usePlanningBoardResize } from './usePlanningBoardResize';
 
 type Columns = Record<PlanningQuadrant, string[]>;
+
+/** A box being moved: by header drag (pointer, touch) or from its grip (keyboard). */
+type BoxMove = { box: PlanningQuadrant; target: PlanningQuadrant | null; via: 'pointer' | 'keyboard' };
+
+const BOX_DRAG_HELP_ID = 'planning-box-drag-help';
 
 const QUADRANTS: PlanningQuadrant[] = ['do', 'schedule', 'delegate', 'eliminate', 'unsorted'];
 
@@ -171,26 +182,107 @@ export function PlanningMatrixBoard({
   );
   const splitters = usePlanningBoardResize(rootRef, layoutApi, boxTitle);
   const [layoutNote, setLayoutNote] = useState('');
-  const focusAfterMove = useRef<PlanningQuadrant | null>(null);
+  /** aria-label of the control to focus once a swap has been drawn. */
+  const focusAfterMove = useRef<string | null>(null);
 
-  const swapBoxes = (a: PlanningQuadrant, b: PlanningQuadrant) => {
+  /**
+   * The one way boxes change places: the box menu, a header drag and the keyboard grip all
+   * end here. `focus` names the control of box `a` that keeps focus (none after a pointer drop).
+   */
+  const swapBoxes = (a: PlanningQuadrant, b: PlanningQuadrant, focus: 'menu' | 'grip' | null) => {
     const i = layout.slots.indexOf(a);
     const j = layout.slots.indexOf(b);
+    if (i < 0 || j < 0 || i === j) return;
     applyLayout({ type: 'swap', a, b });
-    focusAfterMove.current = a;
+    focusAfterMove.current =
+      focus === 'menu' ? planningBoxMoveLabel(boxTitle(a)) : focus === 'grip' ? planningBoxGripLabel(boxTitle(a)) : null;
     setLayoutNote(`${boxTitle(a)} moved to ${PLANNING_SLOT_NAMES[j]}. ${boxTitle(b)} moved to ${PLANNING_SLOT_NAMES[i]}.`);
   };
 
   // A swap remounts the moved box (grid cell and side column are different parents):
-  // put focus back on its layout button so keyboard users keep their place.
+  // put focus back on the control it was moved with so keyboard users keep their place.
   useEffect(() => {
-    const box = focusAfterMove.current;
-    if (!box) return;
+    const label = focusAfterMove.current;
+    if (!label) return;
     focusAfterMove.current = null;
-    const label = planningBoxMoveLabel(boxTitle(box));
     const buttons = rootRef.current?.querySelectorAll<HTMLElement>('button[aria-label]') ?? [];
     [...buttons].find((el) => el.getAttribute('aria-label') === label)?.focus();
-  }, [layout, boxTitle]);
+  }, [layout]);
+
+  // ---- Moving a box by drag (header) or keyboard (grip) ----------------------
+  const [boxMove, setBoxMove] = useState<BoxMove | null>(null);
+  // Kept after the drop so the overlay's drop animation matches the drag that just ended:
+  // a dropped box has a new place, so its ghost must not fly back to where it started.
+  const [lastDragKind, setLastDragKind] = useState<'box' | 'card'>('card');
+  const boxMoveRef = useRef(boxMove);
+  boxMoveRef.current = boxMove;
+
+  const boxRect = (q: PlanningQuadrant) =>
+    rootRef.current?.querySelector(`section[data-quadrant="${q}"]`)?.getBoundingClientRect() ?? null;
+
+  const endKeyboardMove = (note: string) => {
+    boxMoveRef.current = null;
+    setBoxMove(null);
+    setLayoutNote(note);
+  };
+
+  const onGripKeyDown = (box: PlanningQuadrant, event: KeyboardEvent<HTMLButtonElement>) => {
+    const move = boxMoveRef.current;
+    const picked = move?.via === 'keyboard' && move.box === box ? move : null;
+    const key = event.key;
+    if (!picked) {
+      if (key !== ' ' && key !== 'Enter') return;
+      event.preventDefault();
+      const next: BoxMove = { box, target: null, via: 'keyboard' };
+      boxMoveRef.current = next;
+      setBoxMove(next);
+      setLayoutNote(
+        `Picked up ${boxTitle(box)} box, in the ${PLANNING_SLOT_NAMES[layout.slots.indexOf(box)]}. ` +
+          'Use the arrow keys to choose the box to swap with, then press Space or Enter. Escape cancels.',
+      );
+      return;
+    }
+    if (key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      endKeyboardMove(`Cancelled. ${boxTitle(box)} box stays where it was.`);
+      return;
+    }
+    if (key === ' ' || key === 'Enter') {
+      event.preventDefault();
+      const target = picked.target;
+      boxMoveRef.current = null;
+      setBoxMove(null);
+      if (target) swapBoxes(box, target, 'grip');
+      else setLayoutNote(`Dropped in place. ${boxTitle(box)} box stays where it was.`);
+      return;
+    }
+    if (!isPlanningArrowKey(key)) return;
+    event.preventDefault();
+    const at = boxRect(picked.target ?? box);
+    if (!at) return;
+    const others = layout.slots
+      .filter((q) => q !== (picked.target ?? box))
+      .map((q) => ({ box: q, rect: boxRect(q) }))
+      .filter((o): o is { box: PlanningQuadrant; rect: DOMRect } => o.rect !== null);
+    const next = planningBoxInDirection(at, others, key);
+    if (!next) return;
+    const target = next === box ? null : next;
+    const moved: BoxMove = { ...picked, target };
+    boxMoveRef.current = moved;
+    setBoxMove(moved);
+    setLayoutNote(
+      target
+        ? `Over ${boxTitle(target)}, ${PLANNING_SLOT_NAMES[layout.slots.indexOf(target)]}. Space or Enter swaps.`
+        : `Back over its own place. Space or Enter leaves it there.`,
+    );
+  };
+
+  // Leaving the grip (Tab, a click elsewhere) puts the box down where it was.
+  const onGripBlur = (box: PlanningQuadrant) => {
+    const move = boxMoveRef.current;
+    if (move?.via === 'keyboard' && move.box === box) endKeyboardMove(`Cancelled. ${boxTitle(box)} box stays where it was.`);
+  };
 
   // ---- Unsorted multi-select -------------------------------------------------
   const [selectedRaw, setSelectedRaw] = useState<Set<string>>(() => new Set());
@@ -257,6 +349,12 @@ export function PlanningMatrixBoard({
    * so the drop line lands between cards rather than at the end.
    */
   const collisionDetection = useCallback<CollisionDetection>((args) => {
+    if (planningBoxOfActive(args.active)) {
+      // A box drag: only whole boxes are targets, and only the one under the pointer.
+      const boxes = args.droppableContainers.filter((c) => quadrantOfContainerId(c.id) !== null);
+      const hit = getFirstCollision(pointerWithin({ ...args, droppableContainers: boxes }), 'id');
+      return hit == null ? [] : [{ id: hit }];
+    }
     const pointer = pointerWithin(args);
     const hits = pointer.length > 0 ? pointer : rectIntersection(args);
     let overId = getFirstCollision(hits, 'id');
@@ -275,12 +373,28 @@ export function PlanningMatrixBoard({
     return [{ id: overId }];
   }, []);
 
+  const boxTarget = (box: PlanningQuadrant, overId: UniqueIdentifier | undefined) => {
+    const q = overId == null ? null : quadrantOfContainerId(overId);
+    return q && q !== box ? q : null;
+  };
+
   const onDragStart = ({ active }: DragStartEvent) => {
+    const box = planningBoxOfActive(active);
+    setLastDragKind(box ? 'box' : 'card');
+    if (box) {
+      setBoxMove({ box, target: null, via: 'pointer' });
+      return;
+    }
     setActiveId(String(active.id));
     setDragColumns(baseColumns);
   };
 
   const onDragOver = ({ active, over }: DragOverEvent) => {
+    const box = planningBoxOfActive(active);
+    if (box) {
+      setBoxMove({ box, target: boxTarget(box, over?.id), via: 'pointer' });
+      return;
+    }
     if (!over) return;
     setDragColumns((prev) => {
       const cols = prev ?? baseColumns;
@@ -304,9 +418,17 @@ export function PlanningMatrixBoard({
   const resetDrag = () => {
     setActiveId(null);
     setDragColumns(null);
+    if (boxMoveRef.current?.via === 'pointer') setBoxMove(null);
   };
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
+    const box = planningBoxOfActive(active);
+    if (box) {
+      setBoxMove(null);
+      const target = boxTarget(box, over?.id);
+      if (target) swapBoxes(box, target, null);
+      return;
+    }
     const cols = columnsRef.current;
     const id = String(active.id);
     const to = over ? findQuadrant(cols, over.id) : null;
@@ -404,7 +526,26 @@ export function PlanningMatrixBoard({
       handlers: boardHandlers,
       dropActive: activeId !== null && overQuadrant === box,
       className: placement,
-      headerActions: <PlanningBoxMoveMenu title={meta.title} targets={targets} onSwap={(other) => swapBoxes(box, other)} />,
+      headerActions: <PlanningBoxMoveMenu title={meta.title} targets={targets} onSwap={(other) => swapBoxes(box, other, 'menu')} />,
+      rearrange: {
+        lifted: boxMove?.box === box,
+        swapTarget: boxMove !== null && boxMove.target === box,
+        grip: (
+          <button
+            type="button"
+            className="planning-quadrant__grip"
+            aria-label={planningBoxGripLabel(meta.title)}
+            aria-describedby={BOX_DRAG_HELP_ID}
+            aria-pressed={boxMove?.via === 'keyboard' && boxMove.box === box}
+            title="Drag the header onto another box to swap places (keyboard: Space, arrows, Space)"
+            data-drag-handle=""
+            onKeyDown={(e) => onGripKeyDown(box, e)}
+            onBlur={() => onGripBlur(box)}
+          >
+            <IcGrip size={14} />
+          </button>
+        ),
+      },
     };
     if (box === 'unsorted') {
       return <PlanningQuadrantCell key={box} {...shared} selectable selectedIds={selected} onSelect={onSelect} toolbar={unsortedToolbar} />;
@@ -429,10 +570,15 @@ export function PlanningMatrixBoard({
       <p className="sr-only planning-matrix__layout-note" aria-live="polite" role="status">
         {layoutNote}
       </p>
+      <p className="sr-only" id={BOX_DRAG_HELP_ID}>
+        Drag a box by its header onto another box to swap their places. With the keyboard, press Space or Enter on
+        this grip to pick the box up, the arrow keys to choose the box to swap with, Space or Enter to swap, and
+        Escape to cancel.
+      </p>
       <div className="planning-matrix__head">
         <h2 className="planning-matrix__title">Eisenhower matrix</h2>
         <p className="planning-matrix__lead muted small">
-          {hubItems.length}/{PLANNING_HUB_MAX_ITEMS} in hub · drag a card to sort or move · keys 1–4 on a card ·
+          {hubItems.length}/{PLANNING_HUB_MAX_ITEMS} in hub · drag a card to sort or move · drag a box header to swap boxes · keys 1–4 on a card ·
           today focus up to {PLANNING_FOCUS_MAX}
         </p>
         {!onClassifyWithAi && aiNeedsSetup ? (
@@ -480,12 +626,31 @@ export function PlanningMatrixBoard({
         onDragCancel={resetDrag}
         accessibility={{
           announcements: {
-            onDragStart: ({ active }) => `Picked up ${itemById.get(String(active.id))?.title ?? 'task'}.`,
-            onDragOver: ({ over }) =>
-              over ? `Over ${quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted')}.` : 'Not over a quadrant.',
-            onDragEnd: ({ over }) =>
-              over ? `Dropped in ${quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted')}.` : 'Drop cancelled.',
-            onDragCancel: () => 'Drag cancelled. Nothing moved.',
+            onDragStart: ({ active }) => {
+              const box = planningBoxOfActive(active);
+              if (box) return `Picked up ${boxTitle(box)} box.`;
+              return `Picked up ${itemById.get(String(active.id))?.title ?? 'task'}.`;
+            },
+            onDragOver: ({ active, over }) => {
+              const box = planningBoxOfActive(active);
+              if (box) {
+                const target = boxTarget(box, over?.id);
+                return target ? `Over ${boxTitle(target)}. Drop to swap.` : 'Not over another box.';
+              }
+              return over
+                ? `Over ${quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted')}.`
+                : 'Not over a quadrant.';
+            },
+            onDragEnd: ({ active, over }) => {
+              const box = planningBoxOfActive(active);
+              // A swap is announced by the board's own layout note, the same as from the menu.
+              if (box) return boxTarget(box, over?.id) ? undefined : `${boxTitle(box)} box stays where it was.`;
+              return over
+                ? `Dropped in ${quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted')}.`
+                : 'Drop cancelled.';
+            },
+            onDragCancel: ({ active }) =>
+              planningBoxOfActive(active) ? 'Box move cancelled. Nothing moved.' : 'Drag cancelled. Nothing moved.',
           },
         }}
       >
@@ -504,8 +669,17 @@ export function PlanningMatrixBoard({
           {layout.side === 'end' ? sideSplitter : null}
           {layout.side === 'end' ? sideBox : null}
         </div>
-        <DragOverlay dropAnimation={{ duration: 160, easing: 'ease-out' }}>
-          {activeItem ? (
+        <DragOverlay dropAnimation={lastDragKind === 'box' ? null : { duration: 160, easing: 'ease-out' }}>
+          {boxMove?.via === 'pointer' ? (
+            <div className={`planning-box-ghost planning-quadrant--${boxMove.box}`} aria-hidden="true">
+              <div className="planning-box-ghost__head">
+                <IcGrip size={14} /> {boxTitle(boxMove.box)}
+              </div>
+              <p className="planning-box-ghost__hint small">
+                {boxMove.target ? `Swap with ${boxTitle(boxMove.target)}` : 'Drop on another box to swap places'}
+              </p>
+            </div>
+          ) : activeItem ? (
             <PlanningTaskCard
               item={activeItem}
               groupName={groupById.get(activeItem.groupId)?.name ?? 'List'}

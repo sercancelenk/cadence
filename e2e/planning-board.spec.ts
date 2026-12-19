@@ -145,7 +145,7 @@ test('planning: add all from to-dos, drag into a quadrant (by grip and by card b
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);
 });
 
-test('planning: resize the board, swap boxes, keep it after a reload, reset, stacked on narrow windows', async ({ page }) => {
+test('planning: resize the board, swap boxes by header drag, keep it after a reload, reset, stacked on narrow windows', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await registerSmokeUser(page);
   await page.goto(route('/todos'));
@@ -188,11 +188,23 @@ test('planning: resize the board, swap boxes, keep it after a reload, reset, sta
   // A resize bar is never a card drag source.
   await expect(page.locator('.planning-card--overlay')).toHaveCount(0);
 
-  // Swap Do first with Unsorted from the box menu.
-  await page.getByRole('button', { name: 'Move Do first box', exact: true }).click();
-  await page.getByRole('menuitem', { name: /swap with unsorted/i }).click();
+  // Swap Do first with Unsorted by dragging Do first's header onto the Unsorted box.
+  const unsorted = quadrant(page, 'Unsorted');
+  const head = await doFirst.locator('.planning-quadrant__title').boundingBox();
+  const side = await unsorted.boundingBox();
+  if (!head || !side) throw new Error('boxes are not visible');
+  await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(head.x + head.width / 2 + 10, head.y + head.height / 2 + 10, { steps: 3 });
+  await page.mouse.move(side.x + side.width / 2, side.y + side.height / 2, { steps: 12 });
+  await expect(page.locator('.planning-box-ghost')).toBeVisible();
+  await expect(doFirst).toHaveClass(/planning-quadrant--lifted/);
+  await expect(unsorted).toHaveClass(/planning-quadrant--swap-target/);
+  await page.mouse.up();
   await expect(doFirst).toHaveClass(/planning-matrix__side/);
-  await expect(page.getByRole('button', { name: 'Move Do first box', exact: true })).toBeFocused();
+  await expect(page.locator('.planning-box-ghost')).toHaveCount(0);
+  // A box drag is never a card drag.
+  await expect(page.locator('.planning-card--overlay')).toHaveCount(0);
 
   // Cards still drag between boxes in their new places, by the card body too.
   await dragFrom(page, cardBody(page, a), doFirst, doFirst);

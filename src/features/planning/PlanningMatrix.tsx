@@ -1,7 +1,7 @@
-import { useDroppable } from '@dnd-kit/core';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { IcChevronDown, IcChevronRight, IcGrip } from '../../components/icons';
 import type { TodoGroup, TodoItem, TodoStatus } from '../../model';
 import { TODO_STATUS_OPTIONS } from '../../model';
@@ -13,6 +13,7 @@ import {
   type PlanningQuadrant,
 } from '../../lib/planningMatrix';
 import { PlanningTaskMeta } from './PlanningTaskMeta';
+import { planningBoxDragId, type PlanningBoxDragData } from './planningBoxMove';
 
 /** All move destinations, in display order, including back to Unsorted. */
 export const PLANNING_MOVE_TARGETS: { id: PlanningQuadrant; title: string; key: string }[] = [
@@ -426,6 +427,11 @@ export type PlanningQuadrantCellProps = {
   toolbar?: ReactNode;
   /** Extra header controls (the box's layout menu). */
   headerActions?: ReactNode;
+  /**
+   * Rearranging by drag: the header picks the box up (pointer and touch, past the board's
+   * activation distance, so header buttons still click), `grip` is the keyboard control.
+   */
+  rearrange?: { grip: ReactNode; lifted: boolean; swapTarget: boolean };
   className?: string;
 };
 
@@ -451,9 +457,28 @@ export function PlanningQuadrantCell({
   onClear,
   toolbar,
   headerActions,
+  rearrange,
   className = '',
 }: PlanningQuadrantCellProps) {
-  const { setNodeRef } = useDroppable({ id: planningContainerId(quadrant), data: { quadrant } });
+  const { setNodeRef: setDropRef } = useDroppable({ id: planningContainerId(quadrant), data: { quadrant } });
+  const boxData: PlanningBoxDragData = { type: 'box', box: quadrant };
+  const { setNodeRef: setDragRef, listeners } = useDraggable({
+    id: planningBoxDragId(quadrant),
+    data: boxData,
+    disabled: !rearrange,
+  });
+  // The whole box is the dragged node (its size is the overlay's); only the header starts it.
+  const setNodeRef = useCallback(
+    (el: HTMLElement | null) => {
+      setDropRef(el);
+      setDragRef(el);
+    },
+    [setDropRef, setDragRef],
+  );
+  // Pointer and touch only: the keyboard move is the grip's own, by box rather than by pixels.
+  const headerListeners = rearrange
+    ? Object.fromEntries(Object.entries(listeners ?? {}).filter(([event]) => event !== 'onKeyDown'))
+    : undefined;
   const listId = `planning-quadrant-list-${quadrant}`;
   return (
     <section
@@ -461,11 +486,14 @@ export function PlanningQuadrantCell({
       id={planningBoxId(quadrant)}
       className={`planning-quadrant planning-quadrant--${quadrant}${dropActive ? ' planning-quadrant--drop-target' : ''}${
         collapsed ? ' planning-quadrant--collapsed' : ''
+      }${rearrange?.lifted ? ' planning-quadrant--lifted' : ''}${
+        rearrange?.swapTarget ? ' planning-quadrant--swap-target' : ''
       } ${className}`.trim()}
       aria-label={`${title} quadrant`}
       data-quadrant={quadrant}
     >
-      <header className="planning-quadrant__head">
+      <header className={`planning-quadrant__head${rearrange ? ' planning-quadrant__head--draggable' : ''}`} {...headerListeners}>
+        {rearrange?.grip}
         {collapsible ? (
           <button
             type="button"
