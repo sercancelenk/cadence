@@ -141,6 +141,10 @@ test('planning: add all from to-dos, drag into a quadrant (by grip and by card b
   // Clear Do first, then Undo brings both back.
   await doFirst.getByRole('button', { name: /^clear/i }).click();
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([]);
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  // Earlier moves leave their own Undo toasts on screen, so take the one from this Clear.
+  await page
+    .locator('.toast', { hasText: 'Removed 2 tasks from Planning' })
+    .getByRole('button', { name: 'Undo', exact: true })
+    .click();
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);
 });
