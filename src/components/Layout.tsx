@@ -177,6 +177,7 @@ export function Layout() {
           collapsed={navCollapsed && !isMobile}
           onToggleNav={isMobile ? undefined : toggleNav}
           allDestinations={webDrawer}
+          userId={user?.id ?? ''}
         />
         {drawerOpen ? (
           <button

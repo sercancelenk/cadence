@@ -34,6 +34,7 @@ import { AppearanceSettingsSection } from '../components/settings/AppearanceSett
 import { PreferencesShell } from '../components/settings/PreferencesShell';
 import { BackgroundSettingsSection, backgroundSettingsPlatform } from '../components/settings/BackgroundSettingsSection';
 import { ShortcutsSettingsSection } from '../components/settings/ShortcutsSettingsSection';
+import { SidebarSettingsSection } from '../components/settings/SidebarSettingsSection';
 import { SaveDiagnosticsSection } from '../components/settings/SaveDiagnosticsSection';
 import { DesktopOnlyNote, WebBackupStatus, WebStorageDurability, WebVersionCard } from '../components/settings/WebEdition';
 import { BackupRetentionSettings } from '../components/settings/BackupRetentionSettings';
@@ -368,6 +369,10 @@ export function Settings() {
         {
           id: 'appearance',
           content: <AppearanceSettingsSection />,
+        },
+        {
+          id: 'sidebar',
+          content: <SidebarSettingsSection />,
         },
         {
           id: 'account',

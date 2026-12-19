@@ -5,6 +5,7 @@
 
 export type SettingsCategoryId =
   | 'appearance'
+  | 'sidebar'
   | 'account'
   | 'data'
   | 'integrations'
@@ -46,6 +47,27 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDef[] = [
       'break',
       'reminder',
       'games',
+    ],
+  },
+  {
+    id: 'sidebar',
+    label: 'Sidebar',
+    description: 'Choose which places the sidebar shows.',
+    hashes: ['sidebar'],
+    keywords: [
+      'sidebar',
+      'navigation',
+      'customize',
+      'hide',
+      'show',
+      'agenda',
+      'sketch',
+      'document',
+      'json',
+      'yaml',
+      'teams',
+      'time',
+      'diagram',
     ],
   },
   {

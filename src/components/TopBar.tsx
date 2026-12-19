@@ -87,7 +87,7 @@ export function TopBar({ navCollapsed, onToggleNav, mobile = false }: TopBarProp
       <div className="topbar__right">
         {/* The sidebar footer carries the save status; with the drawer closed it would be out of sight. */}
         {mobile ? <SaveStatusIndicator lastSaveError={lastSaveError} saving={saving} hasPendingSave={hasPendingSave} /> : null}
-        <TopBarShortcuts />
+        <TopBarShortcuts userId={user?.id ?? ''} />
         {/* Global search trigger. Clicking (or focusing + Enter) opens the existing ⌘K command palette via
             a custom DOM event; the palette is the single source of truth for cross-app search. */}
         <button

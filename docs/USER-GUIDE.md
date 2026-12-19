@@ -9,7 +9,7 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 ## Quick start
 
 1. **Create an account** on first launch (desktop) or sign in on the web app. Your password encrypts the workspace file on disk.
-2. **Use the sidebar** for the places you use every day: Home, Agenda, Planning, To-dos, Notes, Sketch, Document, JSON / YAML and Teams. The page you are on is the filled row. The buttons at the right of the top bar open the rest: **Utilities** (time, ER diagram, encode, hash, text and code generation), **Analytics**, **Games** (when it is switched on) and the **AI** menu (when AI is switched on). Account, theme, Archive and Settings are in the sidebar footer. On a narrower window the sidebar shrinks to icons; hover an icon for its name.
+2. **Use the sidebar** for the places you use every day: Home, Agenda, Planning, To-dos, Notes, Sketch, Document, JSON / YAML and Teams. The page you are on is the filled row. The buttons at the right of the top bar open the rest: **Utilities** (time, ER diagram, encode, hash, text and code generation), **Analytics**, **Games** (when it is switched on) and the **AI** menu (when AI is switched on). Account, theme, Archive and Settings are in the sidebar footer. On a narrower window the sidebar shrinks to icons; hover an icon for its name. You choose which places the sidebar lists in **Settings → Sidebar** (see [Customizing the sidebar](#customizing-the-sidebar)).
 3. Press **⌘K** (Mac) or **Ctrl+K** (Windows/Linux) anywhere to open the command palette — search titles and bodies across notes, tasks, and team items.
 4. **Settings → Data & backup → Backup & recovery** is your safety net: export, import, and (on desktop) restore automatic snapshots.
 5. **Recovery codes** (optional but recommended on desktop): generate them in **Settings → Account & security → Recovery codes** so you can reset your account password on this device without losing data.
@@ -252,6 +252,14 @@ Sudoku: fill the grid so every row, column and box holds each digit once. Choose
 ### Break reminder (optional)
 
 Cadence can suggest a short break after a long stretch of work. It is **off** until you switch it on, in **Settings → Appearance** or on the Games page, where you also choose 45, 60 or 90 minutes. It counts only time you are actively typing or clicking in a visible window; a pause of five minutes or more starts the count again. A small card then appears in the bottom-right corner with **Play a game**, **Not now** and **Turn off reminders**. It waits until you have stopped typing for about ten seconds, never appears over a dialog or on the Games pages, never takes keyboard focus, shows at most three times a day and disappears by itself after 30 seconds (Escape closes it when focus is inside it). There is no sound and no system notification. The choice is saved per account on this device only, and it is not part of your workspace, backups or sync. Where Games is off, the reminder and its controls are not there.
+
+## Customizing the sidebar
+
+Open **Settings → Sidebar** to choose which places the left sidebar lists. **Home**, **Planning**, **To-dos** and **Notes** are always there and cannot be removed. **Agenda**, **Sketch**, **Document**, **JSON / YAML** and **Teams** are shown until you switch them off; **Time** and **ER diagram** are not shown until you switch them on. The sidebar changes as soon as you flip a switch, and **Reset to default** puts the original list back. The order stays fixed.
+
+Hiding a place only removes its row: the page still opens everywhere else it did before (the command palette's *Go to* commands, its keyboard shortcut if it has one, the quick-access strip in the top bar, the Utilities page for the tools, and links), and the breadcrumb still names it. When Sketch's row is hidden, its page highlights the **Utilities** button instead; when you add Time or ER diagram, their own row is highlighted rather than Utilities. Hiding **Teams** also hides the team links under it; a team's own pages keep their links. The toolbar at the bottom of the sidebar (account, theme, Archive, Settings) and the top-bar buttons (Utilities, Analytics, Games, AI) are not part of this choice. In the web app on a phone, the menu always lists every place.
+
+The choice is saved per account on this device only; it is not part of your workspace, backups or sync.
 
 ## Keyboard shortcuts
 

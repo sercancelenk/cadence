@@ -292,6 +292,79 @@
   }
 }
 
+/* Sidebar rows — which places the left sidebar lists (Settings → Sidebar) */
+.sidebar-settings-panel {
+  padding: 16px 18px 18px;
+}
+.sidebar-settings-panel > .muted:first-child {
+  margin: 0;
+}
+.sidebar-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 14px;
+}
+.sidebar-settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sidebar-settings__heading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+.sidebar-settings__hint {
+  margin: 0;
+  line-height: 1.35;
+}
+.sidebar-settings__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sidebar-settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.sidebar-settings__row:last-child {
+  border-bottom: none;
+}
+.sidebar-settings__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+.sidebar-settings__ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+}
+.sidebar-settings__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sidebar-settings__switch--fixed {
+  color: var(--muted);
+  cursor: default;
+}
+
 .appearance-settings-panel {
   padding: 16px 18px 18px;
 }
