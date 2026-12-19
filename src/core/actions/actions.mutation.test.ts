@@ -383,6 +383,18 @@ describe('actions mutation — deterministic reducers', () => {
       expect(todoById(d, id)).toMatchObject({ status, done, doneAt: done ? FIXED_NOW : undefined });
     });
 
+    it('sets, keeps and clears planOrder', () => {
+      const base = freshData();
+      let d = addTodoItem(base, firstGroupId(base), 'Row');
+      const id = latestTodo(d).id;
+      d = updateTodoItem(d, id, { planInHub: true, planOrder: 2048 });
+      expect(todoById(d, id).planOrder).toBe(2048);
+      d = updateTodoItem(d, id, { title: 'Renamed' });
+      expect(todoById(d, id).planOrder).toBe(2048);
+      d = updateTodoItem(d, id, { planOrder: undefined });
+      expect(todoById(d, id).planOrder).toBeUndefined();
+    });
+
     it('status wins over done when both are passed', () => {
       const base = freshData();
       let d = addTodoItem(base, firstGroupId(base), 'Row');

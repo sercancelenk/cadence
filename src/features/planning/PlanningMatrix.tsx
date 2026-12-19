@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { IcGrip } from '../../components/icons';
+import { useDroppable } from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { IcChevronDown, IcChevronRight, IcGrip } from '../../components/icons';
 import type { TodoGroup, TodoItem, TodoStatus } from '../../model';
 import { TODO_STATUS_OPTIONS } from '../../model';
+import type { DelegateOption } from '../../lib/ai/delegates';
 import {
   isPlanningTodoOverdue,
   PLANNING_QUADRANT_META,
@@ -11,54 +15,28 @@ import {
 import { PlanningTaskMeta } from './PlanningTaskMeta';
 
 /** All move destinations, in display order, including back to Unsorted. */
-const PLANNING_MOVE_TARGETS: { id: PlanningQuadrant; title: string }[] = [
-  ...PLANNING_QUADRANT_META.map((m) => ({ id: m.id, title: m.title })),
-  { id: PLANNING_UNSORTED_META.id, title: PLANNING_UNSORTED_META.title },
+export const PLANNING_MOVE_TARGETS: { id: PlanningQuadrant; title: string; key: string }[] = [
+  ...PLANNING_QUADRANT_META.map((m, i) => ({ id: m.id, title: m.title, key: String(i + 1) })),
+  { id: PLANNING_UNSORTED_META.id, title: PLANNING_UNSORTED_META.title, key: '0' },
 ];
 
-export type PlanningTaskCardProps = {
-  item: TodoItem;
-  groupName: string;
-  focused: boolean;
-  /** Quadrant the card currently sits in — disabled in the move menu. */
-  currentQuadrant: PlanningQuadrant;
-  onToggleFocus: () => void;
-  onRemoveFromHub: () => void;
-  onToggleComplete: () => void;
-  onStatusChange: (status: TodoStatus) => void;
-  /** Tap-to-classify alternative to drag-and-drop (essential on touch). */
-  onMove: (quadrant: PlanningQuadrant) => void;
-  onDragStart: () => void;
-  onDragEnd: () => void;
-  /** Open an in-place preview (stay on Planning). */
-  onPreview: () => void;
-  dragging?: boolean;
-};
+/** Keyboard shortcut on a focused card: 1–4 for the quadrants, 0 for Unsorted. */
+export function planningQuadrantForKey(key: string): PlanningQuadrant | null {
+  return PLANNING_MOVE_TARGETS.find((t) => t.key === key)?.id ?? null;
+}
 
-/**
- * Tap-driven quadrant picker. Drag-and-drop is the desktop affordance,
- * but HTML5 DnD is unreliable on touch, so phones/tablets need an
- * explicit menu to move a card between Eisenhower quadrants.
- */
-function PlanningMoveMenu({
-  currentQuadrant,
-  onMove,
-}: {
-  currentQuadrant: PlanningQuadrant;
-  onMove: (quadrant: PlanningQuadrant) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
+export const PLANNING_CONTAINER_PREFIX = 'planning-quadrant:';
+export const planningContainerId = (q: PlanningQuadrant) => `${PLANNING_CONTAINER_PREFIX}${q}`;
 
-  // Dismiss on outside tap / Escape — essential for a touch surface,
-  // where there's no hover and re-tapping the trigger is awkward.
+/** Closes a popup menu on an outside pointer press or Escape. */
+function useDismiss(open: boolean, close: () => void, ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      if (!ref.current?.contains(e.target as Node)) close();
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') close();
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKey);
@@ -66,169 +44,246 @@ function PlanningMoveMenu({
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
-
-  return (
-    <div className="planning-card__move-wrap" ref={wrapRef}>
-      <button
-        type="button"
-        className="planning-card__move"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title="Move to a quadrant"
-        onClick={() => setOpen((v) => !v)}
-      >
-        Move
-      </button>
-      {open ? (
-        <div className="planning-card__move-menu" role="menu">
-          {PLANNING_MOVE_TARGETS.map((target) => (
-            <button
-              key={target.id}
-              type="button"
-              role="menuitem"
-              className={`planning-card__move-item${
-                target.id === currentQuadrant ? ' is-active' : ''
-              }`}
-              disabled={target.id === currentQuadrant}
-              onClick={() => {
-                onMove(target.id);
-                setOpen(false);
-              }}
-            >
-              {target.title}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
+  }, [open, close, ref]);
 }
 
-function PlanningStatusChip({
-  status,
-  onChange,
+function CardMenu({
+  label,
+  title,
+  ariaLabel,
+  className,
+  menuClassName,
+  children,
 }: {
-  status: TodoStatus;
-  onChange: (status: TodoStatus) => void;
+  label: ReactNode;
+  title: string;
+  /** Accessible name when the visible label alone is too terse; must contain the visible text. */
+  ariaLabel?: string;
+  className: string;
+  menuClassName: string;
+  children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const meta = TODO_STATUS_OPTIONS.find((o) => o.value === status);
-
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const close = useRef(() => setOpen(false)).current;
+  useDismiss(open, close, wrapRef);
   return (
-    <div className="planning-card__status-wrap">
+    <div className="planning-card__menu-wrap" ref={wrapRef}>
       <button
         type="button"
-        className={`planning-card__status planning-card__status--${status}`}
-        data-tone={meta?.tone ?? 'info'}
+        className={className}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={`Status: ${meta?.label ?? status}`}
+        aria-label={ariaLabel}
+        title={title}
         onClick={() => setOpen((v) => !v)}
       >
-        {meta?.shortLabel ?? status}
+        {label}
       </button>
       {open ? (
-        <div className="planning-card__status-menu" role="menu">
-          {TODO_STATUS_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              role="menuitem"
-              className={`planning-card__status-item${status === opt.value ? ' is-active' : ''}`}
-              onClick={() => {
-                onChange(opt.value);
-                setOpen(false);
-              }}
-            >
-              {opt.label}
-            </button>
-          ))}
+        <div className={menuClassName} role="menu" aria-label={title}>
+          {children(close)}
         </div>
       ) : null}
     </div>
   );
 }
+
+export type PlanningCardHandlers = {
+  onToggleFocus: (id: string) => void;
+  onRemoveFromHub: (id: string) => void;
+  onToggleComplete: (id: string) => void;
+  onStatusChange: (id: string, status: TodoStatus) => void;
+  /** Move to the end of another quadrant (menu, keyboard, bulk). */
+  onMove: (id: string, quadrant: PlanningQuadrant) => void;
+  onPreview: (id: string) => void;
+  onRename: (id: string, title: string) => void;
+  onDelegate?: (id: string, personId: string) => void;
+};
+
+export type PlanningTaskCardProps = {
+  item: TodoItem;
+  groupName: string;
+  focused: boolean;
+  currentQuadrant: PlanningQuadrant;
+  handlers: PlanningCardHandlers;
+  delegates?: DelegateOption[];
+  selectable?: boolean;
+  selected?: boolean;
+  onSelect?: (id: string, range: boolean) => void;
+  /** Keyboard drag wiring (activator node, sortable attributes, key listener) for the grip. */
+  handleRef?: (el: HTMLElement | null) => void;
+  handleProps?: Record<string, unknown>;
+  /** Pointer and touch drag listeners, spread on the whole card. */
+  dragProps?: Record<string, unknown>;
+  dragging?: boolean;
+  /** Rendered in the drag overlay: no interactive parts. */
+  overlay?: boolean;
+};
+
+/** Delay before a single click on the title opens the editor, so a double click can rename instead. */
+const TITLE_CLICK_DELAY_MS = 220;
 
 export function PlanningTaskCard({
   item,
   groupName,
   focused,
   currentQuadrant,
-  onToggleFocus,
-  onRemoveFromHub,
-  onToggleComplete,
-  onStatusChange,
-  onMove,
-  onDragStart,
-  onDragEnd,
-  onPreview,
+  handlers,
+  delegates,
+  selectable = false,
+  selected = false,
+  onSelect,
+  handleRef,
+  handleProps,
+  dragProps,
   dragging = false,
+  overlay = false,
 }: PlanningTaskCardProps) {
   const terminal = item.status === 'done' || item.status === 'cancelled';
   const checked = item.status === 'done';
   const overdue = isPlanningTodoOverdue(item);
-  const cardRef = useRef<HTMLElement | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(item.title);
+  const clickTimer = useRef<number | null>(null);
+  const statusMeta = TODO_STATUS_OPTIONS.find((o) => o.value === item.status);
+  // Unsorted cards carry the bulk-select box at the left of the title. A second bare square
+  // for "done" next to it was easy to hit by mistake, so there "done" lives only in the
+  // labelled status menu in the footer.
+  const showDoneToggle = currentQuadrant !== PLANNING_UNSORTED_META.id;
+
+  useEffect(
+    () => () => {
+      if (clickTimer.current) window.clearTimeout(clickTimer.current);
+    },
+    [],
+  );
+
+  const startRename = () => {
+    if (clickTimer.current) window.clearTimeout(clickTimer.current);
+    clickTimer.current = null;
+    setDraft(item.title);
+    setRenaming(true);
+  };
+  const commitRename = () => {
+    const next = draft.trim();
+    setRenaming(false);
+    if (next && next !== item.title) handlers.onRename(item.id, next);
+  };
+
+  const onCardKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
+    const quadrant = planningQuadrantForKey(e.key);
+    if (quadrant && quadrant !== currentQuadrant) {
+      e.preventDefault();
+      handlers.onMove(item.id, quadrant);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      handlers.onPreview(item.id);
+    } else if (e.key === 'F2') {
+      e.preventDefault();
+      startRename();
+    } else if (e.key === ' ' && selectable) {
+      e.preventDefault();
+      onSelect?.(item.id, e.shiftKey);
+    }
+  };
 
   return (
     <article
-      ref={cardRef}
-      className={`planning-card${dragging ? ' planning-card--dragging' : ''}${focused ? ' planning-card--focus' : ''}${
-        terminal ? ' planning-card--terminal' : ''
-      }${item.status === 'in_progress' ? ' planning-card--wip' : ''}${
+      className={`planning-card${dragging ? ' planning-card--dragging' : ''}${overlay ? ' planning-card--overlay' : ''}${
+        focused ? ' planning-card--focus' : ''
+      }${terminal ? ' planning-card--terminal' : ''}${item.status === 'in_progress' ? ' planning-card--wip' : ''}${
         overdue ? ' planning-card--overdue' : ''
-      }`}
-      // The whole card is the drag surface — the tiny grip alone was easy to
-      // miss, and grabbing the title (an <a>) used to start a native link drag
-      // that the quadrant drop handler couldn't classify. Mirrors NotesListRow.
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData('text/plain', item.id);
-        e.dataTransfer.effectAllowed = 'move';
-        const card = cardRef.current;
-        if (card) {
-          try {
-            e.dataTransfer.setDragImage(card, 24, 16);
-          } catch {
-            /* setDragImage is best-effort */
-          }
-        }
-        onDragStart();
-      }}
-      onDragEnd={onDragEnd}
+      }${selected ? ' planning-card--selected' : ''}`}
+      tabIndex={overlay ? -1 : 0}
+      aria-label={item.title}
+      aria-keyshortcuts="1 2 3 4 0 Enter F2"
+      data-planning-card={item.id}
+      data-planning-title={item.title}
+      {...dragProps}
+      onKeyDown={overlay ? undefined : onCardKeyDown}
     >
       <div className="planning-card__head">
-        <span className="planning-card__handle" aria-hidden title="Drag to move quadrant">
+        <button
+          type="button"
+          ref={handleRef}
+          className="planning-card__handle"
+          aria-label={`Drag "${item.title}" to reorder or move`}
+          title="Drag to reorder or move to another quadrant"
+          tabIndex={overlay ? -1 : 0}
+          data-drag-handle=""
+          {...handleProps}
+        >
           <IcGrip size={14} />
-        </span>
-        <button
-          type="button"
-          className={`planning-card__check${checked ? ' planning-card__check--on' : ''}`}
-          aria-label={checked ? `Reopen "${item.title}"` : `Mark "${item.title}" done`}
-          title={checked ? `Reopen "${item.title}"` : `Mark "${item.title}" done`}
-          aria-checked={checked}
-          role="checkbox"
-          onClick={onToggleComplete}
-        >
-          <span className="planning-card__check-box" aria-hidden />
         </button>
-        <button
-          type="button"
-          className="planning-card__title-link"
-          title={`Preview "${item.title}"`}
-          // Buttons are not natively draggable for link-drags; keep the card DnD.
-          draggable={false}
-          onClick={onPreview}
-        >
-          {item.title}
-        </button>
+        {selectable && !overlay ? (
+          <input
+            type="checkbox"
+            className="planning-card__select"
+            aria-label={`Select "${item.title}"`}
+            checked={selected}
+            onChange={() => undefined}
+            onClick={(e) => onSelect?.(item.id, e.shiftKey)}
+          />
+        ) : null}
+        {showDoneToggle ? (
+          <button
+            type="button"
+            className={`planning-card__check${checked ? ' planning-card__check--on' : ''}`}
+            aria-label={checked ? `Reopen "${item.title}"` : `Mark "${item.title}" done`}
+            title={checked ? `Reopen "${item.title}"` : `Mark "${item.title}" done`}
+            aria-checked={checked}
+            role="checkbox"
+            onClick={() => handlers.onToggleComplete(item.id)}
+          >
+            <span className="planning-card__check-box" aria-hidden />
+          </button>
+        ) : null}
+        {renaming ? (
+          <input
+            className="planning-card__title-input"
+            aria-label="Task title"
+            value={draft}
+            autoFocus
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commitRename}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitRename();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setRenaming(false);
+              }
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="planning-card__title-link"
+            title="Click to open · double-click to rename"
+            onClick={(e) => {
+              if (e.detail > 1) return;
+              if (clickTimer.current) window.clearTimeout(clickTimer.current);
+              clickTimer.current = window.setTimeout(() => {
+                clickTimer.current = null;
+                handlers.onPreview(item.id);
+              }, TITLE_CLICK_DELAY_MS);
+            }}
+            onDoubleClick={startRename}
+          >
+            {item.title}
+          </button>
+        )}
         <button
           type="button"
           className={`planning-card__star${focused ? ' planning-card__star--on' : ''}`}
           aria-label={focused ? 'Remove from today focus' : 'Add to today focus'}
           title={focused ? 'Remove from today focus' : 'Add to today focus'}
           aria-pressed={focused}
-          onClick={onToggleFocus}
+          onClick={() => handlers.onToggleFocus(item.id)}
         >
           ★
         </button>
@@ -238,15 +293,115 @@ export function PlanningTaskCard({
           <span className="planning-card__list-name">{groupName}</span>
           <PlanningTaskMeta item={item} />
         </span>
-        <div className="planning-card__meta-actions">
-          <PlanningMoveMenu currentQuadrant={currentQuadrant} onMove={onMove} />
-          <PlanningStatusChip status={item.status} onChange={onStatusChange} />
-          <button type="button" className="planning-card__remove" onClick={onRemoveFromHub}>
-            Remove
-          </button>
-        </div>
+        {overlay ? null : (
+          <div className="planning-card__meta-actions">
+            <CardMenu
+              label="Move"
+              title="Move to a quadrant"
+              className="planning-card__move"
+              menuClassName="planning-card__move-menu"
+            >
+              {(close) =>
+                PLANNING_MOVE_TARGETS.map((target) => (
+                  <button
+                    key={target.id}
+                    type="button"
+                    role="menuitem"
+                    className={`planning-card__move-item${target.id === currentQuadrant ? ' is-active' : ''}`}
+                    disabled={target.id === currentQuadrant}
+                    onClick={() => {
+                      handlers.onMove(item.id, target.id);
+                      close();
+                    }}
+                  >
+                    <span>{target.title}</span>
+                    <kbd className="planning-card__kbd">{target.key}</kbd>
+                  </button>
+                ))
+              }
+            </CardMenu>
+            {currentQuadrant === 'delegate' && handlers.onDelegate && delegates && delegates.length > 0 ? (
+              <CardMenu
+                label="Assign"
+                title="Hand this task to a person"
+                className="planning-card__move"
+                menuClassName="planning-card__move-menu planning-card__assign-menu"
+              >
+                {(close) =>
+                  delegates.map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      role="menuitem"
+                      className="planning-card__move-item"
+                      onClick={() => {
+                        handlers.onDelegate?.(item.id, d.id);
+                        close();
+                      }}
+                    >
+                      <span>{d.name}</span>
+                      {d.teamName ? <span className="muted small">{d.teamName}</span> : null}
+                    </button>
+                  ))
+                }
+              </CardMenu>
+            ) : null}
+            <CardMenu
+              label={statusMeta?.shortLabel ?? item.status}
+              title={`Status: ${statusMeta?.label ?? item.status} · change it or mark the task done`}
+              ariaLabel={`Status: ${statusMeta?.shortLabel ?? item.status}`}
+              className={`planning-card__status planning-card__status--${item.status}`}
+              menuClassName="planning-card__status-menu"
+            >
+              {(close) =>
+                TODO_STATUS_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="menuitem"
+                    className={`planning-card__status-item${item.status === opt.value ? ' is-active' : ''}`}
+                    onClick={() => {
+                      handlers.onStatusChange(item.id, opt.value);
+                      close();
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))
+              }
+            </CardMenu>
+            <button type="button" className="planning-card__remove" onClick={() => handlers.onRemoveFromHub(item.id)}>
+              Remove
+            </button>
+          </div>
+        )}
       </div>
     </article>
+  );
+}
+
+type SortableCardProps = Omit<PlanningTaskCardProps, 'handleRef' | 'handleProps' | 'dragProps' | 'dragging' | 'overlay'>;
+
+function SortablePlanningCard(props: SortableCardProps) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: props.item.id,
+    data: { quadrant: props.currentQuadrant },
+  });
+  const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition };
+  // The whole card answers pointer and touch; the keyboard activator stays on the grip, which
+  // keeps its sortable role and label and is where focus returns after a keyboard drop. One
+  // key listener on the card would fight its own 1–4/0/Enter/F2/Space shortcuts.
+  const { onKeyDown, ...pointerListeners } = listeners ?? {};
+  return (
+    <li ref={setNodeRef} style={style} className="planning-quadrant__item">
+      <PlanningTaskCard
+        {...props}
+        handleRef={setActivatorNodeRef}
+        handleProps={{ ...attributes, onKeyDown }}
+        dragProps={pointerListeners}
+        dragging={isDragging}
+      />
+    </li>
   );
 }
 
@@ -257,15 +412,19 @@ export type PlanningQuadrantCellProps = {
   items: TodoItem[];
   groupById: Map<string, TodoGroup>;
   focusIds: Set<string>;
-  draggingId: string | null;
-  onDrop: (quadrant: PlanningQuadrant, itemId: string) => void;
-  onToggleFocus: (id: string) => void;
-  onRemoveFromHub: (id: string) => void;
-  onToggleComplete: (id: string) => void;
-  onStatusChange: (id: string, status: TodoStatus) => void;
-  onDragStart: (id: string) => void;
-  onDragEnd: () => void;
-  onPreview: (id: string) => void;
+  handlers: PlanningCardHandlers;
+  delegates?: DelegateOption[];
+  /** True while a dragged card is over this quadrant. */
+  dropActive: boolean;
+  selectable?: boolean;
+  selectedIds?: Set<string>;
+  onSelect?: (id: string, range: boolean) => void;
+  collapsible?: boolean;
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
+  onClear?: () => void;
+  toolbar?: ReactNode;
+  className?: string;
 };
 
 export function PlanningQuadrantCell({
@@ -275,75 +434,82 @@ export function PlanningQuadrantCell({
   items,
   groupById,
   focusIds,
-  draggingId,
-  onDrop,
-  onToggleFocus,
-  onRemoveFromHub,
-  onToggleComplete,
-  onStatusChange,
-  onDragStart,
-  onDragEnd,
-  onPreview,
+  handlers,
+  delegates,
+  dropActive,
+  selectable = false,
+  selectedIds,
+  onSelect,
+  collapsible = false,
+  collapsed = false,
+  onToggleCollapsed,
+  onClear,
+  toolbar,
+  className = '',
 }: PlanningQuadrantCellProps) {
-  const [dropActive, setDropActive] = useState(false);
-
+  const { setNodeRef } = useDroppable({ id: planningContainerId(quadrant), data: { quadrant } });
+  const listId = `planning-quadrant-list-${quadrant}`;
   return (
     <section
-      className={`planning-quadrant planning-quadrant--${quadrant}${
-        dropActive ? ' planning-quadrant--drop-target' : ''
-      }`}
+      ref={setNodeRef}
+      className={`planning-quadrant planning-quadrant--${quadrant}${dropActive ? ' planning-quadrant--drop-target' : ''}${
+        collapsed ? ' planning-quadrant--collapsed' : ''
+      } ${className}`.trim()}
       aria-label={`${title} quadrant`}
-      onDragEnter={(e) => {
-        if (!e.dataTransfer.types.includes('text/plain')) return;
-        e.preventDefault();
-        setDropActive(true);
-      }}
-      onDragLeave={(e) => {
-        if (e.currentTarget.contains(e.relatedTarget as Node)) return;
-        setDropActive(false);
-      }}
-      onDragOver={(e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        setDropActive(true);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDropActive(false);
-        const itemId = e.dataTransfer.getData('text/plain');
-        if (itemId) onDrop(quadrant, itemId);
-      }}
+      data-quadrant={quadrant}
     >
       <header className="planning-quadrant__head">
+        {collapsible ? (
+          <button
+            type="button"
+            className="planning-quadrant__collapse"
+            aria-expanded={!collapsed}
+            aria-controls={collapsed ? undefined : listId}
+            aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
+            onClick={onToggleCollapsed}
+          >
+            {collapsed ? <IcChevronRight size={14} /> : <IcChevronDown size={14} />}
+          </button>
+        ) : null}
         <h3 className="planning-quadrant__title">{title}</h3>
         <p className="planning-quadrant__hint small">{hint}</p>
         <span className="planning-quadrant__count">{items.length}</span>
+        {onClear && items.length > 0 ? (
+          <button
+            type="button"
+            className="planning-quadrant__clear"
+            title={`Take every task in ${title} out of Planning (the tasks stay in To-dos)`}
+            onClick={onClear}
+          >
+            Clear
+          </button>
+        ) : null}
       </header>
-      <ul className="planning-quadrant__list">
-        {items.length === 0 ? (
-          <li className="planning-quadrant__empty muted small">Drop tasks here</li>
-        ) : (
-          items.map((item) => (
-            <li key={item.id}>
-              <PlanningTaskCard
-                item={item}
-                groupName={groupById.get(item.groupId)?.name ?? 'List'}
-                focused={focusIds.has(item.id)}
-                currentQuadrant={quadrant}
-                dragging={draggingId === item.id}
-                onToggleFocus={() => onToggleFocus(item.id)}
-                onRemoveFromHub={() => onRemoveFromHub(item.id)}
-                onToggleComplete={() => onToggleComplete(item.id)}
-                onStatusChange={(status) => onStatusChange(item.id, status)}
-                onMove={(target) => onDrop(target, item.id)}
-                onDragStart={() => onDragStart(item.id)}
-                onDragEnd={onDragEnd}
-                onPreview={() => onPreview(item.id)}
-              />
-            </li>
-          ))
-        )}
-      </ul>
+      {toolbar}
+      {collapsed ? null : (
+        <SortableContext id={planningContainerId(quadrant)} items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
+          <ul className="planning-quadrant__list" id={listId}>
+            {items.length === 0 ? (
+              <li className="planning-quadrant__empty muted small">Drop tasks here</li>
+            ) : (
+              items.map((item) => (
+                <SortablePlanningCard
+                  key={item.id}
+                  item={item}
+                  groupName={groupById.get(item.groupId)?.name ?? 'List'}
+                  focused={focusIds.has(item.id)}
+                  currentQuadrant={quadrant}
+                  handlers={handlers}
+                  delegates={delegates}
+                  selectable={selectable}
+                  selected={selectedIds?.has(item.id) ?? false}
+                  onSelect={onSelect}
+                />
+              ))
+            )}
+          </ul>
+        </SortableContext>
+      )}
     </section>
   );
 }

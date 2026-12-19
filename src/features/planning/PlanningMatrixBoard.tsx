@@ -1,28 +1,84 @@
-import { useMemo, useState } from 'react';
+import {
+  closestCenter,
+  DndContext,
+  DragOverlay,
+  getFirstCollision,
+  KeyboardSensor,
+  MeasuringStrategy,
+  pointerWithin,
+  rectIntersection,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+  type UniqueIdentifier,
+} from '@dnd-kit/core';
+import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IcSparkles } from '../../components/icons';
+import type { DelegateOption } from '../../lib/ai/delegates';
 import { PATH_SETTINGS } from '../../lib/routes';
-import type { TodoGroup, TodoItem, TodoStatus } from '../../model';
+import { PlanningPointerSensor, PlanningTouchSensor } from './planningDragSensors';
+import type { TodoGroup, TodoItem } from '../../model';
 import {
   PLANNING_FOCUS_MAX,
   PLANNING_HUB_MAX_ITEMS,
   PLANNING_QUADRANT_META,
   PLANNING_UNSORTED_META,
   groupPlanningItemsByQuadrant,
+  type PlanningQuadrant,
 } from '../../lib/planningMatrix';
-import { PlanningQuadrantCell } from './PlanningMatrix';
-import type { PlanningQuadrant } from '../../lib/planningMatrix';
+import {
+  PLANNING_CONTAINER_PREFIX,
+  PLANNING_MOVE_TARGETS,
+  PlanningQuadrantCell,
+  PlanningTaskCard,
+  type PlanningCardHandlers,
+} from './PlanningMatrix';
+
+type Columns = Record<PlanningQuadrant, string[]>;
+
+const QUADRANTS: PlanningQuadrant[] = ['do', 'schedule', 'delegate', 'eliminate', 'unsorted'];
+
+/** localStorage key: whether the Eliminate quadrant is folded. UI-only, never synced. */
+export const PLANNING_ELIMINATE_COLLAPSED_KEY = 'cadence.planning.eliminateCollapsed';
+
+function readCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(PLANNING_ELIMINATE_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function quadrantOfContainerId(id: UniqueIdentifier): PlanningQuadrant | null {
+  const s = String(id);
+  if (!s.startsWith(PLANNING_CONTAINER_PREFIX)) return null;
+  const q = s.slice(PLANNING_CONTAINER_PREFIX.length) as PlanningQuadrant;
+  return QUADRANTS.includes(q) ? q : null;
+}
+
+function findQuadrant(columns: Columns, id: UniqueIdentifier): PlanningQuadrant | null {
+  const container = quadrantOfContainerId(id);
+  if (container) return container;
+  return QUADRANTS.find((q) => columns[q].includes(String(id))) ?? null;
+}
 
 export type PlanningMatrixBoardProps = {
   hubItems: TodoItem[];
   groups: TodoGroup[];
   focusIds: Set<string>;
-  onMoveToQuadrant: (itemId: string, quadrant: PlanningQuadrant) => void;
-  onToggleFocus: (id: string) => void;
-  onRemoveFromHub: (id: string) => void;
-  onToggleComplete: (id: string) => void;
-  onStatusChange: (id: string, status: TodoStatus) => void;
-  onPreview: (id: string) => void;
+  handlers: PlanningCardHandlers;
+  /** Put a card at `index` of `quadrant` (drag and drop). */
+  onPlace: (itemId: string, quadrant: PlanningQuadrant, index: number) => void;
+  /** Move several cards to the end of `quadrant` in one step. */
+  onMoveMany: (ids: string[], quadrant: PlanningQuadrant) => void;
+  /** Take several cards out of Planning in one step. */
+  onRemoveMany: (ids: string[]) => void;
+  delegates?: DelegateOption[];
   /** Set when AI is available: shows "Classify with AI" (disabled while nothing is unsorted). */
   onClassifyWithAi?: () => void;
   /** AI is switched on but no connection is set up yet: shows a link to the AI settings instead. */
@@ -33,36 +89,247 @@ export function PlanningMatrixBoard({
   hubItems,
   groups,
   focusIds,
-  onMoveToQuadrant,
-  onToggleFocus,
-  onRemoveFromHub,
-  onToggleComplete,
-  onStatusChange,
-  onPreview,
+  handlers,
+  onPlace,
+  onMoveMany,
+  onRemoveMany,
+  delegates,
   onClassifyWithAi,
   aiNeedsSetup = false,
 }: PlanningMatrixBoardProps) {
-  const [draggingId, setDraggingId] = useState<string | null>(null);
   const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
   const byQuadrant = useMemo(() => groupPlanningItemsByQuadrant(hubItems), [hubItems]);
-  const hubIds = useMemo(() => new Set(hubItems.map((i) => i.id)), [hubItems]);
+  const itemById = useMemo(() => new Map(hubItems.map((i) => [i.id, i])), [hubItems]);
+  const baseColumns = useMemo<Columns>(
+    () => ({
+      do: byQuadrant.do.map((i) => i.id),
+      schedule: byQuadrant.schedule.map((i) => i.id),
+      delegate: byQuadrant.delegate.map((i) => i.id),
+      eliminate: byQuadrant.eliminate.map((i) => i.id),
+      unsorted: byQuadrant.unsorted.map((i) => i.id),
+    }),
+    [byQuadrant],
+  );
 
-  const handleDrop = (quadrant: PlanningQuadrant, itemId: string) => {
-    setDraggingId(null);
-    // Ignore payloads that aren't one of our hub cards (e.g. a stray
-    // text/plain drag from elsewhere on the page) so a misfired drop can
-    // never mutate an unrelated todo.
-    if (!hubIds.has(itemId)) return;
-    onMoveToQuadrant(itemId, quadrant);
+  // While a drag runs, the board shows the live preview in `dragColumns`; the
+  // store is written once, on drop. Cancel (Escape, drop outside) writes nothing.
+  const [dragColumns, setDragColumns] = useState<Columns | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const columns = dragColumns ?? baseColumns;
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
+
+  const [eliminateCollapsed, setEliminateCollapsed] = useState(readCollapsed);
+  const toggleEliminate = useCallback(() => {
+    setEliminateCollapsed((v) => {
+      const next = !v;
+      try {
+        window.localStorage.setItem(PLANNING_ELIMINATE_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        /* UI preference only */
+      }
+      return next;
+    });
+  }, []);
+
+  // ---- Unsorted multi-select -------------------------------------------------
+  const [selectedRaw, setSelectedRaw] = useState<Set<string>>(() => new Set());
+  const lastSelected = useRef<string | null>(null);
+  const unsortedIds = baseColumns.unsorted;
+  const selected = useMemo(() => new Set([...selectedRaw].filter((id) => unsortedIds.includes(id))), [selectedRaw, unsortedIds]);
+  useEffect(() => {
+    if (selected.size !== selectedRaw.size) setSelectedRaw(selected);
+  }, [selected, selectedRaw]);
+
+  const onSelect = useCallback(
+    (id: string, range: boolean) => {
+      setSelectedRaw((prev) => {
+        const next = new Set([...prev].filter((x) => unsortedIds.includes(x)));
+        const anchor = lastSelected.current;
+        if (range && anchor && unsortedIds.includes(anchor)) {
+          const a = unsortedIds.indexOf(anchor);
+          const b = unsortedIds.indexOf(id);
+          const [from, to] = a < b ? [a, b] : [b, a];
+          const turnOn = !prev.has(id);
+          for (const x of unsortedIds.slice(from, to + 1)) {
+            if (turnOn) next.add(x);
+            else next.delete(x);
+          }
+        } else if (next.has(id)) next.delete(id);
+        else next.add(id);
+        lastSelected.current = id;
+        return next;
+      });
+    },
+    [unsortedIds],
+  );
+  const allUnsortedSelected = unsortedIds.length > 0 && selected.size === unsortedIds.length;
+
+  // A move on a selected card moves the whole selection.
+  const boardHandlers = useMemo<PlanningCardHandlers>(
+    () => ({
+      ...handlers,
+      onMove: (id, quadrant) => {
+        if (selected.has(id) && selected.size > 1) {
+          onMoveMany(unsortedIds.filter((x) => selected.has(x)), quadrant);
+          setSelectedRaw(new Set());
+        } else {
+          handlers.onMove(id, quadrant);
+        }
+      },
+    }),
+    [handlers, onMoveMany, selected, unsortedIds],
+  );
+
+  // ---- Drag and drop --------------------------------------------------------
+  const sensors = useSensors(
+    // Pointer listeners sit on the whole card, so the distance is what keeps a click a click.
+    useSensor(PlanningPointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(PlanningTouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    // Keyboard drag starts only from the grip (its activator node), so Space and Enter on the
+    // card itself stay the card's own shortcuts.
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  /**
+   * Pointer first (what the user is actually over), then rectangle overlap.
+   * When the hit is a quadrant that has cards, snap to the closest card in it,
+   * so the drop line lands between cards rather than at the end.
+   */
+  const collisionDetection = useCallback<CollisionDetection>((args) => {
+    const pointer = pointerWithin(args);
+    const hits = pointer.length > 0 ? pointer : rectIntersection(args);
+    let overId = getFirstCollision(hits, 'id');
+    if (overId == null) return [];
+    const container = quadrantOfContainerId(overId);
+    if (container) {
+      const ids = columnsRef.current[container];
+      if (ids.length > 0) {
+        const inside = closestCenter({
+          ...args,
+          droppableContainers: args.droppableContainers.filter((c) => ids.includes(String(c.id))),
+        });
+        overId = getFirstCollision(inside, 'id') ?? overId;
+      }
+    }
+    return [{ id: overId }];
+  }, []);
+
+  const onDragStart = ({ active }: DragStartEvent) => {
+    setActiveId(String(active.id));
+    setDragColumns(baseColumns);
   };
+
+  const onDragOver = ({ active, over }: DragOverEvent) => {
+    if (!over) return;
+    setDragColumns((prev) => {
+      const cols = prev ?? baseColumns;
+      const from = findQuadrant(cols, active.id);
+      const to = findQuadrant(cols, over.id);
+      if (!from || !to || from === to) return prev;
+      const id = String(active.id);
+      const target = cols[to];
+      const overIndex = target.indexOf(String(over.id));
+      const translated = active.rect.current.translated;
+      const below = overIndex >= 0 && translated ? translated.top > over.rect.top + over.rect.height / 2 : false;
+      const insertAt = overIndex >= 0 ? overIndex + (below ? 1 : 0) : target.length;
+      return {
+        ...cols,
+        [from]: cols[from].filter((x) => x !== id),
+        [to]: [...target.slice(0, insertAt), id, ...target.slice(insertAt)],
+      };
+    });
+  };
+
+  const resetDrag = () => {
+    setActiveId(null);
+    setDragColumns(null);
+  };
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    const cols = columnsRef.current;
+    const id = String(active.id);
+    const to = over ? findQuadrant(cols, over.id) : null;
+    resetDrag();
+    if (!over || !to || !itemById.has(id)) return;
+    let list = cols[to];
+    const from = list.indexOf(id);
+    const overIndex = list.indexOf(String(over.id));
+    if (from >= 0 && overIndex >= 0 && from !== overIndex) list = arrayMove(list, from, overIndex);
+    const index = list.indexOf(id);
+    if (index < 0) return;
+    onPlace(id, to, index);
+  };
+
+  const overQuadrant = useMemo(
+    () => (activeId ? findQuadrant(columns, activeId) : null),
+    [activeId, columns],
+  );
+  const activeItem = activeId ? itemById.get(activeId) ?? null : null;
+  // The overlay copy keeps the look of the card where the drag began: following the live
+  // preview would swap its done box and select box each time it crosses Unsorted.
+  const activeOrigin = useMemo(
+    () => (activeId ? findQuadrant(baseColumns, activeId) : null),
+    [activeId, baseColumns],
+  );
+
+  const itemsFor = (q: PlanningQuadrant) =>
+    columns[q].map((id) => itemById.get(id)).filter((x): x is TodoItem => x !== undefined);
+
+  const quadrantTitle = (q: PlanningQuadrant) => PLANNING_MOVE_TARGETS.find((t) => t.id === q)?.title ?? q;
+
+  const unsortedToolbar =
+    unsortedIds.length > 0 ? (
+      <div className="planning-unsorted__toolbar" role="toolbar" aria-label="Unsorted selection">
+        <label className="planning-unsorted__select-all small">
+          <input
+            type="checkbox"
+            checked={allUnsortedSelected}
+            ref={(el) => {
+              if (el) el.indeterminate = selected.size > 0 && !allUnsortedSelected;
+            }}
+            onChange={() => setSelectedRaw(allUnsortedSelected ? new Set() : new Set(unsortedIds))}
+          />
+          <span>{selected.size > 0 ? `${selected.size} selected` : 'Select all'}</span>
+        </label>
+        {selected.size > 0 ? (
+          <div className="planning-unsorted__bulk">
+            {PLANNING_QUADRANT_META.map((m, i) => (
+              <button
+                key={m.id}
+                type="button"
+                className="planning-unsorted__bulk-btn"
+                title={`Move selected to ${m.title} (key ${i + 1})`}
+                onClick={() => {
+                  onMoveMany(unsortedIds.filter((x) => selected.has(x)), m.id);
+                  setSelectedRaw(new Set());
+                }}
+              >
+                {m.title}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="planning-unsorted__bulk-btn planning-unsorted__bulk-btn--danger"
+              onClick={() => {
+                onRemoveMany(unsortedIds.filter((x) => selected.has(x)));
+                setSelectedRaw(new Set());
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        ) : null}
+      </div>
+    ) : null;
 
   return (
     <div className="planning-matrix">
       <div className="planning-matrix__head">
         <h2 className="planning-matrix__title">Eisenhower matrix</h2>
         <p className="planning-matrix__lead muted small">
-          {hubItems.length}/{PLANNING_HUB_MAX_ITEMS} in hub · drag or tap “Move” to classify · today
-          focus up to {PLANNING_FOCUS_MAX}
+          {hubItems.length}/{PLANNING_HUB_MAX_ITEMS} in hub · drag a card to sort or move · keys 1–4 on a card ·
+          today focus up to {PLANNING_FOCUS_MAX}
         </p>
         {!onClassifyWithAi && aiNeedsSetup ? (
           <Link to={`${PATH_SETTINGS}#ai`} className="btn btn--ghost planning-matrix__ai" title="Connect an AI provider to sort tasks with AI">
@@ -87,45 +354,75 @@ export function PlanningMatrixBoard({
           </button>
         ) : null}
       </div>
-      <div className="planning-matrix__grid">
-        {PLANNING_QUADRANT_META.map((meta) => (
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collisionDetection}
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        onDragStart={onDragStart}
+        onDragOver={onDragOver}
+        onDragEnd={onDragEnd}
+        onDragCancel={resetDrag}
+        accessibility={{
+          announcements: {
+            onDragStart: ({ active }) => `Picked up ${itemById.get(String(active.id))?.title ?? 'task'}.`,
+            onDragOver: ({ over }) =>
+              over ? `Over ${quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted')}.` : 'Not over a quadrant.',
+            onDragEnd: ({ over }) =>
+              over ? `Dropped in ${quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted')}.` : 'Drop cancelled.',
+            onDragCancel: () => 'Drag cancelled. Nothing moved.',
+          },
+        }}
+      >
+        <div className="planning-matrix__layout">
+          <div className="planning-matrix__grid">
+            {PLANNING_QUADRANT_META.map((meta) => (
+              <PlanningQuadrantCell
+                key={meta.id}
+                quadrant={meta.id}
+                title={meta.title}
+                hint={meta.hint}
+                items={itemsFor(meta.id)}
+                groupById={groupById}
+                focusIds={focusIds}
+                handlers={boardHandlers}
+                delegates={delegates}
+                dropActive={activeId !== null && overQuadrant === meta.id}
+                collapsible={meta.id === 'eliminate'}
+                collapsed={meta.id === 'eliminate' && eliminateCollapsed && activeId === null}
+                onToggleCollapsed={meta.id === 'eliminate' ? toggleEliminate : undefined}
+                onClear={() => onRemoveMany(baseColumns[meta.id])}
+              />
+            ))}
+          </div>
           <PlanningQuadrantCell
-            key={meta.id}
-            quadrant={meta.id}
-            title={meta.title}
-            hint={meta.hint}
-            items={byQuadrant[meta.id]}
+            quadrant={PLANNING_UNSORTED_META.id}
+            title={PLANNING_UNSORTED_META.title}
+            hint={PLANNING_UNSORTED_META.hint}
+            items={itemsFor('unsorted')}
             groupById={groupById}
             focusIds={focusIds}
-            draggingId={draggingId}
-            onDrop={handleDrop}
-            onToggleFocus={onToggleFocus}
-            onRemoveFromHub={onRemoveFromHub}
-            onToggleComplete={onToggleComplete}
-            onStatusChange={onStatusChange}
-            onDragStart={setDraggingId}
-            onDragEnd={() => setDraggingId(null)}
-            onPreview={onPreview}
+            handlers={boardHandlers}
+            dropActive={activeId !== null && overQuadrant === 'unsorted'}
+            selectable
+            selectedIds={selected}
+            onSelect={onSelect}
+            toolbar={unsortedToolbar}
+            className="planning-matrix__unsorted"
           />
-        ))}
-      </div>
-      <PlanningQuadrantCell
-        quadrant={PLANNING_UNSORTED_META.id}
-        title={PLANNING_UNSORTED_META.title}
-        hint={PLANNING_UNSORTED_META.hint}
-        items={byQuadrant.unsorted}
-        groupById={groupById}
-        focusIds={focusIds}
-        draggingId={draggingId}
-        onDrop={handleDrop}
-        onToggleFocus={onToggleFocus}
-        onRemoveFromHub={onRemoveFromHub}
-        onToggleComplete={onToggleComplete}
-        onStatusChange={onStatusChange}
-        onDragStart={setDraggingId}
-        onDragEnd={() => setDraggingId(null)}
-        onPreview={onPreview}
-      />
+        </div>
+        <DragOverlay dropAnimation={{ duration: 160, easing: 'ease-out' }}>
+          {activeItem ? (
+            <PlanningTaskCard
+              item={activeItem}
+              groupName={groupById.get(activeItem.groupId)?.name ?? 'List'}
+              focused={focusIds.has(activeItem.id)}
+              currentQuadrant={activeOrigin ?? 'unsorted'}
+              handlers={boardHandlers}
+              overlay
+            />
+          ) : null}
+        </DragOverlay>
+      </DndContext>
     </div>
   );
 }

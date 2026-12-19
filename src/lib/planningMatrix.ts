@@ -80,6 +80,25 @@ export function planningAxesForQuadrant(quadrant: PlanningQuadrant): {
   }
 }
 
+/**
+ * Order inside a quadrant: rows with `planOrder` first (ascending), then the
+ * rest in the order they came in (their list order). Stable.
+ */
+export function sortPlanningQuadrantItems<T extends Pick<TodoItem, 'planOrder'>>(items: T[]): T[] {
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => {
+      const ao = a.item.planOrder;
+      const bo = b.item.planOrder;
+      const aHas = typeof ao === 'number';
+      const bHas = typeof bo === 'number';
+      if (aHas && bHas && ao !== bo) return ao - bo;
+      if (aHas !== bHas) return aHas ? -1 : 1;
+      return a.index - b.index;
+    })
+    .map((x) => x.item);
+}
+
 export function groupPlanningItemsByQuadrant(
   items: TodoItem[],
 ): Record<PlanningQuadrant, TodoItem[]> {
@@ -93,7 +112,83 @@ export function groupPlanningItemsByQuadrant(
   for (const item of items) {
     buckets[planningQuadrantFromItem(item)].push(item);
   }
+  for (const key of Object.keys(buckets) as PlanningQuadrant[]) {
+    buckets[key] = sortPlanningQuadrantItems(buckets[key]);
+  }
   return buckets;
+}
+
+export type PlanningPlacementPatch = Pick<TodoItem, 'planImportant' | 'planUrgent' | 'planOrder'>;
+
+/** Gap used when (re)numbering a quadrant, so later moves can usually take a midpoint. */
+export const PLANNING_ORDER_STEP = 1024;
+
+/**
+ * Patches that put `itemId` at `targetIndex` (0-based, among the other cards)
+ * of `target`. Returns only rows whose quadrant or order actually changes, so
+ * a drop back into the same place writes nothing. When the neighbours already
+ * carry distinct orders only the moved row is written; otherwise the target
+ * quadrant is renumbered once.
+ */
+export function planningPlacementPatches(
+  hubItems: TodoItem[],
+  itemId: string,
+  target: PlanningQuadrant,
+  targetIndex: number,
+): Array<{ id: string; patch: PlanningPlacementPatch }> {
+  const moving = hubItems.find((i) => i.id === itemId);
+  if (!moving) return [];
+  const axes = planningAxesForQuadrant(target);
+  const byQuadrant = groupPlanningItemsByQuadrant(hubItems);
+  const before = byQuadrant[target];
+  const others = before.filter((i) => i.id !== itemId);
+  const index = Math.max(0, Math.min(targetIndex, others.length));
+  const nextList = [...others.slice(0, index), moving, ...others.slice(index)];
+
+  const sameQuadrant = planningQuadrantFromItem(moving) === target;
+  if (sameQuadrant && nextList.every((item, i) => before[i]?.id === item.id)) return [];
+
+  const prev = nextList[index - 1];
+  const next = nextList[index + 1];
+  const prevOrder = prev?.planOrder;
+  const nextOrder = next?.planOrder;
+  const othersOrdered = others.every((i) => typeof i.planOrder === 'number');
+  if (othersOrdered) {
+    let order: number | undefined;
+    if (prev === undefined && next === undefined) order = PLANNING_ORDER_STEP;
+    else if (prev === undefined && typeof nextOrder === 'number') order = nextOrder - PLANNING_ORDER_STEP;
+    else if (next === undefined && typeof prevOrder === 'number') order = prevOrder + PLANNING_ORDER_STEP;
+    else if (typeof prevOrder === 'number' && typeof nextOrder === 'number' && nextOrder - prevOrder > 1e-6) {
+      order = (prevOrder + nextOrder) / 2;
+    }
+    if (order !== undefined && Number.isFinite(order)) {
+      return [{ id: itemId, patch: { ...axes, planOrder: order } }];
+    }
+  }
+
+  const patches: Array<{ id: string; patch: PlanningPlacementPatch }> = [];
+  nextList.forEach((item, i) => {
+    const order = (i + 1) * PLANNING_ORDER_STEP;
+    if (item.id === itemId) {
+      patches.push({ id: item.id, patch: { ...axes, planOrder: order } });
+    } else if (item.planOrder !== order) {
+      patches.push({
+        id: item.id,
+        patch: { planImportant: item.planImportant, planUrgent: item.planUrgent, planOrder: order },
+      });
+    }
+  });
+  return patches;
+}
+
+/** Order that puts a row at the end of `quadrant` (used by "add to quadrant"). */
+export function planningOrderAtEnd(hubItems: TodoItem[], quadrant: PlanningQuadrant): number {
+  let max = 0;
+  for (const item of hubItems) {
+    if (planningQuadrantFromItem(item) !== quadrant) continue;
+    if (typeof item.planOrder === 'number' && item.planOrder > max) max = item.planOrder;
+  }
+  return max + PLANNING_ORDER_STEP;
 }
 
 export function canAddToPlanningHub(currentHubCount: number): boolean {
@@ -105,25 +200,26 @@ export function canToggleFocusToday(currentFocusCount: number, alreadyFocused: b
   return currentFocusCount < PLANNING_FOCUS_MAX;
 }
 
-export function planningPatchForAddToHub(): Pick<
-  TodoItem,
-  'planInHub' | 'planImportant' | 'planUrgent' | 'planFocusToday'
-> {
+export function planningPatchForAddToHub(
+  quadrant: PlanningQuadrant = 'unsorted',
+  planOrder?: number,
+): Pick<TodoItem, 'planInHub' | 'planImportant' | 'planUrgent' | 'planFocusToday' | 'planOrder'> {
   return {
     planInHub: true,
-    planImportant: undefined,
-    planUrgent: undefined,
+    ...planningAxesForQuadrant(quadrant),
     planFocusToday: undefined,
+    planOrder,
   };
 }
 
 export function planningPatchForRemoveFromHub(): Pick<
   TodoItem,
-  'planInHub' | 'planFocusToday'
+  'planInHub' | 'planFocusToday' | 'planOrder'
 > {
   return {
     planInHub: false,
     planFocusToday: undefined,
+    planOrder: undefined,
   };
 }
 

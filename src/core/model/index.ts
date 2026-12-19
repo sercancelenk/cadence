@@ -272,6 +272,11 @@ export interface TodoItem {
   planUrgent?: boolean;
   /** Pin to today's focus strip (max enforced in Planning UI). */
   planFocusToday?: boolean;
+  /**
+   * User's own position inside its planning quadrant (ascending). Optional and
+   * expand-only: unset rows sort after ordered ones, in their list order.
+   */
+  planOrder?: number;
   /** When true, hidden from active lists until unarchived. */
   archived?: boolean;
   /** ISO time the task was archived; cleared on restore. */
@@ -1129,6 +1134,7 @@ function parseTodoItems(raw: unknown[]): TodoItem[] {
         planImportant: parseOptionalBoolean(x.planImportant),
         planUrgent: parseOptionalBoolean(x.planUrgent),
         planFocusToday: parseOptionalBoolean(x.planFocusToday),
+        planOrder: typeof x.planOrder === 'number' && Number.isFinite(x.planOrder) ? x.planOrder : undefined,
         archived: parseOptionalBoolean(x.archived) === true ? true : undefined,
         archivedAt: parseArchivedAt(x.archivedAt),
         createdAt: typeof x.createdAt === 'string' ? x.createdAt : nowIso(),

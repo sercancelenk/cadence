@@ -1,4 +1,4 @@
-import { isSyntheticPerson, type Person, type Team } from '../../model';
+import { isSyntheticPerson, type Item, type Person, type Team } from '../../model';
 
 export type DelegateOption = { id: string; name: string; teamName?: string };
 
@@ -27,4 +27,33 @@ export function addTaskForPerson(
 ): boolean {
   if (!snapshot?.people.some((p) => p.id === personId)) return false;
   return addItem(personId, 'task', { title });
+}
+
+/** An open (not done, not archived) task the person already has with this title, compared trimmed. */
+export function openTaskForPerson(
+  snapshot: { items: Item[] } | null,
+  personId: string,
+  title: string,
+): Item | undefined {
+  const wanted = title.trim();
+  if (!wanted) return undefined;
+  return snapshot?.items.find(
+    (i) => i.personId === personId && i.kind === 'task' && !i.done && i.archived !== true && i.title.trim() === wanted,
+  );
+}
+
+export type AssignResult = 'added' | 'exists' | 'failed';
+
+/**
+ * Hands a to-do to a person once: when they already have an open task with the same title
+ * (for example after a second click on Assign), nothing is added and the caller is told so.
+ */
+export function assignTaskToPerson(
+  snapshot: { people: Person[]; items: Item[] } | null,
+  addItem: (personId: string, kind: 'task', fields: { title: string }) => boolean,
+  personId: string,
+  title: string,
+): AssignResult {
+  if (openTaskForPerson(snapshot, personId, title)) return 'exists';
+  return addTaskForPerson(snapshot, addItem, personId, title) ? 'added' : 'failed';
 }
