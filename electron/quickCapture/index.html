@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    />
+    <title>Quick capture</title>
+    <link rel="stylesheet" href="quickCapture.css" />
+  </head>
+  <body>
+    <form id="capture" class="capture" autocomplete="off">
+      <div class="capture__modes" role="radiogroup" aria-label="Save as">
+        <button type="button" class="capture__mode" data-mode="note" role="radio" aria-checked="true">Note</button>
+        <button type="button" class="capture__mode" data-mode="task" role="radio" aria-checked="false">Task</button>
+      </div>
+      <label class="capture__label" for="text">Quick capture text</label>
+      <textarea id="text" class="capture__text" maxlength="20000" placeholder="Write a note…" autofocus></textarea>
+      <div class="capture__footer">
+        <p id="error" class="capture__error" role="alert" hidden></p>
+        <p id="hint" class="capture__hint"></p>
+        <button type="button" id="cancel" class="capture__button">Cancel</button>
+        <button type="submit" id="save" class="capture__button capture__button--primary">Save</button>
+      </div>
+    </form>
+    <script src="quickCapture.js"></script>
+  </body>
+</html>

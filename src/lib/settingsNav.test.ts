@@ -33,3 +33,13 @@ describe('settingsNav', () => {
     expect(categoryMatchesQuery(appearance, 'appearance')).toBe(true);
   });
 });
+
+describe('settingsNav background category', () => {
+  it('has its own hash and is found by tray, dock and login words', () => {
+    expect(categoryIdForHash('background')).toBe('background');
+    expect(defaultHashForCategory('background')).toBe('background');
+    const bg = SETTINGS_CATEGORIES.find((c) => c.id === 'background')!;
+    expect(bg.label).toBe('Background & menu bar');
+    for (const q of ['tray', 'menu bar', 'Dock', 'login']) expect(categoryMatchesQuery(bg, q)).toBe(true);
+  });
+});

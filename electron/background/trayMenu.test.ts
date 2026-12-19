@@ -1,0 +1,129 @@
+import { createRequire } from 'node:module';
+import { describe, expect, it, vi } from 'vitest';
+
+const require = createRequire(import.meta.url);
+
+type MenuItem = { label?: string; type?: 'separator'; enabled?: boolean; click?: () => void };
+type State = {
+  signedIn: boolean;
+  contentAllowed: boolean;
+  showFocusInMenu: boolean;
+  focusItems: { id: string; title: string; done: boolean }[];
+};
+type Handler = (action: string, payload?: { itemId: string }) => void;
+const { TRAY_ACTIONS, buildTrayMenuTemplate, buildLinuxTrayMenuTemplate } = require('./trayMenu.cjs') as {
+  TRAY_ACTIONS: Record<string, string>;
+  buildTrayMenuTemplate: (state: State, onAction: Handler) => MenuItem[];
+  buildLinuxTrayMenuTemplate: (onAction: Handler) => MenuItem[];
+};
+
+const labels = (items: MenuItem[]) => items.map((i) => (i.type === 'separator' ? '---' : i.label));
+const focus = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, title: `Task ${i}`, done: i === 1 }));
+const secretTitles = ['Task 0', '✓ Task 1', 'Task 2'];
+
+describe('buildTrayMenuTemplate', () => {
+  it('locked: no content, only a disabled notice, Open and Quit', () => {
+    const items = buildTrayMenuTemplate(
+      { signedIn: true, contentAllowed: false, showFocusInMenu: true, focusItems: focus(3) },
+      () => undefined,
+    );
+    expect(labels(items)).toEqual(['Cadence is locked', 'Open Cadence', '---', 'Quit Cadence']);
+    expect(items[0].enabled).toBe(false);
+    for (const title of secretTitles) expect(labels(items)).not.toContain(title);
+  });
+
+  it('signed out: no content', () => {
+    const items = buildTrayMenuTemplate(
+      { signedIn: false, contentAllowed: false, showFocusInMenu: true, focusItems: focus(3) },
+      () => undefined,
+    );
+    expect(labels(items)).toEqual(['Signed out', 'Open Cadence', '---', 'Quit Cadence']);
+    expect(items[0].enabled).toBe(false);
+  });
+
+  it('signed out wins even if content were somehow allowed', () => {
+    const items = buildTrayMenuTemplate(
+      { signedIn: false, contentAllowed: true, showFocusInMenu: true, focusItems: focus(2) },
+      () => undefined,
+    );
+    expect(labels(items)[0]).toBe('Signed out');
+    expect(labels(items)).not.toContain('Task 0');
+  });
+
+  it('unlocked with focus on: at most 5 items, done items marked, then Open Planning', () => {
+    const onAction = vi.fn();
+    const items = buildTrayMenuTemplate(
+      { signedIn: true, contentAllowed: true, showFocusInMenu: true, focusItems: focus(7) },
+      onAction,
+    );
+    expect(labels(items)).toEqual([
+      'Quick note…',
+      'New task…',
+      '---',
+      "Today's focus",
+      'Task 0',
+      '✓ Task 1',
+      'Task 2',
+      'Task 3',
+      'Task 4',
+      'Open Planning',
+      '---',
+      'Open Cadence',
+      'Settings…',
+      '---',
+      'Quit Cadence',
+    ]);
+    expect(items[3].enabled).toBe(false);
+    items[5].click?.();
+    expect(onAction).toHaveBeenLastCalledWith(TRAY_ACTIONS.OPEN_FOCUS_ITEM, { itemId: 't1' });
+  });
+
+  it('unlocked with focus off or no items: no focus section', () => {
+    const expected = ['Quick note…', 'New task…', '---', 'Open Cadence', 'Settings…', '---', 'Quit Cadence'];
+    const off = buildTrayMenuTemplate(
+      { signedIn: true, contentAllowed: true, showFocusInMenu: false, focusItems: focus(3) },
+      () => undefined,
+    );
+    expect(labels(off)).toEqual(expected);
+    const empty = buildTrayMenuTemplate(
+      { signedIn: true, contentAllowed: true, showFocusInMenu: true, focusItems: [] },
+      () => undefined,
+    );
+    expect(labels(empty)).toEqual(expected);
+  });
+
+  it('names an untitled focus item', () => {
+    const items = buildTrayMenuTemplate(
+      { signedIn: true, contentAllowed: true, showFocusInMenu: true, focusItems: [{ id: 'a', title: '', done: false }] },
+      () => undefined,
+    );
+    expect(labels(items)).toContain('Untitled task');
+  });
+
+  it('wires each action', () => {
+    const onAction = vi.fn();
+    const items = buildTrayMenuTemplate(
+      { signedIn: true, contentAllowed: true, showFocusInMenu: false, focusItems: [] },
+      onAction,
+    );
+    for (const item of items) item.click?.();
+    expect(onAction.mock.calls.map((c) => c[0])).toEqual([
+      TRAY_ACTIONS.QUICK_NOTE,
+      TRAY_ACTIONS.NEW_TASK,
+      TRAY_ACTIONS.OPEN_APP,
+      TRAY_ACTIONS.OPEN_SETTINGS,
+      TRAY_ACTIONS.QUIT,
+    ]);
+  });
+});
+
+describe('buildLinuxTrayMenuTemplate', () => {
+  it('is the unchanged Linux menu', () => {
+    const onAction = vi.fn();
+    const items = buildLinuxTrayMenuTemplate(onAction);
+    expect(labels(items)).toEqual(['Show Cadence', '---', 'Quit Cadence']);
+    items[0].click?.();
+    items[2].click?.();
+    expect(onAction.mock.calls.map((c) => c[0])).toEqual([TRAY_ACTIONS.OPEN_APP, TRAY_ACTIONS.QUIT]);
+  });
+});

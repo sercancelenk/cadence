@@ -8,6 +8,7 @@ export type SettingsCategoryId =
   | 'account'
   | 'data'
   | 'integrations'
+  | 'background'
   | 'about';
 
 export type SettingsCategoryDef = {
@@ -66,6 +67,13 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDef[] = [
     description: 'AI assistant and OS reminders.',
     hashes: ['ai', 'reminders'],
     keywords: ['openai', 'anthropic', 'reminder', 'notification', 'api'],
+  },
+  {
+    id: 'background',
+    label: 'Background & menu bar',
+    description: 'Menu bar icon, running in the background, and opening at login.',
+    hashes: ['background'],
+    keywords: ['tray', 'menu bar', 'dock', 'login', 'startup', 'background', 'close', 'quit', 'focus'],
   },
   {
     id: 'about',

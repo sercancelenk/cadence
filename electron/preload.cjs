@@ -1,5 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+/** Live `onQuickCaptureCreate` subscriptions; main is told "not listening" only when the last one goes. */
+let quickCaptureSubscribers = 0;
+
 // Surface the IPC bridge under the new name (`cadence`). We also expose
 // the legacy `leeadman` alias so any code path we miss during the rename
 // keeps working — TypeScript users should prefer `window.cadence`.
@@ -150,6 +153,39 @@ const api = {
   accountGetRememberMe: () => ipcRenderer.invoke('account:getRememberMe'),
   accountSetRememberMe: (payload) => ipcRenderer.invoke('account:setRememberMe', payload),
   policyGet: () => ipcRenderer.invoke('policy:get'),
+  // PIN lock → main, so the menu bar and quick capture stop showing or taking content. Call whenever the
+  // lock screen comes up (boot included). Main only ever lowers its gate on this.
+  reportLocked: () => ipcRenderer.send('auth:reportLocked'),
+  // Today's focus for the menu bar menu: [{ id, title, done }], at most 5 kept. Send [] on lock.
+  setTrayFocusSummary: (items) => ipcRenderer.send('tray:focusSummary', items),
+  /**
+   * Quick capture text from the menu bar window, for the renderer to create as a note or task. Subscribe only
+   * while able to create data (unlocked, workspace loaded): subscribing tells main this window listens, and
+   * main sends each request once. Answer every request with `quickCaptureResult`.
+   */
+  onQuickCaptureCreate: (cb) => {
+    const listener = (_evt, payload) => {
+      try {
+        cb(payload);
+      } catch (err) {
+        console.error('[cadence] quick capture handler threw', err);
+      }
+    };
+    ipcRenderer.on('quick-capture:create', listener);
+    quickCaptureSubscribers += 1;
+    ipcRenderer.send('quick-capture:listening', true);
+    let subscribed = true;
+    return () => {
+      if (!subscribed) return;
+      subscribed = false;
+      ipcRenderer.removeListener('quick-capture:create', listener);
+      quickCaptureSubscribers -= 1;
+      if (quickCaptureSubscribers === 0) ipcRenderer.send('quick-capture:listening', false);
+    };
+  },
+  quickCaptureResult: (result) => ipcRenderer.send('quick-capture:result', result),
+  getBackgroundSettings: () => ipcRenderer.invoke('background:get'),
+  setBackgroundSettings: (partial) => ipcRenderer.invoke('background:set', partial),
   // Window frame facts for the renderer: on macOS the title bar is hidden and the traffic lights sit in
   // the app's top bar, except in native fullscreen where they are gone.
   windowChrome: {

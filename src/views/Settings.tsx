@@ -32,6 +32,7 @@ import { BackupImportDialog } from '../components/settings/BackupImportDialog';
 import { useBackupTransfer } from '../components/settings/useBackupTransfer';
 import { AppearanceSettingsSection } from '../components/settings/AppearanceSettingsSection';
 import { PreferencesShell } from '../components/settings/PreferencesShell';
+import { BackgroundSettingsSection, backgroundSettingsPlatform } from '../components/settings/BackgroundSettingsSection';
 import { SaveDiagnosticsSection } from '../components/settings/SaveDiagnosticsSection';
 import { DesktopOnlyNote, WebBackupStatus, WebStorageDurability, WebVersionCard } from '../components/settings/WebEdition';
 import { BackupRetentionSettings } from '../components/settings/BackupRetentionSettings';
@@ -94,17 +95,6 @@ export function RemindersSettingsSection() {
     status?.osScheduling &&
     pendingTotal >= 50;
 
-  const updateBackground = (patch: { launchAtLogin?: boolean; hideToTrayOnClose?: boolean }) => {
-    void window.cadence?.setReminderBackgroundSettings?.(patch).then((r) => {
-      if (!aliveRef.current) return;
-      if (!r?.ok) {
-        toast.showError('Reminder settings', r?.error || 'Could not save');
-        return;
-      }
-      refreshStatus();
-    });
-  };
-
   return (
     <>
       <p className="muted">
@@ -126,31 +116,12 @@ export function RemindersSettingsSection() {
           {status.osError ? ` (${status.osError})` : null}
         </p>
       ) : isLinux ? (
-        <>
-          <p className="muted" style={{ marginTop: 8 }}>
-            Linux does not offer reliable OS-level scheduled notifications after Cadence quits. Reminders fire while the
-            app process is running — use the system tray and launch at login so Cadence stays available in the background.
-            {status.pendingInApp > 0 ? ` (${status.pendingInApp} pending)` : null}
-          </p>
-          <div className="stack" style={{ marginTop: 12, gap: 10 }}>
-            <label className="row" style={{ gap: 8, alignItems: 'center' }}>
-              <input
-                type="checkbox"
-                checked={status.launchAtLogin === true}
-                onChange={(e) => updateBackground({ launchAtLogin: e.target.checked })}
-              />
-              <span>Launch Cadence at login</span>
-            </label>
-            <label className="row" style={{ gap: 8, alignItems: 'center' }}>
-              <input
-                type="checkbox"
-                checked={status.hideToTrayOnClose !== false}
-                onChange={(e) => updateBackground({ hideToTrayOnClose: e.target.checked })}
-              />
-              <span>Minimize to tray when closing the window (keeps reminders running)</span>
-            </label>
-          </div>
-        </>
+        <p className="muted" style={{ marginTop: 8 }}>
+          Linux does not offer reliable OS-level scheduled notifications after Cadence quits. Reminders fire while the
+          app process is running — keep it in the system tray and launch it at login (Settings → Background &amp; menu
+          bar) so Cadence stays available in the background.
+          {status.pendingInApp > 0 ? ` (${status.pendingInApp} pending)` : null}
+        </p>
       ) : isElectron ? (
         <p className="muted" style={{ marginTop: 8 }}>
           Reminders work while Cadence is running via the main-process scheduler.
@@ -243,6 +214,7 @@ export function Settings() {
   const transfer = useBackupTransfer({ onReplaced: noteIfNotesRecoveryForeign });
   const [importBusy, setImportBusy] = useState(false);
   const isElectron = isElectronApp();
+  const [backgroundPlatform] = useState(backgroundSettingsPlatform);
 
   useEffect(() => {
     void (async () => {
@@ -588,6 +560,15 @@ export function Settings() {
               </CollapsibleCard>
             </>
           ),
+        },
+        {
+          id: 'background',
+          visible: backgroundPlatform !== null,
+          description:
+            backgroundPlatform === 'linux'
+              ? 'Tray icon, running in the background, and launching at login.'
+              : undefined,
+          content: backgroundPlatform ? <BackgroundSettingsSection platform={backgroundPlatform} /> : null,
         },
         {
           id: 'about',

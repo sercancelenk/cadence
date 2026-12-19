@@ -219,6 +219,34 @@ export type SaveTimingSummary = {
   stages: ({ stage: string } & SaveTimingPercentiles)[];
 };
 
+/** One Today focus row shown in the macOS menu bar menu (only while the app is unlocked). */
+export type TrayFocusItem = { id: string; title: string; done: boolean };
+
+/** Main -> main renderer: text typed in the quick capture window, to be created as a note or a task. */
+export type QuickCaptureCreateRequest = { requestId: string; mode: 'note' | 'task'; text: string };
+
+/** Main renderer -> main: outcome of a {@link QuickCaptureCreateRequest}. */
+export type QuickCaptureResult = { requestId: string; ok: boolean; error?: string };
+
+export type BackgroundDockMode = 'dockAndMenuBar' | 'menuBarOnly' | 'dockOnly';
+
+/** `background:get` / `background:set` (macOS menu bar + background running; Linux tray). */
+export type BackgroundSettings = {
+  platform: string;
+  supported: boolean;
+  trayActive: boolean;
+  keepRunningOnClose: boolean;
+  launchAtLogin: boolean;
+  dockMode: BackgroundDockMode;
+  showFocusInMenu: boolean;
+  /** macOS: the login item is registered but waits for the user's approval in System Settings. */
+  loginItemNeedsApproval?: boolean;
+};
+
+export type BackgroundSettingsPatch = Partial<
+  Pick<BackgroundSettings, 'keepRunningOnClose' | 'launchAtLogin' | 'dockMode' | 'showFocusInMenu'>
+>;
+
 export type SaveDiagnostics = {
   ok: true;
   enabled: boolean;
@@ -327,6 +355,15 @@ interface CadenceApi {
         cb: (event: { type: string; data?: unknown; slotKey?: string; writeGeneration?: number }) => void,
       ) => () => void;
       onDeepLink?: (cb: (event: { path: string }) => void) => () => void;
+      /** Tells main the renderer is showing the lock screen (main only lowers its gate on this). */
+      reportLocked?: () => void;
+      /** Up to 5 Today focus rows for the menu bar menu; `[]` clears them. */
+      setTrayFocusSummary?: (items: TrayFocusItem[]) => void;
+      /** Returns the unsubscribe function. */
+      onQuickCaptureCreate?: (cb: (request: QuickCaptureCreateRequest) => void) => () => void;
+      quickCaptureResult?: (result: QuickCaptureResult) => void;
+      getBackgroundSettings?: () => Promise<BackgroundSettings>;
+      setBackgroundSettings?: (patch: BackgroundSettingsPatch) => Promise<BackgroundSettings & { ok: boolean }>;
       userDataPath: () => Promise<string>;
       attachmentWrite?: (payload: {
         attachmentId: string;
