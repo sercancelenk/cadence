@@ -41,12 +41,17 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 Double-click a `.md`, `.markdown` or `.txt` file and choose Cadence (**Open With → Cadence**), drag it onto the Cadence icon, or use **File → Open File…** (**⌘O**). The file opens in **File mode**: you edit the file itself, as plain text, next to a live preview for Markdown (**Preview** turns it off). Nothing goes into your workspace.
 
 - **Save with ⌘S** (or **Save**). Cadence never saves the file on its own. The dot next to the name means unsaved changes. Line endings, byte order mark and encoding stay as they were.
-- Before it writes, Cadence keeps a copy of the file's previous version in its own data folder (the last 5 versions per file, for up to 30 days). If that copy can't be made, the file is not saved.
-- If the file **changed on disk** since you opened it (another app saved it), Cadence does not overwrite it. Choose **Save mine as a new file…**, **Show differences**, or **Load the disk version** (your text is kept in that backup first).
+- Before it writes, Cadence keeps a copy of the file's previous version in its own data folder (the last 5 per file, for up to 30 days). If that copy can't be made, the file is not saved.
+- **Backups** (top bar) lists these copies with their time: *the file before a save*, and *your text* kept when you loaded the disk version (each kind keeps its own last 5). Pick one to read it; **Copy** puts its text on the clipboard and **Save as new file…** writes it to a new file. The open file is not changed.
+- If the file **changed on disk** since you opened it (another app saved it), Cadence does not overwrite it. Choose **Save mine as a new file…**, **Show differences**, or **Load the disk version** (your text goes to **Backups** first).
+- Saving replaces the file with a new copy. Finder tags, other extended attributes, access control lists (ACLs), the owner and the creation date may not be kept; the permission bits are. When the folder doesn't allow a new file, Cadence writes into the file itself instead, and if that stops part way it puts the previous version back at once (and tells you if it couldn't: the previous version is then in **Backups**).
+- Cadence checks the file right before it writes, but if another app saves the same file in that very instant, its change can be overwritten. The version Cadence replaced is in **Backups**.
 - Some files open **read-only**, with the reason shown: a file you can't write, a file with more than one name on disk (hard link), a file that mixes line endings, or text Cadence can't write back exactly.
 - **Import as note** makes a new note from what is on screen. The file is not changed.
-- Leaving File mode keeps unsaved text, and a small notice leads back to it. **Close**, quitting Cadence and closing the window ask **Save / Don't save / Cancel** first.
+- Leaving File mode keeps unsaved text, and a small notice leads back to it. **Close**, quitting Cadence, closing the window and **signing out** ask **Save / Don't save / Cancel** first. While Cadence is locked you can't save: unlock first, or choose **Don't save** / **Cancel**.
+- Files you open belong to the account that opened them; another account signed in on this Mac never sees them.
 - While Cadence is locked, a file you open waits until you unlock; it is not read before.
+- The Markdown preview loads nothing from the internet or your disk: pictures show only when they are embedded in the file (`data:` images); otherwise their description is shown.
 
 ### Tools: Document and JSON / YAML
 

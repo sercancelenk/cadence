@@ -60,6 +60,9 @@ const api = {
   externalFileConflictChoice: vi.fn(),
   showExternalFileInFolder: vi.fn(),
   importExternalFile: vi.fn(),
+  listExternalFileBackups: vi.fn(),
+  readExternalFileBackup: vi.fn(),
+  saveExternalFileBackupAs: vi.fn(),
 };
 
 function Where() {
@@ -81,7 +84,7 @@ function mount(path = '/file/f1') {
 const editor = () => screen.getByRole('textbox', { name: /Text of/ }) as HTMLTextAreaElement;
 
 beforeEach(() => {
-  __resetFileSessionsForTests();
+  __resetFileSessionsForTests('acct-1');
   for (const fn of Object.values(api)) fn.mockReset();
   for (const fn of Object.values(h.toast)) fn.mockReset();
   h.confirm.mockReset().mockResolvedValue(true);
@@ -162,6 +165,71 @@ describe('FileModePage', () => {
     await waitFor(() => expect(editor().value).toBe('theirs'));
     expect(api.externalFileConflictChoice).toHaveBeenLastCalledWith({ id: 'f1', choice: 'reload-from-disk', text: 'mine' });
     expect(screen.queryByText('This file changed on disk.')).toBeNull();
+    // The question and the result both say where the user's text went.
+    expect(String((h.confirm.mock.calls[1] as unknown as [{ description: string }])[0].description)).toMatch(/in Backups/);
+    expect(h.toast.showSuccess).toHaveBeenCalledWith('Disk version loaded', 'Your text is in Backups.');
+  });
+
+  it('Backups lists time and kind, shows one read-only, copies it and saves it as a new file', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    api.listExternalFileBackups.mockResolvedValue({
+      ok: true,
+      backups: [
+        { backupId: 'b2', createdAt: Date.UTC(2026, 11, 19, 10, 0), kind: 'recovered' },
+        { backupId: 'b1', createdAt: Date.UTC(2026, 11, 18, 9, 0), kind: 'original' },
+      ],
+    });
+    api.readExternalFileBackup.mockResolvedValue({ ok: true, backupId: 'b2', createdAt: Date.UTC(2026, 11, 19, 10, 0), kind: 'recovered', text: 'my lost text' });
+    api.saveExternalFileBackupAs.mockResolvedValue({ ok: true, name: 'notes (backup).md' });
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.click(screen.getByRole('button', { name: 'Backups' }));
+    const dialog = await screen.findByRole('dialog');
+    const list = await within(dialog).findByRole('list', { name: 'Backups' });
+    expect(list.textContent).toMatch(/Your text \(kept when you loaded the disk version\)/);
+    expect(list.textContent).toMatch(/The file before a save/);
+    fireEvent.click(within(list).getAllByRole('button')[0]!);
+    const view = (await within(dialog).findByRole('textbox', { name: /Backup from/ })) as HTMLTextAreaElement;
+    expect(view.value).toBe('my lost text');
+    expect(view.readOnly).toBe(true);
+    expect(api.readExternalFileBackup).toHaveBeenCalledWith({ id: 'f1', backupId: 'b2' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Copy' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('my lost text'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save as new file…' }));
+    await waitFor(() => expect(h.toast.showSuccess).toHaveBeenCalledWith('Backup saved as a new file', 'notes (backup).md'));
+    expect(api.saveExternalFileBackupAs).toHaveBeenCalledWith({ id: 'f1', backupId: 'b2' });
+    // The editor and the file's session are not touched.
+    expect(api.saveExternalFile).not.toHaveBeenCalled();
+    expect(getFileSession('f1')?.text).toBe('# Title\n');
+  });
+
+  it.each([
+    ['write-failed-restored', /put the previous version back/],
+    ['write-failed-partial', /could not put the previous version back/],
+  ])('a failed in-place write (%s) says what happened and offers Backups', async (error, text) => {
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.change(editor(), { target: { value: 'mine' } });
+    api.saveExternalFile.mockResolvedValue({ ok: false, error });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(text);
+    expect(alert.textContent).toMatch(/Backups/);
+    expect(within(alert).getByRole('button', { name: 'Open Backups' })).toBeTruthy();
+    expect(editor().value).toBe('mine');
+  });
+
+  it('the preview loads no remote images: only data: images render, others show their alt text', async () => {
+    const md = '![remote pic](https://tracker.example/p.png)\n\n![](file:///etc/x.png)\n\n![inline](data:image/png;base64,iVBORw0KGgo=)\n';
+    api.openExternalFile.mockResolvedValue({ ok: true, file: doc({ text: md }) });
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    const preview = await screen.findByLabelText('Preview');
+    await waitFor(() => expect(preview.textContent).toMatch(/remote pic/));
+    const imgs = [...preview.querySelectorAll('img')];
+    expect(imgs.map((i) => i.getAttribute('src'))).toEqual(['data:image/png;base64,iVBORw0KGgo=']);
+    expect(preview.innerHTML).not.toMatch(/tracker\.example|file:\/\//);
   });
 
   it('save-as from a conflict opens the new file', async () => {

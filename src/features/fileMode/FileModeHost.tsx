@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAccount } from '../../providers/AccountContext';
 import { onExternalFileOpened, type OpenedFile } from './externalFileBridge';
-import { dirtyFileSessions, fileSessionsVersion, subscribeFileSessions } from './fileSessions';
+import { dirtyFileSessions, fileSessionsVersion, setFileSessionsAccount, subscribeFileSessions } from './fileSessions';
 
 export function fileModePath(id: string): string {
   return `/file/${encodeURIComponent(id)}`;
@@ -11,8 +12,16 @@ export function fileModePath(id: string): string {
  * Signed-in shell side of File mode: opens File mode when main hands over a file (Finder, Open File…),
  * and, while File mode is not showing them, lists files with unsaved text and files opened together with
  * another one, each with a link to it (leaving File mode keeps the text; nothing is dropped on navigation).
+ * It also tells the session store which account is signed in, so only that account's files are shown.
  */
 export function FileModeHost() {
+  const { user } = useAccount();
+  const accountId = user?.id ?? null;
+  // Before any File mode page of this account mounts. Not cleared on unmount: the lock screen keeps the
+  // account (its unsaved files are still asked about at quit); the next sign-in sets its own.
+  useLayoutEffect(() => {
+    if (accountId) setFileSessionsAccount(accountId);
+  }, [accountId]);
   const navigate = useNavigate();
   const location = useLocation();
   const live = useRef(navigate);

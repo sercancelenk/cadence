@@ -94,6 +94,27 @@ describe('external file backups', () => {
     expect(s.listBackups(ACCOUNT, FILE).map((b) => b.backupId)).toEqual([last]);
   });
 
+  it('original and recovered backups each keep their own newest 5 (one kind never pushes out the other)', () => {
+    const s = store();
+    const originals: string[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      clock += 1000;
+      originals.push(s.writeBackup(ACCOUNT, FILE, Buffer.from(`o${i}`), 'original').backupId!);
+    }
+    const recovered: string[] = [];
+    for (let i = 0; i < 7; i += 1) {
+      clock += 1000;
+      recovered.push(s.writeBackup(ACCOUNT, FILE, Buffer.from(`r${i}`), 'recovered').backupId!);
+    }
+    const list = s.listBackups(ACCOUNT, FILE);
+    expect(list.filter((b) => b.kind === 'original').map((b) => b.backupId)).toEqual([...originals].reverse());
+    expect(list.filter((b) => b.kind === 'recovered').map((b) => b.backupId)).toEqual(recovered.slice(2).reverse());
+    // An old original stays as its kind's newest even when the recovered ones are newer and past it.
+    clock += BACKUP_MAX_AGE_MS + 1000;
+    s.writeBackup(ACCOUNT, FILE, Buffer.from('r-late'), 'recovered');
+    expect(s.listBackups(ACCOUNT, FILE).filter((b) => b.kind === 'original').map((b) => b.backupId)).toEqual([originals[4]]);
+  });
+
   it('never prunes when the new backup could not be written (B4 spirit), and says so', () => {
     const s = store();
     for (let i = 0; i < 5; i += 1) {

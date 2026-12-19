@@ -355,7 +355,14 @@ export type ExternalFileConflictResult = {
 export type ExternalFileImportResult = { ok: boolean; name?: string; ext?: string; text?: string; error?: string };
 
 /** Main → main renderer: before quit / window close, may it go on with files that have unsaved edits? */
-export type ExternalFileQuitCheck = { requestId: string; reason?: 'quit' | 'close' };
+export type ExternalFileQuitCheck = {
+  requestId: string;
+  reason?: 'quit' | 'close';
+  /** Cadence is locked: main refuses saves now, so the dialog offers Don't save / Cancel only. */
+  locked?: boolean;
+};
+
+export type ExternalFileBackupKind = 'original' | 'recovered';
 
 /** Main → main window: an app menu item (File › New Note, View › Go to Planning, …) was chosen. */
 export type AppCommandEvent = { id: string };
@@ -519,17 +526,25 @@ interface CadenceApi {
       openExternalFileDialog?: () => Promise<{ ok: boolean; id?: string; name?: string; dirLabel?: string; canceled?: boolean; error?: string }>;
       /** Files opened this session, newest first (main memory only). */
       externalFileRecent?: () => Promise<{ ok: boolean; files?: Array<{ id: string; name: string; dirLabel: string }> }>;
+      /** File mode: backups main took (createdAt in ms; original = the file before a save, recovered = editor text). */
       listExternalFileBackups?: (payload: {
         id: string;
-      }) => Promise<{ ok: boolean; backups?: Array<{ backupId: string; createdAt: string; kind: string }>; error?: string }>;
+      }) => Promise<{ ok: boolean; backups?: Array<{ backupId: string; createdAt: number; kind: string }>; error?: string }>;
       readExternalFileBackup?: (payload: {
         id: string;
         backupId: string;
-      }) => Promise<{ ok: boolean; backupId?: string; createdAt?: string; kind?: string; text?: string; error?: string }>;
+      }) => Promise<{ ok: boolean; backupId?: string; createdAt?: number; kind?: string; text?: string; error?: string }>;
+      /** File mode: write one backup's bytes to a new file chosen in main's save dialog. */
+      saveExternalFileBackupAs?: (payload: {
+        id: string;
+        backupId: string;
+      }) => Promise<{ ok: boolean; name?: string; canceled?: boolean; error?: string }>;
       /** Yes/no only: whether any File mode editor holds unsaved text (main asks before quit only on yes). */
       externalFileDirtyState?: (dirty: boolean) => void;
       /** Returns the unsubscribe function. Answer every check with `externalFileQuitAnswer`. */
       onExternalFileQuitCheck?: (cb: (request: ExternalFileQuitCheck) => void) => () => void;
+      /** Returns the unsubscribe function. Main stopped waiting for the check `requestId` (no answer in time). */
+      onExternalFileQuitCancelled?: (cb: (event: { requestId: string }) => void) => () => void;
       externalFileQuitAnswer?: (answer: { requestId: string; proceed: boolean }) => void;
       userDataPath: () => Promise<string>;
       attachmentWrite?: (payload: {

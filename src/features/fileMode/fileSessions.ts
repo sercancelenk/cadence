@@ -13,10 +13,17 @@ import {
  *
  * Nothing here writes to disk itself: saving goes to main with the text and the hash of the bytes the
  * text was based on, and main refuses when the file changed in between.
+ *
+ * Accounts: every session belongs to the account that opened it. Only the signed-in account's sessions are
+ * shown, counted or saved (`setFileSessionsAccount`). Another account's sessions stay here hidden (main
+ * refuses their saves anyway) until that account's own "Don't save" or the app quits; sign-out asks first
+ * (fileModeSignOut.ts), so they are left behind only when a session ended without that question.
  */
 
 export type FileSession = {
   id: string;
+  /** The account that opened the file. */
+  accountId: string;
   /** Metadata of the file as last read or written (name, folder, encoding, read-only reason). */
   file: ExternalFileDoc;
   /** Text the file held when it was last read or written by Cadence. */
@@ -37,6 +44,8 @@ export type FileSession = {
 const sessions = new Map<string, FileSession>();
 const listeners = new Set<() => void>();
 let version = 0;
+/** The signed-in account (set by the signed-in shell); null before sign-in. */
+let activeAccountId: string | null = null;
 
 function emit(): void {
   version += 1;
@@ -57,6 +66,21 @@ function patch(id: string, change: Partial<FileSession>): FileSession | undefine
   return next;
 }
 
+/** The signed-in shell reports its account; sessions of any other account are hidden from then on. */
+export function setFileSessionsAccount(accountId: string | null): void {
+  if (activeAccountId === accountId) return;
+  activeAccountId = accountId;
+  emit();
+}
+
+export function fileSessionsAccount(): string | null {
+  return activeAccountId;
+}
+
+function visible(s: FileSession | undefined): FileSession | undefined {
+  return s && activeAccountId !== null && s.accountId === activeAccountId ? s : undefined;
+}
+
 export function subscribeFileSessions(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -69,21 +93,30 @@ export function fileSessionsVersion(): number {
   return version;
 }
 
+/** The session for `id` when it belongs to the signed-in account. */
 export function getFileSession(id: string): FileSession | undefined {
-  return sessions.get(id);
+  return visible(sessions.get(id));
 }
 
 export function isSessionDirty(s: FileSession): boolean {
   return s.text !== s.baseText;
 }
 
+/** Unsaved sessions of the signed-in account (another account's are never counted or shown). */
 export function dirtyFileSessions(): FileSession[] {
-  return [...sessions.values()].filter(isSessionDirty);
+  return dirtyFileSessionsOf(activeAccountId);
 }
 
-function sessionFromFile(file: ExternalFileDoc): FileSession {
+/** Unsaved sessions of one account (sign-out asks about these). */
+export function dirtyFileSessionsOf(accountId: string | null): FileSession[] {
+  if (accountId === null) return [];
+  return [...sessions.values()].filter((s) => s.accountId === accountId && isSessionDirty(s));
+}
+
+function sessionFromFile(file: ExternalFileDoc, accountId: string): FileSession {
   return {
     id: file.id,
+    accountId,
     file,
     baseText: file.text,
     baseHash: file.hash,
@@ -102,16 +135,22 @@ export type LoadOutcome = { ok: true } | { ok: false; error: string };
  * with unsaved text must never replace that text with the disk version.
  */
 export async function loadFileSession(id: string): Promise<LoadOutcome> {
-  if (sessions.has(id)) return { ok: true };
+  const accountId = activeAccountId;
+  if (accountId === null) return { ok: false, error: 'locked' };
+  const existing = sessions.get(id);
+  // Another account's session is never shown or replaced (main does not serve that file to this account).
+  if (existing) return existing.accountId === accountId ? { ok: true } : { ok: false, error: 'unknown-file' };
   const res = await openExternalFile(id);
   if (!res.ok) return res;
+  // The account changed while main read the file: this account did not open it here.
+  if (activeAccountId !== accountId) return { ok: false, error: 'unknown-file' };
   // A second load that raced this one keeps whichever session landed first (it may already hold edits).
-  if (!sessions.has(id)) put(sessionFromFile(res.file));
+  if (!sessions.has(id)) put(sessionFromFile(res.file, accountId));
   return { ok: true };
 }
 
 export function setFileSessionText(id: string, text: string): void {
-  const s = sessions.get(id);
+  const s = visible(sessions.get(id));
   if (!s || s.file.readOnly || s.text === text) return;
   patch(id, { text });
 }
@@ -123,7 +162,7 @@ export type SaveSessionOutcome = 'saved' | 'conflict' | 'error' | 'skipped';
  * text with what was written). On any failure the text stays exactly as it is and stays unsaved.
  */
 export async function saveFileSession(id: string): Promise<SaveSessionOutcome> {
-  const s = sessions.get(id);
+  const s = visible(sessions.get(id));
   if (!s || s.file.readOnly || s.saving) return 'skipped';
   if (!isSessionDirty(s)) return 'skipped';
   const textToWrite = s.text;
@@ -159,12 +198,12 @@ export type ConflictActionOutcome =
  * disk text. The editor text is only replaced after main answered with the new file.
  */
 export async function reloadFileSessionFromDisk(id: string): Promise<ConflictActionOutcome> {
-  const s = sessions.get(id);
+  const s = visible(sessions.get(id));
   if (!s) return { ok: false, canceled: false, error: 'not-open' };
   const res = await externalFileConflictChoice(id, 'reload-from-disk', s.text);
   if (!res.ok) return res;
   if (!res.file || res.file.id !== id) return { ok: false, canceled: false, error: 'bad-answer' };
-  put(sessionFromFile(res.file));
+  put(sessionFromFile(res.file, s.accountId));
   return { ok: true, id };
 }
 
@@ -173,13 +212,13 @@ export async function reloadFileSessionFromDisk(id: string): Promise<ConflictAct
  * session holding the text; the old session is closed only after that write succeeded.
  */
 export async function saveFileSessionAs(id: string): Promise<ConflictActionOutcome> {
-  const s = sessions.get(id);
+  const s = visible(sessions.get(id));
   if (!s) return { ok: false, canceled: false, error: 'not-open' };
   const textToWrite = s.text;
   const res = await externalFileConflictChoice(id, 'save-as', textToWrite);
   if (!res.ok) return res;
   if (!res.file) return { ok: false, canceled: false, error: 'bad-answer' };
-  const next = sessionFromFile(res.file);
+  const next = sessionFromFile(res.file, s.accountId);
   put(next);
   if (next.id !== id) {
     // Typing after the dialog opened is not in the new file: keep the old session unsaved then.
@@ -215,8 +254,21 @@ export function discardFileSessions(ids: readonly string[]): void {
   if (changed) emit();
 }
 
-export function __resetFileSessionsForTests(): void {
+/**
+ * Sign-out of `accountId` went ahead: its sessions without unsaved text are dropped (nothing is lost; the
+ * next visit reads the disk again). Unsaved ones were saved or discarded by the user before this.
+ */
+export function releaseCleanSessionsOf(accountId: string): void {
+  let changed = false;
+  for (const s of [...sessions.values()]) {
+    if (s.accountId === accountId && !isSessionDirty(s) && !s.saving) changed = sessions.delete(s.id) || changed;
+  }
+  if (changed) emit();
+}
+
+export function __resetFileSessionsForTests(accountId: string | null = null): void {
   sessions.clear();
   listeners.clear();
   version = 0;
+  activeAccountId = accountId;
 }

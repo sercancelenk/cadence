@@ -53,7 +53,13 @@ const ERRORS: Record<string, string> = {
   unreadable: 'Cadence could not read the file.',
   'invalid-text': 'The text could not be written as it is.',
   'temp-exists': 'A temporary file Cadence needed is already there, so it did not save.',
-  'verify-failed': 'The file did not read back as written. A backup of the previous version was kept.',
+  'verify-failed': 'The file did not read back as written. The previous version is in Backups.',
+  'write-failed-restored':
+    'Cadence could not finish writing the file, so it put the previous version back. The file is as it was; a copy is also in Backups.',
+  'write-failed-partial':
+    'Cadence could not finish writing the file and could not put the previous version back, so the file may be incomplete. Open Backups to copy the previous version or save it as a new file.',
+  'sealed-under-another-key': 'This backup was sealed with a key Cadence no longer has, so it cannot be opened.',
+  'not-open': 'This file is no longer open in Cadence.',
   locked: 'Cadence is locked. Unlock it first.',
   unavailable: 'Opening files needs the desktop app.',
   'too-large': 'This file is larger than 5 MB.',
@@ -61,7 +67,28 @@ const ERRORS: Record<string, string> = {
 
 /** Main's error codes in words; an unknown code is shown as it is (it is main's own short code). */
 export function fileErrorText(error: string): string {
-  return Object.hasOwn(ERRORS, error) ? ERRORS[error]! : error;
+  if (Object.hasOwn(ERRORS, error)) return ERRORS[error]!;
+  // "write-failed: ENOSPC", "verify-failed: EIO": the system's code in brackets after the sentence.
+  const m = /^(write-failed|verify-failed|backup-write-failed): ([A-Z0-9_]+)$/.exec(error);
+  if (m) {
+    const lead =
+      m[1] === 'verify-failed'
+        ? ERRORS['verify-failed']!
+        : m[1] === 'backup-write-failed'
+          ? ERRORS['backup-failed']!
+          : 'Cadence could not write the file. It was not changed.';
+    return `${lead} (${m[2]})`;
+  }
+  return error;
+}
+
+/** Backups: what each kind holds. */
+export function backupKindLabel(kind: 'original' | 'recovered'): string {
+  return kind === 'recovered' ? 'Your text (kept when you loaded the disk version)' : 'The file before a save';
+}
+
+export function backupTimeLabel(createdAt: number): string {
+  return new Date(createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 export function savedAtLabel(savedAt: number): string {

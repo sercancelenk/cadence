@@ -11,8 +11,9 @@
  *   file gets 0600 and its folders 0700.
  * The directory name is a hash, so the folder does not spell the file's path.
  *
- * Retention: newest 5 per file, none older than 30 days, never the newest one. Pruning runs only after a
- * backup was written and verified, and only touches names this module writes.
+ * Retention: per file and per kind (original / recovered), newest 5, none older than 30 days, never the
+ * newest one of a kind. Pruning runs only after a backup was written and verified, and only touches names
+ * this module writes.
  */
 
 const crypto = require('crypto');
@@ -160,24 +161,31 @@ function createBackupStore(deps) {
   }
 
   /**
-   * Keep the newest BACKUP_KEEP_COUNT and drop anything older than BACKUP_MAX_AGE_MS; the one just written
-   * (`keepName`) and the newest entry always stay. Errors are swallowed: a backup that stays is never a loss.
+   * Per kind ('original' and 'recovered' each have their own BACKUP_KEEP_COUNT slots, so many reloads from
+   * disk never push out the backups of the file's own earlier versions, and the other way round): keep the
+   * newest BACKUP_KEEP_COUNT and drop anything older than BACKUP_MAX_AGE_MS; the one just written
+   * (`keepName`) and the newest entry of each kind always stay. Errors are swallowed: a backup that stays is
+   * never a loss.
    * @param {string} dir @param {string} keepName
    */
   function prune(dir, keepName) {
     const entries = entriesIn(dir);
     const cutoff = now() - BACKUP_MAX_AGE_MS;
+    /** @type {Record<BackupKind, number>} */
+    const seen = { original: 0, recovered: 0 };
     let removed = 0;
-    entries.forEach((entry, index) => {
-      if (index === 0 || entry.backupId === keepName) return;
-      if (index < BACKUP_KEEP_COUNT && entry.createdAt >= cutoff) return;
+    for (const entry of entries) {
+      const index = seen[entry.kind];
+      seen[entry.kind] = index + 1;
+      if (index === 0 || entry.backupId === keepName) continue;
+      if (index < BACKUP_KEEP_COUNT && entry.createdAt >= cutoff) continue;
       try {
         fs.unlinkSync(path.join(dir, entry.backupId));
         removed += 1;
       } catch {
         /* keep it */
       }
-    });
+    }
     return removed;
   }
 

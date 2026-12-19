@@ -27,7 +27,7 @@
 
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AccountProvider, useAccount } from './AccountContext';
+import { AccountProvider, registerSignOutGuard, useAccount } from './AccountContext';
 import { STORAGE_PREFIX } from '../lib/appBranding';
 
 type SessionResp = {
@@ -202,5 +202,52 @@ describe('AccountContext / browser sign-in diagnostics', () => {
     expect(printed).not.toMatch(/@/);
     spies.forEach((s) => s.mockRestore());
     localStorage.clear();
+  });
+});
+
+describe('AccountContext / sign-out guard (unsaved text outside the workspace)', () => {
+  function SignOutProbe() {
+    const a = useAccount();
+    return (
+      <div>
+        <div data-testid="user">{a.user ? a.user.email : ''}</div>
+        <button type="button" data-testid="signout" onClick={() => void a.logout()}>
+          sign out
+        </button>
+      </div>
+    );
+  }
+
+  it('asks every guard with the account id; a "no" keeps the session and calls no logout', async () => {
+    const cadence = setupCadence({ session: { user: { id: 'u1', email: 'ok@cadence.app' } } });
+    let answer = false;
+    const seen: string[] = [];
+    const off = registerSignOutGuard(async (id) => {
+      seen.push(id);
+      return answer;
+    });
+    try {
+      render(
+        <AccountProvider>
+          <SignOutProbe />
+        </AccountProvider>,
+      );
+      await waitFor(() => expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app'));
+      await act(async () => {
+        screen.getByTestId('signout').click();
+      });
+      expect(seen).toEqual(['u1']);
+      expect(cadence.accountLogout).not.toHaveBeenCalled();
+      expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app');
+
+      answer = true;
+      await act(async () => {
+        screen.getByTestId('signout').click();
+      });
+      expect(cadence.accountLogout).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.getByTestId('user').textContent).toBe(''));
+    } finally {
+      off();
+    }
   });
 });

@@ -12,7 +12,7 @@ vi.mock('../lib/appProfileLabel', () => ({
   resolveAppProfileLabel: () => ({ label: 'Personal', badgeLabel: 'Personal', managed: features.managed, preset: 'personal' }),
 }));
 
-const account = vi.hoisted(() => ({ logout: vi.fn<() => Promise<void>>() }));
+const account = vi.hoisted(() => ({ logout: vi.fn<() => Promise<boolean>>() }));
 const flush = vi.hoisted(() => ({ flushPendingSave: vi.fn<() => Promise<void>>() }));
 const session = vi.hoisted(() => ({ pinEnabled: false, lockSession: vi.fn() }));
 
@@ -211,11 +211,22 @@ describe('AccountMenu sign out', () => {
     });
     account.logout.mockImplementation(async () => {
       order.push('logout');
+      return true;
     });
     renderMenu();
     openMenu();
     fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
     expect(await screen.findByText('login page')).toBeTruthy();
     expect(order).toEqual(['flush', 'logout']);
+  });
+
+  it('stays signed in and does not navigate when sign-out was cancelled (unsaved File mode text)', async () => {
+    flush.flushPendingSave.mockResolvedValue(undefined);
+    account.logout.mockResolvedValue(false);
+    renderMenu();
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
+    await waitFor(() => expect(account.logout).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('login page')).toBeNull();
   });
 });

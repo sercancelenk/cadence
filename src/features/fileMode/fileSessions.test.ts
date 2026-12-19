@@ -13,6 +13,7 @@ import {
   saveFileSession,
   saveFileSessionAs,
   setFileSessionText,
+  setFileSessionsAccount,
 } from './fileSessions';
 import { isExternalFileId, parseExternalFileDoc } from './externalFileBridge';
 
@@ -38,7 +39,7 @@ const api = {
 };
 
 beforeEach(() => {
-  __resetFileSessionsForTests();
+  __resetFileSessionsForTests('acct-1');
   for (const fn of Object.values(api)) fn.mockReset();
   api.openExternalFile.mockImplementation(async ({ id }: { id: string }) => ({ ok: true, file: doc({ id }) }));
   vi.stubGlobal('cadence', api);
@@ -216,5 +217,39 @@ describe('file sessions', () => {
     setFileSessionText('f2', 'y');
     discardFileSessions(['f1']);
     expect(dirtyFileSessions().map((s) => s.id)).toEqual(['f2']);
+  });
+});
+
+describe('account isolation', () => {
+  it('no signed-in account: nothing is read', async () => {
+    __resetFileSessionsForTests(null);
+    expect(await loadFileSession('f1')).toEqual({ ok: false, error: 'locked' });
+    expect(api.openExternalFile).not.toHaveBeenCalled();
+  });
+
+  it('another account never sees, saves or replaces a session; its owner gets it back intact', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'unsaved of acct-1');
+    setFileSessionsAccount('acct-2');
+    expect(getFileSession('f1')).toBeUndefined();
+    expect(dirtyFileSessions()).toEqual([]);
+    expect(await saveFileSession('f1')).toBe('skipped');
+    expect(await loadFileSession('f1')).toEqual({ ok: false, error: 'unknown-file' });
+    setFileSessionText('f1', 'typed by acct-2');
+    expect(api.saveExternalFile).not.toHaveBeenCalled();
+    expect(api.openExternalFile).toHaveBeenCalledTimes(1);
+    setFileSessionsAccount('acct-1');
+    expect(getFileSession('f1')?.text).toBe('unsaved of acct-1');
+  });
+
+  it('a read that finishes after the account changed is not kept', async () => {
+    let finish: (v: unknown) => void = () => {};
+    api.openExternalFile.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+    const pending = loadFileSession('f1');
+    setFileSessionsAccount('acct-2');
+    finish({ ok: true, file: doc() });
+    expect(await pending).toEqual({ ok: false, error: 'unknown-file' });
+    setFileSessionsAccount('acct-1');
+    expect(getFileSession('f1')).toBeUndefined();
   });
 });

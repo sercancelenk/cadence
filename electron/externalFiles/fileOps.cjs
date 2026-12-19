@@ -73,24 +73,16 @@ function isWritable(fs, p, mode) {
 function readExternalFile(fs, openedPath) {
   let isSymlink = false;
   let realPath;
-  let st;
   try {
     isSymlink = fs.lstatSync(openedPath).isSymbolicLink();
     realPath = fs.realpathSync(openedPath);
-    st = fs.statSync(realPath);
   } catch (err) {
     return { ok: false, error: errCode(err) === 'ENOENT' ? 'not-found' : 'unreadable' };
   }
-  if (!st.isFile()) return { ok: false, error: 'not-a-file' };
   if (!isFileModeExtension(openedPath) || !isFileModeExtension(realPath)) return { ok: false, error: 'unsupported-type' };
-  if (st.size > MAX_FILE_BYTES) return { ok: false, error: 'too-large' };
-  let bytes;
-  try {
-    bytes = fs.readFileSync(realPath);
-  } catch {
-    return { ok: false, error: 'unreadable' };
-  }
-  if (bytes.length > MAX_FILE_BYTES) return { ok: false, error: 'too-large' };
+  const read = readRegularFile(fs, realPath);
+  if (!read.ok) return read;
+  const { bytes, stat: st } = read;
   const inspection = inspectBytes(bytes);
   /** @type {ReadOnlyReason | null} */
   let readOnlyReason = null;
@@ -98,6 +90,47 @@ function readExternalFile(fs, openedPath) {
   else if (!isWritable(fs, realPath, st.mode)) readOnlyReason = 'read-only';
   else readOnlyReason = inspection.readOnlyReason;
   return { ok: true, realPath, isSymlink, bytes, hash: sha256Hex(bytes), stat: snapshotStat(st), inspection, readOnlyReason };
+}
+
+/**
+ * Reads a file through one descriptor: opened read-only and non-blocking (a FIFO or device swapped in
+ * after a stat cannot hang the main process), checked with fstat on that same descriptor (regular file,
+ * at most MAX_FILE_BYTES), and read for at most MAX_FILE_BYTES + 1 bytes, so a file that grows while it
+ * is read is still refused as too large.
+ * @param {typeof import('fs')} fs @param {string} p
+ * @returns {{ ok: true; bytes: Buffer; stat: import('fs').Stats }
+ *   | { ok: false; error: 'not-found' | 'not-a-file' | 'too-large' | 'unreadable' }}
+ */
+function readRegularFile(fs, p) {
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0);
+  let fd;
+  try {
+    fd = fs.openSync(p, flags);
+  } catch (err) {
+    return { ok: false, error: errCode(err) === 'ENOENT' ? 'not-found' : 'unreadable' };
+  }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) return { ok: false, error: 'not-a-file' };
+    if (st.size > MAX_FILE_BYTES) return { ok: false, error: 'too-large' };
+    const buf = Buffer.alloc(MAX_FILE_BYTES + 1);
+    let read = 0;
+    while (read < buf.length) {
+      const n = fs.readSync(fd, buf, read, buf.length - read, read);
+      if (!(n > 0)) break;
+      read += n;
+    }
+    if (read > MAX_FILE_BYTES) return { ok: false, error: 'too-large' };
+    return { ok: true, bytes: Buffer.from(buf.subarray(0, read)), stat: st };
+  } catch {
+    return { ok: false, error: 'unreadable' };
+  } finally {
+    try {
+      fs.closeSync(fd);
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 /**
@@ -117,7 +150,8 @@ function encodeForSave(text, format) {
 
 /**
  * The file as it is now, when it is still one we may write: a regular file (not replaced by a link) with a
- * single name.
+ * single name that we are allowed to write. Checked again right before every write, because the file may
+ * have been chmod-ed, hard-linked or swapped since it was opened.
  * @param {typeof import('fs')} fs @param {string} realPath
  * @returns {{ ok: true; bytes: Buffer; hash: string; stat: import('fs').Stats } | { ok: false; error: string }}
  */
@@ -129,15 +163,14 @@ function readCurrent(fs, realPath) {
     return { ok: false, error: errCode(err) === 'ENOENT' ? 'changed-on-disk' : 'unreadable' };
   }
   if (!st.isFile()) return { ok: false, error: 'changed-on-disk' };
-  if (st.nlink > 1) return { ok: false, error: 'hard-link' };
+  if (st.nlink !== 1) return { ok: false, error: 'hard-link' };
+  if (!isWritable(fs, realPath, st.mode)) return { ok: false, error: 'read-only' };
   if (st.size > MAX_FILE_BYTES) return { ok: false, error: 'changed-on-disk' };
-  let bytes;
-  try {
-    bytes = fs.readFileSync(realPath);
-  } catch {
-    return { ok: false, error: 'unreadable' };
-  }
-  return { ok: true, bytes, hash: sha256Hex(bytes), stat: st };
+  const read = readRegularFile(fs, realPath);
+  if (!read.ok) return { ok: false, error: read.error === 'not-found' || read.error === 'not-a-file' || read.error === 'too-large' ? 'changed-on-disk' : 'unreadable' };
+  // The descriptor's own stat: what was read is the file that was checked.
+  if (read.stat.ino !== st.ino || read.stat.nlink !== 1) return { ok: false, error: read.stat.nlink !== 1 ? 'hard-link' : 'changed-on-disk' };
+  return { ok: true, bytes: read.bytes, hash: sha256Hex(read.bytes), stat: read.stat };
 }
 
 /** @param {string} realPath @param {string} suffix */
@@ -145,6 +178,47 @@ function tempPathFor(realPath, suffix) {
   const base = path.basename(realPath).slice(0, TEMP_BASE_MAX);
   // A leading dot keeps it out of Finder while it exists.
   return path.join(path.dirname(realPath), `.${base}.cadence-${suffix}.tmp`);
+}
+
+/** Leftover temp files older than this are ours from a save that never finished (a crash, a power cut). */
+const STALE_TEMP_AGE_MS = 10 * 60 * 1000;
+
+/** @param {string} s */
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Removes this file's own leftover temp files: exactly `.<basename>.cadence-<hex>.tmp` (the name
+ * tempPathFor gives), a regular file, last changed more than STALE_TEMP_AGE_MS ago. Nothing else in the
+ * folder is touched; any error leaves the file where it is.
+ * @param {typeof import('fs')} fs @param {string} realPath @param {number} nowMs
+ * @returns {number} how many were removed
+ */
+function removeStaleTemps(fs, realPath, nowMs) {
+  const dir = path.dirname(realPath);
+  const base = path.basename(realPath).slice(0, TEMP_BASE_MAX);
+  const re = new RegExp(`^\\.${escapeRegExp(base)}\\.cadence-[0-9a-f]+\\.tmp$`);
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return 0;
+  }
+  let removed = 0;
+  for (const name of names) {
+    if (!re.test(name)) continue;
+    const p = path.join(dir, name);
+    try {
+      const st = fs.lstatSync(p);
+      if (!st.isFile() || nowMs - st.mtimeMs <= STALE_TEMP_AGE_MS) continue;
+      fs.unlinkSync(p);
+      removed += 1;
+    } catch {
+      /* leave it */
+    }
+  }
+  return removed;
 }
 
 /** Codes that mean "this folder does not let us create a file". */
@@ -159,13 +233,15 @@ const NO_CREATE_CODES = new Set(['EACCES', 'EPERM', 'EROFS']);
  *   bytes: Buffer;
  *   backup: (current: Buffer) => { ok: true; backupId: string } | { ok: false; error: string };
  *   randomSuffix?: () => string;
+ *   now?: () => number;
  * }} args
  * @returns {{ ok: true; method: 'rename' | 'in-place' | 'unchanged'; hash: string; backupId: string | null; stat: StatSnapshot }
- *   | { ok: false; error: string; backupId?: string; method?: 'rename' | 'in-place' }}
+ *   | { ok: false; error: string; backupId?: string; method?: 'rename' | 'in-place'; restored?: boolean }}
  */
 function saveOverExistingFile(args) {
   const { fs, realPath, expectedHash, bytes } = args;
   const randomSuffix = args.randomSuffix ?? (() => crypto.randomBytes(6).toString('hex'));
+  const now = args.now ?? (() => Date.now());
   const newHash = sha256Hex(bytes);
 
   const current = readCurrent(fs, realPath);
@@ -180,6 +256,7 @@ function saveOverExistingFile(args) {
   if (!backup.ok) return { ok: false, error: 'backup-failed' };
   const backupId = backup.backupId;
 
+  removeStaleTemps(fs, realPath, now());
   const mode = current.stat.mode & 0o7777;
   const dir = path.dirname(realPath);
   const tmpPath = tempPathFor(realPath, randomSuffix());
@@ -245,6 +322,7 @@ function saveOverExistingFile(args) {
  * @param {Buffer} bytes @param {string} newHash @param {string} backupId
  */
 function writeInPlace(fs, realPath, expectedHash, bytes, newHash, backupId) {
+  /** @type {number | null} */
   let fd;
   try {
     fd = fs.openSync(realPath, 'r+');
@@ -271,17 +349,66 @@ function writeInPlace(fs, realPath, expectedHash, bytes, newHash, backupId) {
       fs.ftruncateSync(fd, bytes.length);
       fs.fsyncSync(fd);
     } catch (err) {
-      // The file may now be partly written; the backup taken before is the way back.
-      return { ok: false, error: `write-failed-partial: ${errCode(err)}`, backupId, method: /** @type {const} */ ('in-place') };
+      const code = errCode(err);
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* ignore */
+      }
+      fd = null;
+      // The file may now be partly written. Put the bytes it held back at once (one try), then check them.
+      const restored = restoreInPlace(fs, realPath, onDisk, expectedHash);
+      if (!restored) console.warn(`[cadence] file mode: in-place write failed (${code}) and the previous version could not be put back`);
+      return {
+        ok: false,
+        error: restored ? 'write-failed-restored' : 'write-failed-partial',
+        code,
+        restored,
+        backupId,
+        method: /** @type {const} */ ('in-place'),
+      };
     }
   } finally {
-    try {
-      fs.closeSync(fd);
-    } catch {
-      /* ignore */
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* ignore */
+      }
     }
   }
   return verifyWritten(fs, realPath, newHash, backupId, 'in-place');
+}
+
+/**
+ * After a failed in-place write: writes `original` (the bytes the backup holds) over the file through the
+ * same r+ path, cuts it to that length, fsyncs, and reads it back. True only when the file's hash is the
+ * hash it had before the save.
+ * @param {typeof import('fs')} fs @param {string} realPath @param {Buffer} original @param {string} expectedHash
+ */
+function restoreInPlace(fs, realPath, original, expectedHash) {
+  let fd = null;
+  try {
+    fd = fs.openSync(realPath, 'r+');
+    writeAllSync(fs, fd, original);
+    fs.ftruncateSync(fd, original.length);
+    fs.fsyncSync(fd);
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  try {
+    return sha256Hex(fs.readFileSync(realPath)) === expectedHash;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -386,4 +513,6 @@ module.exports = {
   saveOverExistingFile,
   saveAsFile,
   tempPathFor,
+  removeStaleTemps,
+  STALE_TEMP_AGE_MS,
 };

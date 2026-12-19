@@ -23,7 +23,9 @@
  *   mode turned into a hide), and closes it on proceed.
  * The renderer may also report a yes/no "has unsaved text" (`externalFile:dirty-state`); once it has, main
  * asks only when that is yes. A check with no answer in ANSWER_TIMEOUT_MS is treated as "stay" (the quit or
- * close is cancelled, nothing is lost), never as "proceed".
+ * close is cancelled, nothing is lost), never as "proceed"; main then sends `externalFile:quit-cancelled`
+ * { requestId } so the renderer takes its dialog down without changing anything. Each check carries
+ * `locked` (content not allowed now): the renderer cannot save then and offers Don't save / Cancel only.
  *
  * Recent files: memory only this phase (cleared on quit). Nothing in the workspace changes.
  */
@@ -285,13 +287,24 @@ function createExternalFilesController(deps) {
       if (check && check.requestId === requestId) {
         console.warn('[cadence] file mode: no answer to the unsaved-changes check; staying open');
         endCheck(false);
+        // The question is no longer open: the renderer takes its dialog down and changes nothing.
+        const live = mainContents();
+        if (live) {
+          try {
+            live.send('externalFile:quit-cancelled', { requestId });
+          } catch {
+            /* the window is going away */
+          }
+        }
       }
     }, ANSWER_TIMEOUT_MS);
     if (typeof timer.unref === 'function') timer.unref();
     check = { requestId, reason, onAnswer, timer };
     deps.showMainWindow();
     try {
-      wc.send('externalFile:quit-check', { requestId, reason });
+      // `locked`: the renderer cannot save now (main refuses while content is not allowed), so it offers
+      // only Don't save / Cancel and says to unlock first.
+      wc.send('externalFile:quit-check', { requestId, reason, locked: !deps.gate.contentAllowed() });
     } catch {
       check = null;
       clearTimeout(timer);
@@ -306,6 +319,8 @@ function createExternalFilesController(deps) {
       deps.showMainWindow();
       return { ok: false, error: 'locked' };
     }
+    // The dialog is a sheet on the main window: bring it forward first (it may be hidden in the menu bar).
+    deps.showMainWindow();
     const win = deps.getMainWindow();
     const options = {
       title: 'Open file',
@@ -482,6 +497,43 @@ function createExternalFilesController(deps) {
   }
 
   /**
+   * Backups › "Save as new file…": writes the backup's bytes, exactly as they were on disk, to a new path the
+   * user picks in the native save dialog, through the same safe writer as "Save mine as a new file…"
+   * (exclusive create; an existing file the dialog confirmed is backed up first). The open file, its
+   * session and its backups are not changed.
+   * @param {unknown} sender @param {unknown} payload
+   */
+  async function handleSaveBackupAs(sender, payload) {
+    const r = resolve(sender, payload);
+    if ('error' in r) return r.error;
+    const { rec, p } = r;
+    if (!rec.realPath) return { ok: false, error: 'not-found' };
+    const backup = deps.backups.readBackup(rec.accountId, rec.realPath, p.backupId);
+    if (!backup.ok) return backup;
+    const base = rec.realPath;
+    const ext = extensionOf(base) || 'md';
+    const stem = path.basename(base, path.extname(base));
+    const win = deps.getMainWindow();
+    const options = {
+      title: 'Save backup as a new file',
+      defaultPath: path.join(path.dirname(base), `${stem} (backup).${ext}`),
+      filters: [{ name: 'Markdown and text', extensions: [...FILE_MODE_EXTENSIONS] }],
+    };
+    const pick = win && !win.isDestroyed() ? await deps.dialog.showSaveDialog(win, options) : await deps.dialog.showSaveDialog(options);
+    if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
+    if (!contentOpen() || rec.accountId !== deps.currentAccount()) return { ok: false, error: 'locked' };
+    const saved = saveAsFile({
+      fs,
+      targetPath: pick.filePath,
+      bytes: backup.bytes,
+      backup: (realPath, current) => backupFn(rec)(realPath, current),
+      randomSuffix: deps.randomSuffix,
+    });
+    if (!saved.ok) return saved;
+    return { ok: true, name: path.basename(pick.filePath), method: saved.method };
+  }
+
+  /**
    * @param {import('electron').IpcMain} ipcMain
    */
   function registerIpc(ipcMain) {
@@ -557,6 +609,7 @@ function createExternalFilesController(deps) {
       // Text for viewing or copying; it is decoded the way the file is, without the BOM.
       return { ok: true, backupId: b.entry.backupId, createdAt: b.entry.createdAt, kind: b.entry.kind, text: inspectBytes(b.bytes).text };
     });
+    ipcMain.handle('externalFile:saveBackupAs', (event, payload) => handleSaveBackupAs(event.sender, payload));
     // Yes/no only: whether a file-mode editor holds unsaved text.
     ipcMain.on('externalFile:dirty-state', (event, value) => {
       if (deps.isMainWindowSender(event.sender)) dirty = value === true;

@@ -315,6 +315,8 @@ const api = {
   listExternalFileBackups: (payload) => ipcRenderer.invoke('externalFile:listBackups', payload),
   /** One backup's text: { ok, backupId, createdAt, kind, text }. */
   readExternalFileBackup: (payload) => ipcRenderer.invoke('externalFile:readBackup', payload),
+  /** Writes one backup's bytes to a new file main asks for (native save dialog): { ok, name } | { ok: false, canceled }. */
+  saveExternalFileBackupAs: (payload) => ipcRenderer.invoke('externalFile:saveBackupAs', payload),
   /** Yes/no only: whether a file-mode editor holds unsaved text. Once sent, main asks before quit only on yes. */
   externalFileDirtyState: (dirty) => ipcRenderer.send('externalFile:dirty-state', dirty === true),
   /** A file was opened for this window; also called at once for files that arrived before subscribing. */
@@ -330,7 +332,7 @@ const api = {
     const listener = (_evt, payload) => {
       if (!payload || typeof payload.requestId !== 'string') return;
       try {
-        cb({ requestId: payload.requestId, reason: payload.reason === 'close' ? 'close' : 'quit' });
+        cb({ requestId: payload.requestId, reason: payload.reason === 'close' ? 'close' : 'quit', locked: payload.locked === true });
       } catch (err) {
         console.error('[cadence] file mode quit check handler threw', err);
       }
@@ -346,6 +348,19 @@ const api = {
       externalFileQuitSubscribers -= 1;
       if (externalFileQuitSubscribers === 0) ipcRenderer.send('externalFile:quit-listening', false);
     };
+  },
+  /** Main stopped waiting for an answer (no answer in time): take the dialog down, change nothing. */
+  onExternalFileQuitCancelled: (cb) => {
+    const listener = (_evt, payload) => {
+      if (!payload || typeof payload.requestId !== 'string') return;
+      try {
+        cb({ requestId: payload.requestId });
+      } catch (err) {
+        console.error('[cadence] file mode quit cancel handler threw', err);
+      }
+    };
+    ipcRenderer.on('externalFile:quit-cancelled', listener);
+    return () => ipcRenderer.removeListener('externalFile:quit-cancelled', listener);
   },
   externalFileQuitAnswer: (answer) =>
     ipcRenderer.send('externalFile:quit-answer', {

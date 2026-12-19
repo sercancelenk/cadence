@@ -222,6 +222,20 @@ describe('provenance: paths only from Finder, argv and the dialog', () => {
     expect(r.ok).toBe(true);
     expect((await take()).files.map((f) => f.name)).toEqual(['d.txt']);
   });
+
+  it('⌘O brings the main window forward before the Open dialog shows (it may be hidden in the menu bar)', async () => {
+    ctl.markReady();
+    const order: string[] = [];
+    (deps.showMainWindow as ReturnType<typeof vi.fn>).mockImplementation(() => order.push('show'));
+    const dlg = (deps.dialog as { showOpenDialog: ReturnType<typeof vi.fn> }).showOpenDialog;
+    dlg.mockImplementation(async () => {
+      order.push('dialog');
+      return { canceled: true, filePaths: [] };
+    });
+    await ctl.openFromMenu();
+    expect(order[0]).toBe('show');
+    expect(order).toContain('dialog');
+  });
 });
 
 describe('lock', () => {
@@ -285,6 +299,27 @@ describe('save and conflicts through IPC', () => {
     // The old hash no longer counts.
     expect(await ipc.invoke('externalFile:save', main(), { id, text: 'x', baseHash: read.file.hash })).toMatchObject({ ok: false, error: 'changed-on-disk' });
     expect(await ipc.invoke('externalFile:save', main(), { id, text: 'three\n', baseHash: r1.hash })).toMatchObject({ ok: true });
+  });
+
+  it('a backup can be saved as a new file: its exact bytes, through the safe writer; the open file is untouched', async () => {
+    const original = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('eski\r\n')]);
+    const p = file('b.md', original);
+    const { id, read } = await openAndRead(p);
+    await ipc.invoke('externalFile:save', main(), { id, text: 'yeni\n', baseHash: read.file.hash });
+    const { backups } = (await ipc.invoke('externalFile:listBackups', main(), { id })) as { backups: { backupId: string; kind: string; createdAt: number }[] };
+    expect(backups[0]).toMatchObject({ kind: 'original' });
+    expect(typeof backups[0].createdAt).toBe('number');
+    const target = path.join(dir, 'restored.md');
+    saveDialogPath = target;
+    const r = await ipc.invoke('externalFile:saveBackupAs', main(), { id, backupId: backups[0].backupId });
+    expect(r).toMatchObject({ ok: true, name: 'restored.md', method: 'created' });
+    expect(fs.readFileSync(target).equals(original)).toBe(true);
+    expect(fs.readFileSync(p).equals(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('yeni\r\n')]))).toBe(true);
+    // Cancel in the dialog writes nothing; an unknown backup id is refused before any dialog.
+    saveDialogPath = null;
+    expect(await ipc.invoke('externalFile:saveBackupAs', main(), { id, backupId: backups[0].backupId })).toMatchObject({ ok: false, canceled: true });
+    expect(await ipc.invoke('externalFile:saveBackupAs', main(), { id, backupId: '../x' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await ipc.invoke('externalFile:saveBackupAs', { stranger: true }, { id, backupId: backups[0].backupId })).toMatchObject({ ok: false, error: 'invalid' });
   });
 
   it('changed on disk: refused; disk-text shows it; reload keeps my text as a backup; save-as writes a new file', async () => {
@@ -384,17 +419,34 @@ describe('quit and close', () => {
     expect(ctl.holdQuit()).toBe(false);
   });
 
-  it('no answer in time means stay, never quit', () => {
+  it('no answer in time means stay, never quit; the renderer is told to take its dialog down', () => {
     vi.useFakeTimers();
     try {
       listen();
       expect(ctl.holdQuit()).toBe(true);
+      const req = lastCheck()!;
       vi.advanceTimersByTime(31_000);
       expect(deps.onQuitCancelled).toHaveBeenCalledTimes(1);
+      expect(deps.onQuitResume).not.toHaveBeenCalled();
+      expect(win.webContents.sent.filter((s) => s[0] === 'externalFile:quit-cancelled')).toEqual([
+        ['externalFile:quit-cancelled', { requestId: req.requestId }],
+      ]);
+      // A late answer to the timed-out question changes nothing.
+      ipc.send('externalFile:quit-answer', main(), { requestId: req.requestId, proceed: true });
       expect(deps.onQuitResume).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('the check says whether the app is locked (the renderer cannot save then)', () => {
+    listen();
+    ctl.holdQuit();
+    expect(lastCheck()).toMatchObject({ reason: 'quit', locked: false });
+    ipc.send('externalFile:quit-answer', main(), { requestId: lastCheck()!.requestId, proceed: false });
+    allowed = false;
+    ctl.holdQuit();
+    expect(lastCheck()).toMatchObject({ reason: 'quit', locked: true });
   });
 
   it('a reload or crash of the main window ends the question as "stay"', () => {

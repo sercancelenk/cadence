@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useAppDataActions } from '../../providers/AppDataContext';
 import { AppModal } from '../../components/ui/AppModal';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
-import { MarkdownView } from '../../components/ui/MarkdownEditor';
 import { useToast } from '../../components/ui/Toast';
 import { PATH_NOTES } from '../../lib/routes';
 import { createNoteFromText, type ImportedNoteFields } from '../notes/noteFileActions';
@@ -31,6 +30,8 @@ import {
   discardFileSessions,
 } from './fileSessions';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
+import { FileBackupsDialog } from './FileBackupsDialog';
+import { FileModePreview } from './FileModePreview';
 
 const FileDiffView = lazy(() => import('./FileDiffView'));
 
@@ -57,6 +58,7 @@ export function FileModePage() {
   const [diff, setDiff] = useState<{ disk: string; mine: string } | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [showBackups, setShowBackups] = useState(false);
   /** Set while this page itself removes the session (save-as, "Don't save") and is about to leave. */
   const leavingRef = useRef(false);
 
@@ -177,7 +179,8 @@ export function FileModePage() {
   const onLoadDisk = useCallback(async () => {
     const ok = await confirm({
       title: 'Load the version on disk?',
-      description: 'Your text in the editor is replaced. Cadence keeps a copy of it in its file backups first.',
+      description:
+        'Your text in the editor is replaced by the file on disk. Cadence keeps your text first: it will be in Backups (top bar), where you can copy it or save it as a new file.',
       confirmLabel: 'Load disk version',
       danger: true,
     });
@@ -185,7 +188,9 @@ export function FileModePage() {
     setBusyAction(true);
     try {
       const res = await reloadFileSessionFromDisk(id);
-      if (!res.ok && !res.canceled) {
+      if (res.ok) {
+        toast.showSuccess('Disk version loaded', 'Your text is in Backups.');
+      } else if (!res.canceled) {
         toast.showError('Could not load the disk version', `${fileErrorText(res.error)} Your text is still here.`);
       }
     } finally {
@@ -264,6 +269,9 @@ export function FileModePage() {
           <button type="button" className="btn btn--ghost btn--small" onClick={() => void onShowInFinder()}>
             Show in Finder
           </button>
+          <button type="button" className="btn btn--ghost btn--small" onClick={() => setShowBackups(true)}>
+            Backups
+          </button>
           {markdown ? (
             <button
               type="button"
@@ -327,6 +335,11 @@ export function FileModePage() {
             <button type="button" className="btn btn--secondary btn--small" disabled={busyAction} onClick={() => void onSaveAs()}>
               Save as a new file…
             </button>
+            {/^(write-failed-partial|write-failed-restored|verify-failed)/.test(session.error) ? (
+              <button type="button" className="btn btn--ghost btn--small" onClick={() => setShowBackups(true)}>
+                Open Backups
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -344,7 +357,7 @@ export function FileModePage() {
         />
         {previewOn ? (
           <div className="file-mode__preview" aria-label="Preview">
-            <MarkdownView value={deferredText} />
+            <FileModePreview value={deferredText} />
           </div>
         ) : null}
       </div>
@@ -362,6 +375,8 @@ export function FileModePage() {
           </Suspense>
         </AppModal>
       ) : null}
+
+      {showBackups ? <FileBackupsDialog id={id} fileName={file.name} onClose={() => setShowBackups(false)} /> : null}
 
       {closing ? (
         <UnsavedChangesDialog

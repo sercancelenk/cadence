@@ -2,15 +2,42 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExternalFileDoc, ExternalFileQuitCheck } from '../../vite-env';
+
+const acct = vi.hoisted(() => ({
+  user: { id: 'acct-1', email: 'a@example.test' } as { id: string; email: string } | null,
+  guards: new Set<(accountId: string) => Promise<boolean>>(),
+}));
+vi.mock('../../providers/AccountContext', () => ({
+  useAccount: () => ({ user: acct.user }),
+  registerSignOutGuard: (g: (accountId: string) => Promise<boolean>) => {
+    acct.guards.add(g);
+    return () => acct.guards.delete(g);
+  },
+}));
+
 import { FileModeQuitGuard } from './FileModeQuitGuard';
 import { FileModeHost } from './FileModeHost';
-import { __resetFileSessionsForTests, getFileSession, loadFileSession, setFileSessionText } from './fileSessions';
+import {
+  __resetFileSessionsForTests,
+  dirtyFileSessions,
+  getFileSession,
+  loadFileSession,
+  setFileSessionText,
+  setFileSessionsAccount,
+} from './fileSessions';
+
+/** What AccountContext.logout does: every registered guard must say yes. */
+async function signOutAllowed(accountId: string): Promise<boolean> {
+  for (const g of [...acct.guards]) if (!(await g(accountId))) return false;
+  return true;
+}
 
 function doc(id: string): ExternalFileDoc {
   return { id, name: `${id}.md`, dirLabel: 'Docs', text: 'base', eol: 'lf', bom: false, encoding: 'utf8', readOnly: false, hash: `h-${id}` };
 }
 
 let quitListener: ((r: ExternalFileQuitCheck) => void) | null = null;
+let cancelledListener: ((e: { requestId: string }) => void) | null = null;
 let openedListener: ((e: { id: string }) => void) | null = null;
 const api = {
   openExternalFile: vi.fn(async ({ id }: { id: string }) => ({ ok: true, file: doc(id) })),
@@ -22,6 +49,12 @@ const api = {
       quitListener = null;
     };
   }),
+  onExternalFileQuitCancelled: vi.fn((cb: (e: { requestId: string }) => void) => {
+    cancelledListener = cb;
+    return () => {
+      cancelledListener = null;
+    };
+  }),
   onExternalFileOpened: vi.fn((cb: (e: { id: string }) => void) => {
     openedListener = cb;
     return () => {
@@ -31,7 +64,8 @@ const api = {
 };
 
 beforeEach(() => {
-  __resetFileSessionsForTests();
+  __resetFileSessionsForTests('acct-1');
+  acct.user = { id: 'acct-1', email: 'a@example.test' };
   api.saveExternalFile.mockReset();
   api.externalFileQuitAnswer.mockReset();
   (window as unknown as { cadence: typeof api }).cadence = api;
@@ -46,8 +80,8 @@ async function dirty(id: string, text = 'edited') {
   setFileSessionText(id, text);
 }
 
-function ask(requestId = 'q1', reason: 'quit' | 'close' = 'quit') {
-  act(() => quitListener!({ requestId, reason }));
+function ask(requestId = 'q1', reason: 'quit' | 'close' = 'quit', locked = false) {
+  act(() => quitListener!({ requestId, reason, locked }));
 }
 
 describe('FileModeQuitGuard', () => {
@@ -122,6 +156,122 @@ describe('FileModeQuitGuard', () => {
     await screen.findByRole('dialog');
     view.unmount();
     expect(api.externalFileQuitAnswer).toHaveBeenCalledWith({ requestId: 'q1', proceed: false });
+  });
+});
+
+describe('locked, timed out', () => {
+  it('while Cadence is locked: no Save, says to unlock; Don’t save and Cancel still work', async () => {
+    await dirty('a');
+    render(<FileModeQuitGuard />);
+    ask('q1', 'quit', true);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toMatch(/Unlock Cadence to save your changes\./);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(api.externalFileQuitAnswer).toHaveBeenCalledWith({ requestId: 'q1', proceed: false });
+    expect(getFileSession('a')?.text).toBe('edited');
+  });
+
+  it('main stopped waiting: the dialog goes away with no answer and nothing changes', async () => {
+    await dirty('a');
+    render(<FileModeQuitGuard />);
+    ask('q1');
+    await screen.findByRole('dialog');
+    act(() => cancelledListener!({ requestId: 'other' }));
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    act(() => cancelledListener!({ requestId: 'q1' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.externalFileQuitAnswer).not.toHaveBeenCalled();
+    expect(getFileSession('a')?.text).toBe('edited');
+  });
+});
+
+describe('sign-out and accounts', () => {
+  it('nothing unsaved: sign-out goes ahead without a question', async () => {
+    render(<FileModeQuitGuard />);
+    await expect(signOutAllowed('acct-1')).resolves.toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('unsaved text: asks Save / Don’t save / Cancel; Cancel keeps the session and the text', async () => {
+    await dirty('a');
+    render(<FileModeQuitGuard />);
+    let result: Promise<boolean> | null = null;
+    act(() => {
+      result = signOutAllowed('acct-1');
+    });
+    expect(await screen.findByText('Save changes before signing out?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await expect(result!).resolves.toBe(false);
+    expect(getFileSession('a')?.text).toBe('edited');
+  });
+
+  it('Save writes the files, then sign-out goes ahead; a failed save keeps it open', async () => {
+    await dirty('a');
+    render(<FileModeQuitGuard />);
+    api.saveExternalFile.mockResolvedValueOnce({ ok: false, error: 'changed-on-disk' });
+    let result: Promise<boolean> | null = null;
+    act(() => {
+      result = signOutAllowed('acct-1');
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/changed on disk/);
+    api.saveExternalFile.mockResolvedValueOnce({ ok: true, hash: 'new' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await expect(result!).resolves.toBe(true);
+    expect(api.saveExternalFile).toHaveBeenCalledTimes(2);
+  });
+
+  it('Don’t save drops only that account’s text', async () => {
+    await dirty('a');
+    setFileSessionsAccount('acct-2');
+    await dirty('b');
+    setFileSessionsAccount('acct-1');
+    render(<FileModeQuitGuard />);
+    let result: Promise<boolean> | null = null;
+    act(() => {
+      result = signOutAllowed('acct-1');
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Don’t save' }));
+    await expect(result!).resolves.toBe(true);
+    expect(getFileSession('a')).toBeUndefined();
+    setFileSessionsAccount('acct-2');
+    expect(getFileSession('b')?.text).toBe('edited');
+  });
+
+  it('another account’s unsaved files are never shown, counted or asked about', async () => {
+    await dirty('mine-of-a');
+    setFileSessionsAccount('acct-2');
+    acct.user = { id: 'acct-2', email: 'b@example.test' };
+    expect(getFileSession('mine-of-a')).toBeUndefined();
+    expect(dirtyFileSessions()).toEqual([]);
+    render(
+      <MemoryRouter initialEntries={['/todos']}>
+        <FileModeQuitGuard />
+        <FileModeHost />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('link', { name: 'mine-of-a.md' })).toBeNull();
+    ask('q1');
+    expect(api.externalFileQuitAnswer).toHaveBeenCalledWith({ requestId: 'q1', proceed: true });
+    await expect(signOutAllowed('acct-2')).resolves.toBe(true);
+    // Back as the first account, the text is there.
+    setFileSessionsAccount('acct-1');
+    expect(getFileSession('mine-of-a')?.text).toBe('edited');
+  });
+
+  it('FileModeHost tells the session store which account is signed in', () => {
+    __resetFileSessionsForTests(null);
+    acct.user = { id: 'acct-9', email: 'c@example.test' };
+    render(
+      <MemoryRouter initialEntries={['/todos']}>
+        <FileModeHost />
+      </MemoryRouter>,
+    );
+    return loadFileSession('x').then((res) => {
+      expect(res.ok).toBe(true);
+      expect(getFileSession('x')?.accountId).toBe('acct-9');
+    });
   });
 });
 

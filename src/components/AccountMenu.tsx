@@ -73,7 +73,8 @@ export function AccountMenu() {
     try {
       // `logout` flushes again and rejects when that write fails;
       // then the session stays open so the unsaved edits are kept.
-      await logout();
+      // false: the user chose Cancel on unsaved File mode text, so stay signed in where they are.
+      if (!(await logout())) return;
     } catch (err) {
       console.error('[cadence] sign out did not complete', err);
       toast.showError(

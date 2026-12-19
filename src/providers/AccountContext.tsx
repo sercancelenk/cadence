@@ -49,7 +49,8 @@ type Ctx = {
     displayName: string;
     migrateLegacy?: boolean;
   }) => Promise<{ ok: boolean; error?: string; warn?: string; recoveryCodes?: string[] }>;
-  logout: () => Promise<void>;
+  /** Resolves false when the user cancelled (unsaved File mode text), true once signed out. */
+  logout: () => Promise<boolean>;
   changePassword: (opts: {
     oldPassword: string;
     newPassword: string;
@@ -71,6 +72,29 @@ type Ctx = {
 };
 
 const AccountCtx = createContext<Ctx | null>(null);
+
+/**
+ * Asked before sign-out with the signed-in account's id. `false` keeps the session (the user chose Cancel,
+ * or text that lives outside the workspace, like a file open in File mode, could not be saved).
+ */
+export type SignOutGuard = (accountId: string) => Promise<boolean>;
+
+const signOutGuards = new Set<SignOutGuard>();
+
+/** Registers a sign-out question; returns the unregister function. */
+export function registerSignOutGuard(guard: SignOutGuard): () => void {
+  signOutGuards.add(guard);
+  return () => {
+    signOutGuards.delete(guard);
+  };
+}
+
+async function signOutAllowed(accountId: string): Promise<boolean> {
+  for (const guard of [...signOutGuards]) {
+    if (!(await guard(accountId))) return false;
+  }
+  return true;
+}
 
 const DEV_ACCOUNTS_KEY = `${STORAGE_PREFIX}-browser-accounts`;
 const DEV_SESSION_KEY = `${STORAGE_PREFIX}-browser-session`;
@@ -289,6 +313,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    // Unsaved text outside the workspace (File mode) is asked about first: Save / Don't save / Cancel.
+    // Cancel keeps the session exactly as it is.
+    if (user && !(await signOutAllowed(user.id))) return false;
     await flushPendingSaveGlobal();
     if (window.cadence?.accountLogout) {
       await window.cadence.accountLogout();
@@ -298,7 +325,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     setUser(null);
     clearRichTextAttachmentUserIdCache();
     clearPendingRecoveryEnvelope();
-  }, []);
+    return true;
+  }, [user]);
 
   const changePassword = useCallback(
     async ({ oldPassword, newPassword }: { oldPassword: string; newPassword: string }) => {

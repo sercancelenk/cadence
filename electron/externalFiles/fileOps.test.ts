@@ -32,7 +32,8 @@ const ops = require('./fileOps.cjs') as {
     bytes: Buffer;
     backup: Backup;
     randomSuffix?: () => string;
-  }) => { ok: boolean; method?: string; hash?: string; error?: string; backupId?: string | null };
+    now?: () => number;
+  }) => { ok: boolean; method?: string; hash?: string; error?: string; backupId?: string | null; restored?: boolean; code?: string };
   saveAsFile: (a: {
     fs: typeof fs;
     targetPath: string;
@@ -189,13 +190,8 @@ describe('never overwrites silently', () => {
     const lying = { ...fs, readFileSync: vi.fn(fs.readFileSync) } as unknown as typeof fs;
     const r = readOk(p);
     const enc = ops.encodeForSave('mine\n', r.inspection) as { bytes: Buffer };
-    let calls = 0;
-    (lying.readFileSync as unknown as ReturnType<typeof vi.fn>).mockImplementation((...args: unknown[]) => {
-      calls += 1;
-      const real = (fs.readFileSync as (...a: unknown[]) => Buffer)(...args);
-      // 1: check at start, 2: check before rename, 3: read back after the write.
-      return calls === 3 ? Buffer.from('garbled') : real;
-    });
+    // The checks before the write read through a descriptor; readFileSync is only the read-back after it.
+    (lying.readFileSync as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => Buffer.from('garbled'));
     const res = ops.saveOverExistingFile({ fs: lying, realPath: r.realPath, expectedHash: r.hash, bytes: enc.bytes, backup: memoryBackup().fn });
     expect(res).toMatchObject({ ok: false, error: 'verify-failed', backupId: 'b1' });
   });
@@ -263,6 +259,61 @@ describe('file kinds', () => {
     expect(ops.encodeForSave('a'.repeat(5 * 1024 * 1024 + 1), r.inspection)).toMatchObject({ ok: false, error: 'too-large' });
   });
 
+  it('reads through one non-blocking descriptor: a FIFO that a stat called a file is refused, never read blocking', () => {
+    if (process.platform === 'win32') return;
+    const fifo = path.join(dir, 'swapped.md');
+    require('node:child_process').execFileSync('mkfifo', [fifo]);
+    const flags: number[] = [];
+    const racing = {
+      ...fs,
+      // Simulates the swap between a stat and the read: the path-based stat still says "regular file".
+      statSync: (p: fs.PathLike) => (String(p) === fifo ? fs.statSync(write('plain.md', 'x')) : fs.statSync(p)),
+      openSync: (p: fs.PathLike, f?: fs.OpenMode, m?: fs.Mode) => {
+        if (String(p) === fifo && typeof f === 'number') flags.push(f);
+        return fs.openSync(p, f, m);
+      },
+      readFileSync: (p: fs.PathOrFileDescriptor, o?: unknown) => {
+        if (String(p) === fifo) throw new Error('readFileSync on a FIFO would block');
+        return (fs.readFileSync as (a: unknown, b?: unknown) => Buffer)(p, o);
+      },
+    } as unknown as typeof fs;
+    expect(ops.readExternalFile(racing, fifo)).toMatchObject({ ok: false, error: 'not-a-file' });
+    expect(flags).toHaveLength(1);
+    expect(flags[0]! & fs.constants.O_NONBLOCK).toBe(fs.constants.O_NONBLOCK);
+  });
+
+  it('a file that grows past 5 MB while it is read is refused (at most max + 1 bytes are read)', () => {
+    const p = write('grow.md', 'small\n');
+    const growing = {
+      ...fs,
+      fstatSync: (fd: number) => {
+        const st = fs.fstatSync(fd);
+        fs.writeFileSync(p, Buffer.alloc(5 * 1024 * 1024 + 10, 0x61));
+        return st;
+      },
+    } as unknown as typeof fs;
+    expect(ops.readExternalFile(growing, p)).toMatchObject({ ok: false, error: 'too-large' });
+  });
+
+  it('write permission and the single name are checked again right before writing', () => {
+    const p = write('a.md', 'original\n', 0o644);
+    const r = readOk(p);
+    expect(r.readOnlyReason).toBeNull();
+    const enc = ops.encodeForSave('mine\n', r.inspection) as { bytes: Buffer };
+    fs.chmodSync(p, 0o444);
+    const b = memoryBackup();
+    const res = ops.saveOverExistingFile({ fs, realPath: r.realPath, expectedHash: r.hash, bytes: enc.bytes, backup: b.fn });
+    expect(res).toMatchObject({ ok: false, error: 'read-only' });
+    expect(b.taken).toHaveLength(0);
+    expect(fs.readFileSync(p, 'utf8')).toBe('original\n');
+
+    fs.chmodSync(p, 0o644);
+    fs.linkSync(p, path.join(dir, 'other-name.md'));
+    const res2 = ops.saveOverExistingFile({ fs, realPath: r.realPath, expectedHash: r.hash, bytes: enc.bytes, backup: b.fn });
+    expect(res2).toMatchObject({ ok: false, error: 'hard-link' });
+    expect(fs.readFileSync(p, 'utf8')).toBe('original\n');
+  });
+
   it('a symlink to a file with another extension is refused', () => {
     const target = write('secret.json', '{}');
     const link = path.join(dir, 'looks.md');
@@ -307,11 +358,92 @@ describe('in-place fallback (the folder does not let us create a file)', () => {
     expect(fs.statSync(p).ino).toBe(ino);
   });
 
+  /** The in-place write fails part way: some bytes are on disk, then ENOSPC. `restoreFails`: the put-back fails too. */
+  const failingInPlace = (realPath: string, restoreFails: boolean) => {
+    let rPlusOpens = 0;
+    let firstFd = -1;
+    return {
+      ...fs,
+      openSync: (p: fs.PathLike, flags?: fs.OpenMode, mode?: fs.Mode) => {
+        if (String(p).includes('.cadence-')) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+        const fd = fs.openSync(p, flags, mode);
+        if (String(p) === realPath && flags === 'r+') {
+          rPlusOpens += 1;
+          if (rPlusOpens === 1) firstFd = fd;
+        }
+        return fd;
+      },
+      // The descriptor number is reused once closed: only the first r+ session fails.
+      closeSync: (fd: number) => {
+        if (fd === firstFd) firstFd = -2;
+        return fs.closeSync(fd);
+      },
+      writeSync: (fd: number, buf: Buffer, off: number, len: number, pos: number) => {
+        if (fd === firstFd) {
+          if (off === 0 && len > 1) return fs.writeSync(fd, buf, 0, 1, pos);
+          throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+        }
+        if (restoreFails) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+        return fs.writeSync(fd, buf, off, len, pos);
+      },
+    } as unknown as typeof fs;
+  };
+
+  it('a write that fails part way puts the previous bytes back at once and checks them', () => {
+    const p = write('a.md', 'the original text\n', 0o644);
+    const r = readOk(p);
+    const enc = ops.encodeForSave('XYZ new text that is longer\n', r.inspection) as { bytes: Buffer };
+    const b = memoryBackup();
+    const res = ops.saveOverExistingFile({ fs: failingInPlace(r.realPath, false), realPath: r.realPath, expectedHash: r.hash, bytes: enc.bytes, backup: b.fn });
+    expect(res).toMatchObject({ ok: false, error: 'write-failed-restored', restored: true, code: 'ENOSPC', backupId: 'b1', method: 'in-place' });
+    expect(fs.readFileSync(p, 'utf8')).toBe('the original text\n');
+  });
+
+  it('when putting the previous bytes back fails too, it says so (the backup is the way back)', () => {
+    const p = write('a.md', 'the original text\n', 0o644);
+    const r = readOk(p);
+    const enc = ops.encodeForSave('XYZ new text that is longer\n', r.inspection) as { bytes: Buffer };
+    const res = ops.saveOverExistingFile({ fs: failingInPlace(r.realPath, true), realPath: r.realPath, expectedHash: r.hash, bytes: enc.bytes, backup: memoryBackup().fn });
+    expect(res).toMatchObject({ ok: false, error: 'write-failed-partial', restored: false, backupId: 'b1' });
+  });
+
   it('a failed backup stops the in-place write too', () => {
     const p = write('a.md', 'keep\n');
     const { res } = editAndSave(p, 'x', () => ({ ok: false, error: 'nope' }), noCreate('EPERM'));
     expect(res).toMatchObject({ ok: false, error: 'backup-failed' });
     expect(fs.readFileSync(p, 'utf8')).toBe('keep\n');
+  });
+});
+
+describe('leftover temp files', () => {
+  it('removes only this file\'s own temp names older than 10 minutes, nothing else', () => {
+    const p = write('a.md', 'original\n', 0o644);
+    const old = (Date.now() - 20 * 60 * 1000) / 1000;
+    const mk = (name: string, isDir = false) => {
+      const q = path.join(dir, name);
+      if (isDir) fs.mkdirSync(q);
+      else fs.writeFileSync(q, 'leftover');
+      fs.utimesSync(q, old, old);
+      return name;
+    };
+    const stale = mk('.a.md.cadence-0a1b2c3d4e5f.tmp');
+    const fresh = '.a.md.cadence-abcdef.tmp';
+    fs.writeFileSync(path.join(dir, fresh), 'in use');
+    const keep = [
+      fresh,
+      mk('.a.md.cadence-notHEX.tmp'),
+      mk('.b.md.cadence-abcdef.tmp'),
+      mk('a.md.cadence-abcdef.tmp'),
+      mk('.a.md.cadence-abcdef.tmp.bak'),
+      mk('.a.md.cadence-123456.tmp-dir'),
+      mk('.a.md.cadence-fedcba.tmp', true),
+    ];
+    const { res } = editAndSave(p, 'more\n', memoryBackup().fn);
+    expect(res.ok).toBe(true);
+    const names = fs.readdirSync(dir);
+    expect(names).not.toContain(stale);
+    for (const k of keep) expect(names).toContain(k);
+    expect(fs.readFileSync(p, 'utf8')).toBe('original\nmore\n');
   });
 });
 

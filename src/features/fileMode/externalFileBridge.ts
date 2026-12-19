@@ -1,4 +1,5 @@
 import type {
+  ExternalFileBackupKind,
   ExternalFileConflictChoice,
   ExternalFileConflictResult,
   ExternalFileDoc,
@@ -164,6 +165,68 @@ export function onExternalFileQuitCheck(cb: (request: ExternalFileQuitCheck) => 
   return () => off?.();
 }
 
+/** Main stopped waiting for the check `requestId` (no answer in time): the dialog goes, nothing changes. */
+export function onExternalFileQuitCancelled(cb: (requestId: string) => void): () => void {
+  const off = window.cadence?.onExternalFileQuitCancelled?.((event) => {
+    if (isRecord(event) && typeof event.requestId === 'string') cb(event.requestId);
+  });
+  return () => off?.();
+}
+
 export function answerExternalFileQuitCheck(requestId: string, proceed: boolean): void {
   window.cadence?.externalFileQuitAnswer?.({ requestId, proceed });
+}
+
+export type ExternalFileBackupEntry = { backupId: string; createdAt: number; kind: ExternalFileBackupKind };
+export type BackupListOutcome = { ok: true; backups: ExternalFileBackupEntry[] } | { ok: false; error: string };
+export type BackupTextOutcome = { ok: true; backup: ExternalFileBackupEntry; text: string } | { ok: false; error: string };
+export type BackupSaveAsOutcome = { ok: true; name: string } | { ok: false; canceled: boolean; error: string };
+
+function parseBackupEntry(v: unknown): ExternalFileBackupEntry | null {
+  if (!isRecord(v)) return null;
+  const { backupId, createdAt, kind } = v;
+  if (typeof backupId !== 'string' || !backupId || typeof createdAt !== 'number' || !Number.isFinite(createdAt)) return null;
+  if (kind !== 'original' && kind !== 'recovered') return null;
+  return { backupId, createdAt, kind };
+}
+
+/** Backups main took of this file, newest first (main keeps them; the renderer only names them by id). */
+export async function listExternalFileBackups(id: string): Promise<BackupListOutcome> {
+  const api = window.cadence?.listExternalFileBackups;
+  if (!api || !isExternalFileId(id)) return { ok: false, error: UNAVAILABLE };
+  try {
+    const res = await api({ id });
+    if (!res?.ok || !Array.isArray(res.backups)) return { ok: false, error: errorOf(res, 'failed') };
+    const backups = res.backups.map(parseBackupEntry).filter((b): b is ExternalFileBackupEntry => b !== null);
+    return { ok: true, backups };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'failed' };
+  }
+}
+
+/** One backup's text, for viewing (read-only) and copying. */
+export async function readExternalFileBackup(id: string, backupId: string): Promise<BackupTextOutcome> {
+  const api = window.cadence?.readExternalFileBackup;
+  if (!api || !isExternalFileId(id)) return { ok: false, error: UNAVAILABLE };
+  try {
+    const res = await api({ id, backupId });
+    const backup = res?.ok ? parseBackupEntry(res) : null;
+    if (!backup || backup.backupId !== backupId || typeof res.text !== 'string') return { ok: false, error: errorOf(res, 'failed') };
+    return { ok: true, backup, text: res.text };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'failed' };
+  }
+}
+
+/** "Save as new file…" for a backup: main asks where and writes the backup's bytes there. */
+export async function saveExternalFileBackupAs(id: string, backupId: string): Promise<BackupSaveAsOutcome> {
+  const api = window.cadence?.saveExternalFileBackupAs;
+  if (!api || !isExternalFileId(id)) return { ok: false, canceled: false, error: UNAVAILABLE };
+  try {
+    const res = await api({ id, backupId });
+    if (res?.ok === true) return { ok: true, name: typeof res.name === 'string' ? res.name : '' };
+    return { ok: false, canceled: res?.canceled === true, error: errorOf(res, 'failed') };
+  } catch (err) {
+    return { ok: false, canceled: false, error: err instanceof Error ? err.message : 'failed' };
+  }
 }
