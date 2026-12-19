@@ -24,7 +24,7 @@ export function PlanningLayoutMenu({
       }
       title="Board layout: arrange the boxes or reset their sizes and places"
       ariaLabel="Board layout"
-      className="btn btn--ghost planning-matrix__layout-menu"
+      className="btn btn--ghost planning-matrix__action planning-matrix__layout-menu"
       menuClassName="planning-card__move-menu planning-box__menu"
     >
       {(close) => (

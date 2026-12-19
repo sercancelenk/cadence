@@ -17,9 +17,9 @@ import {
   type UniqueIdentifier,
 } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { IcGrip, IcSparkles } from '../../components/icons';
+import { IcGrip, IcHelpCircle, IcSparkles } from '../../components/icons';
 import type { DelegateOption } from '../../lib/ai/delegates';
 import { PATH_SETTINGS } from '../../lib/routes';
 import { PlanningPointerSensor, PlanningTouchSensor } from './planningDragSensors';
@@ -60,6 +60,7 @@ import {
   type PlanningCardHandlers,
 } from './PlanningMatrix';
 import { PlanningLayoutMenu } from './PlanningBoardLayoutMenus';
+import { PlanningHowToDialog } from './PlanningHowToDialog';
 import {
   isPlanningArrowKey,
   planningBoxDragOf,
@@ -169,6 +170,11 @@ export type PlanningMatrixBoardProps = {
   aiNeedsSetup?: boolean;
   /** Signed-in user: the board layout is remembered per user on this device. Empty: not remembered. */
   userId?: string;
+  /**
+   * Shown under the board header and above the boxes (the page's Today focus panel), with a
+   * divider under it, so the page reads: header and actions, focus, then the boxes.
+   */
+  focusPanel?: ReactNode;
 };
 
 export function PlanningMatrixBoard({
@@ -183,6 +189,7 @@ export function PlanningMatrixBoard({
   onClassifyWithAi,
   aiNeedsSetup = false,
   userId = '',
+  focusPanel,
 }: PlanningMatrixBoardProps) {
   const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
   const byQuadrant = useMemo(() => groupPlanningItemsByQuadrant(hubItems), [hubItems]);
@@ -233,6 +240,7 @@ export function PlanningMatrixBoard({
     [],
   );
   const [layoutNote, setLayoutNote] = useState('');
+  const [howToOpen, setHowToOpen] = useState(false);
   /** aria-label of the control to focus once a change has been drawn (boxes may reorder). */
   const focusAfterMove = useRef<string | null>(null);
 
@@ -714,23 +722,30 @@ export function PlanningMatrixBoard({
         </p>
         <div className="planning-matrix__actions">
           {!onClassifyWithAi && aiNeedsSetup ? (
-            <Link to={`${PATH_SETTINGS}#ai`} className="btn btn--ghost planning-matrix__ai" title="Connect an AI provider to sort tasks with AI">
+            <Link
+              to={`${PATH_SETTINGS}#ai`}
+              className="btn btn--ghost planning-matrix__action planning-matrix__ai"
+              title="Connect an AI provider to sort tasks with AI"
+            >
               <IcSparkles size={16} /> Set up AI
             </Link>
           ) : null}
-          <PlanningLayoutMenu
-            current={currentPreset}
-            isDefault={isDefaultPlanningBoardLayout(layout)}
-            onPreset={(preset) => {
-              const title = PLANNING_LAYOUT_PRESETS.find((p) => p.id === preset)?.title ?? preset;
-              commitLayout(planningPresetLayout(preset), `Boxes arranged: ${title}.`, `The boxes are already arranged: ${title}.`);
-            }}
-            onReset={() => commitLayout(defaultPlanningBoardLayout(), 'Board layout reset to the default.', 'The board already has the default layout.')}
-          />
+          {/* Stacked (narrow) boxes ignore the saved layout, so its menu would change nothing there. */}
+          {narrow ? null : (
+            <PlanningLayoutMenu
+              current={currentPreset}
+              isDefault={isDefaultPlanningBoardLayout(layout)}
+              onPreset={(preset) => {
+                const title = PLANNING_LAYOUT_PRESETS.find((p) => p.id === preset)?.title ?? preset;
+                commitLayout(planningPresetLayout(preset), `Boxes arranged: ${title}.`, `The boxes are already arranged: ${title}.`);
+              }}
+              onReset={() => commitLayout(defaultPlanningBoardLayout(), 'Board layout reset to the default.', 'The board already has the default layout.')}
+            />
+          )}
           {onClassifyWithAi ? (
             <button
               type="button"
-              className="btn btn--ghost planning-matrix__ai"
+              className="btn btn--ghost planning-matrix__action planning-matrix__ai"
               onClick={onClassifyWithAi}
               disabled={byQuadrant.unsorted.length === 0}
               title={
@@ -744,8 +759,25 @@ export function PlanningMatrixBoard({
               <IcSparkles size={16} /> Classify with AI
             </button>
           ) : null}
+          {/* Shown at every width: the guide is as useful when the boxes are stacked. */}
+          <button
+            type="button"
+            className="btn btn--ghost planning-matrix__action planning-matrix__howto"
+            onClick={() => setHowToOpen(true)}
+            aria-haspopup="dialog"
+            title="How the Eisenhower matrix and this page work"
+          >
+            <IcHelpCircle size={16} /> How to
+          </button>
         </div>
       </div>
+      {howToOpen ? <PlanningHowToDialog onClose={() => setHowToOpen(false)} /> : null}
+      {focusPanel ? (
+        <>
+          {focusPanel}
+          <hr className="planning-matrix__divider" aria-hidden="true" />
+        </>
+      ) : null}
       <DndContext
         sensors={sensors}
         collisionDetection={collisionDetection}

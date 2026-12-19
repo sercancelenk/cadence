@@ -256,6 +256,8 @@ test('planning: move and resize boxes on the dashboard grid, keyboard too, kept 
   await page.setViewportSize({ width: 1000, height: 1000 });
   await expect(page.locator('.planning-resize')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Move or resize Do first box', exact: true })).toHaveCount(0);
+  // Stacked boxes ignore the layout: the Layout menu is hidden until the window is wide again.
+  await expect(page.getByRole('button', { name: 'Board layout', exact: true })).toHaveCount(0);
   await expect.poll(async () => (await box(doFirst)).width).toBeGreaterThan((await box(page.locator('.planning-dashboard'))).width - 4);
   await page.setViewportSize({ width: 1600, height: 1000 });
   await expect.poll(async () => Math.abs((await box(delegate)).y - (await box(doFirst)).y)).toBeLessThan(2);
@@ -271,4 +273,46 @@ test('planning: move and resize boxes on the dashboard grid, keyboard too, kept 
   await page.getByRole('menuitem', { name: 'Reset layout' }).click();
   await expect.poll(async () => Math.abs((await box(unsorted)).y - (await box(doFirst)).y)).toBeLessThan(2);
   expect((await box(unsorted)).x).toBeGreaterThan((await box(schedule)).x + 100);
+});
+
+test('planning: the How to guide shows its content, scrolls inside on short windows and keeps Got it in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await registerSmokeUser(page);
+  await page.goto(route('/todos'));
+  await completeOnboarding(page);
+  await page.goto(route('/planning'));
+
+  await page.getByRole('button', { name: 'How to', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'How the Eisenhower matrix works' });
+  const body = dialog.locator('.app-modal__body');
+  const gotIt = dialog.getByRole('button', { name: 'Got it', exact: true });
+  const height = async (l: Locator) => (await l.boundingBox())?.height ?? 0;
+  const inViewport = async (l: Locator, viewportHeight: number) => {
+    const b = await l.boundingBox();
+    return b !== null && b.y >= 0 && b.y + b.height <= viewportHeight;
+  };
+
+  // The body used to collapse to a thin strip between the header and the footer.
+  await expect.poll(() => height(body)).toBeGreaterThan(200);
+  await expect(dialog.getByText(/Sort every task by two questions/)).toBeInViewport();
+  await expect(dialog.getByRole('heading', { name: 'Do first', exact: true })).toBeInViewport();
+  expect(await inViewport(gotIt, 800)).toBe(true);
+
+  // Short window: the panel stays inside the viewport, the body scrolls and Got it stays reachable.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await expect.poll(() => height(body)).toBeGreaterThan(150);
+  expect(await inViewport(gotIt, 600)).toBe(true);
+  expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await body.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await expect(dialog.getByRole('heading', { name: 'Using this page', exact: true })).toBeInViewport();
+  expect(await inViewport(gotIt, 600)).toBe(true);
+
+  // Narrow window: the diagram stacks to one column and the first box is still shown.
+  await page.setViewportSize({ width: 480, height: 800 });
+  await body.evaluate((el) => el.scrollTo({ top: 0 }));
+  await expect.poll(() => height(body)).toBeGreaterThan(200);
+  await expect(dialog.getByRole('heading', { name: 'Do first', exact: true })).toBeInViewport();
+
+  await gotIt.click();
+  await expect(dialog).toHaveCount(0);
 });

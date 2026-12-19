@@ -63,11 +63,30 @@
   gap: 20px;
 }
 
+/* Today focus sits a little above the page: a soft two-layer shadow, a faint accent wash at the
+ * top and a hairline highlight on the top edge. Dark surfaces need a deeper shadow to show. No
+ * transition, so nothing to calm down for reduced motion. */
 .planning-focus {
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  --plan-focus-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.28),
+    0 10px 24px -12px rgba(0, 0, 0, 0.55);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
   border-radius: var(--radius);
-  background: var(--panel);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 5%, var(--panel)) 0%,
+    var(--panel) 72%
+  );
   padding: 12px 14px;
+  box-shadow:
+    var(--plan-focus-shadow),
+    inset 0 1px 0 color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+:root[data-theme='light'] .planning-focus {
+  --plan-focus-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 10px 24px -12px rgba(0, 0, 0, 0.16);
 }
 
 .planning-focus__head {
@@ -350,8 +369,39 @@
   margin-left: auto;
 }
 
-.planning-matrix__actions .planning-matrix__ai {
-  margin-top: 0;
+/* Every header action is the same pill: same height, icon and text centred, no stray margins
+ * (the Layout button sits in a menu wrapper, which must not add a line box of its own). */
+.planning-matrix__actions > .planning-card__menu-wrap {
+  display: flex;
+}
+
+.planning-matrix__actions .planning-matrix__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  line-height: 1.25;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.planning-matrix__action svg {
+  flex-shrink: 0;
+}
+
+/* A long, quiet rule between Today focus and the boxes, fading out at both ends. */
+.planning-matrix__divider {
+  width: 100%;
+  height: 1px;
+  margin: 6px 0;
+  border: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--border-strong) 12%,
+    var(--border-strong) 88%,
+    transparent
+  );
 }
 
 .planning-quadrant {
@@ -1023,12 +1073,6 @@
   width: 100%;
 }
 
-.planning-matrix__ai {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-}
 
 /* ---- Board layout: dashboard grid -----------------------------------------
  * Wide windows: 12 columns, 28px row tracks with 12px gaps (a 40px row unit). Every box is
@@ -1044,7 +1088,8 @@
 .planning-dashboard > .planning-quadrant--unsorted .planning-quadrant__list {
   max-height: 420px;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* No overscroll containment: once a box's list reaches its top or bottom, the wheel goes on
+   * to scroll the page, so the page never gets stuck under a box. */
 }
 
 @media (min-width: 1101px) {
@@ -1069,7 +1114,7 @@
     min-height: 0;
     max-height: none;
     overflow-y: auto;
-    overscroll-behavior: contain;
+    /* Scroll chains to the page at the list's ends (see the stacked rule above). */
     /* Room for the right and bottom resize handles, so they never cover the list's scrollbar. */
     margin: 0 8px 8px 0;
   }
@@ -1150,12 +1195,6 @@
   min-width: 210px;
 }
 
-.planning-matrix__layout-menu {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-}
 
 /* A card menu without room above it inside its scrolling list opens downwards. */
 .planning-card__move-menu.planning-card__menu--down,
@@ -1543,4 +1582,186 @@
 .planning-dashboard--arranging {
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* —— "How to" guide (PlanningHowToDialog) —— */
+
+/* The panel sizes to its content (no 480px floor) up to the viewport cap. The shared flex body uses
+   `flex: 1 1 0`, which only works when the panel has a min-height to fill: with `min-height: 0` an
+   auto-height column panel adds the body in at its 0 basis, so the body collapsed to its padding.
+   An `auto` basis counts the guide's real height, and `min-height: 0` (from the shared rule) still
+   lets it shrink and scroll inside once the panel reaches max-height, keeping the footer in view. */
+.planning-howto-dialog.app-modal--flex {
+  min-height: 0;
+  max-height: min(760px, 92vh);
+}
+
+.planning-howto-dialog.app-modal--flex .app-modal__body {
+  flex: 1 1 auto;
+}
+
+.planning-howto {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.planning-howto p {
+  margin: 0;
+}
+
+.planning-howto__intro {
+  color: var(--text);
+}
+
+/* The 2×2 diagram: urgency across, importance down, like the board's own boxes. */
+.planning-howto__matrix {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    '. urgent not-urgent'
+    'important do schedule'
+    'not-important delegate eliminate';
+  gap: 8px;
+}
+
+.planning-howto__axis {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-align: center;
+  align-self: center;
+}
+
+.planning-howto__axis--urgent {
+  grid-area: urgent;
+}
+
+.planning-howto__axis--not-urgent {
+  grid-area: not-urgent;
+}
+
+.planning-howto__axis--important,
+.planning-howto__axis--not-important {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  justify-self: center;
+}
+
+.planning-howto__axis--important {
+  grid-area: important;
+}
+
+.planning-howto__axis--not-important {
+  grid-area: not-important;
+}
+
+.planning-howto__cell {
+  --plan-q-accent: var(--border);
+  min-width: 0;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--plan-q-accent) 34%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--plan-q-accent) 10%, var(--modal-surface));
+  box-shadow: inset 4px 0 0 var(--plan-q-accent);
+}
+
+.planning-howto__cell--do {
+  --plan-q-accent: var(--plan-do);
+  grid-area: do;
+}
+
+.planning-howto__cell--schedule {
+  --plan-q-accent: var(--plan-schedule);
+  grid-area: schedule;
+}
+
+.planning-howto__cell--delegate {
+  --plan-q-accent: var(--plan-delegate);
+  grid-area: delegate;
+}
+
+.planning-howto__cell--eliminate {
+  --plan-q-accent: var(--plan-eliminate);
+  grid-area: eliminate;
+}
+
+.planning-howto__cell-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--plan-q-accent) 78%, var(--text));
+}
+
+.planning-howto__cell-tag {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.planning-howto .planning-howto__cell-text {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.planning-howto__unsorted {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text);
+}
+
+.planning-howto__dot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border: 1px dashed var(--plan-unsorted);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--plan-unsorted) 20%, transparent);
+}
+
+.planning-howto__heading {
+  margin: 4px 0 6px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.planning-howto__tips {
+  margin: 0;
+  padding-left: 1.15em;
+  color: var(--text);
+}
+
+.planning-howto__tips li + li {
+  margin-top: 4px;
+}
+
+.planning-howto kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* Narrow windows: one column; each box's own line ("Important and urgent") carries the axes. */
+@media (max-width: 600px) {
+  .planning-howto__matrix {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'do' 'schedule' 'delegate' 'eliminate';
+  }
+
+  .planning-howto__axis {
+    display: none;
+  }
 }

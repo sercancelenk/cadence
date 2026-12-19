@@ -342,13 +342,14 @@ describe('Planning board layout: narrow windows', () => {
     expect(screen.queryByRole('button', { name: /Move or resize/ })).toBeNull();
     expect(document.querySelector('.planning-resize')).toBeNull();
     expect(document.querySelector('.planning-quadrant__head--draggable')).toBeNull();
-    // The Layout menu still works on the saved (wide) layout.
-    expect(screen.getByRole('button', { name: 'Board layout' })).toBeTruthy();
+    // Stacked boxes ignore the layout, so its menu is not drawn (nor focusable) here.
+    expect(screen.queryByRole('button', { name: 'Board layout' })).toBeNull();
     expect(storedBoxes()).toEqual(saved.boxes);
 
-    // Wide again: the saved sizes are used, and the grip is back.
+    // Wide again: the saved sizes are used, and the grip and the Layout menu are back.
     setNarrow(false);
     expect(grip('Unsorted')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Board layout' })).toBeTruthy();
     expect(placement('unsorted')).toEqual(['1 / span 8', '1 / span 9']);
   });
 
