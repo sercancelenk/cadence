@@ -12,10 +12,10 @@
  * `richTextTable.ts`, `richTextCodeBlock.ts`, `richText.ts`) are unchanged since that release, so these are
  * the documents that release wrote and read.
  *
- * A failing case means the upgrade changes what users see or save. Do not regenerate the corpus to make it
- * pass; find out why the output changed. Regenerate (`CADENCE_WRITE_ROUNDTRIP_CORPUS=1 npx vitest run
- * src/lib/richTextRoundTrip.golden.test.ts`) only to add new cases, and only on the dependency versions
- * listed in `generatedWith`.
+ * A failing case means the upgrade changes what users see or save. Do not edit the corpus to make it pass;
+ * find out why the output changed. `CADENCE_WRITE_ROUNDTRIP_CORPUS=1 npx vitest run
+ * src/lib/richTextRoundTrip.golden.test.ts` only appends cases whose name is not in the corpus yet (for example
+ * a new compat fixture body); existing cases are never rewritten.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -212,22 +212,41 @@ const VERSIONED_PACKAGES = [
   'zeed-dom',
 ];
 
-if (WRITE_CORPUS) {
+/** Appends cases that are not in the corpus yet; a case already frozen is never regenerated. */
+function writeMissingCases(): void {
+  const existing: Corpus | null = existsSync(CORPUS_PATH)
+    ? (JSON.parse(readFileSync(CORPUS_PATH, 'utf8')) as Corpus)
+    : null;
+  const versions = Object.fromEntries(VERSIONED_PACKAGES.map((p) => [p, installedVersion(p)]));
+  const markdownCases = [...(existing?.markdownCases ?? [])];
+  const frozenMarkdown = new Set(markdownCases.map((c) => c.markdown));
+  let fixtureIndex = markdownCases.filter((c) => c.name.startsWith('compat-fixture-body-')).length;
+  for (const body of compatFixtureLegacyBodies()) {
+    if (frozenMarkdown.has(body)) continue;
+    fixtureIndex += 1;
+    markdownCases.push(buildMarkdownCase(`compat-fixture-body-${fixtureIndex}`, body));
+  }
+  for (const source of MARKDOWN_SOURCES) {
+    if (markdownCases.some((c) => c.name === source.name)) continue;
+    markdownCases.push(buildMarkdownCase(source.name, source.markdown));
+  }
+  const proseMirrorCases = [...(existing?.proseMirrorCases ?? [])];
+  for (const source of proseMirrorSources()) {
+    if (proseMirrorCases.some((c) => c.name === source.name)) continue;
+    // A stored prosemirror body is what the editor wrote, so the source goes through the editor once.
+    proseMirrorCases.push(buildProseMirrorCase(source.name, openAndSave(serializeRichDoc(source.doc), 'prosemirror')));
+  }
   const corpus: Corpus = {
     _comment:
-      'Frozen by src/lib/richTextRoundTrip.golden.test.ts. Stored note bodies and what opening, saving, exporting and re-importing them produced on the generatedWith versions. Never edit or regenerate to make a failing case pass.',
-    generatedWith: Object.fromEntries(VERSIONED_PACKAGES.map((p) => [p, installedVersion(p)])),
-    markdownCases: [
-      ...compatFixtureLegacyBodies().map((body, i) => buildMarkdownCase(`compat-fixture-body-${i + 1}`, body)),
-      ...MARKDOWN_SOURCES.map((s) => buildMarkdownCase(s.name, s.markdown)),
-    ],
-    // A stored prosemirror body is what the editor wrote, so the source goes through the editor once.
-    proseMirrorCases: proseMirrorSources().map((s) =>
-      buildProseMirrorCase(s.name, openAndSave(serializeRichDoc(s.doc), 'prosemirror')),
-    ),
+      'Frozen by src/lib/richTextRoundTrip.golden.test.ts. Stored note bodies and what opening, saving, exporting and re-importing them produced on the generatedWith versions. Never edit a case to make it pass.',
+    generatedWith: existing?.generatedWith ?? versions,
+    markdownCases,
+    proseMirrorCases,
   };
   writeFileSync(CORPUS_PATH, `${JSON.stringify(corpus, null, 2)}\n`);
 }
+
+if (WRITE_CORPUS) writeMissingCases();
 
 const corpus = JSON.parse(readFileSync(CORPUS_PATH, 'utf8')) as Corpus;
 

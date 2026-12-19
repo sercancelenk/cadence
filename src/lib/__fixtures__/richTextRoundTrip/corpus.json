@@ -1,5 +1,5 @@
 {
-  "_comment": "Frozen by src/lib/richTextRoundTrip.golden.test.ts. Stored note bodies and what opening, saving, exporting and re-importing them produced on the generatedWith versions. Never edit or regenerate to make a failing case pass.",
+  "_comment": "Frozen by src/lib/richTextRoundTrip.golden.test.ts. Stored note bodies and what opening, saving, exporting and re-importing them produced on the generatedWith versions. Never edit a case to make it pass.",
   "generatedWith": {
     "@tiptap/core": "2.27.2",
     "@tiptap/html": "2.27.2",
