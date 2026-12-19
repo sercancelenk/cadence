@@ -12,6 +12,18 @@ rather than per build number.
 
 ## Unreleased
 
+### Planning board
+
+- **Drag and drop rebuilt.** Cards move between boxes and keep the order you give them inside each box. A card can be dragged from anywhere on it (5px before a drag starts, so its buttons still click; long press on touch). Keyboard: 1–4 and 0 move a focused card, the grip moves it with the arrow keys.
+- **Add from to-dos.** Select all, Shift to select a range, a filter that keeps hidden selections, and a target box.
+- **Edit in place.** Double-click a title to rename it, or open the edit dialog. Clearing the due date or priority there now clears it. The dialog asks before discarding unsaved changes and only writes the fields you changed.
+- **Undo** after moving, clearing or removing tasks. Per-box **Clear**, **Delegate** assignment (no duplicate task for the same person), and a foldable **Eliminate** box.
+- **Unsorted cards** have one select box (the same as *Select all*); a task is marked done from its status menu there.
+- **Free layout.** Each box can be moved by its header and resized from its edges on a 12-column grid; the Layout menu has *Classic*, *2 per row*, *3 per row* and *Reset*. Saved per user on this device (`cadence.planning.boardLayout.v2:<userId>` in local storage). Windows 1100px or narrower stack the boxes.
+- **Today focus** is a single row of compact cards (title, status you can change, box, star) that scrolls sideways with arrows, the mouse wheel or the keyboard.
+- **Data format:** to-dos get an optional `planOrder` number for the order inside a Planning box. It is additive: older releases (back to 2026.10.82, checked with `npm run compat:downgrade:all`) keep it untouched; a missing or invalid value falls back to the previous order. No migration needed.
+- New dependency: `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities` (MIT).
+
 ### Release process
 
 - **Beta channel.** *Actions → Release* now asks for a channel. **beta** (the default) publishes a GitHub *pre-release* (version `YYYY.M.<run>-beta.1`, update files `beta-mac.yml` / `beta.yml`) that only installs which are themselves a beta are offered; stable installs never see it, and a beta install moves on to the next stable release automatically. **stable** publishes a normal release as before. Settings → About shows a beta build as e.g. "October 2026 (beta)". See `docs/RELEASING.md`.
