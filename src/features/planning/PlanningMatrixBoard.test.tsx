@@ -75,6 +75,13 @@ describe('PlanningMatrixBoard AI entry', () => {
     expect(link.getAttribute('href')).toBe('/settings#ai');
     expect(screen.queryByRole('button', { name: /Classify with AI/ })).toBeNull();
   });
+
+  it('keeps the header actions (Set up AI, Layout) together in one group', () => {
+    board([item('a')], undefined, true);
+    const actions = screen.getByRole('link', { name: /Set up AI/ }).parentElement as HTMLElement;
+    expect(actions.className).toBe('planning-matrix__actions');
+    expect(within(actions).getByRole('button', { name: 'Board layout' })).toBeTruthy();
+  });
 });
 
 describe('PlanningMatrixBoard interactions', () => {

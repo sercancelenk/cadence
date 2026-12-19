@@ -712,37 +712,39 @@ export function PlanningMatrixBoard({
           {hubItems.length}/{PLANNING_HUB_MAX_ITEMS} in hub · drag a card to sort or move · drag a box by its header to move it, by
           its edge to resize it · keys 1–4 on a card · today focus up to {PLANNING_FOCUS_MAX}
         </p>
-        {!onClassifyWithAi && aiNeedsSetup ? (
-          <Link to={`${PATH_SETTINGS}#ai`} className="btn btn--ghost planning-matrix__ai" title="Connect an AI provider to sort tasks with AI">
-            <IcSparkles size={16} /> Set up AI
-          </Link>
-        ) : null}
-        <PlanningLayoutMenu
-          current={currentPreset}
-          isDefault={isDefaultPlanningBoardLayout(layout)}
-          onPreset={(preset) => {
-            const title = PLANNING_LAYOUT_PRESETS.find((p) => p.id === preset)?.title ?? preset;
-            commitLayout(planningPresetLayout(preset), `Boxes arranged: ${title}.`, `The boxes are already arranged: ${title}.`);
-          }}
-          onReset={() => commitLayout(defaultPlanningBoardLayout(), 'Board layout reset to the default.', 'The board already has the default layout.')}
-        />
-        {onClassifyWithAi ? (
-          <button
-            type="button"
-            className="btn btn--ghost planning-matrix__ai"
-            onClick={onClassifyWithAi}
-            disabled={byQuadrant.unsorted.length === 0}
-            title={
-              hubItems.length === 0
-                ? 'Add tasks to the hub first, then AI can sort them'
-                : byQuadrant.unsorted.length === 0
-                  ? 'Every task is already sorted'
-                  : 'Let AI suggest importance and urgency for the unsorted tasks'
-            }
-          >
-            <IcSparkles size={16} /> Classify with AI
-          </button>
-        ) : null}
+        <div className="planning-matrix__actions">
+          {!onClassifyWithAi && aiNeedsSetup ? (
+            <Link to={`${PATH_SETTINGS}#ai`} className="btn btn--ghost planning-matrix__ai" title="Connect an AI provider to sort tasks with AI">
+              <IcSparkles size={16} /> Set up AI
+            </Link>
+          ) : null}
+          <PlanningLayoutMenu
+            current={currentPreset}
+            isDefault={isDefaultPlanningBoardLayout(layout)}
+            onPreset={(preset) => {
+              const title = PLANNING_LAYOUT_PRESETS.find((p) => p.id === preset)?.title ?? preset;
+              commitLayout(planningPresetLayout(preset), `Boxes arranged: ${title}.`, `The boxes are already arranged: ${title}.`);
+            }}
+            onReset={() => commitLayout(defaultPlanningBoardLayout(), 'Board layout reset to the default.', 'The board already has the default layout.')}
+          />
+          {onClassifyWithAi ? (
+            <button
+              type="button"
+              className="btn btn--ghost planning-matrix__ai"
+              onClick={onClassifyWithAi}
+              disabled={byQuadrant.unsorted.length === 0}
+              title={
+                hubItems.length === 0
+                  ? 'Add tasks to the hub first, then AI can sort them'
+                  : byQuadrant.unsorted.length === 0
+                    ? 'Every task is already sorted'
+                    : 'Let AI suggest importance and urgency for the unsorted tasks'
+              }
+            >
+              <IcSparkles size={16} /> Classify with AI
+            </button>
+          ) : null}
+        </div>
       </div>
       <DndContext
         sensors={sensors}
