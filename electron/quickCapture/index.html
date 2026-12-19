@@ -17,6 +17,14 @@
       </div>
       <label class="capture__label" for="text">Quick capture text</label>
       <textarea id="text" class="capture__text" maxlength="20000" placeholder="Write a note…" autofocus></textarea>
+      <p id="notice" class="capture__notice" hidden>
+        Notes are encrypted. This note will be added unlocked; you can lock it from the Notes page.
+      </p>
+      <div id="discard" class="capture__confirm" role="alertdialog" aria-labelledby="discard-text" hidden>
+        <p id="discard-text" class="capture__confirm-text">Discard this note?</p>
+        <button type="button" id="discard-keep" class="capture__button">Keep</button>
+        <button type="button" id="discard-yes" class="capture__button capture__button--danger">Discard</button>
+      </div>
       <div class="capture__footer">
         <p id="error" class="capture__error" role="alert" hidden></p>
         <p id="hint" class="capture__hint"></p>

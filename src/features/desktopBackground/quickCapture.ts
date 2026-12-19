@@ -34,9 +34,55 @@ export function parseQuickCaptureRequest(raw: unknown): QuickCaptureCreateReques
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.requestId !== 'string' || !r.requestId || r.requestId.length > 200) return null;
+  if (typeof r.captureId !== 'string' || !r.captureId || r.captureId.length > 200) return null;
   if (r.mode !== 'note' && r.mode !== 'task') return null;
   if (typeof r.text !== 'string' || r.text.length > QUICK_CAPTURE_TEXT_MAX) return null;
-  return { requestId: r.requestId, mode: r.mode, text: r.text };
+  return { requestId: r.requestId, captureId: r.captureId, mode: r.mode, text: r.text };
+}
+
+/** How many created capture ids are remembered; a retry comes within seconds, so a short memory is enough. */
+export const HANDLED_CAPTURE_IDS_MAX = 200;
+
+export type CaptureLedger = {
+  /**
+   * Runs `create` for a capture id at most once with success: a repeat of an id already created answers
+   * ok without creating, and a repeat while the first is still running waits for and shares its outcome.
+   * A failed attempt is forgotten, so its retry creates.
+   */
+  run: (captureId: string, create: () => Promise<QuickCaptureOutcome>) => Promise<QuickCaptureOutcome>;
+};
+
+/**
+ * In-memory record of the capture ids this window created. Main may give up waiting on an attempt that
+ * was in fact created (a slow answer, a reload) and the quick capture window then retries with the same
+ * id. Kept per signed-in account by its owner (the bridge mounts once per account) and never stored.
+ */
+export function createCaptureLedger(max = HANDLED_CAPTURE_IDS_MAX): CaptureLedger {
+  const created = new Set<string>();
+  const running = new Map<string, Promise<QuickCaptureOutcome>>();
+  return {
+    run(captureId, create) {
+      if (created.has(captureId)) return Promise.resolve({ ok: true });
+      const inFlight = running.get(captureId);
+      if (inFlight) return inFlight;
+      const attempt = (async (): Promise<QuickCaptureOutcome> => {
+        try {
+          const outcome = await create();
+          if (outcome.ok) {
+            created.add(captureId);
+            if (created.size > max) created.delete(created.values().next().value as string);
+          }
+          return outcome;
+        } catch {
+          return { ok: false, error: 'failed' };
+        } finally {
+          running.delete(captureId);
+        }
+      })();
+      running.set(captureId, attempt);
+      return attempt;
+    },
+  };
 }
 
 /** The request id to answer, even when the rest of the request is malformed. */

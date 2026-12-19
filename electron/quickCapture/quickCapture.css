@@ -126,3 +126,33 @@ body {
   opacity: 0.6;
   cursor: default;
 }
+
+.capture__confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.capture__confirm[hidden] {
+  display: none;
+}
+
+.capture__confirm-text {
+  flex: 1;
+  margin: 0;
+}
+
+.capture__button--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.capture__notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.capture__notice[hidden] {
+  display: none;
+}

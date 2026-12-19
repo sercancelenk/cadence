@@ -64,6 +64,9 @@ type BackgroundModule = {
   applyInitialDock: (show: boolean) => void;
   attachWindowCloseHandler: (win: FakeWindow) => void;
   markQuitting: () => void;
+  isQuittingNow: () => boolean;
+  cancelQuitting: () => void;
+  revealDockThen: (then: () => void) => void;
   isActive: () => boolean;
   destroyTray: () => void;
   getBackgroundStatus: () => Record<string, unknown>;
@@ -75,6 +78,9 @@ type BackgroundModule = {
 
 let userDataDir: string;
 let dockVisible: boolean;
+/** When set, app.dock.show() resolves only when the test calls it. */
+let holdDockShow: (() => void) | null;
+let dockShowHeld: boolean;
 let loginItem: { wasOpenedAtLogin: boolean; status: string; openAtLogin: boolean };
 const setLoginCalls: unknown[] = [];
 const autoUpdater = new EventEmitter();
@@ -93,6 +99,14 @@ function fakeElectron() {
           dockVisible = false;
         },
         show: () => {
+          if (dockShowHeld) {
+            return new Promise<void>((resolve) => {
+              holdDockShow = () => {
+                dockVisible = true;
+                resolve();
+              };
+            });
+          }
           dockVisible = true;
           return Promise.resolve();
         },
@@ -139,6 +153,8 @@ const prefsFile = () => path.join(userDataDir, 'reminder-background.json');
 beforeEach(() => {
   userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-bg-'));
   dockVisible = true;
+  dockShowHeld = false;
+  holdDockShow = null;
   loginItem = { wasOpenedAtLogin: false, status: 'enabled', openAtLogin: false };
   setLoginCalls.length = 0;
   FakeTray.instances = [];
@@ -212,16 +228,89 @@ describe('background on macOS', () => {
     expect(win2.close()).toBe(true);
   });
 
-  it('menu bar only: the Dock icon follows the window', () => {
+  it('menu bar only: closing to the menu bar hides the Dock icon; window show/hide events do not move it', () => {
     fs.writeFileSync(prefsFile(), JSON.stringify({ dockMode: 'menuBarOnly' }));
     const bg = load('darwin');
     bg.initBackground(makeHandlers());
     const win = new FakeWindow();
     bg.attachWindowCloseHandler(win);
+    // A minimize (or any other hide) is not ours: the Dock stays.
+    win.hide();
+    expect(dockVisible).toBe(true);
+    win.show();
     win.close();
     expect(dockVisible).toBe(false);
+    // Showing the window by some other route does not bring the Dock back either; revealDockThen does.
     win.show();
+    expect(dockVisible).toBe(false);
+  });
+
+  it('menu bar only: the main window closing for good hides the Dock icon', () => {
+    fs.writeFileSync(prefsFile(), JSON.stringify({ dockMode: 'menuBarOnly', keepRunningOnClose: false }));
+    const bg = load('darwin');
+    bg.initBackground(makeHandlers());
+    const win = new FakeWindow();
+    bg.attachWindowCloseHandler(win);
+    expect(win.close()).toBe(true);
+    expect(dockVisible).toBe(false);
+  });
+
+  it('Dock and menu bar: closing to the menu bar keeps the Dock icon', () => {
+    const bg = load('darwin');
+    bg.initBackground(makeHandlers());
+    const win = new FakeWindow();
+    bg.attachWindowCloseHandler(win);
+    win.close();
+    expect(win.visible).toBe(false);
     expect(dockVisible).toBe(true);
+  });
+
+  it('revealDockThen shows the window only after app.dock.show() resolves', async () => {
+    const bg = load('darwin');
+    bg.initBackground(makeHandlers());
+    dockVisible = false;
+    dockShowHeld = true;
+    const then = vi.fn();
+    bg.revealDockThen(then);
+    await Promise.resolve();
+    expect(then).not.toHaveBeenCalled();
+    holdDockShow!();
+    await vi.waitFor(() => expect(then).toHaveBeenCalledTimes(1));
+    expect(dockVisible).toBe(true);
+
+    // Already visible: at once.
+    const now = vi.fn();
+    bg.revealDockThen(now);
+    expect(now).toHaveBeenCalledTimes(1);
+  });
+
+  it('a cancelled quit restores hide-on-close and recreates the menu bar icon', () => {
+    const bg = load('darwin');
+    bg.initBackground(makeHandlers());
+    const win = new FakeWindow();
+    bg.attachWindowCloseHandler(win);
+    bg.markQuitting();
+    bg.destroyTray();
+    expect(bg.isQuittingNow()).toBe(true);
+    expect(bg.getSettings()).toMatchObject({ trayActive: false });
+
+    bg.cancelQuitting();
+    expect(bg.isQuittingNow()).toBe(false);
+    expect(FakeTray.instances).toHaveLength(2);
+    expect(FakeTray.instances[1].destroyed).toBe(false);
+    expect(bg.getSettings()).toMatchObject({ trayActive: true });
+    expect(win.close()).toBe(false); // hides again instead of closing
+    expect(win.destroyed).toBe(false);
+  });
+
+  it('a cancelled quit in Dock-only mode creates no menu bar icon', () => {
+    fs.writeFileSync(prefsFile(), JSON.stringify({ dockMode: 'dockOnly' }));
+    const bg = load('darwin');
+    bg.initBackground(makeHandlers());
+    bg.markQuitting();
+    bg.cancelQuitting();
+    expect(FakeTray.instances).toHaveLength(0);
+    expect(bg.isQuittingNow()).toBe(false);
   });
 
   it('starts hidden only when opened at login with the menu bar icon in place', () => {
@@ -284,6 +373,19 @@ describe('background on Linux (unchanged behaviour)', () => {
     expect(tray.popped).toEqual([]);
     expect(bg.isActive()).toBe(true);
     expect(setLoginCalls).toEqual([{ openAtLogin: false, openAsHidden: false }]);
+  });
+
+  it('a cancelled quit brings the tray back', () => {
+    const bg = load('linux');
+    bg.initBackground(makeHandlers());
+    bg.markQuitting();
+    bg.destroyTray();
+    expect(bg.isActive()).toBe(false);
+    bg.cancelQuitting();
+    expect(bg.isActive()).toBe(true);
+    const then = vi.fn();
+    bg.revealDockThen(then);
+    expect(then).toHaveBeenCalledTimes(1);
   });
 
   it('hides to tray on close unless hideToTrayOnClose is false or quitting', () => {

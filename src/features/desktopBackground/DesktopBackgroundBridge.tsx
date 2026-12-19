@@ -7,9 +7,11 @@ import type { TrayFocusItem } from '../../vite-env';
 import { buildTrayFocusSummary, trayFocusSummaryKey } from './trayFocusSummary';
 import {
   applyQuickCapture,
+  createCaptureLedger,
   parseQuickCaptureRequest,
   quickCaptureRequestId,
   type QuickCaptureError,
+  type QuickCaptureOutcome,
 } from './quickCapture';
 
 export const TRAY_FOCUS_DEBOUNCE_MS = 500;
@@ -52,17 +54,40 @@ export function useTrayFocusSummarySync(active: boolean, items: TrayFocusItem[])
 }
 
 const selectTodoItems = (d: AppData) => d.todoItems;
+const selectHasNotesLock = (d: AppData) => !!d.notesLock;
+
+/**
+ * Tells main whether this account's notes are encrypted, so the quick capture window can say a new note
+ * is added unlocked (as Quick add does). A yes/no only; false when inactive and on unmount.
+ */
+export function useQuickCaptureNotesEncryptedSync(active: boolean, encrypted: boolean): void {
+  useEffect(() => {
+    window.cadence?.setQuickCaptureNotesEncrypted?.(active && encrypted);
+  }, [active, encrypted]);
+  useEffect(
+    () => () => {
+      window.cadence?.setQuickCaptureNotesEncrypted?.(false);
+    },
+    [],
+  );
+}
 
 /**
  * Answers quick capture requests from main. It listens only while the app is unlocked and the
  * workspace has loaded: the preload tells main whether this window listens, so main can hold a
  * request (or refuse it) instead of sending it to a window that cannot create anything. A request
  * that still lands at a bad moment is refused, never half-applied.
+ *
+ * A capture id already created here is answered ok without creating it again (main may have given up
+ * waiting and the quick capture window retries the same text). The ledger lives as long as this hook,
+ * which mounts once per signed-in account (App.tsx keys AppDataProvider by user id), and survives a lock.
  */
 function useQuickCaptureBridge(phaseOpen: boolean, ready: boolean): void {
   const { addNote, patchNote, addTodoItem, getLatestSnapshot, isPersistBlocked } = useAppDataActions();
   const state = useRef({ phaseOpen, ready, addNote, patchNote, addTodoItem, getLatestSnapshot, isPersistBlocked });
   state.current = { phaseOpen, ready, addNote, patchNote, addTodoItem, getLatestSnapshot, isPersistBlocked };
+  const ledger = useRef<ReturnType<typeof createCaptureLedger> | null>(null);
+  if (!ledger.current) ledger.current = createCaptureLedger();
 
   const canCreate = phaseOpen && ready;
 
@@ -76,28 +101,21 @@ function useQuickCaptureBridge(phaseOpen: boolean, ready: boolean): void {
       window.cadence?.quickCaptureResult?.(error ? { requestId, ok, error } : { requestId, ok });
     };
 
-    const handle = async (raw: unknown) => {
-      const request = parseQuickCaptureRequest(raw);
-      if (!request) {
-        const id = quickCaptureRequestId(raw);
-        if (id) reply(id, false, 'invalid');
-        return;
-      }
-      if (!state.current.phaseOpen) return reply(request.requestId, false, 'locked');
-      if (!state.current.ready) return reply(request.requestId, false, 'not-ready');
+    const create = async (request: NonNullable<ReturnType<typeof parseQuickCaptureRequest>>): Promise<QuickCaptureOutcome> => {
+      if (!state.current.phaseOpen) return { ok: false, error: 'locked' };
+      if (!state.current.ready) return { ok: false, error: 'not-ready' };
       let toBodyFields;
       try {
         ({ plainTextToBodyFields: toBodyFields } = await import('./quickCaptureBody'));
       } catch {
-        return reply(request.requestId, false, 'failed');
+        return { ok: false, error: 'failed' };
       }
       // The app may have locked, or this account signed out, while the module loaded.
       const s = state.current;
-      if (!s.phaseOpen) return reply(request.requestId, false, 'locked');
-      if (!alive || !s.ready) return reply(request.requestId, false, 'not-ready');
-      let outcome;
+      if (!s.phaseOpen) return { ok: false, error: 'locked' };
+      if (!alive || !s.ready) return { ok: false, error: 'not-ready' };
       try {
-        outcome = applyQuickCapture(request, {
+        return applyQuickCapture(request, {
           addNote: () => s.addNote(),
           patchNote: (id, patch) => s.patchNote(id, patch),
           addTodoItem: (groupId, title, extras) => s.addTodoItem(groupId, title, extras),
@@ -107,8 +125,18 @@ function useQuickCaptureBridge(phaseOpen: boolean, ready: boolean): void {
           toBodyFields,
         });
       } catch {
-        return reply(request.requestId, false, 'failed');
+        return { ok: false, error: 'failed' };
       }
+    };
+
+    const handle = async (raw: unknown) => {
+      const request = parseQuickCaptureRequest(raw);
+      if (!request) {
+        const id = quickCaptureRequestId(raw);
+        if (id) reply(id, false, 'invalid');
+        return;
+      }
+      const outcome = await ledger.current!.run(request.captureId, () => create(request));
       if (outcome.ok) reply(request.requestId, true);
       else reply(request.requestId, false, outcome.error);
     };
@@ -131,10 +159,12 @@ export function DesktopBackgroundBridge() {
   const { phase } = useSession();
   const { ready } = usePersistStatus();
   const todoItems = useAppDataSelector(selectTodoItems);
+  const hasNotesLock = useAppDataSelector(selectHasNotesLock) === true;
   const focusItems = useMemo(() => buildTrayFocusSummary(todoItems), [todoItems]);
   const open = phase === 'open';
 
   useTrayFocusSummarySync(open && ready, focusItems);
   useQuickCaptureBridge(open, ready);
+  useQuickCaptureNotesEncryptedSync(open && ready, hasNotesLock);
   return null;
 }

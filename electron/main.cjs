@@ -76,6 +76,9 @@ const {
   applyInitialDock,
   attachWindowCloseHandler,
   markQuitting,
+  isQuittingNow: isBackgroundQuitting,
+  cancelQuitting: cancelBackgroundQuitting,
+  revealDockThen,
   isActive: isLinuxBackgroundActive,
   destroyTray,
   getBackgroundStatus,
@@ -437,8 +440,12 @@ const lockGate = createLockGate({
   readPinEnabled: () => fs.existsSync(authPath()),
 });
 const trayFocusSummary = createFocusSummaryStore(lockGate);
+/** Whether the signed-in account's notes are encrypted (reported by the main renderer), for a quick capture hint. */
+let quickCaptureNotesEncrypted = false;
 const captureRelay = createCaptureRelay({
   newId: () => crypto.randomUUID(),
+  // A capture belongs to the account signed in at submit; a switch before it is sent or answered refuses it.
+  currentAccount: () => readSessionUserId(),
   timeoutMs: 10_000,
   send: (payload) => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return false;
@@ -449,6 +456,7 @@ const captureRelay = createCaptureRelay({
 lockGate.subscribe((state) => {
   if (state.contentAllowed) return;
   trayFocusSummary.clear();
+  quickCaptureNotesEncrypted = false;
   captureRelay.failAll('locked');
 });
 
@@ -456,21 +464,27 @@ function isMainWindowSender(sender) {
   return !!mainWindow && !mainWindow.isDestroyed() && sender === mainWindow.webContents;
 }
 
+/** In "menu bar only" mode the Dock icon comes back first; the window is shown once it is there. */
 function showMainWindow() {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-  } else {
-    createWindow();
-  }
+  revealDockThen(() => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    } else {
+      createWindow();
+    }
+  });
 }
 
 /** Opens a renderer route from the menu bar. A window created here picks the path up on its first load. */
 function openPathInMainWindow(routePath) {
   if (!mainWindow || mainWindow.isDestroyed()) {
     pendingDeepLinkPath = routePath;
-    createWindow();
+    revealDockThen(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+      else flushPendingDeepLink();
+    });
     return;
   }
   deliverDeepLinkPath(routePath);
@@ -485,6 +499,8 @@ const quickCapture = createQuickCaptureController({
   gate: lockGate,
   relay: captureRelay,
   ensureMainRenderer: ensureMainRendererForCapture,
+  isQuitting: () => appQuittingConfirmed || isBackgroundQuitting(),
+  getHints: () => ({ notesEncrypted: quickCaptureNotesEncrypted }),
 });
 
 function getTrayMenuState() {
@@ -537,14 +553,22 @@ function requestQuitFromBackground() {
 function deliverDeepLinkPath(path) {
   if (!path || typeof path !== 'string') return;
   if (mainWindow && !mainWindow.isDestroyed()) {
+    // Sent now (the renderer is there either way); the window comes forward once the Dock icon is back.
     try {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
       mainWindow.webContents.send('app:deepLink', { path });
     } catch {
       /* ignore */
     }
+    revealDockThen(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      try {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      } catch {
+        /* ignore */
+      }
+    });
     return;
   }
   pendingDeepLinkPath = path;
@@ -2658,7 +2682,20 @@ function createWindow(options = {}) {
   // also say again that it listens for quick capture.
   mainWindow.webContents.on('did-navigate', () => {
     captureRelay.setReady(false);
+    // The old document may have created what it was sent before it went away: never resend, never claim.
+    captureRelay.failSent();
     lockGate.onSessionOrRendererReset();
+  });
+
+  // A page's beforeunload (an unsaved Profile or sketch draft) kept the window open while quitting. Electron
+  // then cancels the quit (app.quit docs). Not calling preventDefault keeps the page and its draft. Undo our
+  // own quit state too, or the app would stay running with no window, no menu bar icon and (in "menu bar
+  // only") no Dock icon, and every later Quit would be ignored by `before-quit`.
+  mainWindow.webContents.on('will-prevent-unload', () => {
+    if (!appQuittingConfirmed && !isBackgroundQuitting()) return; // a reload: Electron keeps the page
+    console.warn(LOG_TAG, 'quit cancelled: the page has unsaved changes');
+    cancelAppQuit();
+    showMainWindow();
   });
 
   // Native fullscreen hides the traffic lights, so the renderer drops the space it reserves for them.
@@ -3107,6 +3144,18 @@ function finishAppQuit() {
   // renderer's synchronous flush has already written the authoritative bytes.
   persistBridge?.dispose();
   app.quit();
+}
+
+/** Undo `finishAppQuit` / `markQuitting` after a cancelled quit, so the app keeps working in the background. */
+function cancelAppQuit() {
+  appQuittingConfirmed = false;
+  if (pendingQuitFlushTimeout) {
+    clearTimeout(pendingQuitFlushTimeout);
+    pendingQuitFlushTimeout = null;
+  }
+  // The disposed bridge would refuse every batch (saves fall back in-process); a later save spawns a new one.
+  persistBridge = null;
+  cancelBackgroundQuitting();
 }
 
 function requestRendererFlushBeforeQuit() {
@@ -5387,6 +5436,11 @@ ipcMain.on('quick-capture:listening', (event, listening) => {
   captureRelay.setReady(listening === true);
 });
 
+ipcMain.on('quick-capture:notesEncrypted', (event, encrypted) => {
+  if (!isMainWindowSender(event.sender)) return;
+  quickCaptureNotesEncrypted = lockGate.contentAllowed() && encrypted === true;
+});
+
 ipcMain.on('quick-capture:result', (event, result) => {
   if (!isMainWindowSender(event.sender)) return;
   const checked = validateQuickCaptureResult(result);
@@ -5396,7 +5450,10 @@ ipcMain.on('quick-capture:result', (event, result) => {
 quickCapture.registerIpc(ipcMain);
 
 ipcMain.handle('background:get', () => getBackgroundSettings());
-ipcMain.handle('background:set', (_evt, partial) => setBackgroundSettingsV2(partial || {}));
+ipcMain.handle('background:set', (event, partial) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', ...getBackgroundSettings() };
+  return setBackgroundSettingsV2(partial || {});
+});
 
 // ---------- IPC: accounts ------------------------------------------------------
 

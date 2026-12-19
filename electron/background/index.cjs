@@ -163,7 +163,15 @@ function hideDock() {
   }
 }
 
-/** The Dock icon follows the main window only in "menu bar only" mode, and only while the menu bar icon exists. */
+/** "Menu bar only" hides the Dock icon while the main window is away, and only while the menu bar icon exists. */
+function hidesDockWithoutWindow() {
+  return IS_MAC && prefs.dockMode === 'menuBarOnly' && tray !== null;
+}
+
+/**
+ * Sets the Dock for the main window's state, at start and when the Dock mode changes. Window events do not
+ * drive it: only our own transitions do (close-to-hide, window closed, revealDockThen).
+ */
 function syncDockToWindow(mainWindowVisible) {
   if (!IS_MAC) return;
   if (prefs.dockMode === 'menuBarOnly' && tray) {
@@ -212,6 +220,38 @@ function applyInitialDock(windowWillShow) {
   syncDockToWindow(windowWillShow);
 }
 
+/**
+ * Shows the Dock icon if it is hidden, then runs `then` (show and focus the main window). On macOS a window
+ * shown before `app.dock.show()` resolves may not come to the front, so the window waits for it. When the
+ * Dock is already visible, or off macOS, `then` runs at once.
+ * @param {() => void} then
+ */
+function revealDockThen(then) {
+  if (!IS_MAC || !app.dock) {
+    then();
+    return;
+  }
+  let shown;
+  try {
+    if (app.dock.isVisible()) {
+      then();
+      return;
+    }
+    shown = Promise.resolve(app.dock.show());
+  } catch (err) {
+    console.warn('[cadence] app.dock.show failed', err);
+    then();
+    return;
+  }
+  shown.then(
+    () => then(),
+    (err) => {
+      console.warn('[cadence] app.dock.show failed', err);
+      then();
+    },
+  );
+}
+
 function shouldHideOnClose() {
   if (isQuitting) return false;
   if (IS_LINUX) return prefs.hideToTrayOnClose;
@@ -228,16 +268,32 @@ function attachWindowCloseHandler(win) {
     if (!shouldHideOnClose()) return;
     event.preventDefault();
     win.hide();
+    if (hidesDockWithoutWindow()) hideDock();
   });
-  if (IS_MAC) {
-    win.on('show', () => syncDockToWindow(true));
-    win.on('hide', () => syncDockToWindow(false));
-    win.on('closed', () => syncDockToWindow(false));
-  }
+  // Minimize and other hide/show events leave the Dock alone; only closing the window takes it away.
+  win.on('closed', () => {
+    if (hidesDockWithoutWindow()) hideDock();
+  });
 }
 
 function markQuitting() {
   isQuitting = true;
+}
+
+/** Whether a quit is under way (`markQuitting` was called and not cancelled since). */
+function isQuittingNow() {
+  return isQuitting;
+}
+
+/**
+ * A quit was cancelled (a page's beforeunload kept the main window open): hide-on-close works again, and the
+ * tray, destroyed on the way out, comes back. The caller shows the window (through revealDockThen).
+ */
+function cancelQuitting() {
+  isQuitting = false;
+  if (tray) return;
+  if (IS_LINUX) createLinuxTray();
+  else if (IS_MAC) createMacTray();
 }
 
 /** Linux: the tray keeps the app alive when every window is closed (`window-all-closed`). */
@@ -342,6 +398,9 @@ module.exports = {
   applyInitialDock,
   attachWindowCloseHandler,
   markQuitting,
+  isQuittingNow,
+  cancelQuitting,
+  revealDockThen,
   isActive,
   destroyTray,
   getBackgroundStatus,

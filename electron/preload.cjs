@@ -184,6 +184,8 @@ const api = {
     };
   },
   quickCaptureResult: (result) => ipcRenderer.send('quick-capture:result', result),
+  /** Yes/no only: the quick capture window says a new note is added unlocked when notes are encrypted. */
+  setQuickCaptureNotesEncrypted: (encrypted) => ipcRenderer.send('quick-capture:notesEncrypted', encrypted === true),
   getBackgroundSettings: () => ipcRenderer.invoke('background:get'),
   setBackgroundSettings: (partial) => ipcRenderer.invoke('background:set', partial),
   // Window frame facts for the renderer: on macOS the title bar is hidden and the traffic lights sit in

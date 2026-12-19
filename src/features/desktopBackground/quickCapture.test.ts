@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { addNote as addNoteFn, addTodoItem as addTodoItemFn, patchNote as patchNoteFn } from '../../actions';
 import { normalizeData, type AppData, type TodoGroup } from '../../model';
 import { QUICK_ADD_LAST_LIST_KEY, pickQuickAddGroupId } from '../../lib/quickAddTarget';
@@ -7,6 +7,7 @@ import { plainTextToBodyFields } from './quickCaptureBody';
 import {
   QUICK_CAPTURE_TEXT_MAX,
   applyQuickCapture,
+  createCaptureLedger,
   parseQuickCaptureRequest,
   quickCaptureNoteFields,
   quickCaptureRequestId,
@@ -62,16 +63,23 @@ function harness(start: AppData = workspace(), opts: { blocked?: boolean; stored
 
 describe('parseQuickCaptureRequest', () => {
   it('accepts a well-formed request and rejects anything else', () => {
-    expect(parseQuickCaptureRequest({ requestId: 'r1', mode: 'note', text: 'hi' })).toEqual({
+    expect(parseQuickCaptureRequest({ requestId: 'r1', captureId: 'c1', mode: 'note', text: 'hi' })).toEqual({
       requestId: 'r1',
+      captureId: 'c1',
       mode: 'note',
       text: 'hi',
     });
-    expect(parseQuickCaptureRequest({ requestId: 'r1', mode: 'event', text: 'hi' })).toBeNull();
-    expect(parseQuickCaptureRequest({ requestId: '', mode: 'note', text: 'hi' })).toBeNull();
-    expect(parseQuickCaptureRequest({ requestId: 'r1', mode: 'task', text: 7 })).toBeNull();
+    expect(parseQuickCaptureRequest({ requestId: 'r1', captureId: 'c1', mode: 'event', text: 'hi' })).toBeNull();
+    expect(parseQuickCaptureRequest({ requestId: '', captureId: 'c1', mode: 'note', text: 'hi' })).toBeNull();
+    expect(parseQuickCaptureRequest({ requestId: 'r1', mode: 'note', text: 'hi' })).toBeNull();
+    expect(parseQuickCaptureRequest({ requestId: 'r1', captureId: 'c1', mode: 'task', text: 7 })).toBeNull();
     expect(
-      parseQuickCaptureRequest({ requestId: 'r1', mode: 'task', text: 'x'.repeat(QUICK_CAPTURE_TEXT_MAX + 1) }),
+      parseQuickCaptureRequest({
+        requestId: 'r1',
+        captureId: 'c1',
+        mode: 'task',
+        text: 'x'.repeat(QUICK_CAPTURE_TEXT_MAX + 1),
+      }),
     ).toBeNull();
     expect(parseQuickCaptureRequest(null)).toBeNull();
   });
@@ -79,6 +87,53 @@ describe('parseQuickCaptureRequest', () => {
   it('still finds the request id to answer a malformed request', () => {
     expect(quickCaptureRequestId({ requestId: 'r9', mode: 'nope' })).toBe('r9');
     expect(quickCaptureRequestId({ mode: 'note' })).toBeNull();
+  });
+});
+
+describe('createCaptureLedger', () => {
+  it('creates a capture id once: a repeat after success answers ok without creating', async () => {
+    const ledger = createCaptureLedger();
+    const create = vi.fn(async () => ({ ok: true as const }));
+    await expect(ledger.run('c1', create)).resolves.toEqual({ ok: true });
+    await expect(ledger.run('c1', create)).resolves.toEqual({ ok: true });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('a repeat while the first attempt runs shares its outcome', async () => {
+    const ledger = createCaptureLedger();
+    let finish: (v: { ok: true }) => void = () => undefined;
+    const create = vi.fn(() => new Promise<{ ok: true }>((resolve) => (finish = resolve)));
+    const first = ledger.run('c1', create);
+    const second = ledger.run('c1', create);
+    finish({ ok: true });
+    await expect(first).resolves.toEqual({ ok: true });
+    await expect(second).resolves.toEqual({ ok: true });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets a failed attempt so the retry creates, and keeps ids apart', async () => {
+    const ledger = createCaptureLedger();
+    const failing = vi.fn(async () => ({ ok: false as const, error: 'not-writable' as const }));
+    await expect(ledger.run('c1', failing)).resolves.toEqual({ ok: false, error: 'not-writable' });
+    const create = vi.fn(async () => ({ ok: true as const }));
+    await ledger.run('c1', create);
+    await ledger.run('c2', create);
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('turns a throwing create into failed, and remembers only the most recent ids', async () => {
+    const ledger = createCaptureLedger(2);
+    await expect(
+      ledger.run('boom', async () => {
+        throw new Error('x');
+      }),
+    ).resolves.toEqual({ ok: false, error: 'failed' });
+    const create = vi.fn(async () => ({ ok: true as const }));
+    await ledger.run('a', create);
+    await ledger.run('b', create);
+    await ledger.run('c', create);
+    await ledger.run('a', create); // 'a' was dropped to keep two
+    expect(create).toHaveBeenCalledTimes(4);
   });
 });
 

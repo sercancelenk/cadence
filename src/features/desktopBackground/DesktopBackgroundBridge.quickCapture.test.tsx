@@ -71,7 +71,7 @@ describe('DesktopBackgroundBridge quick capture', () => {
   it('refuses with "locked" and creates nothing when the app locks while a request is in flight', async () => {
     const { rerender } = render(<DesktopBackgroundBridge />);
     const handler = deliver!;
-    handler({ requestId: 'r1', mode: 'note', text: 'secret' });
+    handler({ requestId: 'r1', captureId: 'c1', mode: 'note', text: 'secret' });
     session.phase = 'locked';
     rerender(<DesktopBackgroundBridge />);
     await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r1', ok: false, error: 'locked' }));
@@ -81,7 +81,7 @@ describe('DesktopBackgroundBridge quick capture', () => {
 
   it('creates a note through addNote + patchNote and answers ok', async () => {
     render(<DesktopBackgroundBridge />);
-    deliver!({ requestId: 'r3', mode: 'note', text: 'Idea' });
+    deliver!({ requestId: 'r3', captureId: 'c3', mode: 'note', text: 'Idea' });
     await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r3', ok: true }));
     expect(actions.addNote).toHaveBeenCalledTimes(1);
     expect(actions.patchNote).toHaveBeenCalledWith('new-note', expect.objectContaining({ title: 'Idea' }));
@@ -89,14 +89,49 @@ describe('DesktopBackgroundBridge quick capture', () => {
 
   it('creates a task through addTodoItem and answers ok', async () => {
     render(<DesktopBackgroundBridge />);
-    deliver!({ requestId: 'r4', mode: 'task', text: 'Pay rent' });
+    deliver!({ requestId: 'r4', captureId: 'c4', mode: 'task', text: 'Pay rent' });
     await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r4', ok: true }));
     expect(actions.addTodoItem).toHaveBeenCalledWith('g1', 'Pay rent', undefined);
   });
 
+  it('a retry with the same captureId (main gave up waiting) answers ok and creates once', async () => {
+    render(<DesktopBackgroundBridge />);
+    deliver!({ requestId: 'r6', captureId: 'same', mode: 'note', text: 'Once' });
+    await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r6', ok: true }));
+    deliver!({ requestId: 'r7', captureId: 'same', mode: 'note', text: 'Once' });
+    await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r7', ok: true }));
+    expect(actions.addNote).toHaveBeenCalledTimes(1);
+    expect(actions.patchNote).toHaveBeenCalledTimes(1);
+  });
+
+  it('a retry that arrives while the first is still creating creates once', async () => {
+    render(<DesktopBackgroundBridge />);
+    deliver!({ requestId: 'r8', captureId: 'dup', mode: 'task', text: 'Pay rent' });
+    deliver!({ requestId: 'r9', captureId: 'dup', mode: 'task', text: 'Pay rent' });
+    await waitFor(() => {
+      expect(result).toHaveBeenCalledWith({ requestId: 'r8', ok: true });
+      expect(result).toHaveBeenCalledWith({ requestId: 'r9', ok: true });
+    });
+    expect(actions.addTodoItem).toHaveBeenCalledTimes(1);
+  });
+
+  it('a capture refused while locked is created by its retry after unlock', async () => {
+    const { rerender } = render(<DesktopBackgroundBridge />);
+    const handler = deliver!;
+    handler({ requestId: 'r10', captureId: 'later', mode: 'note', text: 'After unlock' });
+    session.phase = 'locked';
+    rerender(<DesktopBackgroundBridge />);
+    await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r10', ok: false, error: 'locked' }));
+    session.phase = 'open';
+    rerender(<DesktopBackgroundBridge />);
+    deliver!({ requestId: 'r11', captureId: 'later', mode: 'note', text: 'After unlock' });
+    await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r11', ok: true }));
+    expect(actions.addNote).toHaveBeenCalledTimes(1);
+  });
+
   it('answers a malformed request as invalid and stops listening on unmount', async () => {
     const { unmount } = render(<DesktopBackgroundBridge />);
-    deliver!({ requestId: 'r5', mode: 'other', text: 'x' } as unknown as QuickCaptureCreateRequest);
+    deliver!({ requestId: 'r5', captureId: 'c5', mode: 'other', text: 'x' } as unknown as QuickCaptureCreateRequest);
     await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r5', ok: false, error: 'invalid' }));
     unmount();
     expect(unsubscribe).toHaveBeenCalledTimes(1);

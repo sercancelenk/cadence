@@ -222,8 +222,12 @@ export type SaveTimingSummary = {
 /** One Today focus row shown in the macOS menu bar menu (only while the app is unlocked). */
 export type TrayFocusItem = { id: string; title: string; done: boolean };
 
-/** Main -> main renderer: text typed in the quick capture window, to be created as a note or a task. */
-export type QuickCaptureCreateRequest = { requestId: string; mode: 'note' | 'task'; text: string };
+/**
+ * Main -> main renderer: text typed in the quick capture window, to be created as a note or a task.
+ * `requestId` is new for every attempt; `captureId` is the same on every retry of one text, so a retry
+ * after an unconfirmed attempt is answered without creating it twice.
+ */
+export type QuickCaptureCreateRequest = { requestId: string; captureId: string; mode: 'note' | 'task'; text: string };
 
 /** Main renderer -> main: outcome of a {@link QuickCaptureCreateRequest}. */
 export type QuickCaptureResult = { requestId: string; ok: boolean; error?: string };
@@ -362,6 +366,8 @@ interface CadenceApi {
       /** Returns the unsubscribe function. */
       onQuickCaptureCreate?: (cb: (request: QuickCaptureCreateRequest) => void) => () => void;
       quickCaptureResult?: (result: QuickCaptureResult) => void;
+      /** Whether this account's notes are encrypted (a yes/no only), for the quick capture window's hint. */
+      setQuickCaptureNotesEncrypted?: (encrypted: boolean) => void;
       getBackgroundSettings?: () => Promise<BackgroundSettings>;
       setBackgroundSettings?: (patch: BackgroundSettingsPatch) => Promise<BackgroundSettings & { ok: boolean }>;
       userDataPath: () => Promise<string>;
