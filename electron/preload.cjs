@@ -2,6 +2,35 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 /** Live `onQuickCaptureCreate` subscriptions; main is told "not listening" only when the last one goes. */
 let quickCaptureSubscribers = 0;
+/** Live sticky note subscriptions by kind; main is told "not listening" only when the last one of a kind goes. */
+const stickySubscribers = { content: 0, toggle: 0 };
+
+/**
+ * Subscribes to a main → renderer sticky channel and tells main this window listens for that kind.
+ * @param {'content' | 'toggle'} kind
+ * @param {string} channel
+ * @param {(payload: unknown) => void} cb
+ */
+function subscribeSticky(kind, channel, cb) {
+  const listener = (_evt, payload) => {
+    try {
+      cb(payload);
+    } catch (err) {
+      console.error('[cadence] sticky notes handler threw', err);
+    }
+  };
+  ipcRenderer.on(channel, listener);
+  stickySubscribers[kind] += 1;
+  ipcRenderer.send('stickies:listening', { kind, listening: true });
+  let subscribed = true;
+  return () => {
+    if (!subscribed) return;
+    subscribed = false;
+    ipcRenderer.removeListener(channel, listener);
+    stickySubscribers[kind] -= 1;
+    if (stickySubscribers[kind] === 0) ipcRenderer.send('stickies:listening', { kind, listening: false });
+  };
+}
 
 // Surface the IPC bridge under the new name (`cadence`). We also expose
 // the legacy `leeadman` alias so any code path we miss during the rename
@@ -186,6 +215,30 @@ const api = {
   quickCaptureResult: (result) => ipcRenderer.send('quick-capture:result', result),
   /** Yes/no only: the quick capture window says a new note is added unlocked when notes are encrypted. */
   setQuickCaptureNotesEncrypted: (encrypted) => ipcRenderer.send('quick-capture:notesEncrypted', encrypted === true),
+  // Desktop sticky notes (macOS; electron/stickies/). list/pin/unpin/setVisible answer
+  // { supported, pinned: noteIds, max, visible } (pin/unpin/setVisible add `ok`, and `error` on failure:
+  // 'unsupported' | 'invalid' | 'locked' | 'limit' | 'save-failed').
+  stickiesList: () => ipcRenderer.invoke('stickies:list'),
+  // pin / unpin / deleted take { noteId } (a bare id string works too).
+  stickiesPin: (payload) => ipcRenderer.invoke('stickies:pin', payload),
+  stickiesUnpin: (payload) => ipcRenderer.invoke('stickies:unpin', payload),
+  stickiesSetVisible: (visible) => ipcRenderer.invoke('stickies:set-visible', visible === true),
+  /** A pinned note's display model: { noteId, model: { title, blocks, truncated }, revision }. Only while unlocked. */
+  stickiesContent: (payload) => ipcRenderer.send('stickies:content', payload),
+  /** A pinned note was deleted, archived, trashed or locked: its sticky closes and is forgotten. */
+  stickiesDeleted: (payload) => ipcRenderer.send('stickies:deleted', payload),
+  /**
+   * Main asks for display models ({ noteIds }). Subscribe only while able to read notes (unlocked, workspace
+   * loaded): subscribing tells main this window listens. Returns an unsubscribe function.
+   */
+  onStickiesRequestContent: (cb) => subscribeSticky('content', 'stickies:request-content', cb),
+  /**
+   * A sticky's task tick ({ requestId, noteId, taskIndex, checked, baseRevision }). Answer every one with
+   * `stickiesToggleResult`. Subscribe only while able to save. Returns an unsubscribe function.
+   */
+  onStickiesToggleTask: (cb) => subscribeSticky('toggle', 'stickies:toggle-task', cb),
+  /** { requestId, ok: true } or { requestId, ok: false, error: 'stale' | 'locked' | 'not-found' | 'failed' } */
+  stickiesToggleResult: (result) => ipcRenderer.send('stickies:toggle-result', result),
   getBackgroundSettings: () => ipcRenderer.invoke('background:get'),
   setBackgroundSettings: (partial) => ipcRenderer.invoke('background:set', partial),
   // Keyboard shortcuts (electron/shortcuts/). get/set/reset answer

@@ -16,6 +16,7 @@ export type KeymapId =
   | 'newTask'
   | 'toggleCadence'
   | 'todayFocus'
+  | 'toggleStickies'
   // app (app menu items; main sends them to this window as `app:command`)
   | 'newNote'
   | 'newTaskInApp'
@@ -53,6 +54,7 @@ export const KEYMAP: readonly KeymapEntry[] = [
   { id: 'newTask', scope: 'global', label: 'New task', defaultAccelerator: 'Control+Alt+Command+T', display: '⌃⌥⌘T', customizable: true, defaultEnabled: true },
   { id: 'toggleCadence', scope: 'global', label: 'Show or hide Cadence', defaultAccelerator: 'Control+Alt+Command+C', display: '⌃⌥⌘C', customizable: true, defaultEnabled: true },
   { id: 'todayFocus', scope: 'global', label: 'Open Today focus (Planning)', defaultAccelerator: 'Control+Alt+Command+F', display: '⌃⌥⌘F', customizable: true, defaultEnabled: false },
+  { id: 'toggleStickies', scope: 'global', label: 'Show or hide sticky notes', defaultAccelerator: 'Control+Alt+Command+S', display: '⌃⌥⌘S', customizable: true, defaultEnabled: true },
 
   { id: 'newNote', scope: 'app', label: 'New note', defaultAccelerator: 'CommandOrControl+N', display: '⌘N', customizable: true, defaultEnabled: true },
   { id: 'newTaskInApp', scope: 'app', label: 'New task', defaultAccelerator: 'CommandOrControl+Shift+N', display: '⇧⌘N', customizable: true, defaultEnabled: true },

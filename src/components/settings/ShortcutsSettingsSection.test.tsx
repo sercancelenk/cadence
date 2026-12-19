@@ -165,7 +165,8 @@ describe('ShortcutsSettingsSection (macOS desktop)', () => {
   it('switches a background shortcut on and off', async () => {
     await renderLoaded();
     const toggles = screen.getAllByRole('checkbox');
-    expect(toggles).toHaveLength(4);
+    // One switch per background shortcut: Quick note, New task, Show/hide Cadence, Today focus, sticky notes.
+    expect(toggles).toHaveLength(5);
     const todayFocus = toggles[3] as HTMLInputElement;
     expect(todayFocus.checked).toBe(false);
     await act(async () => {

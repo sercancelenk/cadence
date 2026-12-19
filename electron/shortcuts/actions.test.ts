@@ -16,6 +16,7 @@ function deps(contentAllowed: boolean, frontmost = false) {
     hideMainWindow: vi.fn(),
     isMainWindowFrontmost: vi.fn(() => frontmost),
     openPath: vi.fn(),
+    toggleStickies: vi.fn(() => 'shown' as string),
   };
 }
 
@@ -30,12 +31,24 @@ describe('global shortcut actions and the lock', () => {
     expect(d.showMainWindow).not.toHaveBeenCalled();
   });
 
-  it.each(['quickNote', 'newTask', 'todayFocus'])('%s: locked or signed out only shows the main window', (id) => {
+  it.each(['quickNote', 'newTask', 'todayFocus', 'toggleStickies'])('%s: locked or signed out only shows the main window', (id) => {
     const d = deps(false);
     runGlobalShortcutAction(id, d);
     expect(d.showMainWindow).toHaveBeenCalledTimes(1);
     expect(d.openQuickCapture).not.toHaveBeenCalled();
     expect(d.openPath).not.toHaveBeenCalled();
+    expect(d.toggleStickies).not.toHaveBeenCalled();
+  });
+
+  it('toggleStickies unlocked toggles the stickies; a lock found then shows the main window', () => {
+    const d = deps(true);
+    runGlobalShortcutAction('toggleStickies', d);
+    expect(d.toggleStickies).toHaveBeenCalledTimes(1);
+    expect(d.showMainWindow).not.toHaveBeenCalled();
+    const raced = deps(true);
+    raced.toggleStickies.mockReturnValue('locked');
+    runGlobalShortcutAction('toggleStickies', raced);
+    expect(raced.showMainWindow).toHaveBeenCalledTimes(1);
   });
 
   it('todayFocus unlocked opens Planning', () => {

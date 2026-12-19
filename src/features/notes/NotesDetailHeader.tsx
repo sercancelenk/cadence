@@ -10,6 +10,7 @@ import {
   IcSave,
   IcSparkles,
   IcStar,
+  IcStickyNote,
   IcTrash,
   IcUnlock,
 } from '../../components/icons';
@@ -41,6 +42,16 @@ export type NotesDetailHeaderProps = {
   onSaveToFile?: () => void;
   /** Autosave confirmation (green check) shown at the start of the actions. */
   saveFlash?: ReactNode;
+  /** "Pin to desktop" / "Unpin from desktop" (macOS desktop sticky notes); omit to hide it. */
+  stickyAction?: NotesStickyAction;
+};
+
+export type NotesStickyAction = {
+  pinned: boolean;
+  label: string;
+  disabled: boolean;
+  tooltip: string;
+  onSelect: () => void;
 };
 
 export function NotesDetailHeader({
@@ -62,6 +73,7 @@ export function NotesDetailHeader({
   onSaveToFile,
   archivedViaList = false,
   saveFlash,
+  stickyAction,
 }: NotesDetailHeaderProps) {
   const extractBlocked = selected.locked && !editorReady;
   const deleteBlocked = selected.locked;
@@ -132,6 +144,18 @@ export function NotesDetailHeader({
         >
           <IcStar size={16} />
         </NotesIconButton>
+
+        {stickyAction ? (
+          <NotesIconButton
+            onClick={stickyAction.onSelect}
+            disabled={stickyAction.disabled}
+            label={stickyAction.label}
+            tooltip={stickyAction.tooltip}
+            pressed={stickyAction.pinned}
+          >
+            <IcStickyNote size={16} />
+          </NotesIconButton>
+        ) : null}
 
         <NotesIconButton
           onClick={onToggleArchive}

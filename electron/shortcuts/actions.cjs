@@ -21,6 +21,7 @@ const APP_COMMAND_IDS = Object.freeze(APP_SHORTCUTS.map((e) => e.id));
  *   hideMainWindow: () => void;
  *   isMainWindowFrontmost: () => boolean;
  *   openPath: (routePath: string) => void;
+ *   toggleStickies?: () => 'locked' | 'shown' | 'hidden' | 'unsupported';
  * }} GlobalActionDeps
  */
 
@@ -43,6 +44,14 @@ function runGlobalShortcutAction(id, deps) {
     case 'todayFocus':
       if (deps.contentAllowed()) deps.openPath('/planning');
       else deps.showMainWindow();
+      return;
+    case 'toggleStickies':
+      // Sticky notes show content: while locked or signed out the main window comes forward instead.
+      if (!deps.contentAllowed() || typeof deps.toggleStickies !== 'function') {
+        deps.showMainWindow();
+        return;
+      }
+      if (deps.toggleStickies() === 'locked') deps.showMainWindow();
       return;
     default:
   }

@@ -60,6 +60,8 @@ import { defaultTodoGroupId } from '../lib/todoGroupPick';
 import type { AppData } from '../model';
 import { isNoteEffectivelyArchived } from '../model';
 import { PATH_ARCHIVE } from '../lib/routes';
+import { stickyPinFailureMessage, useStickyPinAction, type StickyPinAction } from '../features/stickies/useStickyPinAction';
+import type { NotesStickyAction } from '../features/notes/NotesDetailHeader';
 
 const AITaskExtractorDialog = lazy(() =>
   import('../components/AITaskExtractorDialog').then((m) => ({ default: m.AITaskExtractorDialog })),
@@ -571,6 +573,35 @@ export function NotesPage() {
     }
   };
 
+  // macOS desktop sticky notes: "Pin to desktop" in the note header and the list's context menu.
+  const contextMenuNote =
+    listContextMenu?.noteIds.length === 1
+      ? (notesWorkspace.notes.find((n) => n.id === listContextMenu.noteIds[0]) ?? null)
+      : null;
+  const selectedStickyAction = useStickyPinAction(
+    selected ?? null,
+    selected ? isNoteEffectivelyArchived(selected, notesWorkspace.noteGroups) : false,
+  );
+  const contextStickyAction = useStickyPinAction(
+    contextMenuNote,
+    contextMenuNote ? isNoteEffectivelyArchived(contextMenuNote, notesWorkspace.noteGroups) : false,
+  );
+  const toStickyMenuAction = (action: StickyPinAction | null): NotesStickyAction | undefined =>
+    action
+      ? {
+          pinned: action.pinned,
+          label: action.label,
+          disabled: action.disabled,
+          tooltip: action.tooltip,
+          onSelect: () => {
+            void action.run().then((outcome) => {
+              const message = stickyPinFailureMessage(outcome);
+              if (message) toast.showError('Sticky note not changed', message);
+            });
+          },
+        }
+      : undefined;
+
   return (
     <div
       onDragOver={(e) => {
@@ -698,6 +729,7 @@ export function NotesPage() {
                 isNoteEffectivelyArchived(selected, notesWorkspace.noteGroups)
               }
               onSaveToFile={fileActions.available ? () => void fileActions.saveSelected() : undefined}
+              stickyAction={toStickyMenuAction(selectedStickyAction)}
             />
 
             {selected.locked && !editorReady ? (
@@ -739,6 +771,7 @@ export function NotesPage() {
           onUnpin={onBulkUnpin}
           onMoveToGroup={onBulkMoveToGroup}
           onDelete={onBulkDelete}
+          stickyAction={toStickyMenuAction(contextStickyAction)}
         />
       ) : null}
 

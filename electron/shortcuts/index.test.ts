@@ -78,7 +78,7 @@ describe('registration (macOS)', () => {
     const c = make();
     c.start();
     expect([...gs.held.keys()].sort()).toEqual(
-      ['Control+Alt+Command+C', 'Control+Alt+Command+N', 'Control+Alt+Command+T'].sort(),
+      ['Control+Alt+Command+C', 'Control+Alt+Command+N', 'Control+Alt+Command+T', 'Control+Alt+Command+S'].sort(),
     );
     const s = c.getState();
     expect(s.platform).toBe('darwin');

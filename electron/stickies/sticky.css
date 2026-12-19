@@ -1,0 +1,153 @@
+:root {
+  color-scheme: light dark;
+  --sticky-bg: #fff3a8;
+  --sticky-bar: #f7e57d;
+  --sticky-text: #2b2611;
+  --sticky-muted: #6b6236;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.sticky--yellow { --sticky-bg: #fff3a8; --sticky-bar: #f7e57d; }
+.sticky--pink { --sticky-bg: #ffd1e0; --sticky-bar: #f9b3ca; }
+.sticky--blue { --sticky-bg: #cfe6ff; --sticky-bar: #a9d1fb; }
+.sticky--green { --sticky-bg: #d4f5c9; --sticky-bar: #b2e8a2; }
+.sticky--purple { --sticky-bg: #e5d6ff; --sticky-bar: #cdb5fb; }
+.sticky--gray { --sticky-bg: #e6e6e6; --sticky-bar: #cfcfcf; }
+
+@media (prefers-color-scheme: dark) {
+  :root { --sticky-text: #f2efe3; --sticky-muted: #c4bfa8; }
+  .sticky--yellow { --sticky-bg: #4d4419; --sticky-bar: #5f5420; }
+  .sticky--pink { --sticky-bg: #4f2433; --sticky-bar: #632d40; }
+  .sticky--blue { --sticky-bg: #1f3a57; --sticky-bar: #27486b; }
+  .sticky--green { --sticky-bg: #24452a; --sticky-bar: #2d5634; }
+  .sticky--purple { --sticky-bg: #3a2b57; --sticky-bar: #47356a; }
+  .sticky--gray { --sticky-bg: #3a3a3a; --sticky-bar: #474747; }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--sticky-bg);
+  color: var(--sticky-text);
+  user-select: none;
+}
+
+.sticky__bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  background: var(--sticky-bar);
+  /* Frameless window: the bar moves it (Electron frameless window docs). */
+  -webkit-app-region: drag;
+}
+
+.sticky__bar button { -webkit-app-region: no-drag; }
+
+.sticky__title {
+  flex: 1;
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sticky__icon {
+  border: 0;
+  background: transparent;
+  color: var(--sticky-muted);
+  font-size: 14px;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  cursor: default;
+}
+
+.sticky__icon:hover { background: rgba(0, 0, 0, 0.08); color: var(--sticky-text); }
+.sticky__icon[aria-pressed='true'] { color: var(--sticky-text); background: rgba(0, 0, 0, 0.12); }
+
+.sticky__dot::before {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: auto;
+  border-radius: 50%;
+  background: var(--sticky-bg);
+  border: 1px solid var(--sticky-muted);
+}
+
+.sticky__palette {
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  background: var(--sticky-bar);
+}
+
+.sticky__palette[hidden] { display: none; }
+
+.sticky__swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}
+
+.sticky__swatch[aria-checked='true'] { outline: 2px solid var(--sticky-text); outline-offset: 1px; }
+.sticky__swatch--yellow { background: #fff3a8; }
+.sticky__swatch--pink { background: #ffd1e0; }
+.sticky__swatch--blue { background: #cfe6ff; }
+.sticky__swatch--green { background: #d4f5c9; }
+.sticky__swatch--purple { background: #e5d6ff; }
+.sticky__swatch--gray { background: #e6e6e6; }
+
+.sticky__content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 10px;
+  user-select: text;
+}
+
+.sticky__block { margin: 0 0 4px; overflow-wrap: anywhere; }
+.sticky__heading { font-weight: 700; margin-top: 6px; }
+.sticky__heading--1 { font-size: 16px; }
+.sticky__heading--2 { font-size: 15px; }
+.sticky__item, .sticky__task { display: flex; gap: 6px; align-items: flex-start; }
+.sticky__marker { color: var(--sticky-muted); min-width: 1em; }
+.sticky__task input { margin: 2px 0 0; }
+.sticky__task--done .sticky__task-text { text-decoration: line-through; color: var(--sticky-muted); }
+
+.sticky__block--depth-1 { padding-left: 14px; }
+.sticky__block--depth-2 { padding-left: 28px; }
+.sticky__block--depth-3 { padding-left: 42px; }
+.sticky__block--depth-4 { padding-left: 56px; }
+.sticky__block--depth-5 { padding-left: 70px; }
+.sticky__block--depth-6 { padding-left: 84px; }
+.sticky__block--depth-7 { padding-left: 98px; }
+.sticky__block--depth-8 { padding-left: 112px; }
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.sticky__more, .sticky__error {
+  margin: 0;
+  padding: 4px 10px 6px;
+  font-size: 12px;
+  color: var(--sticky-muted);
+}
+
+.sticky__error { color: #b3261e; }

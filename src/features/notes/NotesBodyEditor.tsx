@@ -135,6 +135,7 @@ export const NotesBodyEditor = memo(function NotesBodyEditor({
         aiEnabled={aiEnabled}
         onAiAction={onAiAction}
         copyContent
+        busyProbeNoteId={noteId}
       />
 
       {onLinkTodo ? (

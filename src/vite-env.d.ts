@@ -232,6 +232,45 @@ export type QuickCaptureCreateRequest = { requestId: string; captureId: string; 
 /** Main renderer -> main: outcome of a {@link QuickCaptureCreateRequest}. */
 export type QuickCaptureResult = { requestId: string; ok: boolean; error?: string };
 
+/** Text run of a sticky note's display model (src/features/stickies/stickyDisplayModel.ts). */
+export type StickyModelRun = { text: string; bold?: true; italic?: true; code?: true; strike?: true };
+
+/** Read-only content a desktop sticky note draws; main checks it again before a sticky window gets it. */
+export type StickyModel = {
+  title: string;
+  blocks: Array<{
+    type: 'heading' | 'paragraph' | 'bullet' | 'ordered' | 'task';
+    runs: StickyModelRun[];
+    level?: number;
+    depth?: number;
+    checked?: boolean;
+    taskIndex?: number;
+  }>;
+  truncated: boolean;
+};
+
+/** Main renderer -> main (`stickies:content`): a pinned note's display model at a revision. */
+export type StickyContentPush = { noteId: string; model: StickyModel; revision: string };
+
+/** Main -> main renderer (`stickies:request-content`): send these pinned notes' content now. */
+export type StickyContentRequest = { noteIds: string[] };
+
+/** Main -> main renderer (`stickies:toggle-task`): a task box ticked on a sticky note. */
+export type StickyToggleTaskRequest = {
+  requestId: string;
+  noteId: string;
+  taskIndex: number;
+  checked: boolean;
+  baseRevision: string;
+};
+
+/** Main renderer -> main (`stickies:toggle-result`). */
+export type StickyToggleTaskResult = { requestId: string; ok: boolean; error?: string };
+
+/** `stickies:list` answer; pin / unpin add `ok` (and `error`: 'unsupported' | 'invalid' | 'locked' | 'limit' | 'save-failed'). */
+export type StickiesState = { supported: boolean; pinned: string[]; max: number; visible: boolean };
+export type StickyPinResult = Partial<StickiesState> & { ok: boolean; error?: string };
+
 export type BackgroundDockMode = 'dockAndMenuBar' | 'menuBarOnly' | 'dockOnly';
 
 /** `background:get` / `background:set` (macOS menu bar + background running; Linux tray). */
@@ -397,6 +436,21 @@ interface CadenceApi {
       getShortcuts?: () => Promise<ShortcutsState>;
       setShortcut?: (patch: ShortcutPatch) => Promise<ShortcutsSetResult>;
       resetShortcuts?: () => Promise<ShortcutsState>;
+      /** Desktop sticky notes (macOS): note ids pinned to the desktop (machine prefs, not the workspace). */
+      stickiesList?: () => Promise<StickiesState>;
+      /** Pins a note as a sticky; main refuses a ninth (`error: 'limit'`). Never called for a locked note. */
+      stickiesPin?: (payload: { noteId: string }) => Promise<StickyPinResult>;
+      /** Closes a note's sticky and forgets its place. The note is not touched. */
+      stickiesUnpin?: (payload: { noteId: string }) => Promise<StickyPinResult>;
+      /** A pinned note's display model; sent only while the app is unlocked and the workspace loaded. */
+      stickiesContent?: (payload: StickyContentPush) => void;
+      /** A pinned note was deleted, archived or locked: close its sticky and forget it. */
+      stickiesDeleted?: (payload: { noteId: string }) => void;
+      /** Returns the unsubscribe function. */
+      onStickiesRequestContent?: (cb: (request: StickyContentRequest) => void) => () => void;
+      /** Returns the unsubscribe function. Answer every request with `stickiesToggleResult`. */
+      onStickiesToggleTask?: (cb: (request: StickyToggleTaskRequest) => void) => () => void;
+      stickiesToggleResult?: (result: StickyToggleTaskResult) => void;
       /** Returns the unsubscribe function. */
       onAppCommand?: (cb: (event: AppCommandEvent) => void) => () => void;
       userDataPath: () => Promise<string>;
