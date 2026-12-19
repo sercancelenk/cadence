@@ -35,6 +35,7 @@ export function SidebarSettingsSection() {
   const overrides = useSidebarItemOverrides(userId);
   const fixedHintId = useId();
   const isDefault = CHOICES.optional.every((d) => shownInSidebar(d, overrides) === defaultShownInSidebar(d));
+  const resetUnavailable = !userId || isDefault;
 
   return (
     <section id="sidebar" className="sidebar-settings-panel card" aria-label="Sidebar">
@@ -96,11 +97,15 @@ export function SidebarSettingsSection() {
         </div>
 
         <div className="row">
+          {/* aria-disabled, not disabled: a reset makes the rows the default, and a disabled button would drop
+              keyboard focus to the page body right after the click. */}
           <button
             type="button"
-            className="btn btn--ghost btn--sm"
-            disabled={!userId || isDefault}
-            onClick={() => resetSidebarItems(userId)}
+            className="btn btn--ghost btn--sm sidebar-settings__reset"
+            aria-disabled={resetUnavailable}
+            onClick={() => {
+              if (!resetUnavailable) resetSidebarItems(userId);
+            }}
           >
             Reset to default
           </button>

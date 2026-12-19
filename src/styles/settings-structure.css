@@ -364,6 +364,11 @@
   color: var(--muted);
   cursor: default;
 }
+.sidebar-settings__reset[aria-disabled='true'] {
+  /* Same look as .btn:disabled, but the button keeps keyboard focus. */
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 
 .appearance-settings-panel {
   padding: 16px 18px 18px;

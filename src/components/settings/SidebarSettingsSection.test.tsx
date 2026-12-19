@@ -40,7 +40,7 @@ describe('SidebarSettingsSection', () => {
     for (const label of on) expect(toggle(label).checked).toBe(true);
     for (const label of off) expect(toggle(label).checked).toBe(false);
     expect(screen.queryByRole('switch', { name: /Utilities|Analytics|Games/ })).toBeNull();
-    expect(reset().disabled).toBe(true);
+    expect(reset().getAttribute('aria-disabled')).toBe('true');
   });
 
   it('applies a toggle at once and stores only the difference from the default', () => {
@@ -65,12 +65,27 @@ describe('SidebarSettingsSection', () => {
     localStorage.setItem(sidebarItemsKey('u1'), JSON.stringify({ agenda: false, erd: true }));
     render(<SidebarSettingsSection />);
     expect(toggle('Agenda').checked).toBe(false);
-    expect(reset().disabled).toBe(false);
+    expect(reset().getAttribute('aria-disabled')).toBe('false');
     fireEvent.click(reset());
     expect(stored()).toBeNull();
     expect(toggle('Agenda').checked).toBe(true);
     expect(toggle('ER diagram').checked).toBe(false);
-    expect(reset().disabled).toBe(true);
+    expect(reset().getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('keeps keyboard focus on Reset after resetting', () => {
+    localStorage.setItem(sidebarItemsKey('u1'), JSON.stringify({ agenda: false }));
+    render(<SidebarSettingsSection />);
+    const button = reset();
+    button.focus();
+    fireEvent.click(button);
+    expect(stored()).toBeNull();
+    expect(button.disabled).toBe(false);
+    expect(document.activeElement).toBe(button);
+    // Already the default: another click is a no-op and focus stays put.
+    fireEvent.click(button);
+    expect(stored()).toBeNull();
+    expect(document.activeElement).toBe(button);
   });
 
   it('shows defaults for a corrupt stored value', () => {

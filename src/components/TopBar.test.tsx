@@ -90,6 +90,12 @@ describe('TopBar quick access strip', () => {
     expect(crumbs.textContent).toContain('Agenda');
   });
 
+  it('passes the signed-in user to the shortcuts, so a hidden Sketch row makes Utilities current on Sketch', () => {
+    localStorage.setItem('cadence.sidebar.items.v1:u1', JSON.stringify({ sketch: false }));
+    mount('/utilities/tools/sketch');
+    expect(screen.getByRole('link', { name: 'Utilities' }).getAttribute('aria-current')).toBe('page');
+  });
+
   it('offers at most five items, labelled and with a tooltip', () => {
     seed({ agenda: 1, todos: 2, notes: 3, analytics: 4, planning: 5, sketch: 6, home: 9 });
     mount('/guide');

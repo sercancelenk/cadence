@@ -71,6 +71,24 @@ describe('AppSidebar with the user’s chosen rows', () => {
     expect(rowNames()).toEqual(DEFAULT_ROWS);
   });
 
+  it('follows a change of account on an already mounted sidebar', () => {
+    localStorage.setItem(sidebarItemsKey('u1'), JSON.stringify({ time: true }));
+    localStorage.setItem(sidebarItemsKey('u2'), JSON.stringify({ agenda: false, teams: false }));
+    const at = (userId: string) => (
+      <MemoryRouter initialEntries={['/planning']}>
+        <AppSidebar collapsed={false} userId={userId} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(at('u1'));
+    expect(rowNames()).toEqual([...DEFAULT_ROWS, 'Time']);
+    rerender(at('u2'));
+    expect(rowNames()).toEqual(DEFAULT_ROWS.filter((n) => n !== 'Agenda' && n !== 'Teams'));
+    rerender(at(''));
+    expect(rowNames()).toEqual(DEFAULT_ROWS);
+    rerender(at('u1'));
+    expect(rowNames()).toEqual([...DEFAULT_ROWS, 'Time']);
+  });
+
   it('marks no row on the page of a hidden place, and the right row once it is shown', () => {
     localStorage.setItem(sidebarItemsKey('u1'), JSON.stringify({ agenda: false }));
     mount('/agenda');

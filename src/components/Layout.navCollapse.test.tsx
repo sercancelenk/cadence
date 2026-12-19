@@ -41,8 +41,8 @@ vi.mock('./TopBar', () => ({
   ),
 }));
 vi.mock('./AppSidebar', () => ({
-  AppSidebar: ({ collapsed, onToggleNav }: { collapsed: boolean; onToggleNav?: () => void }) => (
-    <aside data-testid="sidebar" data-collapsed={String(collapsed)}>
+  AppSidebar: ({ collapsed, onToggleNav, userId }: { collapsed: boolean; onToggleNav?: () => void; userId?: string }) => (
+    <aside data-testid="sidebar" data-collapsed={String(collapsed)} data-user-id={userId ?? ''}>
       {onToggleNav ? (
         <button type="button" onClick={onToggleNav}>
           toggle
@@ -94,6 +94,11 @@ afterEach(() => {
 });
 
 describe('Layout sidebar default', () => {
+  it('gives the sidebar the signed-in user, whose sidebar choices pick its rows', () => {
+    mount();
+    expect(screen.getByTestId('sidebar').getAttribute('data-user-id')).toBe('u1');
+  });
+
   it('starts expanded on a wide window', () => {
     mount();
     expect(collapsed()).toBe(false);
