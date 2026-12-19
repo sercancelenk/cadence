@@ -67,115 +67,252 @@
   border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-radius: var(--radius);
   background: var(--panel);
-  padding: 14px 16px;
+  padding: 12px 14px;
 }
 
 .planning-focus__head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
 
 .planning-focus__title {
   margin: 0;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 700;
 }
 
-.planning-focus__lead {
-  flex: 1 1 200px;
-  margin: 0;
+.planning-focus__count {
+  font-variant-numeric: tabular-nums;
+  cursor: help;
 }
 
 .planning-focus__clear {
   margin-left: auto;
 }
 
+/* —— Strip: one row of compact cards that scrolls sideways —— */
+.planning-focus__rail {
+  position: relative;
+}
+
 .planning-focus__list {
+  --focus-fade: 28px;
   list-style: none;
   margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.planning-focus__item {
-  display: grid;
-  grid-template-columns: auto 1fr auto auto;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  background: color-mix(in srgb, var(--accent) 6%, var(--panel));
-}
-
-.planning-focus__body {
+  padding: 2px 2px 6px;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 2px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
 }
 
-.planning-focus__check {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  border: 2px solid var(--border);
+/* Edge fade only on the side that still has cards hidden behind it. */
+.planning-focus__rail--more-right .planning-focus__list {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--focus-fade)), transparent);
+}
+
+.planning-focus__rail--more-left .planning-focus__list {
+  mask-image: linear-gradient(to right, transparent, #000 var(--focus-fade));
+}
+
+.planning-focus__rail--more-left.planning-focus__rail--more-right .planning-focus__list {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--focus-fade),
+    #000 calc(100% - var(--focus-fade)),
+    transparent
+  );
+}
+
+.planning-focus__nav {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: -17px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
   background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 2px 8px color-mix(in srgb, #000 18%, transparent);
   cursor: pointer;
 }
 
-.planning-focus__task-title,
-.planning-focus__task-link {
-  font-weight: 600;
-  font-size: 13.5px;
+.planning-focus__nav:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 
-.planning-focus__task-link {
-  display: block;
-  width: 100%;
+.planning-focus__nav--left {
+  left: -6px;
+}
+
+.planning-focus__nav--right {
+  right: -6px;
+}
+
+/* —— Card —— */
+.planning-focus__card {
+  --plan-q-accent: var(--plan-unsorted);
+  flex: 0 0 auto;
+  width: clamp(200px, 22vw, 240px);
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  background: color-mix(in srgb, var(--panel) 92%, var(--bg));
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--plan-q-accent) 80%, transparent);
+}
+
+.planning-focus__card:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.planning-focus__card--do {
+  --plan-q-accent: var(--plan-do);
+}
+
+.planning-focus__card--schedule {
+  --plan-q-accent: var(--plan-schedule);
+}
+
+.planning-focus__card--delegate {
+  --plan-q-accent: var(--plan-delegate);
+}
+
+.planning-focus__card--eliminate {
+  --plan-q-accent: var(--plan-eliminate);
+}
+
+.planning-focus__card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* Two lines of the title, the rest behind an ellipsis; the full title is in the tooltip. */
+.planning-focus__card-title {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(2 * 1.35em);
   margin: 0;
   padding: 0;
   border: none;
   background: transparent;
   text-align: left;
   font: inherit;
+  font-size: 13px;
   font-weight: 600;
-  font-size: 13.5px;
-  color: var(--text);
-  text-decoration: none;
   line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
   cursor: pointer;
 }
 
-.planning-focus__task-link:hover {
+.planning-focus__card-title:hover {
   color: var(--accent);
   text-decoration: underline;
 }
 
+.planning-focus__card--terminal .planning-focus__card-title {
+  text-decoration: line-through;
+  opacity: 0.72;
+}
+
+.planning-focus__card--terminal .planning-focus__box {
+  opacity: 0.72;
+}
+
 .planning-focus__unpin {
+  flex-shrink: 0;
+  margin-top: 1px;
+  padding: 0;
   border: none;
   background: transparent;
   color: #e6b464;
-  font-size: 16px;
+  font-size: 15px;
   cursor: pointer;
   line-height: 1;
 }
 
+.planning-focus__card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.planning-focus__box {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--plan-q-accent) 60%, var(--muted));
+}
+
+.planning-focus__box-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--plan-q-accent);
+}
+
+.planning-focus__box-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .planning-focus__status {
+  flex-shrink: 0;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 90%, var(--bg));
   color: var(--text);
   font: inherit;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
   padding: 2px 6px;
   cursor: pointer;
+}
+
+.planning-focus__status--in_progress {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--border));
+  background: color-mix(in srgb, var(--warn) 14%, var(--panel));
+}
+
+.planning-focus__status--done {
+  border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+  background: color-mix(in srgb, var(--ok) 14%, var(--panel));
+}
+
+.planning-focus__status--cancelled {
+  color: var(--muted);
 }
 
 .planning-matrix {
