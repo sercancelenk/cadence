@@ -342,7 +342,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     // Unsaved text outside the workspace (File mode) is asked about first: Save / Don't save / Cancel.
     // Cancel keeps the session exactly as it is.
-    const afterwards = user ? await signOutAllowed(user.id) : [];
+    let afterwards: (() => void)[] | null;
+    try {
+      afterwards = user ? await signOutAllowed(user.id) : [];
+    } catch (err) {
+      // A guard failed instead of answering: an earlier yes (and its hold) must not outlive this sign-out.
+      signOutAborted();
+      throw err;
+    }
     if (afterwards === null) {
       signOutAborted();
       return false;

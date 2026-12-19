@@ -27,6 +27,8 @@ import {
   setFileSessionText,
   setFileSessionsAccount,
   setShownFileId,
+  holdForSignOut,
+  clearSignOutHold,
   sessionTextsOf,
 } from './fileSessions';
 import {
@@ -510,12 +512,10 @@ describe('File mode is temporary: leaving the page ends the session', () => {
     expect(getFileSession('a-dirty')?.text).toBe('mine');
     expect(api.closeExternalFile.mock.calls).toEqual([[{ id: 'a-clean' }]]);
 
-    // Typed in after the answer: not let go.
-    const answered = sessionTextsOf('acct-1');
-    setFileSessionText('a-dirty', 'mine, more');
-    endFileSessionsOf('acct-1', { letGo: answered });
+    // Changed after the answer (the user answered for other text): not let go.
+    endFileSessionsOf('acct-1', { letGo: new Map([['a-dirty', 'what was answered for']]) });
     await flush();
-    expect(getFileSession('a-dirty')?.text).toBe('mine, more');
+    expect(getFileSession('a-dirty')?.text).toBe('mine');
     expect(api.closeExternalFile.mock.calls).toEqual([[{ id: 'a-clean' }]]);
 
     endFileSessionsOf('acct-1', { letGo: sessionTextsOf('acct-1') });
@@ -778,6 +778,22 @@ describe('a left file that becomes clean later is ended, and main is told', () =
 });
 
 describe('sign-out', () => {
+  it('while it is under way, nothing changes the text: typing, "Load the disk version" and save-as are refused', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'answered');
+    holdForSignOut();
+    setFileSessionText('f1', 'typed during sign-out');
+    expect(getFileSession('f1')?.text).toBe('answered');
+    expect((await reloadFileSessionFromDisk('f1')).ok).toBe(false);
+    expect((await saveFileSessionAs('f1')).ok).toBe(false);
+    expect(api.externalFileConflictChoice).not.toHaveBeenCalled();
+    expect(getFileSession('f1')?.text).toBe('answered');
+    // The sign-out failed: editing works again.
+    clearSignOutHold();
+    setFileSessionText('f1', 'typed after');
+    expect(getFileSession('f1')?.text).toBe('typed after');
+  });
+
   it('clears the "Also opened" list and the way back', () => {
     addWaitingFile({ id: 'w1', name: 'w.md' });
     setLastNonFilePath('/agenda');

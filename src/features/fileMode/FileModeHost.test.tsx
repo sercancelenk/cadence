@@ -638,6 +638,46 @@ describe('review round 2 flows', () => {
     expect(getFileSession('f1')?.text).toBe('mine');
   });
 
+  it('the editor is read-only while a sign-out is under way, and editable again once it fails', async () => {
+    render(<App entries={['/todos', '/file/f1']} guard />);
+    await screen.findByRole('heading', { name: 'f1.md' });
+    expect(editor().readOnly).toBe(false);
+    await act(async () => {
+      for (const g of [...h.guards]) await g('acct-1');
+    });
+    expect(editor().readOnly).toBe(true);
+    await act(async () => {
+      for (const l of [...h.aborted]) l();
+    });
+    expect(editor().readOnly).toBe(false);
+    fireEvent.change(editor(), { target: { value: 'after' } });
+    expect(getFileSession('f1')?.text).toBe('after');
+  });
+
+  it('the conflict actions that change the text are off while a sign-out is under way', async () => {
+    render(<App entries={['/todos', '/file/f1']} guard />);
+    await openAndEdit();
+    api.saveExternalFile.mockResolvedValueOnce({ ok: false, error: 'changed-on-disk' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const load = await screen.findByRole('button', { name: 'Load the disk version' });
+    let answer: Promise<SignOutAnswer> | null = null;
+    act(() => {
+      answer = [...h.guards][0]('acct-1');
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Don’t save' }));
+    await act(async () => {
+      await answer;
+    });
+    // File mode said yes; the account logout is still running.
+    expect((load as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Save mine as a new file…' }) as HTMLButtonElement).disabled).toBe(true);
+    // The logout failed.
+    await act(async () => {
+      for (const l of [...h.aborted]) l();
+    });
+    expect((screen.getByRole('button', { name: 'Load the disk version' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('the page stays quiet while a sign-out is under way and acts again once it fails', async () => {
     render(<App entries={['/todos', '/file/f1']} guard />);
     await screen.findByRole('heading', { name: 'f1.md' });

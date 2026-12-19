@@ -329,4 +329,66 @@ describe('AccountContext / sign-out guard (unsaved text outside the workspace)',
       warn.mockRestore();
     }
   });
+
+  async function renderSignedIn() {
+    const cadence = setupCadence({ session: { user: { id: 'u1', email: 'ok@cadence.app' } } });
+    let api: ReturnType<typeof useAccount> | null = null;
+    function Probe() {
+      api = useAccount();
+      return <div data-testid="user">{api.user ? api.user.email : ''}</div>;
+    }
+    render(
+      <AccountProvider>
+        <Probe />
+      </AccountProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app'));
+    return { cadence, logout: () => api!.logout() };
+  }
+
+  it('a later guard saying no: the step of an earlier yes never runs, and the aborted-listeners hear it once', async () => {
+    const step = vi.fn();
+    const aborted = vi.fn();
+    const offs = [
+      registerSignOutGuard(async () => ({ onSignedOut: step })),
+      registerSignOutGuard(async () => false),
+      registerSignOutAbortedListener(aborted),
+    ];
+    try {
+      const { cadence, logout } = await renderSignedIn();
+      await act(async () => {
+        expect(await logout()).toBe(false);
+      });
+      expect(step).not.toHaveBeenCalled();
+      expect(aborted).toHaveBeenCalledTimes(1);
+      expect(cadence.accountLogout).not.toHaveBeenCalled();
+      expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app');
+    } finally {
+      offs.forEach((off) => off());
+    }
+  });
+
+  it('a guard that throws: the aborted-listeners hear it, the error goes to the caller, nothing is signed out', async () => {
+    const step = vi.fn();
+    const aborted = vi.fn();
+    const offs = [
+      registerSignOutGuard(async () => ({ onSignedOut: step })),
+      registerSignOutGuard(async () => {
+        throw new Error('guard broke');
+      }),
+      registerSignOutAbortedListener(aborted),
+    ];
+    try {
+      const { cadence, logout } = await renderSignedIn();
+      await act(async () => {
+        await expect(logout()).rejects.toThrow('guard broke');
+      });
+      expect(aborted).toHaveBeenCalledTimes(1);
+      expect(step).not.toHaveBeenCalled();
+      expect(cadence.accountLogout).not.toHaveBeenCalled();
+      expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app');
+    } finally {
+      offs.forEach((off) => off());
+    }
+  });
 });

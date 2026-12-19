@@ -248,7 +248,8 @@ async function readIntoSession(id: string, accountId: string): Promise<LoadOutco
 
 export function setFileSessionText(id: string, text: string): void {
   const s = visible(sessions.get(id));
-  if (!s || s.file.readOnly || s.text === text) return;
+  // During a sign-out the text stays what the user answered for (endFileSessionsOf compares against it).
+  if (!s || s.file.readOnly || signOutHold || s.text === text) return;
   patch(id, { text });
 }
 
@@ -335,7 +336,8 @@ function trackAction(id: string, work: () => Promise<ConflictActionOutcome>): Pr
  */
 export function reloadFileSessionFromDisk(id: string): Promise<ConflictActionOutcome> {
   const s = visible(sessions.get(id));
-  if (!s || s.acting) return Promise.resolve(s ? { ok: false, canceled: false, error: 'busy' } : NOT_OPEN);
+  // A sign-out is under way: the editor text must stay what the user answered for.
+  if (!s || s.acting || signOutHold) return Promise.resolve(s ? { ok: false, canceled: false, error: 'busy' } : NOT_OPEN);
   return trackAction(id, async () => {
     const res = await externalFileConflictChoice(id, 'reload-from-disk', s.text);
     if (!res.ok) return res;
@@ -357,7 +359,8 @@ export function reloadFileSessionFromDisk(id: string): Promise<ConflictActionOut
  */
 export function saveFileSessionAs(id: string): Promise<ConflictActionOutcome> {
   const s = visible(sessions.get(id));
-  if (!s || s.acting) return Promise.resolve(s ? { ok: false, canceled: false, error: 'busy' } : NOT_OPEN);
+  // A sign-out is under way: the account's sessions stay as the user answered for them.
+  if (!s || s.acting || signOutHold) return Promise.resolve(s ? { ok: false, canceled: false, error: 'busy' } : NOT_OPEN);
   const textToWrite = s.text;
   return trackAction(id, async () => {
     const res = await externalFileConflictChoice(id, 'save-as', textToWrite);

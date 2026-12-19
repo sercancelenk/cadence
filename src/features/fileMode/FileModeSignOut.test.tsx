@@ -176,4 +176,34 @@ describe('sign-out and File mode', () => {
     expect(getFileSession('k')).toBeUndefined();
     expect(screen.getByTestId('user').textContent).toBe('');
   });
+
+  it('a file whose text changed after the answer (a disk version landing during the logout) is kept, not closed', async () => {
+    await dirty('a');
+    let landDiskVersion: (v: unknown) => void = () => {};
+    cadence.externalFileConflictChoice.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          landDiskVersion = r;
+        }),
+    );
+    // "Load the disk version" started before the sign-out; main answers while the account logout runs.
+    const reload = reloadFileSessionFromDisk('a');
+    cadence.accountLogout.mockImplementationOnce(async () => {
+      landDiskVersion({ ok: true, file: doc('a', { text: 'disk' }), recoveredBackupId: 'b2' });
+      await reload;
+      order.push('logout');
+      return { ok: true };
+    });
+    await renderSignedIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Don’t save' }));
+    await waitFor(() => expect(outcome?.value).toBe(true));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    // The user answered for 'edited'; the text is now the disk version with a new kept copy: not let go.
+    expect(getFileSession('a')?.text).toBe('disk');
+    expect(getFileSession('a')?.recoveredBackupId).toBe('b2');
+    expect(cadence.closeExternalFile).not.toHaveBeenCalled();
+  });
 });

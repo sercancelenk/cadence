@@ -449,13 +449,13 @@ export function FileModePage() {
             is still here.
           </p>
           <div className="file-mode__banner-actions">
-            <button type="button" className="btn btn--secondary btn--small" disabled={acting} onClick={() => void onSaveAs()}>
+            <button type="button" className="btn btn--secondary btn--small" disabled={acting || signingOut} onClick={() => void onSaveAs()}>
               Save mine as a new file…
             </button>
             <button type="button" className="btn btn--secondary btn--small" disabled={acting} onClick={() => void onShowDiff()}>
               Show differences
             </button>
-            <button type="button" className="btn btn--ghost btn--small" disabled={acting} onClick={() => void onLoadDisk()}>
+            <button type="button" className="btn btn--ghost btn--small" disabled={acting || signingOut} onClick={() => void onLoadDisk()}>
               Load the disk version
             </button>
           </div>
@@ -469,7 +469,7 @@ export function FileModePage() {
             <button type="button" className="btn btn--secondary btn--small" disabled={acting || session.saving} onClick={() => void save()}>
               Try again
             </button>
-            <button type="button" className="btn btn--secondary btn--small" disabled={acting} onClick={() => void onSaveAs()}>
+            <button type="button" className="btn btn--secondary btn--small" disabled={acting || signingOut} onClick={() => void onSaveAs()}>
               Save as a new file…
             </button>
             {/^(write-failed-partial|write-failed-restored|verify-failed)/.test(session.error) ? (
@@ -486,7 +486,8 @@ export function FileModePage() {
           className="file-mode__editor"
           aria-label={`Text of ${file.name}`}
           value={session.text}
-          readOnly={file.readOnly}
+          // Signing out: the text stays what the user answered for; editing works again if it fails.
+          readOnly={file.readOnly || signingOut}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
