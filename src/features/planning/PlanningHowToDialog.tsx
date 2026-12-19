@@ -102,8 +102,9 @@ export function PlanningHowToDialog({ onClose }: PlanningHowToDialogProps) {
             On wide windows, the <strong>Layout</strong> menu has ready-made arrangements and a reset.
           </li>
           <li>
-            Moved a card to the wrong box, or removed one from Planning by mistake? Press <strong>Undo</strong> in the
-            message that appears right after. Moving or resizing a box and the Layout menu have no Undo.
+            Moved a card to the wrong box, or pressed <strong>Remove</strong> or <strong>Clear</strong> by mistake?
+            Press <strong>Undo</strong> in the message that appears right after. Moving or resizing a box and the
+            Layout menu have no Undo.
           </li>
           <li>
             With an AI provider connected, <strong>Classify with AI</strong> suggests a box for unsorted tasks;

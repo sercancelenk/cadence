@@ -21,9 +21,42 @@ function rules(text: string): Rule[] {
 
 const CONTAINS = /overscroll-behavior(?:-y|-block)?\s*:\s*[^;]*\b(?:contain|none)\b/;
 
+/** A box or its card list: `.planning-dashboard…`, `.planning-quadrant`, `--modifier`, `__list`. */
+const BOX_SELECTOR = /\.planning-(?:dashboard|quadrant)(?:__list)?\b/;
+
+function boxRulesOf(text: string): Rule[] {
+  return rules(text).filter((r) => BOX_SELECTOR.test(r.selector));
+}
+
+function overscrollOffenders(text: string): string[] {
+  return boxRulesOf(text)
+    .filter((r) => CONTAINS.test(r.body))
+    .map((r) => r.selector);
+}
+
+describe('box selector filter', () => {
+  it.each([
+    '.planning-quadrant__list',
+    '.planning-board .planning-quadrant__list',
+    '.planning-quadrant--unsorted',
+    '.planning-dashboard',
+    '.planning-dashboard > .planning-quadrant .planning-quadrant__list',
+  ])('matches %s', (selector) => {
+    expect(BOX_SELECTOR.test(selector)).toBe(true);
+  });
+
+  it.each(['.planning-quadrant__head', '.planning-card__list'])('skips %s', (selector) => {
+    expect(BOX_SELECTOR.test(selector)).toBe(false);
+  });
+
+  it('flags a bare list rule that contains overscroll', () => {
+    const css = '.planning-quadrant__list { overscroll-behavior: contain; }';
+    expect(overscrollOffenders(css)).toEqual(['.planning-quadrant__list']);
+  });
+});
+
 describe('Planning box lists chain wheel scroll to the page', () => {
-  const all = rules(sheet);
-  const boxRules = all.filter((r) => /\.planning-(?:dashboard|quadrant)\b/.test(r.selector));
+  const boxRules = boxRulesOf(sheet);
 
   it('finds the scrolling list rules (stacked and grid layouts)', () => {
     const lists = boxRules.filter((r) => r.selector.includes('.planning-quadrant__list') && /overflow-y:\s*auto/.test(r.body));
@@ -36,7 +69,6 @@ describe('Planning box lists chain wheel scroll to the page', () => {
   });
 
   it('no box or list rule contains vertical overscroll', () => {
-    const offenders = boxRules.filter((r) => CONTAINS.test(r.body)).map((r) => r.selector);
-    expect(offenders).toEqual([]);
+    expect(overscrollOffenders(sheet)).toEqual([]);
   });
 });

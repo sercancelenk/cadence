@@ -102,12 +102,14 @@ describe('Planning board: How to guide', () => {
     expect(arrange).toHaveLength(1);
     expect(arrange[0]).toMatch(/^On wide windows, drag a box by its header/);
 
-    // Undo is offered after a card moves to another box or leaves Planning; box moves and
-    // Layout changes have none.
-    const undo = tips.filter((t) => /Undo/.test(t));
-    expect(undo).toHaveLength(1);
-    expect(undo[0]).toMatch(/card to the wrong box/);
-    expect(undo[0]).toMatch(/Moving or resizing a box and the Layout menu have no Undo/);
+    // The card tip claims Undo only for moving a card to another box, Remove and Clear (marking a
+    // card done or cancelled also takes it out of Planning, with no Undo). Classify with AI offers
+    // its own Undo, so only the card tip is checked here. Box moves and Layout changes have none.
+    const cardUndo = tips.filter((t) => /card to the wrong box/.test(t));
+    expect(cardUndo).toHaveLength(1);
+    expect(cardUndo[0]).toMatch(/Moved a card to the wrong box, or pressed Remove or Clear by mistake\? Press Undo/);
+    expect(cardUndo[0]).not.toMatch(/removed one from Planning/);
+    expect(cardUndo[0]).toMatch(/Moving or resizing a box and the Layout menu have no Undo/);
   });
 
   it('closes from its Got it button', () => {
