@@ -291,4 +291,42 @@ describe('AccountContext / sign-out guard (unsaved text outside the workspace)',
       offAborted();
     }
   });
+
+  it('a yes with a step runs that step only after the account logout, and a failing step still signs out', async () => {
+    const cadence = setupCadence({ session: { user: { id: 'u1', email: 'ok@cadence.app' } } });
+    const order: string[] = [];
+    cadence.accountLogout.mockImplementation(async () => {
+      order.push('logout');
+      return { ok: true };
+    });
+    const offA = registerSignOutGuard(async () => ({ onSignedOut: () => order.push('step a') }));
+    const offB = registerSignOutGuard(async () => ({
+      onSignedOut: () => {
+        throw new Error('step failed');
+      },
+    }));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let api: ReturnType<typeof useAccount> | null = null;
+    function Probe() {
+      api = useAccount();
+      return <div data-testid="user">{api.user ? api.user.email : ''}</div>;
+    }
+    try {
+      render(
+        <AccountProvider>
+          <Probe />
+        </AccountProvider>,
+      );
+      await waitFor(() => expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app'));
+      await act(async () => {
+        expect(await api!.logout()).toBe(true);
+      });
+      expect(order).toEqual(['logout', 'step a']);
+      expect(screen.getByTestId('user').textContent).toBe('');
+    } finally {
+      offA();
+      offB();
+      warn.mockRestore();
+    }
+  });
 });

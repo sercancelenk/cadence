@@ -1,12 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SignOutAnswer } from '../../providers/AccountContext';
 import type { ExternalFileDoc } from '../../vite-env';
 
 const h = vi.hoisted(() => ({
   toast: { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() },
   confirm: { impl: async (): Promise<boolean> => true },
-  guards: new Set<(accountId: string) => Promise<boolean>>(),
+  guards: new Set<(accountId: string) => Promise<SignOutAnswer>>(),
   aborted: new Set<() => void>(),
 }));
 vi.mock('../../components/ui/Toast', () => ({ useToast: () => h.toast }));
@@ -16,7 +17,7 @@ vi.mock('../../providers/AppDataContext', () => ({
 }));
 vi.mock('../../providers/AccountContext', () => ({
   useAccount: () => ({ user: { id: 'acct-1', email: 'a@example.test' } }),
-  registerSignOutGuard: (g: (accountId: string) => Promise<boolean>) => {
+  registerSignOutGuard: (g: (accountId: string) => Promise<SignOutAnswer>) => {
     h.guards.add(g);
     return () => h.guards.delete(g);
   },
@@ -30,7 +31,7 @@ import type { ExternalFileQuitCheck } from '../../vite-env';
 import { FileModeHost, fileIdFromPath } from './FileModeHost';
 import { FileModePage } from './FileModePage';
 import { FileModeQuitGuard } from './FileModeQuitGuard';
-import { __resetFileSessionsForTests, dirtyFileSessions, getFileSession, waitingFiles } from './fileSessions';
+import { __resetFileSessionsForTests, dirtyFileSessions, endFileSession, getFileSession, waitingFiles } from './fileSessions';
 
 function doc(id: string, over: Partial<ExternalFileDoc> = {}): ExternalFileDoc {
   return { id, name: `${id}.md`, dirLabel: 'Docs', text: 'base', eol: 'lf', bom: false, encoding: 'utf8', readOnly: false, hash: `h-${id}`, ...over };
@@ -102,6 +103,28 @@ function App({ entries, index, guard = false }: { entries: string[]; index?: num
 }
 
 const editor = () => screen.getByRole('textbox', { name: /Text of/ }) as HTMLTextAreaElement;
+
+/**
+ * What AccountContext.logout does: every guard must say yes, then the account logout runs (`fails`: it
+ * throws), and only after it succeeded do the guards' answers take effect.
+ */
+async function signOutAllowed(accountId: string, fails = false): Promise<boolean> {
+  const afterwards: (() => void)[] = [];
+  for (const g of [...h.guards]) {
+    const answer = await g(accountId);
+    if (answer === false) {
+      for (const l of [...h.aborted]) l();
+      return false;
+    }
+    if (answer !== true) afterwards.push(answer.onSignedOut);
+  }
+  if (fails) {
+    for (const l of [...h.aborted]) l();
+    return false;
+  }
+  for (const step of afterwards) step();
+  return true;
+}
 const where = () => screen.getByTestId('where').textContent;
 
 async function openAndEdit(text = 'mine') {
@@ -588,7 +611,7 @@ describe('review round 2 flows', () => {
     await screen.findByRole('heading', { name: 'f1.md' });
     let ok = false;
     await act(async () => {
-      for (const g of [...h.guards]) ok = await g('acct-1');
+      ok = await signOutAllowed('acct-1');
     });
     await settle();
     expect(ok).toBe(true);
@@ -597,21 +620,43 @@ describe('review round 2 flows', () => {
     expect(screen.queryByTestId('where')).toBeNull();
   });
 
-  it('a sign-out that fails after the files ended: the page leaves the ended file with the notice', async () => {
+  it('a sign-out that fails after File mode said yes: the file stays open with its text, main closed nothing', async () => {
+    render(<App entries={['/todos', '/file/f1']} guard />);
+    await openAndEdit();
+    let result: Promise<boolean> | null = null;
+    act(() => {
+      result = signOutAllowed('acct-1', true);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Don’t save' }));
+    await act(async () => {
+      await expect(result!).resolves.toBe(false);
+    });
+    await settle();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+    expect(h.toast.showInfo).not.toHaveBeenCalled();
+    expect(editor().value).toBe('mine');
+    expect(getFileSession('f1')?.text).toBe('mine');
+  });
+
+  it('the page stays quiet while a sign-out is under way and acts again once it fails', async () => {
     render(<App entries={['/todos', '/file/f1']} guard />);
     await screen.findByRole('heading', { name: 'f1.md' });
+    // File mode said yes; the account logout is still running.
     await act(async () => {
       for (const g of [...h.guards]) await g('acct-1');
     });
+    // Meanwhile the session on screen is dropped (as a quit's "Don't save" does).
+    act(() => {
+      endFileSession('f1', { discard: true });
+    });
     await settle();
-    expect(h.toast.showInfo).not.toHaveBeenCalled();
-    // AccountContext.logout: the account logout threw, the user is still signed in.
+    expect(screen.queryByRole('heading', { name: 'f1.md' })).toBeNull();
+    expect(api.openExternalFile).toHaveBeenCalledTimes(1);
+    // The logout failed: the page reads the file again.
     await act(async () => {
       for (const l of [...h.aborted]) l();
     });
-    await settle();
-    expect(h.toast.showInfo).toHaveBeenCalledWith('This file is no longer open', 'Open it again from Finder to edit it.');
-    // The sign-out forgot the last page (it belonged to the account), so the way out is Notes.
-    expect(where()).toBe('/notes');
+    expect(await screen.findByRole('heading', { name: 'f1.md' })).toBeTruthy();
+    expect(api.openExternalFile).toHaveBeenCalledTimes(2);
   });
 });

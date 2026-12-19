@@ -77,7 +77,12 @@ const AccountCtx = createContext<Ctx | null>(null);
  * Asked before sign-out with the signed-in account's id. `false` keeps the session (the user chose Cancel,
  * or text that lives outside the workspace, like a file open in File mode, could not be saved).
  */
-export type SignOutGuard = (accountId: string) => Promise<boolean>;
+/**
+ * A guard's answer: no, yes, or yes with what to do once the account is signed out. `onSignedOut` runs only
+ * after the sign-out itself succeeded, so a sign-out that fails later changes nothing the guard guards.
+ */
+export type SignOutAnswer = boolean | { onSignedOut: () => void };
+export type SignOutGuard = (accountId: string) => Promise<SignOutAnswer>;
 
 const signOutGuards = new Set<SignOutGuard>();
 
@@ -107,11 +112,15 @@ function signOutAborted(): void {
   for (const listener of [...signOutAbortedListeners]) listener();
 }
 
-async function signOutAllowed(accountId: string): Promise<boolean> {
+/** null when a guard says no; else what the guards do once the sign-out happened. */
+async function signOutAllowed(accountId: string): Promise<(() => void)[] | null> {
+  const afterwards: (() => void)[] = [];
   for (const guard of [...signOutGuards]) {
-    if (!(await guard(accountId))) return false;
+    const answer = await guard(accountId);
+    if (answer === false) return null;
+    if (answer !== true) afterwards.push(answer.onSignedOut);
   }
-  return true;
+  return afterwards;
 }
 
 const DEV_ACCOUNTS_KEY = `${STORAGE_PREFIX}-browser-accounts`;
@@ -333,7 +342,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     // Unsaved text outside the workspace (File mode) is asked about first: Save / Don't save / Cancel.
     // Cancel keeps the session exactly as it is.
-    if (user && !(await signOutAllowed(user.id))) {
+    const afterwards = user ? await signOutAllowed(user.id) : [];
+    if (afterwards === null) {
       signOutAborted();
       return false;
     }
@@ -348,6 +358,15 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       // Still signed in: tell the guards, then fail exactly as before.
       signOutAborted();
       throw err;
+    }
+    // Signed out: now the guards' answers take effect (File mode ends its files, drops what was let go).
+    for (const step of afterwards) {
+      try {
+        step();
+      } catch {
+        // The account is signed out already; the shell must still go.
+        console.warn('[cadence] logout: a sign-out step failed');
+      }
     }
     setUser(null);
     clearRichTextAttachmentUserIdCache();

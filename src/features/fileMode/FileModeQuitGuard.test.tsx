@@ -1,11 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SignOutAnswer } from '../../providers/AccountContext';
 import type { ExternalFileDoc, ExternalFileQuitCheck } from '../../vite-env';
 
 const acct = vi.hoisted(() => ({
   user: { id: 'acct-1', email: 'a@example.test' } as { id: string; email: string } | null,
-  guards: new Set<(accountId: string) => Promise<boolean>>(),
+  guards: new Set<(accountId: string) => Promise<SignOutAnswer>>(),
   aborted: new Set<() => void>(),
 }));
 vi.mock('../../components/ui/Toast', () => ({
@@ -13,7 +14,7 @@ vi.mock('../../components/ui/Toast', () => ({
 }));
 vi.mock('../../providers/AccountContext', () => ({
   useAccount: () => ({ user: acct.user }),
-  registerSignOutGuard: (g: (accountId: string) => Promise<boolean>) => {
+  registerSignOutGuard: (g: (accountId: string) => Promise<SignOutAnswer>) => {
     acct.guards.add(g);
     return () => acct.guards.delete(g);
   },
@@ -37,9 +38,25 @@ import {
   setShownFileId,
 } from './fileSessions';
 
-/** What AccountContext.logout does: every registered guard must say yes. */
-async function signOutAllowed(accountId: string): Promise<boolean> {
-  for (const g of [...acct.guards]) if (!(await g(accountId))) return false;
+/**
+ * What AccountContext.logout does: every guard must say yes, then the account logout runs (`fails`: it
+ * throws), and only after it succeeded do the guards' answers take effect.
+ */
+async function signOutAllowed(accountId: string, fails = false): Promise<boolean> {
+  const afterwards: (() => void)[] = [];
+  for (const g of [...acct.guards]) {
+    const answer = await g(accountId);
+    if (answer === false) {
+      for (const l of [...acct.aborted]) l();
+      return false;
+    }
+    if (answer !== true) afterwards.push(answer.onSignedOut);
+  }
+  if (fails) {
+    for (const l of [...acct.aborted]) l();
+    return false;
+  }
+  for (const step of afterwards) step();
   return true;
 }
 

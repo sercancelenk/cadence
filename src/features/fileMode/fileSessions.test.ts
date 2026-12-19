@@ -27,6 +27,7 @@ import {
   setFileSessionText,
   setFileSessionsAccount,
   setShownFileId,
+  sessionTextsOf,
 } from './fileSessions';
 import {
   closeExternalFile,
@@ -509,7 +510,15 @@ describe('File mode is temporary: leaving the page ends the session', () => {
     expect(getFileSession('a-dirty')?.text).toBe('mine');
     expect(api.closeExternalFile.mock.calls).toEqual([[{ id: 'a-clean' }]]);
 
-    endFileSessionsOf('acct-1', { discard: true });
+    // Typed in after the answer: not let go.
+    const answered = sessionTextsOf('acct-1');
+    setFileSessionText('a-dirty', 'mine, more');
+    endFileSessionsOf('acct-1', { letGo: answered });
+    await flush();
+    expect(getFileSession('a-dirty')?.text).toBe('mine, more');
+    expect(api.closeExternalFile.mock.calls).toEqual([[{ id: 'a-clean' }]]);
+
+    endFileSessionsOf('acct-1', { letGo: sessionTextsOf('acct-1') });
     await flush();
     expect(getFileSession('a-dirty')).toBeUndefined();
     expect(api.closeExternalFile.mock.calls).toEqual([[{ id: 'a-clean' }], [{ id: 'a-dirty' }]]);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { registerSignOutAbortedListener, registerSignOutGuard } from '../../providers/AccountContext';
+import { registerSignOutAbortedListener, registerSignOutGuard, type SignOutAnswer } from '../../providers/AccountContext';
 import {
   acknowledgeExternalFileQuitCheck,
   answerExternalFileQuitCheck,
@@ -17,7 +17,9 @@ import {
   endFileSessionsOf,
   fileSessionsNeedingAnswer,
   fileSessionsNeedingAnswerOf,
+  holdForSignOut,
   saveFileSessionAfterRunning,
+  sessionTextsOf,
   setGuardQuestionOpen,
   subscribeFileSessions,
   type FileSession,
@@ -28,7 +30,7 @@ import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 /** First unsaved text (Save / Don't save / Cancel), then text kept by "Load the disk version" (delete / Cancel). */
 type Step = 'unsaved' | 'recovered';
 type Pending = { requestId: string; reason: 'quit' | 'close'; locked: boolean; step: Step };
-type SignOutPending = { accountId: string; resolve: (proceed: boolean) => void; step: Step };
+type SignOutPending = { accountId: string; resolve: (answer: SignOutAnswer) => void; step: Step };
 
 /**
  * Main asks before quit / closing the window whether files opened in File mode hold something that would be
@@ -43,8 +45,9 @@ type SignOutPending = { accountId: string; resolve: (proceed: boolean) => void; 
  * waiting for (`quit-cancelled`) closes the dialog without an answer and without changes.
  *
  * Sign-out asks the same for the signed-in account's files (registerSignOutGuard); Cancel keeps the session.
- * Only that account's files are counted, saved or dropped. When sign-out goes ahead, every session of that
- * account ends and main forgets its files.
+ * Only that account's files are counted, saved or dropped. "Save" saves at once; everything let go ("Don't
+ * save", "Delete it and sign out") is dropped only once the account is signed out: a sign-out that fails
+ * after the answer leaves the files, their text and the kept copies as they were.
  */
 export function FileModeQuitGuard() {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -74,16 +77,25 @@ export function FileModeQuitGuard() {
     answerExternalFileQuitCheck(current.requestId, proceed);
   }, []);
 
-  /** `discard`: the user let everything of that account go, so its sessions end without further asking. */
-  const finishSignOut = useCallback((proceed: boolean, discard = false) => {
+  /**
+   * Yes: what the user answered for (each session's text now) ends, with the account's other files, only
+   * once the sign-out happened.
+   */
+  const finishSignOut = useCallback((proceed: boolean) => {
     const current = signOutRef.current;
     if (!current) return;
     signOutRef.current = null;
     setSignOut(null);
     setError(null);
     setBusy(false);
-    if (proceed) endFileSessionsOf(current.accountId, { discard });
-    current.resolve(proceed);
+    if (!proceed) {
+      current.resolve(false);
+      return;
+    }
+    const { accountId } = current;
+    const letGo = sessionTextsOf(accountId);
+    holdForSignOut();
+    current.resolve({ onSignedOut: () => endFileSessionsOf(accountId, { letGo }) });
   }, []);
 
   /** After the unsaved step: the kept-text question when there is any, else go ahead. */
@@ -104,8 +116,9 @@ export function FileModeQuitGuard() {
   const signOutNext = useCallback(() => {
     const current = signOutRef.current;
     if (!current) return;
-    if (fileSessionsNeedingAnswerOf(current.accountId).length === 0) {
-      finishSignOut(true, true);
+    // The unsaved text is saved or let go by now (dropped only after the sign-out): kept copies are left.
+    if (!fileSessionsNeedingAnswerOf(current.accountId).some((s) => s.recoveredBackupId !== null)) {
+      finishSignOut(true);
       return;
     }
     const next: SignOutPending = { ...current, step: 'recovered' };
@@ -191,12 +204,12 @@ export function FileModeQuitGuard() {
     () =>
       registerSignOutGuard((accountId) => {
         if (fileSessionsNeedingAnswerOf(accountId).length === 0) {
-          endFileSessionsOf(accountId);
-          return Promise.resolve(true);
+          holdForSignOut();
+          return Promise.resolve({ onSignedOut: () => endFileSessionsOf(accountId) });
         }
         // A quit question is on screen: that one is answered first; this sign-out does not go ahead.
         if (pendingRef.current) return Promise.resolve(false);
-        return new Promise<boolean>((resolve) => {
+        return new Promise<SignOutAnswer>((resolve) => {
           signOutRef.current?.resolve(false);
           const next: SignOutPending = {
             accountId,
@@ -212,7 +225,7 @@ export function FileModeQuitGuard() {
     [],
   );
 
-  // The sign-out did not happen after all: file pages handle ended files normally again.
+  // The sign-out did not happen after all: the hold set on yes lifts, file pages act normally again.
   useEffect(() => registerSignOutAbortedListener(clearSignOutHold), []);
 
   // Unmounting must not leave main, or a sign-out, waiting.
@@ -295,9 +308,9 @@ export function FileModeQuitGuard() {
   const onSignOutDiscard = useCallback(() => {
     const current = signOutRef.current;
     if (!current) return;
-    dropTexts(dirtyFileSessionsOf(current.accountId));
+    // Nothing is dropped yet: that waits until the account is signed out (finishSignOut).
     signOutNext();
-  }, [dropTexts, signOutNext]);
+  }, [signOutNext]);
 
   const what = (count: number) => (count === 1 ? 'A file opened from Finder has' : `${count} files opened from Finder have`);
   const kept = (count: number) =>
@@ -338,13 +351,13 @@ export function FileModeQuitGuard() {
   }
   if (signOut) {
     if (signOut.step === 'recovered') {
-      const count = fileSessionsNeedingAnswerOf(signOut.accountId).length;
+      const count = fileSessionsNeedingAnswerOf(signOut.accountId).filter((s) => s.recoveredBackupId !== null).length;
       return (
         <RecoveredCopyDialog
           title="Delete your earlier text before signing out?"
           description={`${kept(count)} It will be deleted when you sign out. Choose Cancel to keep it and open Backups first.`}
           deleteLabel="Delete it and sign out"
-          onDelete={() => finishSignOut(true, true)}
+          onDelete={() => finishSignOut(true)}
           onCancel={() => finishSignOut(false)}
         />
       );

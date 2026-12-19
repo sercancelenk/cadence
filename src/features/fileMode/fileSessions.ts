@@ -515,12 +515,20 @@ export async function leaveFileSession(id: string): Promise<LeaveOutcome> {
   return 'ended';
 }
 
+/** Each session of `accountId` with its text now: what a sign-out answer covers. */
+export function sessionTextsOf(accountId: string): ReadonlyMap<string, string> {
+  const texts = new Map<string, string>();
+  for (const s of sessions.values()) if (s.accountId === accountId) texts.set(s.id, s.text);
+  return texts;
+}
+
 /**
- * Sign-out of `accountId` went ahead: no file page of it shows any more, so all its sessions end and main
- * forgets them. Unsaved ones end only with `discard` (the user's "Don't save"); otherwise they were saved
- * before this, and any still unsaved is kept rather than dropped without an answer.
+ * Sign-out of `accountId` happened: no file page of it shows any more, so all its sessions end and main
+ * forgets them. `letGo` is what the user let go when answering (`sessionTextsOf` at that moment): such a
+ * session ends with its unsaved text and kept copy. Any other session, or one typed in since, is ended only
+ * if nothing in it needs an answer, else kept rather than dropped without one.
  */
-export function endFileSessionsOf(accountId: string, opts: { discard?: boolean } = {}): void {
+export function endFileSessionsOf(accountId: string, opts: { letGo?: ReadonlyMap<string, string> } = {}): void {
   shownId = null;
   signOutHold = true;
   // Main forgets the account's files on sign-out; the list and the way back go with them.
@@ -531,7 +539,7 @@ export function endFileSessionsOf(accountId: string, opts: { discard?: boolean }
   }
   for (const s of [...sessions.values()]) {
     if (s.accountId !== accountId) continue;
-    if (opts.discard) endFileSession(s.id, { discard: true });
+    if (opts.letGo?.get(s.id) === s.text) endFileSession(s.id, { discard: true });
     else void leaveFileSession(s.id);
   }
   // A read still running for the account lands after its page went: end it once it settles.
@@ -603,12 +611,19 @@ export async function dismissFileRecovery(id: string): Promise<RecoveryOutcome> 
   return { ok: true };
 }
 
-/** Sign-out is ending the sessions: file pages stay quiet until the shell goes. */
+/** A sign-out is under way: file pages stay quiet until the shell goes (or the sign-out fails). */
 export function signOutInProgress(): boolean {
   return signOutHold;
 }
 
-/** The signed-in shell mounted (sign-in, unlock): pages handle ended files normally again. */
+/** File mode said yes to a sign-out; the sessions end only once the account is signed out. */
+export function holdForSignOut(): void {
+  if (signOutHold) return;
+  signOutHold = true;
+  emit();
+}
+
+/** The signed-in shell mounted (sign-in, unlock), or the sign-out failed: pages handle ended files again. */
 export function clearSignOutHold(): void {
   if (!signOutHold) return;
   signOutHold = false;
