@@ -1088,7 +1088,8 @@
 .planning-dashboard > .planning-quadrant--unsorted .planning-quadrant__list {
   max-height: 420px;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* No overscroll containment: once a box's list reaches its top or bottom, the wheel goes on
+   * to scroll the page, so the page never gets stuck under a box. */
 }
 
 @media (min-width: 1101px) {
@@ -1113,7 +1114,7 @@
     min-height: 0;
     max-height: none;
     overflow-y: auto;
-    overscroll-behavior: contain;
+    /* Scroll chains to the page at the list's ends (see the stacked rule above). */
     /* Room for the right and bottom resize handles, so they never cover the list's scrollbar. */
     margin: 0 8px 8px 0;
   }
