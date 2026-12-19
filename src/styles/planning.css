@@ -1586,9 +1586,18 @@
 
 /* —— "How to" guide (PlanningHowToDialog) —— */
 
+/* The panel sizes to its content (no 480px floor) up to the viewport cap. The shared flex body uses
+   `flex: 1 1 0`, which only works when the panel has a min-height to fill: with `min-height: 0` an
+   auto-height column panel adds the body in at its 0 basis, so the body collapsed to its padding.
+   An `auto` basis counts the guide's real height, and `min-height: 0` (from the shared rule) still
+   lets it shrink and scroll inside once the panel reaches max-height, keeping the footer in view. */
 .planning-howto-dialog.app-modal--flex {
   min-height: 0;
   max-height: min(760px, 92vh);
+}
+
+.planning-howto-dialog.app-modal--flex .app-modal__body {
+  flex: 1 1 auto;
 }
 
 .planning-howto {
