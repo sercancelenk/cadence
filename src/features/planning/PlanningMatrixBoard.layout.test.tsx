@@ -342,7 +342,8 @@ describe('Planning board layout: narrow windows', () => {
     expect(screen.queryByRole('button', { name: /Move or resize/ })).toBeNull();
     expect(document.querySelector('.planning-resize')).toBeNull();
     expect(document.querySelector('.planning-quadrant__head--draggable')).toBeNull();
-    // Stacked boxes ignore the layout, so its menu is not drawn (nor focusable) here.
+    // Stacked boxes follow only the layout's reading order, not its columns or sizes, so its menu is not
+    // drawn (nor focusable) here.
     expect(screen.queryByRole('button', { name: 'Board layout' })).toBeNull();
     expect(storedBoxes()).toEqual(saved.boxes);
 
