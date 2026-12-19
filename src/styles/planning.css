@@ -1073,7 +1073,6 @@
   width: 100%;
 }
 
-
 /* ---- Board layout: dashboard grid -----------------------------------------
  * Wide windows: 12 columns, 28px row tracks with 12px gaps (a 40px row unit). Every box is
  * placed by the custom properties the board sets inline (--plan-col, --plan-row; see
@@ -1089,7 +1088,8 @@
   max-height: 420px;
   overflow-y: auto;
   /* No overscroll containment: once a box's list reaches its top or bottom, the wheel goes on
-   * to scroll the page, so the page never gets stuck under a box. */
+   * to scroll the page, so the page never gets stuck under a box. Guarded by
+   * planningScrollChaining.test.ts. */
 }
 
 @media (min-width: 1101px) {
@@ -1194,7 +1194,6 @@
   right: 0;
   min-width: 210px;
 }
-
 
 /* A card menu without room above it inside its scrolling list opens downwards. */
 .planning-card__move-menu.planning-card__menu--down,

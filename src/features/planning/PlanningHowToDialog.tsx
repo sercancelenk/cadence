@@ -64,9 +64,9 @@ export function PlanningHowToDialog({ onClose }: PlanningHowToDialogProps) {
             className={`planning-howto__cell planning-howto__cell--${m.id}`}
             aria-labelledby={`planning-howto-${m.id}`}
           >
-            <h4 id={`planning-howto-${m.id}`} className="planning-howto__cell-title">
+            <h3 id={`planning-howto-${m.id}`} className="planning-howto__cell-title">
               {m.title}
-            </h4>
+            </h3>
             <p className="planning-howto__cell-tag">{m.hint}</p>
             <p className="planning-howto__cell-text">{QUADRANT_ADVICE[m.id]}</p>
           </section>
@@ -95,13 +95,16 @@ export function PlanningHowToDialog({ onClose }: PlanningHowToDialogProps) {
             <strong>Star</strong> a task to pin it to Today focus (up to {PLANNING_FOCUS_MAX} tasks).
           </li>
           <li>
-            Drag a box by its <strong>header</strong> to move it, or by its <strong>edge</strong> to resize it.
+            On wide windows, drag a box by its <strong>header</strong> to move it, or by its <strong>edge</strong> to
+            resize it.
           </li>
           <li>
             On wide windows, the <strong>Layout</strong> menu has ready-made arrangements and a reset.
           </li>
           <li>
-            Moved something by mistake? Press <strong>Undo</strong> in the message that appears after a move.
+            Moved a card to the wrong box, or pressed <strong>Remove</strong> or <strong>Clear</strong> by mistake?
+            Press <strong>Undo</strong> in the message that appears right after. Moving or resizing a box and the
+            Layout menu have no Undo.
           </li>
           <li>
             With an AI provider connected, <strong>Classify with AI</strong> suggests a box for unsorted tasks;
