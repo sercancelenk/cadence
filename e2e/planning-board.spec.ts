@@ -145,7 +145,17 @@ test('planning: add all from to-dos, drag into a quadrant (by grip and by card b
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([b, a]);
 });
 
-test('planning: resize the board, swap boxes by header drag, keep it after a reload, reset, stacked on narrow windows', async ({ page }) => {
+/** Presses at `from`, passes dnd-kit's 5px activation distance, then walks by `by` in steps. */
+async function pointerDragBy(page: Page, from: { x: number; y: number }, by: { x: number; y: number }, beforeRelease?: () => Promise<void>) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 8, from.y + 8, { steps: 3 });
+  await page.mouse.move(from.x + by.x, from.y + by.y, { steps: 16 });
+  if (beforeRelease) await beforeRelease();
+  await page.mouse.up();
+}
+
+test('planning: move and resize boxes on the dashboard grid, keyboard too, kept after a reload, presets, reset, stacked on narrow windows', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await registerSmokeUser(page);
   await page.goto(route('/todos'));
@@ -165,65 +175,82 @@ test('planning: resize the board, swap boxes by header drag, keep it after a rel
 
   const doFirst = quadrant(page, 'Do first');
   const schedule = quadrant(page, 'Schedule');
-  const width = async (l: Locator) => (await l.boundingBox())?.width ?? 0;
-  const height = async (l: Locator) => (await l.boundingBox())?.height ?? 0;
-
-  // Keyboard: the column bar moves 2% per Right arrow.
-  const colBar = page.getByRole('separator', { name: 'Resize grid columns' });
-  await colBar.focus();
-  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
-  await expect(colBar).toHaveAttribute('aria-valuenow', '60');
-  expect(await width(doFirst)).toBeGreaterThan(await width(schedule));
-
-  // Pointer: drag the top row bar 120px down.
-  const rowBar = page.getByRole('separator', { name: 'Resize top row' });
-  const before = await height(doFirst);
-  const bar = await rowBar.boundingBox();
-  if (!bar) throw new Error('row bar is not visible');
-  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2 + 120, { steps: 10 });
-  await page.mouse.up();
-  await expect.poll(() => height(doFirst)).toBeGreaterThan(before + 100);
-  // A resize bar is never a card drag source.
-  await expect(page.locator('.planning-card--overlay')).toHaveCount(0);
-
-  // Swap Do first with Unsorted by dragging Do first's header onto the Unsorted box.
+  const delegate = quadrant(page, 'Delegate');
+  const eliminate = quadrant(page, 'Eliminate');
   const unsorted = quadrant(page, 'Unsorted');
-  const head = await doFirst.locator('.planning-quadrant__title').boundingBox();
-  const side = await unsorted.boundingBox();
-  if (!head || !side) throw new Error('boxes are not visible');
-  await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(head.x + head.width / 2 + 10, head.y + head.height / 2 + 10, { steps: 3 });
-  await page.mouse.move(side.x + side.width / 2, side.y + side.height / 2, { steps: 12 });
-  await expect(page.locator('.planning-box-ghost')).toBeVisible();
-  await expect(doFirst).toHaveClass(/planning-quadrant--lifted/);
-  await expect(unsorted).toHaveClass(/planning-quadrant--swap-target/);
-  await page.mouse.up();
-  await expect(doFirst).toHaveClass(/planning-matrix__side/);
-  await expect(page.locator('.planning-box-ghost')).toHaveCount(0);
-  // A box drag is never a card drag.
+  const box = async (l: Locator) => {
+    const b = await l.boundingBox();
+    if (!b) throw new Error('box is not visible');
+    return b;
+  };
+  const grid = await box(page.locator('.planning-dashboard'));
+  // 12 columns with 12px gaps; one row unit is 40px.
+  const col = (grid.width + 12) / 12;
+  const row = 40;
+
+  // Classic default: 2x2 on the left, Unsorted as a tall column on the right.
+  expect(Math.abs((await box(unsorted)).y - (await box(doFirst)).y)).toBeLessThan(2);
+  expect((await box(delegate)).y).toBeGreaterThan((await box(doFirst)).y + 100);
+
+  // Pointer move: Delegate by its header to the top right; Unsorted makes room below it.
+  const head = await box(delegate.locator('.planning-quadrant__title'));
+  await pointerDragBy(page, { x: head.x + 10, y: head.y + head.height / 2 }, { x: 8 * col, y: -9 * row }, async () => {
+    await expect(page.locator('.planning-dashboard__placeholder')).toBeVisible();
+    await expect(delegate).toHaveClass(/planning-quadrant--lifted/);
+    // A box drag is never a card drag.
+    await expect(page.locator('.planning-card--overlay')).toHaveCount(0);
+  });
+  await expect(page.locator('.planning-dashboard__placeholder')).toHaveCount(0);
+  await expect.poll(async () => Math.abs((await box(delegate)).y - (await box(doFirst)).y)).toBeLessThan(2);
+  expect((await box(delegate)).x).toBeGreaterThan((await box(schedule)).x + 100);
+  expect((await box(unsorted)).y).toBeGreaterThan((await box(delegate)).y + 100);
+
+  // Pointer resize: Do first's bottom edge 3 rows down.
+  const doBefore = await box(doFirst);
+  await pointerDragBy(page, { x: doBefore.x + doBefore.width / 2, y: doBefore.y + doBefore.height - 3 }, { x: 0, y: 3 * row });
+  await expect.poll(async () => (await box(doFirst)).height).toBeGreaterThan(doBefore.height + 3 * row - 4);
+  expect(Math.abs((await box(doFirst)).width - doBefore.width)).toBeLessThan(2);
   await expect(page.locator('.planning-card--overlay')).toHaveCount(0);
+
+  // Keyboard: Eliminate's grip, Shift+Right twice makes it two columns wider, Enter drops.
+  const elimBefore = await box(eliminate);
+  const grip = page.getByRole('button', { name: 'Move or resize Eliminate box', exact: true });
+  await grip.focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await box(eliminate)).width).toBeGreaterThan(elimBefore.width + 2 * col - 4);
+  await expect(grip).toBeFocused();
 
   // Cards still drag between boxes in their new places, by the card body too.
   await dragFrom(page, cardBody(page, a), doFirst, doFirst);
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([a]);
 
   // The layout is remembered.
+  const delegateAt = await box(delegate);
+  const doAt = await box(doFirst);
   await page.reload();
-  await expect(quadrant(page, 'Do first')).toHaveClass(/planning-matrix__side/);
-  await expect(page.getByRole('separator', { name: 'Resize grid columns' })).toHaveAttribute('aria-valuenow', '60');
+  await expect.poll(async () => Math.abs((await box(delegate)).x - delegateAt.x)).toBeLessThan(2);
+  expect(Math.abs((await box(doFirst)).height - doAt.height)).toBeLessThan(2);
 
-  // Narrow window: stacked boxes, no resize bars; the custom layout is kept for later.
+  // Narrow window: stacked full width, no handles; the saved layout comes back when wide.
   await page.setViewportSize({ width: 1000, height: 1000 });
-  await expect(page.getByRole('separator', { name: 'Resize grid columns' })).toBeHidden();
+  await expect(page.locator('.planning-resize')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Move or resize Do first box', exact: true })).toHaveCount(0);
+  await expect.poll(async () => (await box(doFirst)).width).toBeGreaterThan((await box(page.locator('.planning-dashboard'))).width - 4);
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await expect(page.getByRole('separator', { name: 'Resize grid columns' })).toHaveAttribute('aria-valuenow', '60');
+  await expect.poll(async () => Math.abs((await box(delegate)).y - (await box(doFirst)).y)).toBeLessThan(2);
 
-  // Reset puts everything back.
+  // Presets: two per row.
+  await page.getByRole('button', { name: 'Board layout', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: '2 per row' }).click();
+  await expect.poll(async () => Math.abs((await box(doFirst)).width - (await box(schedule)).width)).toBeLessThan(2);
+  expect((await box(doFirst)).width).toBeGreaterThan(6 * col - 20);
+
+  // Reset puts the classic layout back.
   await page.getByRole('button', { name: 'Board layout', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Reset layout' }).click();
-  await expect(quadrant(page, 'Unsorted')).toHaveClass(/planning-matrix__side/);
-  await expect(page.getByRole('separator', { name: 'Resize grid columns' })).toHaveAttribute('aria-valuenow', '50');
+  await expect.poll(async () => Math.abs((await box(unsorted)).y - (await box(doFirst)).y)).toBeLessThan(2);
+  expect((await box(unsorted)).x).toBeGreaterThan((await box(schedule)).x + 100);
 });

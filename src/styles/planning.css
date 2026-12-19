@@ -198,18 +198,6 @@
   font-weight: 650;
 }
 
-.planning-matrix__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-@media (max-width: 820px) {
-  .planning-matrix__grid {
-    grid-template-columns: 1fr;
-  }
-}
-
 .planning-quadrant {
   --plan-q-accent: var(--border);
   --plan-q-bg: var(--panel);
@@ -886,146 +874,118 @@
   margin-top: 6px;
 }
 
-/* ---- Board layout: 2x2 grid + side column ---------------------------------
- * Narrow windows (<= 1100px) stack the boxes and ignore custom sizes; wide windows
- * read the sizes from custom properties the board sets inline (see layoutStyle /
- * gridStyle in PlanningMatrixBoard.tsx), with the splitters as 12px tracks in place
- * of the old 12px gaps. */
-.planning-matrix__layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+/* ---- Board layout: dashboard grid -----------------------------------------
+ * Wide windows: 12 columns, 28px row tracks with 12px gaps (a 40px row unit). Every box is
+ * placed by the custom properties the board sets inline (--plan-col, --plan-row; see
+ * placementStyle in PlanningMatrixBoard.tsx) and has a fixed height: its card list scrolls.
+ * Narrow windows (<= 1100px) stack the boxes in reading order and ignore the saved sizes. */
+.planning-dashboard {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
-  align-items: start;
 }
 
-.planning-matrix__side .planning-quadrant__list {
+.planning-dashboard > .planning-quadrant--unsorted .planning-quadrant__list {
+  max-height: 420px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.planning-splitter {
-  display: none;
-}
-
 @media (min-width: 1101px) {
-  .planning-matrix__layout {
-    grid-template-columns: var(--plan-layout-cols, minmax(0, 1fr) 12px minmax(260px, 320px));
-    gap: 0;
+  .planning-dashboard {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-rows: 28px;
+    gap: 12px;
   }
-  .planning-matrix__side {
-    position: sticky;
-    top: 12px;
-    max-height: calc(100vh - 140px);
-  }
-  .planning-matrix__grid {
-    grid-template-columns: var(--plan-grid-cols, minmax(0, 1fr) 12px minmax(0, 1fr));
-    grid-template-rows: var(--plan-grid-rows, auto 12px auto 12px);
-    gap: 0;
-  }
-  .planning-matrix__slot--0 { grid-column: 1; grid-row: 1; }
-  .planning-matrix__slot--1 { grid-column: 3; grid-row: 1; }
-  .planning-matrix__slot--2 { grid-column: 1; grid-row: 3; }
-  .planning-matrix__slot--3 { grid-column: 3; grid-row: 3; }
-  /* A row with a set height scrolls its cards instead of growing. */
-  .planning-matrix__slot--fixed .planning-quadrant__list {
+  .planning-dashboard > .planning-quadrant,
+  .planning-dashboard__placeholder {
+    grid-column: var(--plan-col, auto / span 4);
+    grid-row: var(--plan-row, auto / span 9);
     min-height: 0;
+    min-width: 0;
+  }
+  .planning-dashboard > .planning-quadrant {
+    position: relative;
+    overflow: hidden;
+  }
+  .planning-dashboard > .planning-quadrant .planning-quadrant__list {
+    min-height: 0;
+    max-height: none;
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* Room for the right and bottom resize handles, so they never cover the list's scrollbar. */
+    margin: 0 8px 8px 0;
   }
-
-  .planning-splitter {
-    display: block;
-    position: relative;
-    align-self: stretch;
-    touch-action: none;
-    border-radius: 6px;
-  }
-  .planning-splitter:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-  .planning-splitter--vertical {
-    cursor: col-resize;
-    min-height: 40px;
-  }
-  .planning-splitter--horizontal {
-    cursor: row-resize;
-  }
-  .planning-splitter--col { grid-column: 2; grid-row: 1 / 4; }
-  .planning-splitter--row0 { grid-column: 1 / -1; grid-row: 2; }
-  .planning-splitter--row1 { grid-column: 1 / -1; grid-row: 4; }
-  /* The visible grip line: faint until hovered, focused or dragged. */
-  .planning-splitter::after {
-    content: '';
-    position: absolute;
-    border-radius: 2px;
-    background: var(--border);
-    opacity: 0;
-    transition: opacity 120ms ease, background-color 120ms ease;
-  }
-  .planning-splitter--vertical::after {
-    top: 0;
-    bottom: 0;
-    left: 50%;
-    width: 3px;
-    transform: translateX(-50%);
-  }
-  .planning-splitter--horizontal::after {
-    left: 0;
-    right: 0;
-    top: 50%;
-    height: 3px;
-    transform: translateY(-50%);
-  }
-  .planning-splitter:hover::after {
-    opacity: 1;
-  }
-  .planning-splitter:focus-visible::after,
-  .planning-splitter:active::after {
-    opacity: 1;
-    background: var(--accent);
+  .planning-dashboard__placeholder {
+    border: 2px dashed var(--accent);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    pointer-events: none;
   }
 }
 
-body.planning-resizing,
-body.planning-resizing * {
-  user-select: none;
+/* Resize handles: right edge, bottom edge, bottom right corner. Pointer and touch only. */
+.planning-resize {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
 }
 
-@media (max-width: 1100px) {
-  .planning-matrix__layout {
-    grid-template-columns: 1fr;
-  }
-  .planning-matrix__side {
-    max-height: 420px;
-    order: -1;
-  }
+.planning-resize--e {
+  top: 10px;
+  right: 0;
+  bottom: 16px;
+  width: 8px;
+  cursor: ew-resize;
 }
 
-.planning-quadrant__layout-btn {
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  padding: 3px;
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
+.planning-resize--s {
+  left: 10px;
+  right: 16px;
+  bottom: 0;
+  height: 8px;
+  cursor: ns-resize;
 }
 
-.planning-quadrant__layout-btn:hover,
-.planning-quadrant__layout-btn[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--plan-q-accent) 14%, transparent);
-  color: var(--text);
+.planning-resize--se {
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
 }
 
-.planning-quadrant__layout-btn:focus-visible,
+/* The corner shows two short diagonal strokes; edges light up on hover. */
+.planning-resize--se::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid color-mix(in srgb, var(--plan-q-accent) 70%, var(--muted));
+  border-bottom: 2px solid color-mix(in srgb, var(--plan-q-accent) 70%, var(--muted));
+  border-bottom-right-radius: 3px;
+  opacity: 0.6;
+}
+
+.planning-resize--e:hover,
+.planning-resize--s:hover {
+  background: color-mix(in srgb, var(--plan-q-accent) 30%, transparent);
+}
+
+.planning-resize--se:hover::after,
+.planning-quadrant--resizing .planning-resize--se::after {
+  opacity: 1;
+}
+
 .planning-matrix__layout-menu:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-/* Board and box layout menus open downwards, aligned to the button's right edge. */
+/* The board layout menu opens downwards, aligned to the button's right edge. */
 .planning-box__menu {
   top: calc(100% + 4px);
   bottom: auto;
@@ -1034,17 +994,18 @@ body.planning-resizing * {
   min-width: 210px;
 }
 
-.planning-box__menu .planning-card__move-item {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-}
-
 .planning-matrix__layout-menu {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   margin-top: 6px;
+}
+
+/* A card menu without room above it inside its scrolling list opens downwards. */
+.planning-card__move-menu.planning-card__menu--down,
+.planning-card__status-menu.planning-card__menu--down {
+  top: calc(100% + 4px);
+  bottom: auto;
 }
 
 .planning-quadrant__head {
@@ -1351,10 +1312,11 @@ body.planning-resizing * {
   margin-right: auto;
 }
 
-/* ---- Rearranging boxes by header drag -------------------------------------
- * The header picks the box up (pointer, touch long-press; the grip also takes an
- * immediate touch drag and the keyboard). The lifted box stays in place, dimmed;
- * the box under the pointer (or chosen with the arrows) is outlined as the swap target. */
+/* ---- Moving and resizing boxes ---------------------------------------------
+ * The header picks the box up (pointer, touch long-press; the grip also takes an immediate
+ * touch drag and the keyboard). A box moved by the pointer follows it, lifted above the
+ * others, while a dashed placeholder shows where it will land; a resized box, or one moved
+ * with the keyboard, is drawn at its new place and size as it changes. */
 .planning-quadrant__head--draggable {
   cursor: grab;
   /* A header drag must not select its title text (cards do the same). */
@@ -1380,10 +1342,6 @@ body.planning-resizing * {
   touch-action: none;
 }
 
-.planning-quadrant__head--draggable .planning-quadrant__grip {
-  cursor: grab;
-}
-
 .planning-quadrant__grip:hover,
 .planning-quadrant__grip[aria-pressed='true'] {
   background: color-mix(in srgb, var(--plan-q-accent) 14%, transparent);
@@ -1396,46 +1354,23 @@ body.planning-resizing * {
 }
 
 .planning-quadrant--lifted {
-  opacity: 0.55;
+  z-index: 5;
+  opacity: 0.92;
+  cursor: grabbing;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+}
+
+.planning-quadrant--lifted .planning-quadrant__head--draggable {
+  cursor: grabbing;
+}
+
+.planning-quadrant--resizing {
+  z-index: 4;
   outline: 2px dashed color-mix(in srgb, var(--plan-q-accent) 70%, var(--accent));
   outline-offset: -2px;
 }
 
-.planning-quadrant--swap-target {
-  outline: 3px solid var(--accent);
-  outline-offset: -3px;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
-}
-
-.planning-box-ghost {
-  /* Header-sized chip (the overlay wrapper is box-sized but transparent), so the swap
-   * target's outline stays visible under it even when a tall box is dragged. */
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: min(100%, 320px);
-  box-sizing: border-box;
-  padding: 8px 12px;
-  border: 2px dashed var(--plan-q-accent);
-  border-radius: 10px;
-  background: var(--plan-q-head);
-  color: color-mix(in srgb, var(--plan-q-accent) 78%, var(--text));
-  font-size: 13px;
-  font-weight: 700;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
-  cursor: grabbing;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.planning-box-ghost__title {
-  flex: none;
-}
-
-.planning-box-ghost__hint {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
+.planning-dashboard--arranging {
+  user-select: none;
+  -webkit-user-select: none;
 }

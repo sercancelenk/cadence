@@ -11,6 +11,7 @@ import {
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragOverEvent,
   type DragStartEvent,
   type UniqueIdentifier,
@@ -32,12 +33,24 @@ import {
   type PlanningQuadrant,
 } from '../../lib/planningMatrix';
 import {
-  PLANNING_SIDE_SLOT,
-  PLANNING_SLOT_NAMES,
+  PLANNING_GRID_COLS,
+  PLANNING_GRID_GAP,
+  PLANNING_LAYOUT_PRESETS,
+  PLANNING_ROW_UNIT,
+  defaultPlanningBoardLayout,
   isDefaultPlanningBoardLayout,
-  planningGridTracks,
-  planningLayoutColumns,
+  movePlanningBox,
+  planningBoxOrder,
+  planningGridPlacement,
+  planningKeyboardStep,
+  planningPresetLayout,
+  planningPresetOf,
+  planningViewBoxes,
+  resizePlanningBox,
+  samePlanningBoxes,
   type PlanningBoardLayout,
+  type PlanningBoxRect,
+  type PlanningBoxes,
 } from '../../lib/planningBoardLayout';
 import {
   PLANNING_CONTAINER_PREFIX,
@@ -46,25 +59,43 @@ import {
   PlanningTaskCard,
   type PlanningCardHandlers,
 } from './PlanningMatrix';
-import { PlanningBoxMoveMenu, PlanningLayoutMenu, planningBoxMoveLabel } from './PlanningBoardLayoutMenus';
-import { PlanningSplitter } from './PlanningSplitter';
+import { PlanningLayoutMenu } from './PlanningBoardLayoutMenus';
 import {
   isPlanningArrowKey,
+  planningBoxDragOf,
   planningBoxGripLabel,
-  planningBoxInDirection,
-  planningBoxOfActive,
+  planningStepOfKey,
+  type PlanningResizeEdge,
 } from './planningBoxMove';
 import { usePlanningBoardLayout } from './usePlanningBoardLayout';
-import { usePlanningBoardResize } from './usePlanningBoardResize';
 
 type Columns = Record<PlanningQuadrant, string[]>;
 
-/** A box being moved: by header drag (pointer, touch) or from its grip (keyboard). */
-type BoxMove = { box: PlanningQuadrant; target: PlanningQuadrant | null; via: 'pointer' | 'keyboard' };
+/**
+ * A box being moved or resized. `start` is the layout when it began (Escape goes back to it),
+ * `preview` what the board shows now and stores on drop. Pointer: the header (move) or a
+ * resize handle. Keyboard: the grip, where `target` is the place and size asked for.
+ */
+type BoxOp = {
+  box: PlanningQuadrant;
+  via: 'pointer' | 'keyboard';
+  kind: 'move' | 'resize';
+  edge: PlanningResizeEdge | null;
+  start: PlanningBoardLayout;
+  preview: PlanningBoardLayout;
+  /** Pointer move: where the box was drawn when picked up (it follows the pointer from there). */
+  origin: PlanningBoxRect;
+  target: PlanningBoxRect;
+};
 
 const BOX_DRAG_HELP_ID = 'planning-box-drag-help';
 
 const QUADRANTS: PlanningQuadrant[] = ['do', 'schedule', 'delegate', 'eliminate', 'unsorted'];
+
+/** At or below this window width the boxes are stacked and saved sizes are not used (kept). */
+export const PLANNING_NARROW_QUERY = '(max-width: 1100px)';
+/** Column pitch when the grid cannot be measured (no layout): 12 columns of 100px. */
+const FALLBACK_COL_PITCH = 100;
 
 /** localStorage key: whether the Eliminate quadrant is folded. UI-only, never synced. */
 export const PLANNING_ELIMINATE_COLLAPSED_KEY = 'cadence.planning.eliminateCollapsed';
@@ -77,18 +108,35 @@ function readCollapsed(): boolean {
   }
 }
 
-/**
- * Track sizes as CSS custom properties: the stylesheet uses them only on wide windows,
- * so the stacked layout below 1100px ignores custom sizes without forgetting them.
- */
-function layoutStyle(layout: PlanningBoardLayout): CSSProperties {
-  return { '--plan-layout-cols': planningLayoutColumns(layout) } as CSSProperties;
+function matchesNarrow(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia(PLANNING_NARROW_QUERY).matches;
 }
 
-function gridStyle(layout: PlanningBoardLayout): CSSProperties {
-  const { cols, rows } = planningGridTracks(layout);
-  return { '--plan-grid-cols': cols, '--plan-grid-rows': rows } as CSSProperties;
+/** Narrow windows stack the boxes; no matchMedia (tests, very old engines) means wide. */
+function useNarrowBoard(): boolean {
+  const [narrow, setNarrow] = useState(matchesNarrow);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(PLANNING_NARROW_QUERY);
+    const update = () => setNarrow(mq.matches);
+    update();
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, []);
+  return narrow;
 }
+
+/**
+ * Grid placement as custom properties: the stylesheet uses them only on wide windows, so the
+ * stacked layout of narrow windows ignores saved sizes without forgetting them.
+ */
+function placementStyle(rect: PlanningBoxRect): CSSProperties {
+  const { column, row } = planningGridPlacement(rect);
+  return { '--plan-col': column, '--plan-row': row } as CSSProperties;
+}
+
+const describeRect = (r: PlanningBoxRect) =>
+  `column ${r.x + 1}, row ${r.y + 1}, ${r.w} columns wide, ${r.h} rows tall`;
 
 function quadrantOfContainerId(id: UniqueIdentifier): PlanningQuadrant | null {
   const s = String(id);
@@ -170,37 +218,23 @@ export function PlanningMatrixBoard({
       return next;
     });
   }, []);
+  // A folded Eliminate opens while a card is dragged, so it can take the card.
+  const eliminateFolded = eliminateCollapsed && activeId === null;
 
   // ---- Box layout (places and sizes; a device-only UI preference) -----------
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const layoutApi = usePlanningBoardLayout(userId);
-  const { layout, apply: applyLayout } = layoutApi;
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const narrow = useNarrowBoard();
+  const { layout, commit } = usePlanningBoardLayout(userId);
   const boxTitle = useCallback(
     (q: PlanningQuadrant) =>
       q === 'unsorted' ? PLANNING_UNSORTED_META.title : PLANNING_QUADRANT_META.find((m) => m.id === q)?.title ?? q,
     [],
   );
-  const splitters = usePlanningBoardResize(rootRef, layoutApi, boxTitle);
   const [layoutNote, setLayoutNote] = useState('');
-  /** aria-label of the control to focus once a swap has been drawn. */
+  /** aria-label of the control to focus once a change has been drawn (boxes may reorder). */
   const focusAfterMove = useRef<string | null>(null);
 
-  /**
-   * The one way boxes change places: the box menu, a header drag and the keyboard grip all
-   * end here. `focus` names the control of box `a` that keeps focus (none after a pointer drop).
-   */
-  const swapBoxes = (a: PlanningQuadrant, b: PlanningQuadrant, focus: 'menu' | 'grip' | null) => {
-    const i = layout.slots.indexOf(a);
-    const j = layout.slots.indexOf(b);
-    if (i < 0 || j < 0 || i === j) return;
-    applyLayout({ type: 'swap', a, b });
-    focusAfterMove.current =
-      focus === 'menu' ? planningBoxMoveLabel(boxTitle(a)) : focus === 'grip' ? planningBoxGripLabel(boxTitle(a)) : null;
-    setLayoutNote(`${boxTitle(a)} moved to ${PLANNING_SLOT_NAMES[j]}. ${boxTitle(b)} moved to ${PLANNING_SLOT_NAMES[i]}.`);
-  };
-
-  // A swap remounts the moved box (grid cell and side column are different parents):
-  // put focus back on the control it was moved with so keyboard users keep their place.
   useEffect(() => {
     const label = focusAfterMove.current;
     if (!label) return;
@@ -209,43 +243,58 @@ export function PlanningMatrixBoard({
     [...buttons].find((el) => el.getAttribute('aria-label') === label)?.focus();
   }, [layout]);
 
-  // ---- Moving a box by drag (header) or keyboard (grip) ----------------------
-  const [boxMove, setBoxMove] = useState<BoxMove | null>(null);
-  // Kept after the drop so the overlay's drop animation matches the drag that just ended:
-  // a dropped box has a new place, so its ghost must not fly back to where it started.
-  const [lastDragKind, setLastDragKind] = useState<'box' | 'card'>('card');
-  const boxMoveRef = useRef(boxMove);
-  boxMoveRef.current = boxMove;
+  const [boxOp, setBoxOpState] = useState<BoxOp | null>(null);
+  const boxOpRef = useRef<BoxOp | null>(null);
+  const setBoxOp = (op: BoxOp | null) => {
+    boxOpRef.current = op;
+    setBoxOpState(op);
+  };
+  const folded = useMemo<PlanningQuadrant[]>(() => (eliminateFolded ? ['eliminate'] : []), [eliminateFolded]);
+  const viewOf = (boxes: PlanningBoxes) => planningViewBoxes(boxes, folded);
 
-  const boxRect = (q: PlanningQuadrant) =>
-    rootRef.current?.querySelector(`section[data-quadrant="${q}"]`)?.getBoundingClientRect() ?? null;
+  // Stacked boxes cannot be moved or resized: a narrow window ends whatever was going on.
+  useEffect(() => {
+    if (narrow && boxOpRef.current) {
+      boxOpRef.current = null;
+      setBoxOpState(null);
+    }
+  }, [narrow]);
 
-  const endKeyboardMove = (note: string) => {
-    boxMoveRef.current = null;
-    setBoxMove(null);
-    setLayoutNote(note);
+  /** Stores `next` (if it differs) and says what happened. */
+  const commitLayout = (next: PlanningBoardLayout, note: string, unchanged: string) => {
+    setLayoutNote(commit(next) ? note : unchanged);
   };
 
-  // Picks the box up, or puts it down (on its target, or in place). Space/Enter on the grip,
-  // and a click with detail 0 (screen readers in browse mode send a click, not keys).
+  // ---- Keyboard: the grip picks the box up; arrows move, Shift+arrows resize --
+  const sectionOf = (q: PlanningQuadrant) => rootRef.current?.querySelector<HTMLElement>(`section[data-quadrant="${q}"]`) ?? null;
+
+  const cancelKeyboard = (box: PlanningQuadrant) => {
+    setBoxOp(null);
+    setLayoutNote(`Cancelled. ${boxTitle(box)} box stays where it was.`);
+  };
+
+  // Picks the box up, or puts it down. Space/Enter on the grip, and a click with detail 0
+  // (screen readers in browse mode send a click, not keys).
   const toggleKeyboardMove = (box: PlanningQuadrant) => {
-    const move = boxMoveRef.current;
-    const picked = move?.via === 'keyboard' && move.box === box ? move : null;
-    if (!picked) {
-      const next: BoxMove = { box, target: null, via: 'keyboard' };
-      boxMoveRef.current = next;
-      setBoxMove(next);
-      setLayoutNote(
-        `Picked up ${boxTitle(box)} box, in the ${PLANNING_SLOT_NAMES[layout.slots.indexOf(box)]}. ` +
-          'Use the arrow keys to choose the box to swap with, then press Space or Enter. Escape cancels.',
-      );
+    const op = boxOpRef.current;
+    if (op && op.via === 'keyboard' && op.box === box) {
+      setBoxOp(null);
+      if (commit(op.preview)) {
+        // The new reading order can move the box in the DOM: focus goes back to its grip.
+        focusAfterMove.current = planningBoxGripLabel(boxTitle(box));
+        setLayoutNote(`${boxTitle(box)} box placed: ${describeRect(op.preview.boxes[box])}.`);
+      } else {
+        setLayoutNote(`Dropped in place. ${boxTitle(box)} box stays where it was.`);
+      }
       return;
     }
-    const target = picked.target;
-    boxMoveRef.current = null;
-    setBoxMove(null);
-    if (target) swapBoxes(box, target, 'grip');
-    else setLayoutNote(`Dropped in place. ${boxTitle(box)} box stays where it was.`);
+    if (op) return;
+    const rect = layout.boxes[box];
+    setBoxOp({ box, via: 'keyboard', kind: 'move', edge: null, start: layout, preview: layout, origin: rect, target: rect });
+    setLayoutNote(
+      `Picked up ${boxTitle(box)} box: ${describeRect(rect)}. ` +
+        'Arrow keys move it, Shift and the arrow keys resize it, Space or Enter puts it down, Escape cancels.',
+    );
   };
 
   // Set when Space/Enter toggled the move, so the button's own synthetic click (also detail 0)
@@ -253,8 +302,8 @@ export function PlanningMatrixBoard({
   const gripKeyToggled = useRef(false);
 
   const onGripKeyDown = (box: PlanningQuadrant, event: KeyboardEvent<HTMLButtonElement>) => {
-    const move = boxMoveRef.current;
-    const picked = move?.via === 'keyboard' && move.box === box ? move : null;
+    const op = boxOpRef.current;
+    const picked = op?.via === 'keyboard' && op.box === box ? op : null;
     const key = event.key;
     if (key === ' ' || key === 'Enter') {
       event.preventDefault();
@@ -268,31 +317,29 @@ export function PlanningMatrixBoard({
     if (key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      endKeyboardMove(`Cancelled. ${boxTitle(box)} box stays where it was.`);
+      cancelKeyboard(box);
       return;
     }
     if (!isPlanningArrowKey(key)) return;
     event.preventDefault();
-    const at = boxRect(picked.target ?? box);
-    if (!at) return;
-    const others = layout.slots
-      .filter((q) => q !== (picked.target ?? box))
-      .map((q) => ({ box: q, rect: boxRect(q) }))
-      .filter((o): o is { box: PlanningQuadrant; rect: DOMRect } => o.rect !== null);
-    const next = planningBoxInDirection(at, others, key);
-    if (!next) return;
-    const target = next === box ? null : next;
-    const moved: BoxMove = { ...picked, target };
-    boxMoveRef.current = moved;
-    setBoxMove(moved);
-    // The chosen box may be off screen (a tall board, a scrolled page): bring it into view.
-    rootRef.current?.querySelector(`section[data-quadrant="${next}"]`)?.scrollIntoView?.({ block: 'nearest' });
-    setLayoutNote(
-      target
-        ? `Over ${boxTitle(target)}, ${PLANNING_SLOT_NAMES[layout.slots.indexOf(target)]}. Space or Enter swaps.`
-        : `Back over its own place. Space or Enter leaves it there.`,
-    );
+    const resize = event.shiftKey;
+    const step = planningKeyboardStep(picked.start, picked.preview, box, picked.target, planningStepOfKey(key), resize);
+    if (!step) {
+      const limit = key === 'ArrowLeft' ? 'narrower' : key === 'ArrowRight' ? 'wider' : key === 'ArrowUp' ? 'shorter' : 'taller';
+      setLayoutNote(resize ? `${boxTitle(box)} box cannot get any ${limit}.` : `${boxTitle(box)} box cannot move further that way.`);
+      return;
+    }
+    setBoxOp({ ...picked, target: step.target, preview: step.layout });
+    setLayoutNote(`${boxTitle(box)}: ${describeRect(step.layout.boxes[box])}.`);
   };
+
+  // The picked-up box may move off screen (a tall board, a scrolled page): keep it in view.
+  const keyboardPreview = boxOp?.via === 'keyboard' ? boxOp.preview : null;
+  const keyboardBox = boxOp?.via === 'keyboard' ? boxOp.box : null;
+  useEffect(() => {
+    if (keyboardPreview && keyboardBox) sectionOf(keyboardBox)?.scrollIntoView?.({ block: 'nearest' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyboardPreview, keyboardBox]);
 
   const onGripKeyUp = () => {
     if (gripKeyToggled.current) setTimeout(() => (gripKeyToggled.current = false), 0);
@@ -308,10 +355,10 @@ export function PlanningMatrixBoard({
     toggleKeyboardMove(box);
   };
 
-  // Leaving the grip (Tab, a click elsewhere) puts the box down where it was.
+  // Leaving the grip (Tab, a click elsewhere) puts the box back where it was.
   const onGripBlur = (box: PlanningQuadrant) => {
-    const move = boxMoveRef.current;
-    if (move?.via === 'keyboard' && move.box === box) endKeyboardMove(`Cancelled. ${boxTitle(box)} box stays where it was.`);
+    const op = boxOpRef.current;
+    if (op?.via === 'keyboard' && op.box === box) cancelKeyboard(box);
   };
 
   // ---- Unsorted multi-select -------------------------------------------------
@@ -379,12 +426,8 @@ export function PlanningMatrixBoard({
    * so the drop line lands between cards rather than at the end.
    */
   const collisionDetection = useCallback<CollisionDetection>((args) => {
-    if (planningBoxOfActive(args.active)) {
-      // A box drag: only whole boxes are targets, and only the one under the pointer.
-      const boxes = args.droppableContainers.filter((c) => quadrantOfContainerId(c.id) !== null);
-      const hit = getFirstCollision(pointerWithin({ ...args, droppableContainers: boxes }), 'id');
-      return hit == null ? [] : [{ id: hit }];
-    }
+    // Moving or resizing a box hits nothing: the board turns the pointer's travel into cells.
+    if (planningBoxDragOf(args.active)) return [];
     const pointer = pointerWithin(args);
     const hits = pointer.length > 0 ? pointer : rectIntersection(args);
     let overId = getFirstCollision(hits, 'id');
@@ -403,16 +446,38 @@ export function PlanningMatrixBoard({
     return [{ id: overId }];
   }, []);
 
-  const boxTarget = (box: PlanningQuadrant, overId: UniqueIdentifier | undefined) => {
-    const q = overId == null ? null : quadrantOfContainerId(overId);
-    return q && q !== box ? q : null;
+  // ---- Pointer: header moves a box, handles resize it -------------------------
+  const colPitch = useRef(FALLBACK_COL_PITCH);
+
+  const startPointerOp = (box: PlanningQuadrant, kind: 'move' | 'resize', edge: PlanningResizeEdge | null) => {
+    const width = gridRef.current?.getBoundingClientRect().width ?? 0;
+    colPitch.current = width > 0 ? (width + PLANNING_GRID_GAP) / PLANNING_GRID_COLS : FALLBACK_COL_PITCH;
+    const origin = viewOf(layout.boxes)[box];
+    setBoxOp({ box, via: 'pointer', kind, edge, start: layout, preview: layout, origin, target: layout.boxes[box] });
+  };
+
+  /** The layout a pointer at `delta` px from where it was pressed asks for. */
+  const pointerPreview = (op: BoxOp, delta: { x: number; y: number }): PlanningBoardLayout => {
+    const dx = Math.round(delta.x / colPitch.current);
+    const dy = Math.round(delta.y / PLANNING_ROW_UNIT);
+    if (op.kind === 'move') return movePlanningBox(op.start, op.box, op.origin.x + dx, op.origin.y + dy);
+    const r = op.start.boxes[op.box];
+    return resizePlanningBox(op.start, op.box, r.w + (op.edge === 's' ? 0 : dx), r.h + (op.edge === 'e' ? 0 : dy));
+  };
+
+  const onDragMove = ({ delta }: DragMoveEvent) => {
+    const op = boxOpRef.current;
+    if (!op || op.via !== 'pointer') return;
+    const next = pointerPreview(op, delta);
+    // A new state only when the snapped cell changes, not on every pixel.
+    if (!samePlanningBoxes(next.boxes, op.preview.boxes)) setBoxOp({ ...op, preview: next });
   };
 
   const onDragStart = ({ active }: DragStartEvent) => {
-    const box = planningBoxOfActive(active);
-    setLastDragKind(box ? 'box' : 'card');
-    if (box) {
-      setBoxMove({ box, target: null, via: 'pointer' });
+    const boxDrag = planningBoxDragOf(active);
+    if (boxDrag) {
+      if (boxOpRef.current) return;
+      startPointerOp(boxDrag.box, boxDrag.type === 'box' ? 'move' : 'resize', boxDrag.type === 'resize' ? boxDrag.edge : null);
       return;
     }
     setActiveId(String(active.id));
@@ -420,11 +485,7 @@ export function PlanningMatrixBoard({
   };
 
   const onDragOver = ({ active, over }: DragOverEvent) => {
-    const box = planningBoxOfActive(active);
-    if (box) {
-      setBoxMove({ box, target: boxTarget(box, over?.id), via: 'pointer' });
-      return;
-    }
+    if (planningBoxDragOf(active)) return;
     if (!over) return;
     setDragColumns((prev) => {
       const cols = prev ?? baseColumns;
@@ -448,15 +509,33 @@ export function PlanningMatrixBoard({
   const resetDrag = () => {
     setActiveId(null);
     setDragColumns(null);
-    if (boxMoveRef.current?.via === 'pointer') setBoxMove(null);
   };
 
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    const box = planningBoxOfActive(active);
-    if (box) {
-      setBoxMove(null);
-      const target = boxTarget(box, over?.id);
-      if (target) swapBoxes(box, target, null);
+  const onDragCancel = ({ active }: { active: DragStartEvent['active'] }) => {
+    const op = boxOpRef.current;
+    if (planningBoxDragOf(active) && op?.via === 'pointer') {
+      setBoxOp(null);
+      setLayoutNote(`Cancelled. ${boxTitle(op.box)} box stays as it was.`);
+      return;
+    }
+    resetDrag();
+  };
+
+  const onDragEnd = ({ active, over, delta }: DragEndEvent) => {
+    if (planningBoxDragOf(active)) {
+      const op = boxOpRef.current;
+      if (!op || op.via !== 'pointer') return;
+      setBoxOp(null);
+      // The release point counts even if its last move was not rendered yet.
+      const next = pointerPreview(op, delta);
+      const r = next.boxes[op.box];
+      commitLayout(
+        next,
+        op.kind === 'move'
+          ? `${boxTitle(op.box)} box moved: ${describeRect(r)}.`
+          : `${boxTitle(op.box)} box resized: ${describeRect(r)}.`,
+        `${boxTitle(op.box)} box stays as it was.`,
+      );
       return;
     }
     const cols = columnsRef.current;
@@ -535,17 +614,22 @@ export function PlanningMatrixBoard({
       </div>
     ) : null;
 
-  const renderBox = (box: PlanningQuadrant, slot: number) => {
+  // ---- Boxes on the grid ------------------------------------------------------
+  const shownBoxes = viewOf((boxOp?.preview ?? layout).boxes);
+  const pointerMove = boxOp?.via === 'pointer' && boxOp.kind === 'move' ? boxOp : null;
+  // DOM (and so Tab and narrow stacking) order follows the stored layout, not a preview, so
+  // nothing is re-parented while a box is moved: a moving node would lose focus.
+  const domOrder = planningBoxOrder(layout.boxes);
+  const rearrangeOn = !narrow;
+  const currentPreset = planningPresetOf(layout);
+
+  const renderBox = (box: PlanningQuadrant) => {
     const meta = box === 'unsorted' ? PLANNING_UNSORTED_META : PLANNING_QUADRANT_META.find((m) => m.id === box);
     if (!meta) return null;
-    const fixedRow = slot < PLANNING_SIDE_SLOT && layout.rows[slot < 2 ? 0 : 1] !== null;
-    const placement =
-      slot === PLANNING_SIDE_SLOT
-        ? 'planning-matrix__side'
-        : `planning-matrix__slot planning-matrix__slot--${slot}${fixedRow ? ' planning-matrix__slot--fixed' : ''}`;
-    const targets = layout.slots
-      .map((other, otherSlot) => ({ box: other, title: boxTitle(other), slot: otherSlot }))
-      .filter((t) => t.box !== box);
+    const active = boxOp?.box === box;
+    // A box picked up by its header stays drawn where it started and follows the pointer.
+    const rect = pointerMove && active ? pointerMove.origin : shownBoxes[box];
+    const isFolded = box === 'eliminate' && eliminateFolded;
     const shared = {
       quadrant: box,
       title: meta.title,
@@ -555,29 +639,32 @@ export function PlanningMatrixBoard({
       focusIds,
       handlers: boardHandlers,
       dropActive: activeId !== null && overQuadrant === box,
-      className: placement,
-      headerActions: <PlanningBoxMoveMenu title={meta.title} targets={targets} onSwap={(other) => swapBoxes(box, other, 'menu')} />,
-      rearrange: {
-        lifted: boxMove?.box === box,
-        swapTarget: boxMove !== null && boxMove.target === box,
-        grip: (
-          <button
-            type="button"
-            className="planning-quadrant__grip"
-            aria-label={planningBoxGripLabel(meta.title)}
-            aria-describedby={BOX_DRAG_HELP_ID}
-            aria-pressed={boxMove?.via === 'keyboard' && boxMove.box === box}
-            title="Drag the header onto another box to swap places (keyboard: Space, arrows, Space)"
-            data-drag-handle=""
-            onKeyDown={(e) => onGripKeyDown(box, e)}
-            onKeyUp={onGripKeyUp}
-            onClick={(e) => onGripClick(box, e)}
-            onBlur={() => onGripBlur(box)}
-          >
-            <IcGrip size={14} />
-          </button>
-        ),
-      },
+      className: 'planning-dashboard__box',
+      style: placementStyle(rect),
+      rearrange: rearrangeOn
+        ? {
+            lifted: active && boxOp?.kind === 'move',
+            resizing: active && (boxOp?.kind === 'resize' || boxOp?.via === 'keyboard'),
+            handles: !isFolded,
+            grip: (
+              <button
+                type="button"
+                className="planning-quadrant__grip"
+                aria-label={planningBoxGripLabel(meta.title)}
+                aria-describedby={BOX_DRAG_HELP_ID}
+                aria-pressed={boxOp?.via === 'keyboard' && active}
+                title="Drag the header to move this box, its edges to resize it (keyboard: Space, arrows, Shift+arrows, Space)"
+                data-drag-handle=""
+                onKeyDown={(e) => onGripKeyDown(box, e)}
+                onKeyUp={onGripKeyUp}
+                onClick={(e) => onGripClick(box, e)}
+                onBlur={() => onGripBlur(box)}
+              >
+                <IcGrip size={14} />
+              </button>
+            ),
+          }
+        : undefined,
     };
     if (box === 'unsorted') {
       return <PlanningQuadrantCell key={box} {...shared} selectable selectedIds={selected} onSelect={onSelect} toolbar={unsortedToolbar} />;
@@ -588,14 +675,12 @@ export function PlanningMatrixBoard({
         {...shared}
         delegates={delegates}
         collapsible={box === 'eliminate'}
-        collapsed={box === 'eliminate' && eliminateCollapsed && activeId === null}
+        collapsed={isFolded}
         onToggleCollapsed={box === 'eliminate' ? toggleEliminate : undefined}
         onClear={() => onRemoveMany(baseColumns[box])}
       />
     );
   };
-  const sideBox = renderBox(layout.slots[PLANNING_SIDE_SLOT], PLANNING_SIDE_SLOT);
-  const sideSplitter = <PlanningSplitter orientation="vertical" className="planning-splitter--side" {...splitters.side} />;
 
   return (
     <div className="planning-matrix" ref={rootRef}>
@@ -603,15 +688,16 @@ export function PlanningMatrixBoard({
         {layoutNote}
       </p>
       <p className="sr-only" id={BOX_DRAG_HELP_ID}>
-        Drag a box by its header onto another box to swap their places. With the keyboard, press Space or Enter on
-        this grip to pick the box up, the arrow keys to choose the box to swap with, Space or Enter to swap, and
-        Escape to cancel.
+        Drag a box by its header to move it anywhere on the board, and by its right edge, bottom edge or bottom
+        right corner to resize it; the other boxes make room. With the keyboard, press Space or Enter on this
+        button to pick the box up, the arrow keys to move it one cell, Shift and the arrow keys to resize it,
+        Space or Enter to put it down, and Escape to cancel.
       </p>
       <div className="planning-matrix__head">
         <h2 className="planning-matrix__title">Eisenhower matrix</h2>
         <p className="planning-matrix__lead muted small">
-          {hubItems.length}/{PLANNING_HUB_MAX_ITEMS} in hub · drag a card to sort or move · drag a box header to swap boxes · keys 1–4 on a card ·
-          today focus up to {PLANNING_FOCUS_MAX}
+          {hubItems.length}/{PLANNING_HUB_MAX_ITEMS} in hub · drag a card to sort or move · drag a box by its header to move it, by
+          its edge to resize it · keys 1–4 on a card · today focus up to {PLANNING_FOCUS_MAX}
         </p>
         {!onClassifyWithAi && aiNeedsSetup ? (
           <Link to={`${PATH_SETTINGS}#ai`} className="btn btn--ghost planning-matrix__ai" title="Connect an AI provider to sort tasks with AI">
@@ -619,16 +705,13 @@ export function PlanningMatrixBoard({
           </Link>
         ) : null}
         <PlanningLayoutMenu
-          side={layout.side}
+          current={currentPreset}
           isDefault={isDefaultPlanningBoardLayout(layout)}
-          onSide={(side) => {
-            applyLayout({ type: 'setSide', side });
-            setLayoutNote(`Side column moved to the ${side === 'start' ? 'left' : 'right'}.`);
+          onPreset={(preset) => {
+            const title = PLANNING_LAYOUT_PRESETS.find((p) => p.id === preset)?.title ?? preset;
+            commitLayout(planningPresetLayout(preset), `Boxes arranged: ${title}.`, `The boxes are already arranged: ${title}.`);
           }}
-          onReset={() => {
-            applyLayout({ type: 'reset' });
-            setLayoutNote('Board layout reset to the default.');
-          }}
+          onReset={() => commitLayout(defaultPlanningBoardLayout(), 'Board layout reset to the default.', 'The board already has the default layout.')}
         />
         {onClassifyWithAi ? (
           <button
@@ -653,65 +736,43 @@ export function PlanningMatrixBoard({
         collisionDetection={collisionDetection}
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
         onDragStart={onDragStart}
+        onDragMove={onDragMove}
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}
-        onDragCancel={resetDrag}
+        onDragCancel={onDragCancel}
         accessibility={{
           announcements: {
             onDragStart: ({ active }) => {
-              const box = planningBoxOfActive(active);
-              if (box) return `Picked up ${boxTitle(box)} box.`;
+              const boxDrag = planningBoxDragOf(active);
+              if (boxDrag) return `${boxDrag.type === 'box' ? 'Moving' : 'Resizing'} ${boxTitle(boxDrag.box)} box.`;
               return `Picked up ${itemById.get(String(active.id))?.title ?? 'task'}.`;
             },
             onDragOver: ({ active, over }) => {
-              const box = planningBoxOfActive(active);
-              if (box) {
-                const target = boxTarget(box, over?.id);
-                return target ? `Over ${boxTitle(target)}. Drop to swap.` : 'Not over another box.';
-              }
+              if (planningBoxDragOf(active)) return undefined;
               return over
                 ? `Over ${quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted')}.`
                 : 'Not over a quadrant.';
             },
             onDragEnd: ({ active, over }) => {
-              const box = planningBoxOfActive(active);
-              // A swap is announced by the board's own layout note, the same as from the menu.
-              if (box) return boxTarget(box, over?.id) ? undefined : `${boxTitle(box)} box stays where it was.`;
+              // A box move or resize is announced by the board's own layout note.
+              if (planningBoxDragOf(active)) return undefined;
               return over
                 ? `Dropped in ${quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted')}.`
                 : 'Drop cancelled.';
             },
             onDragCancel: ({ active }) =>
-              planningBoxOfActive(active) ? 'Box move cancelled. Nothing moved.' : 'Drag cancelled. Nothing moved.',
+              planningBoxDragOf(active) ? 'Box change cancelled. Nothing moved.' : 'Drag cancelled. Nothing moved.',
           },
         }}
       >
-        <div className="planning-matrix__layout" style={layoutStyle(layout)}>
-          {layout.side === 'start' ? sideBox : null}
-          {layout.side === 'start' ? sideSplitter : null}
-          <div className="planning-matrix__grid" style={gridStyle(layout)}>
-            {renderBox(layout.slots[0], 0)}
-            <PlanningSplitter orientation="vertical" className="planning-splitter--col" {...splitters.col} />
-            {renderBox(layout.slots[1], 1)}
-            <PlanningSplitter orientation="horizontal" className="planning-splitter--row0" {...splitters.row0} />
-            {renderBox(layout.slots[2], 2)}
-            {renderBox(layout.slots[3], 3)}
-            <PlanningSplitter orientation="horizontal" className="planning-splitter--row1" {...splitters.row1} />
-          </div>
-          {layout.side === 'end' ? sideSplitter : null}
-          {layout.side === 'end' ? sideBox : null}
+        <div className={`planning-dashboard${boxOp ? ' planning-dashboard--arranging' : ''}`} ref={gridRef}>
+          {pointerMove ? (
+            <div className="planning-dashboard__placeholder" style={placementStyle(shownBoxes[pointerMove.box])} aria-hidden="true" />
+          ) : null}
+          {domOrder.map(renderBox)}
         </div>
-        <DragOverlay dropAnimation={lastDragKind === 'box' ? null : { duration: 160, easing: 'ease-out' }}>
-          {boxMove?.via === 'pointer' ? (
-            // Header-sized chip, not the whole box: a tall box (Unsorted) would hide the target's outline.
-            <div className={`planning-box-ghost planning-quadrant--${boxMove.box}`} aria-hidden="true">
-              <IcGrip size={14} />
-              <span className="planning-box-ghost__title">{boxTitle(boxMove.box)}</span>
-              <span className="planning-box-ghost__hint">
-                {boxMove.target ? `Swap with ${boxTitle(boxMove.target)}` : 'Drop on another box'}
-              </span>
-            </div>
-          ) : activeItem ? (
+        <DragOverlay dropAnimation={{ duration: 160, easing: 'ease-out' }}>
+          {activeItem ? (
             <PlanningTaskCard
               item={activeItem}
               groupName={groupById.get(activeItem.groupId)?.name ?? 'List'}

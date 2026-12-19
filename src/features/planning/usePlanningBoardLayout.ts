@@ -3,10 +3,9 @@ import {
   isDefaultPlanningBoardLayout,
   parsePlanningBoardLayout,
   planningBoardLayoutKey,
-  planningBoardLayoutReducer,
+  samePlanningBoxes,
   serialisePlanningBoardLayout,
   type PlanningBoardLayout,
-  type PlanningBoardLayoutAction,
 } from '../../lib/planningBoardLayout';
 
 /** Unreadable or unavailable storage means "default layout". */
@@ -32,15 +31,14 @@ function writeLayout(userId: string, layout: PlanningBoardLayout) {
 
 export type PlanningBoardLayoutApi = {
   layout: PlanningBoardLayout;
-  /** Applies a change. `transient` (pointer drag in progress) skips the storage write. */
-  apply: (action: PlanningBoardLayoutAction, opts?: { transient?: boolean }) => void;
-  /** Writes the current layout (end of a pointer drag). */
-  persist: () => void;
+  /** Replaces the layout and stores it. Returns false when nothing changed (nothing stored). */
+  commit: (next: PlanningBoardLayout) => boolean;
 };
 
 /**
  * The Planning board layout, remembered per user on this device (localStorage).
  * Device-only: nothing here touches workspace data. Without a user id it works in memory only.
+ * Drags and keyboard moves preview elsewhere and commit once, on drop.
  */
 export function usePlanningBoardLayout(userId: string): PlanningBoardLayoutApi {
   const [layout, setLayout] = useState<PlanningBoardLayout>(() => readLayout(userId));
@@ -55,18 +53,16 @@ export function usePlanningBoardLayout(userId: string): PlanningBoardLayoutApi {
     setLayout(next);
   }, [userId]);
 
-  const apply = useCallback(
-    (action: PlanningBoardLayoutAction, opts?: { transient?: boolean }) => {
-      const next = planningBoardLayoutReducer(layoutRef.current, action);
-      if (next === layoutRef.current) return;
+  const commit = useCallback(
+    (next: PlanningBoardLayout) => {
+      if (samePlanningBoxes(next.boxes, layoutRef.current.boxes)) return false;
       layoutRef.current = next;
       setLayout(next);
-      if (!opts?.transient) writeLayout(userId, next);
+      writeLayout(userId, next);
+      return true;
     },
     [userId],
   );
 
-  const persist = useCallback(() => writeLayout(userId, layoutRef.current), [userId]);
-
-  return { layout, apply, persist };
+  return { layout, commit };
 }

@@ -3,13 +3,20 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TodoGroup, TodoItem } from '../../model';
 import type { PlanningQuadrant } from '../../lib/planningMatrix';
-import { defaultPlanningBoardLayout, planningBoardLayoutKey, serialisePlanningBoardLayout } from '../../lib/planningBoardLayout';
+import {
+  defaultPlanningBoardLayout,
+  movePlanningBox,
+  planningBoardLayoutKey,
+  serialisePlanningBoardLayout,
+  type PlanningBoxes,
+} from '../../lib/planningBoardLayout';
 import { PlanningMatrixBoard } from './PlanningMatrixBoard';
 
 /**
  * Pointer drags through dnd-kit in jsdom. jsdom has no layout, so `getBoundingClientRect`
  * is replaced by a small fixed layout: four quadrants in a 2x2 grid with the Unsorted column
- * to their right (as on a wide window), and each card a 50px row inside its quadrant.
+ * to their right (as on a wide window), and each card a 50px row inside its quadrant. The
+ * dashboard grid itself is 1188px wide: with its 12px gaps, one column is exactly 100px.
  * This checks the board's drag logic (sensor, collision detection, live preview and the
  * final placement), not real browser layout.
  */
@@ -49,6 +56,7 @@ function toRect({ x, y, w, h }: Box): DOMRect {
 }
 
 function layoutOf(el: Element): Box {
+  if (el.classList.contains('planning-dashboard')) return { x: 0, y: 0, w: 1188, h: 800 };
   const section = el.closest('section[data-quadrant]');
   const q = section?.getAttribute('data-quadrant') as PlanningQuadrant | undefined;
   const li = el.closest('li.planning-quadrant__item');
@@ -196,38 +204,35 @@ describe('PlanningMatrixBoard pointer drag (jsdom layout stub)', () => {
     expect(onPlace).not.toHaveBeenCalled();
   });
 
-  it('still drags across boxes after the user swapped Do first into the side column', () => {
+  it('still drags across boxes after the user moved Do first to the right-hand column', () => {
     localStorage.setItem(
       planningBoardLayoutKey('u1'),
-      serialisePlanningBoardLayout({
-        ...defaultPlanningBoardLayout(),
-        slots: ['unsorted', 'schedule', 'delegate', 'eliminate', 'do'],
-      }),
+      serialisePlanningBoardLayout(movePlanningBox(defaultPlanningBoardLayout(), 'do', 8, 0)),
     );
-    // Drawn where the swapped layout puts them: Unsorted top left, Do first in the side column.
+    // The stub draws Do first in the right-hand column and Unsorted top left: card drags go by
+    // what is drawn, whatever the layout.
     current = { ...SECTIONS, unsorted: SECTIONS.do, do: SECTIONS.unsorted };
     const DO = { planImportant: true, planUrgent: true };
     const { onPlace } = mount([item('a'), item('b'), item('d', DO)], {}, 'u1');
-    expect(document.querySelector('section[data-quadrant="do"]')?.classList.contains('planning-matrix__side')).toBe(true);
+    expect(document.querySelector<HTMLElement>('section[data-quadrant="do"]')?.style.getPropertyValue('--plan-col')).toBe('9 / span 4');
     drag('a', { x: current.do.x + 50, y: current.do.y + CARD_TOP + CARD_H + 20 });
     expect(onPlace).toHaveBeenCalledTimes(1);
     expect(onPlace).toHaveBeenCalledWith(idOf('a'), 'do', 1);
     onPlace.mockClear();
-    // And back from the side column into a grid quadrant.
+    // And back from there into another quadrant.
     drag('d', { x: current.schedule.x + 150, y: current.schedule.y + 100 });
     expect(onPlace).toHaveBeenCalledWith(idOf('d'), 'schedule', 0);
   });
 
-  it('dragging a resize bar resizes the board and never picks up a card', () => {
-    const { onPlace } = mount([item('a'), item('b')]);
-    const bar = screen.getByRole('separator', { name: 'Resize grid columns' });
-    const before = bar.getAttribute('aria-valuenow');
-    pointer('pointerdown', bar, 300, 100);
-    for (let i = 1; i <= 6; i++) pointer('pointermove', window, 300 + i * 10, 100);
+  it('pressing and dragging a resize handle resizes the box and never picks up a card', () => {
+    const { onPlace } = mount([item('a'), item('b')], {}, 'u1');
+    const corner = section('unsorted').querySelector<HTMLElement>('.planning-resize--se')!;
+    pointer('pointerdown', corner, 900, 410);
+    for (let i = 1; i <= 6; i++) pointer('pointermove', document, 900, 410 + i * 10);
     expect(dragOverlay()).toBeNull();
-    pointer('pointerup', window, 360, 100);
+    pointer('pointerup', document, 900, 470);
     expect(onPlace).not.toHaveBeenCalled();
-    expect(bar.getAttribute('aria-valuenow')).not.toBe(before);
+    expect(placement('unsorted')).toEqual(['9 / span 4', '1 / span 20']);
   });
 
   it('drags a card by its body, not only by the handle', () => {
@@ -430,111 +435,110 @@ describe('PlanningMatrixBoard whole-card drag: clicks stay clicks', () => {
   });
 });
 
-// ---- Rearranging boxes by dragging their header --------------------------------
+// ---- Moving and resizing boxes with the pointer ----------------------------------
 
-const BOXES: PlanningQuadrant[] = ['do', 'schedule', 'delegate', 'eliminate', 'unsorted'];
 const section = (q: PlanningQuadrant) => document.querySelector<HTMLElement>(`section[data-quadrant="${q}"]`)!;
 const header = (q: PlanningQuadrant) => section(q).querySelector<HTMLElement>('.planning-quadrant__head')!;
-/** Which slot a box is drawn in: 0..3 grid, 4 side column. */
-const slotOf = (q: PlanningQuadrant) => {
-  const el = section(q);
-  if (el.classList.contains('planning-matrix__side')) return 4;
-  const m = /planning-matrix__slot--(\d)/.exec(el.className);
-  return m ? Number(m[1]) : -1;
-};
-const slots = () => BOXES.map(slotOf);
-const storedSlots = (userId: string) => {
+const handle = (q: PlanningQuadrant, edge: 'e' | 's' | 'se') => section(q).querySelector<HTMLElement>(`.planning-resize--${edge}`)!;
+/** Where a box is placed on the grid: [column, row] as the CSS grid lines the board sets. */
+function placement(q: PlanningQuadrant): [string, string] {
+  const style = section(q).style;
+  return [style.getPropertyValue('--plan-col'), style.getPropertyValue('--plan-row')];
+}
+const storedBoxes = (userId: string) => {
   const raw = localStorage.getItem(planningBoardLayoutKey(userId));
-  return raw ? (JSON.parse(raw) as { slots: PlanningQuadrant[] }).slots : null;
+  return raw ? (JSON.parse(raw) as { boxes: PlanningBoxes }).boxes : null;
 };
-const boxGhost = () => document.querySelector('.planning-box-ghost');
+const placeholder = () => document.querySelector<HTMLElement>('.planning-dashboard__placeholder');
 const layoutNote = () => document.querySelector('.planning-matrix__layout-note')!.textContent ?? '';
 const lifted = (q: PlanningQuadrant) => section(q).classList.contains('planning-quadrant--lifted');
-const swapTarget = (q: PlanningQuadrant) => section(q).classList.contains('planning-quadrant--swap-target');
 
-/** Presses on box `q`'s header (near its top left) and walks to `to`; `release: false` keeps holding. */
-function dragBox(q: PlanningQuadrant, to: { x: number; y: number }, { grab, release = true }: { grab?: Element; release?: boolean } = {}) {
-  const from = { x: current[q].x + 40, y: current[q].y + 20 };
-  pointer('pointerdown', grab ?? header(q), from.x, from.y);
-  pointer('pointermove', document, from.x + 8, from.y + 8);
-  for (let i = 1; i <= 8; i++) {
-    pointer('pointermove', document, from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8);
-  }
-  if (release) pointer('pointerup', document, to.x, to.y);
+/** Presses on `grab` at (x, y), passes the 5px activation distance, then walks by (dx, dy). */
+function dragBy(grab: Element, from: { x: number; y: number }, by: { x: number; y: number }, release = true) {
+  pointer('pointerdown', grab, from.x, from.y);
+  pointer('pointermove', document, from.x + 6, from.y + 6);
+  for (let i = 1; i <= 8; i++) pointer('pointermove', document, from.x + (by.x * i) / 8, from.y + (by.y * i) / 8);
+  if (release) pointer('pointerup', document, from.x + by.x, from.y + by.y);
 }
 
-describe('PlanningMatrixBoard: rearranging boxes by header drag', () => {
-  it('drags Do first by its header onto Eliminate: lifted box, target outline, swap, saved per user', () => {
+describe('PlanningMatrixBoard: moving boxes by their header', () => {
+  it('Do first dragged 4 columns right: follows the pointer, placeholder shows the landing, others make room', () => {
     const { onPlace } = mount([item('a'), item('d', { planImportant: true, planUrgent: true })], {}, 'u1');
-    dragBox('do', centre(SECTIONS.eliminate), { release: false });
-    expect(boxGhost()?.textContent).toContain('Do first');
-    expect(boxGhost()?.textContent).toContain('Swap with Eliminate');
-    // A header-sized chip: title and hint only, none of the box's cards.
-    expect(boxGhost()?.querySelector('[data-planning-title]')).toBeNull();
-    expect(dragOverlay()).toBeNull();
+    dragBy(header('do'), { x: 40, y: 20 }, { x: 400, y: 0 }, false);
+    // The lifted box stays at its start cell and is moved by a transform; no card overlay.
     expect(lifted('do')).toBe(true);
-    expect(swapTarget('eliminate')).toBe(true);
-    expect(swapTarget('schedule')).toBe(false);
+    expect(placement('do')).toEqual(['1 / span 4', '1 / span 9']);
+    expect(section('do').style.transform).toBe('translate3d(400px, 0px, 0)');
+    expect(dragOverlay()).toBeNull();
+    expect(placeholder()?.style.getPropertyValue('--plan-col')).toBe('5 / span 4');
+    expect(placeholder()?.style.getPropertyValue('--plan-row')).toBe('1 / span 9');
+    // Schedule is pushed under it; Delegate floats up into the hole.
+    expect(placement('schedule')).toEqual(['5 / span 4', '10 / span 9']);
+    expect(placement('delegate')).toEqual(['1 / span 4', '1 / span 9']);
     // Card boxes do not light up as card drop targets during a box drag.
     expect(document.querySelector('.planning-quadrant--drop-target')).toBeNull();
-    pointer('pointerup', document, centre(SECTIONS.eliminate).x, centre(SECTIONS.eliminate).y);
+    // Nothing is stored before the drop.
+    expect(storedBoxes('u1')).toBeNull();
+    pointer('pointerup', document, 440, 20);
 
-    expect(slotOf('do')).toBe(3);
-    expect(slotOf('eliminate')).toBe(0);
-    expect(storedSlots('u1')).toEqual(['eliminate', 'schedule', 'delegate', 'do', 'unsorted']);
-    expect(layoutNote()).toContain('Do first moved to bottom right. Eliminate moved to top left.');
+    expect(placement('do')).toEqual(['5 / span 4', '1 / span 9']);
+    expect(section('do').style.transform).toBe('');
+    expect(placeholder()).toBeNull();
     expect(lifted('do')).toBe(false);
-    expect(document.querySelector('.planning-quadrant--swap-target')).toBeNull();
+    expect(storedBoxes('u1')?.do).toEqual({ x: 4, y: 0, w: 4, h: 9 });
+    expect(storedBoxes('u1')?.schedule).toEqual({ x: 4, y: 9, w: 4, h: 9 });
+    expect(layoutNote()).toContain('Do first box moved: column 5, row 1, 4 columns wide, 9 rows tall.');
     // Cards travel with their box and nothing was placed.
     expect(section('do').querySelector('[data-planning-title="d"]')).not.toBeNull();
     expect(onPlace).not.toHaveBeenCalled();
   });
 
-  it('swaps a grid box with the side column, starting from the grip, and the layout survives a remount', () => {
+  it('snaps to the nearest cell: 140px is one column, 160px two', () => {
     mount([item('a')], {}, 'u1');
-    const grip = screen.getByRole('button', { name: 'Drag Schedule box' });
-    dragBox('schedule', centre(SECTIONS.unsorted), { grab: grip });
-    expect(slotOf('schedule')).toBe(4);
-    expect(slotOf('unsorted')).toBe(1);
-    cleanup();
-    mount([item('a')], {}, 'u1');
-    expect(slotOf('schedule')).toBe(4);
+    dragBy(header('do'), { x: 40, y: 20 }, { x: 140, y: 15 }, false);
+    expect(placeholder()?.style.getPropertyValue('--plan-col')).toBe('2 / span 4');
+    pointer('pointermove', document, 200, 20);
+    expect(placeholder()?.style.getPropertyValue('--plan-col')).toBe('3 / span 4');
+    pointer('pointerup', document, 200, 20);
+    expect(storedBoxes('u1')?.do).toEqual({ x: 2, y: 0, w: 4, h: 9 });
   });
 
-  it('Escape during a header drag cancels: nothing moves, nothing is stored', async () => {
+  it('the grip starts a move too: Unsorted taken to the bottom left lands under Delegate', () => {
     mount([item('a')], {}, 'u1');
-    dragBox('do', centre(SECTIONS.unsorted), { release: false });
-    expect(swapTarget('unsorted')).toBe(true);
+    const grip = screen.getByRole('button', { name: 'Move or resize Unsorted box' });
+    dragBy(grip, { x: 820, y: 20 }, { x: -800, y: 760 });
+    expect(storedBoxes('u1')?.unsorted).toEqual({ x: 0, y: 18, w: 4, h: 18 });
+    expect(placement('unsorted')).toEqual(['1 / span 4', '19 / span 18']);
+  });
+
+  it('Escape during a header drag cancels: nothing moves, nothing is stored', () => {
+    mount([item('a')], {}, 'u1');
+    dragBy(header('do'), { x: 40, y: 20 }, { x: 800, y: 0 }, false);
+    expect(placement('unsorted')).toEqual(['9 / span 4', '10 / span 18']);
     act(() => {
       fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
     });
     expect(lifted('do')).toBe(false);
-    expect(document.querySelector('.planning-quadrant--swap-target')).toBeNull();
-    // A box ghost has no drop animation: it goes on the next tick.
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(boxGhost()).toBeNull();
-    pointer('pointerup', document, centre(SECTIONS.unsorted).x, centre(SECTIONS.unsorted).y);
-    expect(slots()).toEqual([0, 1, 2, 3, 4]);
-    expect(storedSlots('u1')).toBeNull();
+    expect(placeholder()).toBeNull();
+    pointer('pointerup', document, 840, 20);
+    expect(placement('do')).toEqual(['1 / span 4', '1 / span 9']);
+    expect(placement('unsorted')).toEqual(['9 / span 4', '1 / span 18']);
+    expect(storedBoxes('u1')).toBeNull();
   });
 
-  it('a drop on its own place or outside every box moves nothing', () => {
+  it('a drop back on its own cell stores nothing and says so', () => {
     mount([item('a')], {}, 'u1');
-    dragBox('do', { x: current.do.x + 200, y: current.do.y + 150 });
-    dragBox('do', { x: 2000, y: 2000 });
-    expect(slots()).toEqual([0, 1, 2, 3, 4]);
-    expect(storedSlots('u1')).toBeNull();
+    dragBy(header('do'), { x: 40, y: 20 }, { x: 30, y: 10 });
+    expect(storedBoxes('u1')).toBeNull();
+    expect(layoutNote()).toContain('Do first box stays as it was.');
   });
 
   it('a card drag still moves the card and never a box', () => {
     const { onPlace } = mount([item('a'), item('b')], {}, 'u1');
     drag('a', centre(SECTIONS.schedule), 12, cardOf('a').querySelector('.planning-card__list-name') ?? undefined);
     expect(onPlace).toHaveBeenCalledWith(idOf('a'), 'schedule', 0);
-    expect(boxGhost()).toBeNull();
-    expect(slots()).toEqual([0, 1, 2, 3, 4]);
-    expect(storedSlots('u1')).toBeNull();
+    expect(placeholder()).toBeNull();
+    expect(storedBoxes('u1')).toBeNull();
   });
 
   it('header buttons still click, and a press that stays under the activation distance lifts no box', async () => {
@@ -547,7 +551,7 @@ describe('PlanningMatrixBoard: rearranging boxes by header drag', () => {
     const clear = within(section('do')).getByRole('button', { name: 'Clear' });
     pointer('pointerdown', clear, 250, 20);
     pointer('pointermove', document, 252, 21);
-    expect(boxGhost()).toBeNull();
+    expect(lifted('do')).toBe(false);
     pointer('pointerup', document, 252, 21);
     fireEvent.click(clear);
     expect(onRemoveMany).toHaveBeenCalledWith([idOf('d')]);
@@ -557,153 +561,60 @@ describe('PlanningMatrixBoard: rearranging boxes by header drag', () => {
     pointer('pointerup', document, 330, 230);
     fireEvent.click(collapse);
     expect(screen.getByRole('button', { name: 'Expand Eliminate' })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Move Schedule box' }));
-    expect(screen.getByRole('menu', { name: /Move the Schedule box/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
     expect(screen.getByText('1 selected')).toBeTruthy();
-    expect(slots()).toEqual([0, 1, 2, 3, 4]);
+    expect(storedBoxes('u1')).toBeNull();
   });
 });
 
-describe('PlanningMatrixBoard: rearranging boxes with the keyboard', () => {
-  const grip = (title: string) => screen.getByRole('button', { name: `Drag ${title} box` });
-  const press = (el: HTMLElement, key: string) => fireEvent.keyDown(el, { key });
-
-  it('Space picks up, arrows choose the target by where boxes are drawn, Enter swaps and keeps focus', () => {
+describe('PlanningMatrixBoard: resizing boxes by their edges', () => {
+  it('the corner: 2 columns wider and 2 rows taller, live, pushing Schedule down; stored on release', () => {
     mount([item('a')], {}, 'u1');
-    const g = grip('Do first');
-    act(() => g.focus());
-    press(g, ' ');
-    expect(g.getAttribute('aria-pressed')).toBe('true');
-    expect(lifted('do')).toBe(true);
-    expect(layoutNote()).toContain('Picked up Do first box, in the top left.');
-    // No card drag and no overlay: the keyboard move is the grip's own.
-    expect(boxGhost()).toBeNull();
-    expect(dragOverlay()).toBeNull();
-
-    press(g, 'ArrowRight');
-    expect(swapTarget('schedule')).toBe(true);
-    expect(layoutNote()).toContain('Over Schedule, top right.');
-    press(g, 'ArrowRight');
-    expect(swapTarget('unsorted')).toBe(true);
-    expect(swapTarget('schedule')).toBe(false);
-    // Nothing further right: the target stays.
-    press(g, 'ArrowRight');
-    expect(swapTarget('unsorted')).toBe(true);
-    press(g, 'ArrowLeft');
-    press(g, 'ArrowDown');
-    expect(swapTarget('eliminate')).toBe(true);
-    press(g, 'Enter');
-
-    expect(slotOf('do')).toBe(3);
-    expect(slotOf('eliminate')).toBe(0);
-    expect(storedSlots('u1')).toEqual(['eliminate', 'schedule', 'delegate', 'do', 'unsorted']);
-    expect(layoutNote()).toContain('Do first moved to bottom right. Eliminate moved to top left.');
-    expect(document.activeElement).toBe(grip('Do first'));
-    expect(grip('Do first').getAttribute('aria-pressed')).toBe('false');
+    dragBy(handle('do', 'se'), { x: 390, y: 340 }, { x: 200, y: 80 }, false);
+    expect(section('do').classList.contains('planning-quadrant--resizing')).toBe(true);
+    expect(placement('do')).toEqual(['1 / span 6', '1 / span 11']);
+    expect(placement('schedule')).toEqual(['5 / span 4', '12 / span 9']);
+    expect(storedBoxes('u1')).toBeNull();
+    pointer('pointerup', document, 590, 420);
+    expect(storedBoxes('u1')?.do).toEqual({ x: 0, y: 0, w: 6, h: 11 });
+    expect(layoutNote()).toContain('Do first box resized: column 1, row 1, 6 columns wide, 11 rows tall.');
   });
 
-  it('moves into and out of the side column; the box remounts and keeps focus on its grip', () => {
+  it('the right edge changes only the width, the bottom edge only the height', () => {
     mount([item('a')], {}, 'u1');
-    const g = grip('Unsorted');
-    act(() => g.focus());
-    press(g, 'Enter');
-    press(g, 'ArrowLeft');
-    expect(swapTarget('eliminate')).toBe(true);
-    press(g, 'ArrowUp');
-    expect(swapTarget('schedule')).toBe(true);
-    press(g, ' ');
-    expect(slotOf('unsorted')).toBe(1);
-    expect(slotOf('schedule')).toBe(4);
-    expect(document.activeElement).toBe(grip('Unsorted'));
+    dragBy(handle('schedule', 'e'), { x: 790, y: 100 }, { x: -100, y: 200 });
+    expect(storedBoxes('u1')?.schedule).toEqual({ x: 4, y: 0, w: 3, h: 9 });
+    dragBy(handle('schedule', 's'), { x: 600, y: 340 }, { x: 300, y: -200 });
+    expect(storedBoxes('u1')?.schedule).toEqual({ x: 4, y: 0, w: 3, h: 5 });
   });
 
-  it('Escape cancels, leaving the grip cancels, and dropping on its own place moves nothing', () => {
+  it('never below the minimum size, never past the right edge of the grid', () => {
     mount([item('a')], {}, 'u1');
-    const g = grip('Delegate');
-    act(() => g.focus());
-    press(g, ' ');
-    press(g, 'ArrowUp');
-    expect(swapTarget('do')).toBe(true);
-    press(g, 'Escape');
-    expect(lifted('delegate')).toBe(false);
-    expect(document.querySelector('.planning-quadrant--swap-target')).toBeNull();
-    expect(layoutNote()).toContain('Cancelled. Delegate box stays where it was.');
-
-    press(g, ' ');
-    press(g, 'ArrowRight');
-    act(() => g.blur());
-    expect(lifted('delegate')).toBe(false);
-
-    press(g, ' ');
-    press(g, 'ArrowUp');
-    press(g, 'ArrowDown');
-    press(g, 'Enter');
-    expect(layoutNote()).toContain('Dropped in place.');
-    expect(slots()).toEqual([0, 1, 2, 3, 4]);
-    expect(storedSlots('u1')).toBeNull();
+    dragBy(handle('do', 'se'), { x: 390, y: 340 }, { x: -1000, y: -1000 });
+    expect(storedBoxes('u1')?.do).toEqual({ x: 0, y: 0, w: 3, h: 5 });
+    dragBy(handle('unsorted', 'e'), { x: 1188, y: 300 }, { x: 600, y: 0 });
+    // Unsorted already reaches column 12: nothing changed, nothing new stored.
+    expect(storedBoxes('u1')?.unsorted).toEqual({ x: 8, y: 0, w: 4, h: 18 });
   });
 
-  it('a held Space/Enter (auto-repeat) does not drop the box it just picked up', () => {
+  it('Escape during a resize puts the size back and stores nothing', () => {
     mount([item('a')], {}, 'u1');
-    const g = grip('Do first');
-    act(() => g.focus());
-    press(g, ' ');
-    fireEvent.keyDown(g, { key: ' ', repeat: true });
-    fireEvent.keyDown(g, { key: 'Enter', repeat: true });
-    expect(g.getAttribute('aria-pressed')).toBe('true');
-    expect(lifted('do')).toBe(true);
+    dragBy(handle('do', 'se'), { x: 390, y: 340 }, { x: 300, y: 0 }, false);
+    expect(placement('do')).toEqual(['1 / span 7', '1 / span 9']);
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+    });
+    expect(placement('do')).toEqual(['1 / span 4', '1 / span 9']);
+    pointer('pointerup', document, 690, 340);
+    expect(storedBoxes('u1')).toBeNull();
   });
 
-  it('a screen-reader click (detail 0) picks up and drops like Space; a mouse click does nothing', () => {
+  it('a folded box has no resize handles', () => {
+    localStorage.setItem('cadence.planning.eliminateCollapsed', '1');
     mount([item('a')], {}, 'u1');
-    const g = grip('Do first');
-    act(() => g.focus());
-    fireEvent.click(g, { detail: 1 });
-    expect(g.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(g, { detail: 0 });
-    expect(g.getAttribute('aria-pressed')).toBe('true');
-    expect(layoutNote()).toContain('Picked up Do first box');
-    press(g, 'ArrowRight');
-    fireEvent.click(grip('Do first'), { detail: 0 });
-    expect(slotOf('do')).toBe(1);
-    expect(slotOf('schedule')).toBe(0);
-  });
-
-  it("Space's own synthetic click after the key does not toggle the move a second time", () => {
-    vi.useFakeTimers();
-    try {
-      mount([item('a')], {}, 'u1');
-      const g = grip('Do first');
-      act(() => g.focus());
-      press(g, ' ');
-      fireEvent.keyUp(g, { key: ' ' });
-      fireEvent.click(g, { detail: 0 });
-      expect(g.getAttribute('aria-pressed')).toBe('true');
-      // Once the key is up and handled, the next screen-reader click drops it again.
-      act(() => vi.runAllTimers());
-      fireEvent.click(g, { detail: 0 });
-      expect(g.getAttribute('aria-pressed')).toBe('false');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('scrolls the keyboard-chosen box into view', () => {
-    const scroll = vi.fn();
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = scroll;
-    try {
-      mount([item('a')], {}, 'u1');
-      const g = grip('Do first');
-      act(() => g.focus());
-      press(g, ' ');
-      press(g, 'ArrowDown');
-      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
-      expect(scroll.mock.contexts.at(-1)).toBe(section('delegate'));
-    } finally {
-      Element.prototype.scrollIntoView = original;
-    }
+    expect(section('eliminate').querySelector('.planning-resize')).toBeNull();
+    expect(section('do').querySelectorAll('.planning-resize')).toHaveLength(3);
+    // Folded, it is drawn header-high and the box below (none here) would move up.
+    expect(placement('eliminate')).toEqual(['5 / span 4', '10 / span 2']);
   });
 });

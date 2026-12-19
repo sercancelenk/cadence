@@ -1,85 +1,258 @@
 import type { PlanningQuadrant } from './planningMatrix';
 
 /**
- * Where the boxes of the Planning board sit and how big they are.
+ * Where the boxes of the Planning board sit and how big they are: a dashboard grid.
  *
- * A device-only UI preference (localStorage, per user). It never touches workspace
- * data: task placement stays in the todo items, this only says which box is drawn where.
+ * A device-only UI preference (localStorage, per user). It never touches workspace data:
+ * task placement stays in the todo items, this only says where each box is drawn.
  *
- * Slots: 0..3 are the 2x2 grid (top left, top right, bottom left, bottom right),
- * 4 is the side column.
+ * Model: 12 columns; every box has a rectangle {x, y, w, h} in grid units (a row unit is
+ * 40px: a 28px track plus the 12px gap). Boxes never overlap and are compacted upwards, the
+ * way react-grid-layout's vertical compaction works: a box placed somewhere pushes the boxes
+ * it lands on down, and every box then floats up as far as the boxes above it allow.
+ *
+ * Version 1 (fixed slots and splitters) was never released (it lived only on the unmerged
+ * `feat/planning-resizable-boxes` branch), so it is not read: a new key, a new shape.
  */
-export const PLANNING_BOARD_LAYOUT_VERSION = 1;
-export const PLANNING_BOARD_LAYOUT_KEY = 'cadence.planning.boardLayout.v1';
+export const PLANNING_BOARD_LAYOUT_VERSION = 2;
+export const PLANNING_BOARD_LAYOUT_KEY = 'cadence.planning.boardLayout.v2';
 
 export function planningBoardLayoutKey(userId: string): string {
   return `${PLANNING_BOARD_LAYOUT_KEY}:${userId}`;
 }
 
-export type PlanningSlots = [PlanningQuadrant, PlanningQuadrant, PlanningQuadrant, PlanningQuadrant, PlanningQuadrant];
-export type PlanningSideEdge = 'start' | 'end';
-/** A row height in px, or null to fit the content (the original behaviour). */
-export type PlanningRowHeight = number | null;
+export const PLANNING_GRID_COLS = 12;
+/** Height of one row track in px; with the gap, one row unit is `PLANNING_ROW_UNIT` px. */
+export const PLANNING_ROW_HEIGHT = 28;
+export const PLANNING_GRID_GAP = 12;
+export const PLANNING_ROW_UNIT = PLANNING_ROW_HEIGHT + PLANNING_GRID_GAP;
+/** A box stays usable: three columns wide, tall enough for its header and one card (188px). */
+export const PLANNING_BOX_MIN_W = 3;
+export const PLANNING_BOX_MIN_H = 5;
+export const PLANNING_BOX_MAX_H = 60;
+/** Rows a folded box takes on screen (its header only). Never stored. */
+export const PLANNING_COLLAPSED_H = 2;
+/** Far enough down for any real board; keeps a corrupt `y` from making a huge grid. */
+const MAX_Y = 500;
 
-export type PlanningBoardLayout = {
-  v: typeof PLANNING_BOARD_LAYOUT_VERSION;
-  slots: PlanningSlots;
-  /** Side column on the left (start) or right (end) of the grid. */
-  side: PlanningSideEdge;
-  /** Share of the grid width taken by the left column. */
-  colSplit: number;
-  rows: [PlanningRowHeight, PlanningRowHeight];
-  /** Side column width in px, or null for the original 260–320px column. */
-  sideWidth: number | null;
+export type PlanningBoxRect = { x: number; y: number; w: number; h: number };
+export type PlanningBoxes = Record<PlanningQuadrant, PlanningBoxRect>;
+export type PlanningBoardLayout = { v: typeof PLANNING_BOARD_LAYOUT_VERSION; boxes: PlanningBoxes };
+
+export const PLANNING_BOXES: readonly PlanningQuadrant[] = ['do', 'schedule', 'delegate', 'eliminate', 'unsorted'];
+
+export type PlanningLayoutPreset = 'classic' | 'two' | 'three';
+
+export const PLANNING_LAYOUT_PRESETS: ReadonlyArray<{ id: PlanningLayoutPreset; title: string }> = [
+  { id: 'classic', title: 'Classic: 2×2 + side column' },
+  { id: 'two', title: '2 per row' },
+  { id: 'three', title: '3 per row' },
+];
+
+const QUADRANT_H = 9;
+
+const PRESETS: Record<PlanningLayoutPreset, PlanningBoxes> = {
+  classic: {
+    do: { x: 0, y: 0, w: 4, h: QUADRANT_H },
+    schedule: { x: 4, y: 0, w: 4, h: QUADRANT_H },
+    delegate: { x: 0, y: QUADRANT_H, w: 4, h: QUADRANT_H },
+    eliminate: { x: 4, y: QUADRANT_H, w: 4, h: QUADRANT_H },
+    unsorted: { x: 8, y: 0, w: 4, h: 2 * QUADRANT_H },
+  },
+  two: {
+    do: { x: 0, y: 0, w: 6, h: QUADRANT_H },
+    schedule: { x: 6, y: 0, w: 6, h: QUADRANT_H },
+    delegate: { x: 0, y: QUADRANT_H, w: 6, h: QUADRANT_H },
+    eliminate: { x: 6, y: QUADRANT_H, w: 6, h: QUADRANT_H },
+    unsorted: { x: 0, y: 2 * QUADRANT_H, w: 12, h: QUADRANT_H },
+  },
+  three: {
+    do: { x: 0, y: 0, w: 4, h: QUADRANT_H },
+    schedule: { x: 4, y: 0, w: 4, h: QUADRANT_H },
+    delegate: { x: 8, y: 0, w: 4, h: QUADRANT_H },
+    eliminate: { x: 0, y: QUADRANT_H, w: 4, h: QUADRANT_H },
+    unsorted: { x: 4, y: QUADRANT_H, w: 8, h: QUADRANT_H },
+  },
 };
 
-export const PLANNING_SIDE_SLOT = 4;
-export const PLANNING_SLOT_NAMES = ['top left', 'top right', 'bottom left', 'bottom right', 'side column'] as const;
+const copyBoxes = (boxes: PlanningBoxes): PlanningBoxes => ({
+  do: { ...boxes.do },
+  schedule: { ...boxes.schedule },
+  delegate: { ...boxes.delegate },
+  eliminate: { ...boxes.eliminate },
+  unsorted: { ...boxes.unsorted },
+});
 
-/** A box stays usable: wide enough for a card, tall enough for its header and one card. */
-export const PLANNING_BOX_MIN_WIDTH = 240;
-export const PLANNING_ROW_MIN_HEIGHT = 160;
-export const PLANNING_ROW_MAX_HEIGHT = 1600;
-export const PLANNING_SIDE_MAX_WIDTH = 1200;
-/** Width-independent bounds for the column share; the board narrows them to keep 240px per column. */
-export const PLANNING_COL_SPLIT_MIN = 0.15;
-export const PLANNING_COL_SPLIT_MAX = 0.85;
-/** Width of the splitter tracks (the old 12px grid gap). */
-export const PLANNING_SPLITTER_SIZE = 12;
-
-const BOXES: readonly PlanningQuadrant[] = ['do', 'schedule', 'delegate', 'eliminate', 'unsorted'];
+export function planningPresetLayout(preset: PlanningLayoutPreset): PlanningBoardLayout {
+  return { v: PLANNING_BOARD_LAYOUT_VERSION, boxes: copyBoxes(PRESETS[preset]) };
+}
 
 export function defaultPlanningBoardLayout(): PlanningBoardLayout {
-  return {
-    v: PLANNING_BOARD_LAYOUT_VERSION,
-    slots: ['do', 'schedule', 'delegate', 'eliminate', 'unsorted'],
-    side: 'end',
-    colSplit: 0.5,
-    rows: [null, null],
-    sideWidth: null,
-  };
+  return planningPresetLayout('classic');
 }
 
 export function clampNumber(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-const isFiniteNumber = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
-
-function parseSlots(raw: unknown): PlanningSlots | null {
-  if (!Array.isArray(raw) || raw.length !== BOXES.length) return null;
-  if (!raw.every((x): x is PlanningQuadrant => typeof x === 'string' && (BOXES as readonly string[]).includes(x))) return null;
-  if (new Set(raw).size !== BOXES.length) return null;
-  return [raw[0], raw[1], raw[2], raw[3], raw[4]];
+/** Whole grid units inside the board: width first (so `x` can make room for it), then `x`. */
+export function clampPlanningRect(rect: PlanningBoxRect): PlanningBoxRect {
+  const w = clampNumber(Math.round(rect.w), PLANNING_BOX_MIN_W, PLANNING_GRID_COLS);
+  const h = clampNumber(Math.round(rect.h), PLANNING_BOX_MIN_H, PLANNING_BOX_MAX_H);
+  return {
+    x: clampNumber(Math.round(rect.x), 0, PLANNING_GRID_COLS - w),
+    y: clampNumber(Math.round(rect.y), 0, MAX_Y),
+    w,
+    h,
+  };
 }
 
-function parseRow(raw: unknown): PlanningRowHeight {
-  return isFiniteNumber(raw) ? clampNumber(Math.round(raw), PLANNING_ROW_MIN_HEIGHT, PLANNING_ROW_MAX_HEIGHT) : null;
+const overlaps = (a: PlanningBoxRect, b: PlanningBoxRect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * Vertical compaction. Boxes are taken top to bottom (then left to right; `first` wins a tie
+ * on its row, so a box just placed keeps the spot it was put on). Each box first moves down
+ * below anything already placed that it overlaps, then floats up while the space above is
+ * free. Whatever the order, the result never overlaps: every box is checked against all the
+ * boxes placed before it, and floating up only enters space free of them.
+ */
+export function compactPlanningBoxes(boxes: PlanningBoxes, first?: PlanningQuadrant): PlanningBoxes {
+  const order = [...PLANNING_BOXES].sort((a, b) => {
+    const ra = boxes[a];
+    const rb = boxes[b];
+    if (ra.y !== rb.y) return ra.y - rb.y;
+    if (a === first) return -1;
+    if (b === first) return 1;
+    return ra.x - rb.x || PLANNING_BOXES.indexOf(a) - PLANNING_BOXES.indexOf(b);
+  });
+  const placed: PlanningBoxRect[] = [];
+  const out = copyBoxes(boxes);
+  for (const q of order) {
+    const r = { ...boxes[q] };
+    for (let hit = placed.find((p) => overlaps(p, r)); hit; hit = placed.find((p) => overlaps(p, r))) {
+      r.y = hit.y + hit.h;
+    }
+    while (r.y > 0 && !placed.some((p) => overlaps(p, { ...r, y: r.y - 1 }))) r.y -= 1;
+    placed.push(r);
+    out[q] = r;
+  }
+  return out;
+}
+
+/**
+ * Puts `box` at `rect` (clamped to the grid and the minimum size) and lets the other boxes
+ * make room: the ones it lands on move down, then everything is compacted.
+ */
+export function placePlanningBox(layout: PlanningBoardLayout, box: PlanningQuadrant, rect: PlanningBoxRect): PlanningBoardLayout {
+  const boxes = copyBoxes(layout.boxes);
+  boxes[box] = clampPlanningRect(rect);
+  return { v: PLANNING_BOARD_LAYOUT_VERSION, boxes: compactPlanningBoxes(boxes, box) };
+}
+
+export function movePlanningBox(layout: PlanningBoardLayout, box: PlanningQuadrant, x: number, y: number): PlanningBoardLayout {
+  return placePlanningBox(layout, box, { ...layout.boxes[box], x, y });
+}
+
+/** Resizes from the box's own top left corner: it never grows past the right edge of the grid. */
+export function resizePlanningBox(layout: PlanningBoardLayout, box: PlanningQuadrant, w: number, h: number): PlanningBoardLayout {
+  const r = layout.boxes[box];
+  return placePlanningBox(layout, box, { ...r, w: Math.min(w, PLANNING_GRID_COLS - r.x), h });
+}
+
+export function samePlanningBoxes(a: PlanningBoxes, b: PlanningBoxes): boolean {
+  return PLANNING_BOXES.every((q) => {
+    const ra = a[q];
+    const rb = b[q];
+    return ra.x === rb.x && ra.y === rb.y && ra.w === rb.w && ra.h === rb.h;
+  });
+}
+
+/** The boxes in reading order: top to bottom, then left to right (the stacked, narrow order). */
+export function planningBoxOrder(boxes: PlanningBoxes): PlanningQuadrant[] {
+  return [...PLANNING_BOXES].sort(
+    (a, b) => boxes[a].y - boxes[b].y || boxes[a].x - boxes[b].x || PLANNING_BOXES.indexOf(a) - PLANNING_BOXES.indexOf(b),
+  );
+}
+
+/** Row just below the lowest box. */
+export function planningBoardBottom(boxes: PlanningBoxes): number {
+  return Math.max(...PLANNING_BOXES.map((q) => boxes[q].y + boxes[q].h));
+}
+
+/**
+ * What is drawn: folded boxes take only their header's rows and the rest is compacted, so a
+ * folded box does not leave a hole. The stored layout keeps the box's real height.
+ */
+export function planningViewBoxes(boxes: PlanningBoxes, folded: readonly PlanningQuadrant[]): PlanningBoxes {
+  if (folded.length === 0) return boxes;
+  const shown = copyBoxes(boxes);
+  for (const q of folded) shown[q] = { ...shown[q], h: PLANNING_COLLAPSED_H };
+  return compactPlanningBoxes(shown);
+}
+
+export type PlanningStepKey = 'left' | 'right' | 'up' | 'down';
+
+/**
+ * One keyboard step while a box is picked up. `target` is where the user is asking for the
+ * box to go (a compacted box may land higher); the result is always computed from `start`
+ * (the layout when the box was picked up), so going back undoes the push of other boxes.
+ *
+ * - Move left/right: one column.
+ * - Move up/down: the next row that changes the board (a box that only floats back to where
+ *   it was would make the key look dead).
+ * - Resize (`resize`): one column wider or narrower, one row taller or shorter.
+ *
+ * Null when the box cannot go that way (edge of the grid, minimum or maximum size).
+ */
+export function planningKeyboardStep(
+  start: PlanningBoardLayout,
+  current: PlanningBoardLayout,
+  box: PlanningQuadrant,
+  target: PlanningBoxRect,
+  key: PlanningStepKey,
+  resize: boolean,
+): { target: PlanningBoxRect; layout: PlanningBoardLayout } | null {
+  if (resize) {
+    const w = key === 'right' ? target.w + 1 : key === 'left' ? target.w - 1 : target.w;
+    const h = key === 'down' ? target.h + 1 : key === 'up' ? target.h - 1 : target.h;
+    const next = {
+      ...target,
+      w: clampNumber(w, PLANNING_BOX_MIN_W, PLANNING_GRID_COLS - target.x),
+      h: clampNumber(h, PLANNING_BOX_MIN_H, PLANNING_BOX_MAX_H),
+    };
+    if (next.w === target.w && next.h === target.h) return null;
+    return { target: next, layout: placePlanningBox(start, box, next) };
+  }
+  if (key === 'left' || key === 'right') {
+    const x = clampNumber(target.x + (key === 'right' ? 1 : -1), 0, PLANNING_GRID_COLS - target.w);
+    if (x === target.x) return null;
+    const next = { ...target, x };
+    return { target: next, layout: placePlanningBox(start, box, next) };
+  }
+  const step = key === 'down' ? 1 : -1;
+  const limit = planningBoardBottom(current.boxes) + 1;
+  for (let y = target.y + step; y >= 0 && y <= limit; y += step) {
+    const next = { ...target, y };
+    const layout = placePlanningBox(start, box, next);
+    if (!samePlanningBoxes(layout.boxes, current.boxes)) return { target: next, layout };
+  }
+  return null;
+}
+
+const isFiniteNumber = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+
+function parseRect(raw: unknown): PlanningBoxRect | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const { x, y, w, h } = raw as Record<string, unknown>;
+  if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(w) || !isFiniteNumber(h)) return null;
+  return clampPlanningRect({ x, y, w, h });
 }
 
 /**
  * Reads a stored layout. Anything unreadable, from another version or of the wrong shape
- * gives the default; a single bad field falls back to its own default. Never throws.
+ * gives the default; a single unreadable box gets its default place. Overlaps (hand-edited
+ * or corrupt data) are resolved by compaction. Never throws.
  */
 export function parsePlanningBoardLayout(raw: string | null): PlanningBoardLayout {
   const fallback = defaultPlanningBoardLayout();
@@ -92,114 +265,27 @@ export function parsePlanningBoardLayout(raw: string | null): PlanningBoardLayou
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return fallback;
   const o = data as Record<string, unknown>;
-  if (o.v !== PLANNING_BOARD_LAYOUT_VERSION) return fallback;
-  const rows = Array.isArray(o.rows) && o.rows.length === 2 ? o.rows : [];
-  return {
-    v: PLANNING_BOARD_LAYOUT_VERSION,
-    slots: parseSlots(o.slots) ?? fallback.slots,
-    side: o.side === 'start' || o.side === 'end' ? o.side : fallback.side,
-    colSplit: isFiniteNumber(o.colSplit)
-      ? clampNumber(o.colSplit, PLANNING_COL_SPLIT_MIN, PLANNING_COL_SPLIT_MAX)
-      : fallback.colSplit,
-    rows: [parseRow(rows[0]), parseRow(rows[1])],
-    sideWidth: isFiniteNumber(o.sideWidth)
-      ? clampNumber(Math.round(o.sideWidth), PLANNING_BOX_MIN_WIDTH, PLANNING_SIDE_MAX_WIDTH)
-      : null,
-  };
+  if (o.v !== PLANNING_BOARD_LAYOUT_VERSION || typeof o.boxes !== 'object' || o.boxes === null) return fallback;
+  const stored = o.boxes as Record<string, unknown>;
+  const boxes = copyBoxes(fallback.boxes);
+  for (const q of PLANNING_BOXES) boxes[q] = parseRect(stored[q]) ?? boxes[q];
+  return { v: PLANNING_BOARD_LAYOUT_VERSION, boxes: compactPlanningBoxes(boxes) };
 }
 
 export function serialisePlanningBoardLayout(layout: PlanningBoardLayout): string {
-  return JSON.stringify(layout);
+  return JSON.stringify({ v: layout.v, boxes: layout.boxes });
 }
 
 export function isDefaultPlanningBoardLayout(layout: PlanningBoardLayout): boolean {
-  return serialisePlanningBoardLayout(layout) === serialisePlanningBoardLayout(defaultPlanningBoardLayout());
+  return samePlanningBoxes(layout.boxes, defaultPlanningBoardLayout().boxes);
 }
 
-export type PlanningBoardLayoutAction =
-  | { type: 'swap'; a: PlanningQuadrant; b: PlanningQuadrant }
-  | { type: 'setSide'; side: PlanningSideEdge }
-  | { type: 'setColSplit'; value: number }
-  | { type: 'setRow'; row: 0 | 1; value: PlanningRowHeight }
-  | { type: 'setSideWidth'; value: number | null }
-  | { type: 'reset' };
-
-/** Pure: every size is clamped to the width-independent bounds. */
-export function planningBoardLayoutReducer(
-  layout: PlanningBoardLayout,
-  action: PlanningBoardLayoutAction,
-): PlanningBoardLayout {
-  switch (action.type) {
-    case 'swap': {
-      const i = layout.slots.indexOf(action.a);
-      const j = layout.slots.indexOf(action.b);
-      if (i < 0 || j < 0 || i === j) return layout;
-      const slots: PlanningSlots = [...layout.slots];
-      slots[i] = action.b;
-      slots[j] = action.a;
-      return { ...layout, slots };
-    }
-    case 'setSide':
-      return layout.side === action.side ? layout : { ...layout, side: action.side };
-    case 'setColSplit': {
-      if (!Number.isFinite(action.value)) return layout;
-      return { ...layout, colSplit: clampNumber(action.value, PLANNING_COL_SPLIT_MIN, PLANNING_COL_SPLIT_MAX) };
-    }
-    case 'setRow': {
-      const value = action.value === null ? null : parseRow(action.value);
-      if (action.value !== null && value === null) return layout;
-      const rows: [PlanningRowHeight, PlanningRowHeight] = [...layout.rows];
-      rows[action.row] = value;
-      return { ...layout, rows };
-    }
-    case 'setSideWidth': {
-      if (action.value === null) return { ...layout, sideWidth: null };
-      if (!Number.isFinite(action.value)) return layout;
-      return { ...layout, sideWidth: clampNumber(Math.round(action.value), PLANNING_BOX_MIN_WIDTH, PLANNING_SIDE_MAX_WIDTH) };
-    }
-    case 'reset':
-      return defaultPlanningBoardLayout();
-  }
+/** Which preset the layout is, if any (the Layout menu marks it). */
+export function planningPresetOf(layout: PlanningBoardLayout): PlanningLayoutPreset | null {
+  return PLANNING_LAYOUT_PRESETS.find((p) => samePlanningBoxes(layout.boxes, PRESETS[p.id]))?.id ?? null;
 }
 
-/** Which slot a box is in. */
-export function planningSlotOf(layout: PlanningBoardLayout, box: PlanningQuadrant): number {
-  return layout.slots.indexOf(box);
-}
-
-// ---- CSS tracks ------------------------------------------------------------
-
-const SPLIT = `${PLANNING_SPLITTER_SIZE}px`;
-/** What the 2x2 grid needs for two columns of the minimum width: both columns and the bar between. */
-export const PLANNING_GRID_MIN_WIDTH = 2 * PLANNING_BOX_MIN_WIDTH + PLANNING_SPLITTER_SIZE;
-
-/**
- * The layout's column tracks (grid, side bar, side column, in visual order). The side column
- * never takes the room the grid needs: its maximum is the layout width (`100%`) less the grid
- * minimum and the side bar. Enforced at render time, so a width saved on a wide window cannot
- * squeeze the grid after the window shrinks. Below that, the side column keeps its own minimum.
- */
-export function planningLayoutColumns(layout: PlanningBoardLayout): string {
-  const room = `calc(100% - ${PLANNING_GRID_MIN_WIDTH + PLANNING_SPLITTER_SIZE}px)`;
-  const side =
-    layout.sideWidth === null
-      ? `minmax(260px, min(320px, ${room}))`
-      : `minmax(${PLANNING_BOX_MIN_WIDTH}px, min(${layout.sideWidth}px, ${room}))`;
-  const main = 'minmax(0, 1fr)';
-  return layout.side === 'end' ? `${main} ${SPLIT} ${side}` : `${side} ${SPLIT} ${main}`;
-}
-
-/**
- * Grid tracks. Each column keeps the minimum width whatever share is saved; a grid too
- * narrow for two such columns splits evenly (`100%` is the grid width, minus half the bar).
- * Integer fr weights (summing to 1000) so rounding never leaves part of the width unused.
- */
-export function planningGridTracks(layout: PlanningBoardLayout): { cols: string; rows: string } {
-  const left = Math.round(layout.colSplit * 1000);
-  const min = `min(${PLANNING_BOX_MIN_WIDTH}px, calc(50% - ${PLANNING_SPLITTER_SIZE / 2}px))`;
-  const row = (h: number | null) => (h === null ? 'auto' : `${h}px`);
-  return {
-    cols: `minmax(${min}, ${left}fr) ${SPLIT} minmax(${min}, ${1000 - left}fr)`,
-    rows: `${row(layout.rows[0])} ${SPLIT} ${row(layout.rows[1])} ${SPLIT}`,
-  };
+/** CSS grid placement of one box (1-based lines). */
+export function planningGridPlacement(rect: PlanningBoxRect): { column: string; row: string } {
+  return { column: `${rect.x + 1} / span ${rect.w}`, row: `${rect.y + 1} / span ${rect.h}` };
 }
