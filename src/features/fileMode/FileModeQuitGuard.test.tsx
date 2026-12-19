@@ -7,6 +7,9 @@ const acct = vi.hoisted(() => ({
   user: { id: 'acct-1', email: 'a@example.test' } as { id: string; email: string } | null,
   guards: new Set<(accountId: string) => Promise<boolean>>(),
 }));
+vi.mock('../../components/ui/Toast', () => ({
+  useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }),
+}));
 vi.mock('../../providers/AccountContext', () => ({
   useAccount: () => ({ user: acct.user }),
   registerSignOutGuard: (g: (accountId: string) => Promise<boolean>) => {
@@ -43,6 +46,7 @@ let openedListener: ((e: { id: string }) => void) | null = null;
 const api = {
   openExternalFile: vi.fn(async ({ id }: { id: string }) => ({ ok: true, file: doc(id) })),
   saveExternalFile: vi.fn(),
+  closeExternalFile: vi.fn(async () => ({ ok: true })),
   externalFileQuitAnswer: vi.fn(),
   externalFileQuitShown: vi.fn(),
   onExternalFileQuitCheck: vi.fn((cb: (r: ExternalFileQuitCheck) => void) => {
@@ -69,6 +73,7 @@ beforeEach(() => {
   __resetFileSessionsForTests('acct-1');
   acct.user = { id: 'acct-1', email: 'a@example.test' };
   api.saveExternalFile.mockReset();
+  api.closeExternalFile.mockClear();
   api.externalFileQuitAnswer.mockReset();
   api.externalFileQuitShown.mockReset();
   (window as unknown as { cadence: typeof api }).cadence = api;
@@ -266,10 +271,13 @@ describe('locked, timed out', () => {
 });
 
 describe('sign-out and accounts', () => {
-  it('nothing unsaved: sign-out goes ahead without a question', async () => {
+  it('nothing unsaved: sign-out goes ahead without a question and ends the open files', async () => {
+    await loadFileSession('a');
     render(<FileModeQuitGuard />);
     await expect(signOutAllowed('acct-1')).resolves.toBe(true);
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(getFileSession('a')).toBeUndefined();
+    await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'a' }));
   });
 
   it('unsaved text: asks Save / Don’t save / Cancel; Cancel keeps the session and the text', async () => {
@@ -283,6 +291,7 @@ describe('sign-out and accounts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await expect(result!).resolves.toBe(false);
     expect(getFileSession('a')?.text).toBe('edited');
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
   });
 
   it('Save writes the files, then sign-out goes ahead; a failed save keeps it open', async () => {
@@ -299,6 +308,9 @@ describe('sign-out and accounts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await expect(result!).resolves.toBe(true);
     expect(api.saveExternalFile).toHaveBeenCalledTimes(2);
+    // Saved, then signed out: the session ended and main forgets the file.
+    expect(getFileSession('a')).toBeUndefined();
+    await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'a' }));
   });
 
   it('Don’t save drops only that account’s text', async () => {
@@ -314,6 +326,8 @@ describe('sign-out and accounts', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Don’t save' }));
     await expect(result!).resolves.toBe(true);
     expect(getFileSession('a')).toBeUndefined();
+    await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'a' }));
+    expect(api.closeExternalFile).not.toHaveBeenCalledWith({ id: 'b' });
     setFileSessionsAccount('acct-2');
     expect(getFileSession('b')?.text).toBe('edited');
   });
@@ -402,16 +416,16 @@ describe('FileModeHost', () => {
     expect(screen.getByTestId('where').textContent).toBe('/file/abc');
   });
 
-  it('shows a way back to a file with unsaved text', async () => {
+  it('no notice leads back to a left file: a file left with unsaved text is asked about instead', async () => {
     await dirty('a');
     render(
       <MemoryRouter initialEntries={['/todos']}>
         <FileModeHost />
       </MemoryRouter>,
     );
-    const link = screen.getByRole('link', { name: 'a.md' });
-    expect(link.getAttribute('href')).toBe('/file/a');
-    expect(screen.getByRole('status').textContent).toMatch(/Unsaved changes:/);
+    expect(screen.queryByRole('link', { name: 'a.md' })).toBeNull();
+    expect(screen.queryByText(/Unsaved changes:/)).toBeNull();
+    expect(screen.getByText('Save changes to a.md?')).toBeTruthy();
   });
 
   it('a file opened again while its page shows adds no history entry (Back leaves it)', async () => {

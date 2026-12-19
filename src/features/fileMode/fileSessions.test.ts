@@ -4,9 +4,14 @@ import {
   __resetFileSessionsForTests,
   dirtyFileSessions,
   discardFileSessions,
+  endFileSession,
+  endFileSessionsOf,
   getFileSession,
   isSessionDirty,
+  leaveFileSession,
   loadFileSession,
+  markFileOpenedByMain,
+  addWaitingFile,
   readDiskText,
   releaseFileSessionIfClean,
   reloadFileSessionFromDisk,
@@ -15,8 +20,15 @@ import {
   saveFileSessionAs,
   setFileSessionText,
   setFileSessionsAccount,
+  setShownFileId,
 } from './fileSessions';
-import { isExternalFileId, parseExternalFileDoc } from './externalFileBridge';
+import {
+  closeExternalFile,
+  dismissExternalFileRecovery,
+  isExternalFileId,
+  openExternalFile,
+  parseExternalFileDoc,
+} from './externalFileBridge';
 
 function doc(over: Partial<ExternalFileDoc> = {}): ExternalFileDoc {
   return {
@@ -37,12 +49,15 @@ const api = {
   openExternalFile: vi.fn(),
   saveExternalFile: vi.fn(),
   externalFileConflictChoice: vi.fn(),
+  closeExternalFile: vi.fn(),
+  dismissExternalFileRecovery: vi.fn(),
 };
 
 beforeEach(() => {
   __resetFileSessionsForTests('acct-1');
   for (const fn of Object.values(api)) fn.mockReset();
   api.openExternalFile.mockImplementation(async ({ id }: { id: string }) => ({ ok: true, file: doc({ id }) }));
+  api.closeExternalFile.mockResolvedValue({ ok: true });
   vi.stubGlobal('cadence', api);
   (window as unknown as { cadence: typeof api }).cadence = api;
 });
@@ -150,7 +165,7 @@ describe('file sessions', () => {
     expect(getFileSession('f1')!.text).toBe('unsaved');
   });
 
-  it('leaving File mode drops only clean sessions', async () => {
+  it('the page unmounting (lock screen) drops only clean sessions, and main is not told', async () => {
     await loadFileSession('f1');
     await loadFileSession('f2');
     setFileSessionText('f2', 'unsaved');
@@ -158,6 +173,8 @@ describe('file sessions', () => {
     releaseFileSessionIfClean('f2');
     expect(getFileSession('f1')).toBeUndefined();
     expect(getFileSession('f2')?.text).toBe('unsaved');
+    // The URL may still show the file (lock screen): only leaving the page ends it in main.
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
   });
 
   it('"Load the disk version" sends the editor text for the backup and replaces it only after main answers', async () => {
@@ -366,5 +383,257 @@ describe('save at quit / sign-out while a save is already running', () => {
     expect(await dialogSave).toBe('conflict');
     expect(getFileSession('f1')?.text).toBe('mine');
     expect(api.saveExternalFile).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Lets pending promise callbacks run. */
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe('File mode is temporary: leaving the page ends the session', () => {
+  it('a clean session ends at once and main is told to forget the file', async () => {
+    await loadFileSession('f1');
+    expect(await leaveFileSession('f1')).toBe('ended');
+    expect(getFileSession('f1')).toBeUndefined();
+    expect(api.closeExternalFile).toHaveBeenCalledTimes(1);
+    expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' });
+  });
+
+  it('unsaved text is kept until the user answers, and main is not told', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    expect(await leaveFileSession('f1')).toBe('unsaved');
+    expect(getFileSession('f1')?.text).toBe('mine');
+    expect(endFileSession('f1')).toBe(false); // never without "Don't save"
+    await flush();
+    expect(getFileSession('f1')?.text).toBe('mine');
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+  });
+
+  it('a file shown again meanwhile is left alone', async () => {
+    await loadFileSession('f1');
+    setShownFileId('f1');
+    expect(await leaveFileSession('f1')).toBe('showing');
+    expect(getFileSession('f1')).toBeDefined();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+  });
+
+  it('waits for a read still running, then ends what it brought', async () => {
+    const read = deferred<unknown>();
+    api.openExternalFile.mockImplementationOnce(() => read.promise);
+    const loading = loadFileSession('f1');
+    const leaving = leaveFileSession('f1');
+    await flush();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+    read.resolve({ ok: true, file: doc() });
+    await loading;
+    expect(await leaving).toBe('ended');
+    expect(getFileSession('f1')).toBeUndefined();
+    expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' });
+  });
+
+  it('waits for a save still running: main is told only after it landed clean', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    const saving = saveFileSession('f1');
+    const leaving = leaveFileSession('f1');
+    await flush();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+    write.resolve({ ok: true, hash: 'h1' });
+    expect(await saving).toBe('saved');
+    expect(await leaving).toBe('ended');
+    expect(api.closeExternalFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('a save still running that fails leaves the text for the question', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    api.saveExternalFile.mockResolvedValueOnce({ ok: false, error: 'write-failed' });
+    void saveFileSession('f1');
+    expect(await leaveFileSession('f1')).toBe('unsaved');
+    expect(getFileSession('f1')?.text).toBe('mine');
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+  });
+
+  it('"Don\'t save" ends a session with unsaved text; main hears of it after a running save settled', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    const saving = saveFileSession('f1');
+    expect(endFileSession('f1', { discard: true })).toBe(true);
+    expect(getFileSession('f1')).toBeUndefined();
+    await flush();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+    write.resolve({ ok: true, hash: 'h1' });
+    expect(await saving).toBe('skipped');
+    await flush();
+    expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' });
+  });
+
+  it('main is not told when the file was opened again before the close went out', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    void saveFileSession('f1');
+    endFileSession('f1', { discard: true });
+    setShownFileId('f1');
+    write.resolve({ ok: true, hash: 'h1' });
+    await flush();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+  });
+
+  it('sign-out ends every session of that account only; unsaved ones only with "Don\'t save"', async () => {
+    await loadFileSession('a-clean');
+    await loadFileSession('a-dirty');
+    setFileSessionText('a-dirty', 'mine');
+    setFileSessionsAccount('acct-2');
+    await loadFileSession('b-clean');
+    setFileSessionsAccount('acct-1');
+    setShownFileId('a-clean');
+
+    endFileSessionsOf('acct-1');
+    await flush();
+    expect(getFileSession('a-clean')).toBeUndefined();
+    expect(getFileSession('a-dirty')?.text).toBe('mine');
+    expect(api.closeExternalFile.mock.calls).toEqual([[{ id: 'a-clean' }]]);
+
+    endFileSessionsOf('acct-1', { discard: true });
+    await flush();
+    expect(getFileSession('a-dirty')).toBeUndefined();
+    expect(api.closeExternalFile.mock.calls).toEqual([[{ id: 'a-clean' }], [{ id: 'a-dirty' }]]);
+    setFileSessionsAccount('acct-2');
+    expect(getFileSession('b-clean')).toBeDefined();
+  });
+});
+
+describe('closeExternalFile', () => {
+  it('counts only an explicit ok; a missing method (older preload) does nothing', async () => {
+    api.closeExternalFile.mockResolvedValueOnce({ ok: true });
+    expect(await closeExternalFile('f1')).toEqual({ ok: true });
+    api.closeExternalFile.mockResolvedValueOnce({ ok: 'yes' });
+    expect(await closeExternalFile('f1')).toEqual({ ok: false, error: 'failed' });
+    api.closeExternalFile.mockResolvedValueOnce({ ok: false, error: 'unknown-file' });
+    expect(await closeExternalFile('f1')).toEqual({ ok: false, error: 'unknown-file' });
+    api.closeExternalFile.mockRejectedValueOnce(new Error('ipc down'));
+    expect(await closeExternalFile('f1')).toEqual({ ok: false, error: 'ipc down' });
+    expect(await closeExternalFile('../etc')).toEqual({ ok: false, error: 'unavailable' });
+    expect(api.closeExternalFile).toHaveBeenCalledTimes(4);
+
+    const withoutClose: Partial<typeof api> = { ...api };
+    delete withoutClose.closeExternalFile;
+    (window as unknown as { cadence: Partial<typeof api> }).cadence = withoutClose;
+    await loadFileSession('f1');
+    expect(await leaveFileSession('f1')).toBe('ended');
+    expect(await closeExternalFile('f1')).toEqual({ ok: false, error: 'unavailable' });
+  });
+});
+
+describe('conflict actions and leaving', () => {
+  it('"Don\'t save" while "Load the disk version" runs: the late answer brings nothing back; main is told after it', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const choice = deferred<unknown>();
+    api.externalFileConflictChoice.mockImplementationOnce(() => choice.promise);
+    const reloading = reloadFileSessionFromDisk('f1');
+    expect(getFileSession('f1')?.acting).toBe(true);
+    expect(endFileSession('f1')).toBe(false); // unsaved and busy: never without the answer
+    endFileSession('f1', { discard: true });
+    await flush();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+    choice.resolve({ ok: true, file: doc({ text: 'disk', hash: 'h9' }) });
+    expect(await reloading).toEqual({ ok: false, canceled: false, error: 'not-open' });
+    expect(getFileSession('f1')).toBeUndefined();
+    await flush();
+    expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' });
+  });
+
+  it('"Save mine as a new file" answering after the session ended: the new file is not opened here and main forgets it', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const choice = deferred<unknown>();
+    api.externalFileConflictChoice.mockImplementationOnce(() => choice.promise);
+    const saving = saveFileSessionAs('f1');
+    endFileSession('f1', { discard: true });
+    choice.resolve({ ok: true, file: doc({ id: 'f2', name: 'copy.md', text: 'mine', hash: 'n1' }) });
+    expect((await saving).ok).toBe(false);
+    expect(getFileSession('f2')).toBeUndefined();
+    await flush();
+    expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f2' });
+    expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' });
+  });
+
+  it('leaving waits for a running action and ends the session it leaves clean', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const choice = deferred<unknown>();
+    api.externalFileConflictChoice.mockImplementationOnce(() => choice.promise);
+    const reloading = reloadFileSessionFromDisk('f1');
+    const leaving = leaveFileSession('f1');
+    await flush();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+    choice.resolve({ ok: true, file: doc({ text: 'disk', hash: 'h9' }) });
+    await reloading;
+    expect(await leaving).toBe('ended');
+    expect(getFileSession('f1')).toBeUndefined();
+    expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' });
+  });
+});
+
+describe('ended files', () => {
+  it('a file whose session ended is not read again; a new hand-over from main opens it again', async () => {
+    await loadFileSession('f1');
+    await leaveFileSession('f1');
+    expect(await loadFileSession('f1')).toEqual({ ok: false, error: 'unknown-file' });
+    expect(api.openExternalFile).toHaveBeenCalledTimes(1);
+    markFileOpenedByMain('f1');
+    expect(await loadFileSession('f1')).toEqual({ ok: true });
+    expect(api.openExternalFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('interrupted save', () => {
+  it('reads interruptedSave only as an explicit true, on the file or on the result', async () => {
+    expect(parseExternalFileDoc({ ...doc(), interruptedSave: true })?.interruptedSave).toBe(true);
+    expect(parseExternalFileDoc({ ...doc(), interruptedSave: 'true' })?.interruptedSave).toBe(false);
+    expect(parseExternalFileDoc(doc())?.interruptedSave).toBe(false);
+    api.openExternalFile.mockResolvedValueOnce({ ok: true, file: doc(), interruptedSave: true });
+    const res = await openExternalFile('f1');
+    expect(res.ok && res.file.interruptedSave).toBe(true);
+  });
+
+  it('dismissExternalFileRecovery counts only an explicit ok; a missing method is unavailable', async () => {
+    api.dismissExternalFileRecovery.mockResolvedValueOnce({ ok: true });
+    expect(await dismissExternalFileRecovery('f1')).toEqual({ ok: true });
+    api.dismissExternalFileRecovery.mockResolvedValueOnce({ ok: 1 });
+    expect(await dismissExternalFileRecovery('f1')).toEqual({ ok: false, error: 'failed' });
+    api.dismissExternalFileRecovery.mockRejectedValueOnce(new Error('ipc down'));
+    expect(await dismissExternalFileRecovery('f1')).toEqual({ ok: false, error: 'ipc down' });
+    expect(api.dismissExternalFileRecovery).toHaveBeenLastCalledWith({ id: 'f1' });
+    const without: Partial<typeof api> = { ...api };
+    delete without.dismissExternalFileRecovery;
+    (window as unknown as { cadence: Partial<typeof api> }).cadence = without;
+    expect(await dismissExternalFileRecovery('f1')).toEqual({ ok: false, error: 'unavailable' });
+  });
+});
+
+describe('a file parked under "Also opened"', () => {
+  it('leaving drops its text but main keeps it, even when the close was already on its way', async () => {
+    await loadFileSession('f1');
+    addWaitingFile({ id: 'f1', name: 'notes.md' });
+    expect(await leaveFileSession('f1')).toBe('parked');
+    expect(getFileSession('f1')).toBeUndefined();
+    await loadFileSession('f2');
+    setFileSessionText('f2', 'x');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    void saveFileSession('f2');
+    endFileSession('f2', { discard: true }); // close waits for the save…
+    addWaitingFile({ id: 'f2', name: 'b.md' }); // …and the file is parked meanwhile
+    write.resolve({ ok: true, hash: 'h1' });
+    await flush();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
   });
 });

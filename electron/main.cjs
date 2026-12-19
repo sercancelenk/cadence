@@ -575,6 +575,8 @@ lockGate.subscribe((state) => stickies.onGateChange(state));
 // .md / .markdown / .txt from Finder (`open-file`), a second instance's command line or File > Open File…,
 // edited in place in the main window (electron/externalFiles/). Paths stay in main; the renderer gets ids.
 // Backups of the file's previous bytes: userData/external-file-backups/<account>/, sealed with the account key.
+// They live only while the file is open (owner decision 2026-12-20): deleted on close, sign-out, account
+// switch and quit, and swept at start-up; a folder whose write never verified is kept (backups.cjs).
 
 const externalFileBackups = createBackupStore({
   fs,
@@ -2792,6 +2794,8 @@ function readSessionUserId() {
 
 function writeSession(userId) {
   const wrote = writeJsonSafe(sessionPath(), { userId });
+  // File mode is session-scoped: files another account had open end now, with their backups.
+  if (wrote) externalFiles.onAccountChanged(userId);
   // A session (re)started: with a PIN set the renderer shows its lock screen first, so the gate closes too.
   lockGate.onSessionOrRendererReset();
   return wrote;
@@ -2804,6 +2808,8 @@ function clearSession() {
   } catch {
     /* ignore */
   }
+  // Signed out: every open file ends and its backups go (a folder whose write never verified stays).
+  externalFiles.onAccountChanged(null);
   lockGate.onSignedOut();
 }
 
@@ -2894,7 +2900,7 @@ function createWindow(options = {}) {
     captureRelay.setReady(false);
     captureRelay.failAll('unavailable');
     stickies.onMainRendererReset('closed');
-    externalFiles.onMainRendererReset();
+    externalFiles.onMainRendererReset('closed');
     lockGate.onSessionOrRendererReset();
   });
 
@@ -2905,7 +2911,7 @@ function createWindow(options = {}) {
     // The old document may have created what it was sent before it went away: never resend, never claim.
     captureRelay.failSent();
     stickies.onMainRendererReset('navigated');
-    externalFiles.onMainRendererReset();
+    externalFiles.onMainRendererReset('navigated');
     lockGate.onSessionOrRendererReset();
   });
 
@@ -2977,6 +2983,12 @@ function createWindow(options = {}) {
 
   mainWindow.webContents.once('did-finish-load', () => {
     flushPendingDeepLink();
+  });
+
+  // A crashed page took its open files with it: file mode forgets them. Their backups stay until the file's
+  // next close, sign-out, quit or start-up (a 'recovered' copy may hold text nobody was asked about).
+  mainWindow.webContents.on('render-process-gone', () => {
+    externalFiles.onMainRendererReset('crashed');
   });
 
   attachWindowCloseHandler(mainWindow);
@@ -6917,6 +6929,9 @@ app.whenReady().then(() => {
   if (process.platform !== 'darwin') {
     for (const filePath of filePathsFromArgv(process.argv, fs)) externalFiles.openPath(filePath);
   }
+  // Whatever a crash or a force quit left in the file-mode backups goes before any file opens (a folder whose
+  // write never verified stays). Paths that arrived earlier are still only queued.
+  externalFileBackups.sweepAll();
   // After the window exists, so a queued file does not create a second one.
   externalFiles.markReady();
   startReminderSync();
@@ -6956,6 +6971,8 @@ app.on('will-quit', () => {
   shortcuts.stop();
   // Sticky positions still waiting for their debounce are written now.
   stickies.stop();
+  // The quit went ahead: file mode leaves nothing behind but a backup whose write never verified.
+  externalFiles.onQuit();
 });
 
 app.on('window-all-closed', () => {

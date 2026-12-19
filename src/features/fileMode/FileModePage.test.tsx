@@ -36,7 +36,7 @@ vi.mock('./FileDiffView', () => ({
 }));
 
 import { FileModePage } from './FileModePage';
-import { __resetFileSessionsForTests, getFileSession } from './fileSessions';
+import { __resetFileSessionsForTests, getFileSession, setLastNonFilePath } from './fileSessions';
 import { routeSaveShortcut } from './fileModeSaveRoute';
 
 function doc(over: Partial<ExternalFileDoc> = {}): ExternalFileDoc {
@@ -63,6 +63,7 @@ const api = {
   listExternalFileBackups: vi.fn(),
   readExternalFileBackup: vi.fn(),
   saveExternalFileBackupAs: vi.fn(),
+  dismissExternalFileRecovery: vi.fn(),
 };
 
 function Where() {
@@ -336,7 +337,8 @@ describe('FileModePage', () => {
     expect(getFileSession('f1')).toBeUndefined();
   });
 
-  it('leaving the page keeps unsaved text for the next visit', async () => {
+  // Leaving by navigation ends the session (FileModeHost.test.tsx); this is the lock screen unmounting the page.
+  it('the page unmounting while its URL still shows the file keeps the unsaved text', async () => {
     const view = mount();
     await screen.findByRole('heading', { name: 'notes.md' });
     fireEvent.change(editor(), { target: { value: 'mine' } });
@@ -412,5 +414,108 @@ describe('leaving before the file was read', () => {
     mount();
     await waitFor(() => expect(editor().value).toBe('newer\n'));
     expect(api.openExternalFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a file main no longer knows (its session ended, or Cadence restarted)', () => {
+  it('goes to Notes with a notice instead of the error card', async () => {
+    api.openExternalFile.mockResolvedValue({ ok: false, error: 'unknown-file' });
+    mountAt(['/todos', '/file/f1'], 1);
+    expect((await screen.findByTestId('where')).textContent).toBe('/notes');
+    expect(h.toast.showInfo).toHaveBeenCalledWith('This file is no longer open', expect.any(String));
+    expect(screen.queryByText('Could not open this file')).toBeNull();
+  });
+
+  it('goes back to the last page that was not a file when there is one', async () => {
+    setLastNonFilePath('/agenda?day=2');
+    api.openExternalFile.mockResolvedValue({ ok: false, error: 'unknown-file' });
+    mount();
+    expect((await screen.findByTestId('where')).textContent).toBe('/agenda?day=2');
+  });
+
+  it('a real read error still shows the error card', async () => {
+    api.openExternalFile.mockResolvedValue({ ok: false, error: 'read-failed' });
+    mount();
+    expect(await screen.findByText('Could not open this file')).toBeTruthy();
+  });
+});
+
+describe('Close walks back to the nearest page that is not a file', () => {
+  beforeEach(() => window.history.pushState({}, ''));
+  afterEach(() => window.history.replaceState(null, ''));
+
+  it('passes over another file page (ended) without reading it', async () => {
+    mountAt(['/todos', '/file/old', '/file/f1'], 2);
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/todos');
+    expect(api.openExternalFile).toHaveBeenCalledTimes(1);
+    expect(api.openExternalFile).toHaveBeenCalledWith({ id: 'f1' });
+    expect(screen.queryByText('Could not open this file')).toBeNull();
+  });
+});
+
+describe('an earlier save was interrupted', () => {
+  it('shows a banner until the user discards the recovery copy (after confirming)', async () => {
+    api.openExternalFile.mockResolvedValue({ ok: true, file: { ...doc(), interruptedSave: true } });
+    api.listExternalFileBackups.mockResolvedValue({ ok: true, backups: [] });
+    mount();
+    const banner = await screen.findByText('An earlier save of this file did not finish.');
+    expect(banner.closest('[role="alert"]')?.textContent).toMatch(/may be damaged.*in Backups/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Backups' }));
+    expect(await screen.findByText('Backups of notes.md')).toBeTruthy();
+
+    // Saving does not clear it.
+    api.saveExternalFile.mockResolvedValue({ ok: true, hash: 'h1' });
+    fireEvent.change(editor(), { target: { value: 'fixed' } });
+    act(() => {
+      routeSaveShortcut();
+    });
+    await waitFor(() => expect(screen.getByText(/^Saved · /)).toBeTruthy());
+    expect(screen.getByText('An earlier save of this file did not finish.')).toBeTruthy();
+
+    h.confirm.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard recovery copy' }));
+    await waitFor(() => expect(h.confirm).toHaveBeenCalledTimes(1));
+    expect(api.dismissExternalFileRecovery).not.toHaveBeenCalled();
+
+    api.dismissExternalFileRecovery.mockResolvedValueOnce({ ok: false, error: 'failed' });
+    fireEvent.click(screen.getByRole('button', { name: 'Discard recovery copy' }));
+    await waitFor(() => expect(h.toast.showError).toHaveBeenCalledWith('Could not discard the recovery copy', expect.any(String)));
+    expect(screen.getByText('An earlier save of this file did not finish.')).toBeTruthy();
+
+    api.dismissExternalFileRecovery.mockResolvedValueOnce({ ok: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Discard recovery copy' }));
+    await waitFor(() => expect(screen.queryByText('An earlier save of this file did not finish.')).toBeNull());
+    expect(api.dismissExternalFileRecovery).toHaveBeenLastCalledWith({ id: 'f1' });
+  });
+
+  it('no banner without an explicit true', async () => {
+    api.openExternalFile.mockResolvedValue({ ok: true, file: { ...doc(), interruptedSave: 'yes' } });
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    expect(screen.queryByText('An earlier save of this file did not finish.')).toBeNull();
+  });
+});
+
+describe('a file the preview cannot render', () => {
+  it('thousands of nested tags cost only the preview: editor, Save and the toggle stay usable', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      api.openExternalFile.mockResolvedValue({ ok: true, file: doc({ text: `${'<div>'.repeat(5000)}deep\n` }) });
+      mount();
+      await screen.findByRole('heading', { name: 'notes.md' });
+      expect(await screen.findByText('Preview unavailable for this file.')).toBeTruthy();
+      fireEvent.change(editor(), { target: { value: '# Fixed\n' } });
+      expect(editor().value).toBe('# Fixed\n');
+      expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+      // The preview tries again with the new text.
+      await waitFor(() => expect(screen.getByLabelText('Preview').querySelector('h1')?.textContent).toBe('Fixed'));
+      fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+      expect(screen.queryByLabelText('Preview')).toBeNull();
+    } finally {
+      quiet.mockRestore();
+    }
   });
 });

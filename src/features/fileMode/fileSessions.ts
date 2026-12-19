@@ -1,23 +1,25 @@
 import type { ExternalFileDoc } from '../../vite-env';
 import {
+  closeExternalFile,
+  dismissExternalFileRecovery,
   externalFileConflictChoice,
   openExternalFile,
   saveExternalFile,
+  type OpenedFile,
 } from './externalFileBridge';
 
 /**
- * Open File mode documents, kept OUTSIDE React so the editor text outlives the page: leaving the File
- * mode route, locking the app or a re-render never drops what the user typed. A session with unsaved
- * text stays here until it is saved or the user chooses "Don't save"; quit and window close ask first
- * (FileModeQuitGuard).
+ * Open File mode documents. File mode is temporary (owner decision 2026-12-20): a file is open only while
+ * its page is showing. Leaving the page ends the session (FileModeHost): a clean one at once, one with
+ * unsaved text only after the user answered Save / Don't save / Cancel. Main is then told to forget the
+ * file (`closeExternalFile`). The store lives outside React so the text survives the page unmounting
+ * while it still shows by URL (the lock screen) and while that question is open.
  *
  * Nothing here writes to disk itself: saving goes to main with the text and the hash of the bytes the
  * text was based on, and main refuses when the file changed in between.
  *
  * Accounts: every session belongs to the account that opened it. Only the signed-in account's sessions are
- * shown, counted or saved (`setFileSessionsAccount`). Another account's sessions stay here hidden (main
- * refuses their saves anyway) until that account's own "Don't save" or the app quits; sign-out asks first
- * (FileModeQuitGuard.tsx), so they are left behind only when a session ended without that question.
+ * shown, counted or saved (`setFileSessionsAccount`); sign-out asks first and ends that account's sessions.
  */
 
 export type FileSession = {
@@ -33,6 +35,8 @@ export type FileSession = {
   /** The editor's text. */
   text: string;
   saving: boolean;
+  /** "Load the disk version" or "Save mine as a new file…" is running. */
+  acting: boolean;
   /** Main refused the save because the file changed on disk. */
   conflict: boolean;
   /** Last save / read failure, shown with the text kept. */
@@ -44,16 +48,37 @@ export type FileSession = {
 const sessions = new Map<string, FileSession>();
 /** The save running for a session (at most one), so a later caller can wait for its real result. */
 const savesInFlight = new Map<string, Promise<SaveSessionOutcome>>();
+/** The read running for a file (at most one), so leaving can wait for what it brings. */
+const loadsInFlight = new Map<string, Promise<LoadOutcome>>();
+/** The conflict action running for a session (at most one), waited for like reads and saves. */
+const actionsInFlight = new Map<string, Promise<ConflictActionOutcome>>();
+/** Files main was told to forget: a page or link that still names one does not ask main again. */
+const endedIds = new Set<string>();
 /**
- * Sessions whose page went away while their read or save was still running, or while they held unsaved
- * text. Once that settles and the session is clean, it is dropped, so the next visit reads the disk again
- * instead of showing text that may be stale. A session with unsaved text is never dropped by this.
+ * Files handed over together with another one, waiting under "Also opened" (id and name only, no text).
+ * Here rather than in FileModeHost so the lock screen unmounting the shell does not lose them.
+ */
+let waiting: OpenedFile[] = [];
+/** The last page that was not a file page (path + search), where a file that ended sends the user. */
+let lastNonFilePath: string | null = null;
+/** The quit / sign-out question is on screen: the leave question waits for it. */
+let guardQuestion = false;
+/**
+ * Sessions whose page unmounted (lock screen, navigation) while their read or save was still running, or
+ * while they held unsaved text. Once that settles and the session is clean, it is dropped, so the next
+ * mount reads the disk again instead of showing text that may be stale. Unsaved text is never dropped by this.
  */
 const releaseWhenClean = new Set<string>();
 const listeners = new Set<() => void>();
 let version = 0;
 /** The signed-in account (set by the signed-in shell); null before sign-in. */
 let activeAccountId: string | null = null;
+/**
+ * The file whose page the URL shows (FileModeHost keeps it in step with the route). Kept here, not in the
+ * component, so it survives the lock screen unmounting the shell: after unlock a changed URL still counts
+ * as leaving that file.
+ */
+let shownId: string | null = null;
 
 function emit(): void {
   version += 1;
@@ -82,7 +107,7 @@ function releaseIfPageGone(id: string): void {
     releaseWhenClean.delete(id);
     return;
   }
-  if (isSessionDirty(s) || s.saving) return;
+  if (isSessionDirty(s) || s.saving || s.acting) return;
   releaseWhenClean.delete(id);
   sessions.delete(id);
   emit();
@@ -144,6 +169,7 @@ function sessionFromFile(file: ExternalFileDoc, accountId: string): FileSession 
     baseHash: file.hash,
     text: file.text,
     saving: false,
+    acting: false,
     conflict: false,
     error: null,
     savedAt: null,
@@ -156,21 +182,33 @@ export type LoadOutcome = { ok: true } | { ok: false; error: string };
  * Reads the file into a session. A session that already exists is kept as it is: re-opening a file
  * with unsaved text must never replace that text with the disk version.
  */
-export async function loadFileSession(id: string): Promise<LoadOutcome> {
+export function loadFileSession(id: string): Promise<LoadOutcome> {
   const accountId = activeAccountId;
-  if (accountId === null) return { ok: false, error: 'locked' };
+  if (accountId === null) return Promise.resolve({ ok: false, error: 'locked' });
   // A page shows this file (again): it is no longer one to drop when it settles.
   releaseWhenClean.delete(id);
+  // Main forgot it (its session ended): no read, the page sends the user on.
+  if (endedIds.has(id) && !sessions.has(id)) return Promise.resolve({ ok: false, error: 'unknown-file' });
   const existing = sessions.get(id);
   // Another account's session is never shown or replaced (main does not serve that file to this account).
-  if (existing) return existing.accountId === accountId ? { ok: true } : { ok: false, error: 'unknown-file' };
+  if (existing) return Promise.resolve(existing.accountId === accountId ? { ok: true } : { ok: false, error: 'unknown-file' });
+  // One read per file: a second mount while main reads waits for the same answer.
+  const running = loadsInFlight.get(id);
+  if (running) return running;
+  const run = readIntoSession(id, accountId).finally(() => {
+    if (loadsInFlight.get(id) === run) loadsInFlight.delete(id);
+  });
+  loadsInFlight.set(id, run);
+  return run;
+}
+
+async function readIntoSession(id: string, accountId: string): Promise<LoadOutcome> {
   const res = await openExternalFile(id);
   if (!res.ok) return res;
   // The account changed while main read the file: this account did not open it here.
   if (activeAccountId !== accountId) return { ok: false, error: 'unknown-file' };
-  // A second load that raced this one keeps whichever session landed first (it may already hold edits).
   if (!sessions.has(id)) put(sessionFromFile(res.file, accountId));
-  // The page left while main was reading: a fresh, clean session is not kept for a later visit.
+  // The page unmounted while main was reading: a fresh, clean session is not kept for a later mount.
   releaseIfPageGone(id);
   return { ok: true };
 }
@@ -241,44 +279,67 @@ export type ConflictActionOutcome =
   | { ok: true; id: string }
   | { ok: false; canceled: boolean; error: string };
 
+const NOT_OPEN: ConflictActionOutcome = { ok: false, canceled: false, error: 'not-open' };
+
+/** Runs a conflict action so leaving waits for it (as for reads and saves) and the page shows it busy. */
+function trackAction(id: string, work: () => Promise<ConflictActionOutcome>): Promise<ConflictActionOutcome> {
+  patch(id, { acting: true });
+  const run: Promise<ConflictActionOutcome> = work().finally(() => {
+    if (actionsInFlight.get(id) === run) actionsInFlight.delete(id);
+    if (sessions.get(id)?.acting) patch(id, { acting: false });
+    releaseIfPageGone(id);
+  });
+  actionsInFlight.set(id, run);
+  return run;
+}
+
 /**
  * "Load the disk version": main keeps the editor's text as a backup first, then the session takes the
  * disk text. The editor text is only replaced after main answered with the new file.
  */
-export async function reloadFileSessionFromDisk(id: string): Promise<ConflictActionOutcome> {
+export function reloadFileSessionFromDisk(id: string): Promise<ConflictActionOutcome> {
   const s = visible(sessions.get(id));
-  if (!s) return { ok: false, canceled: false, error: 'not-open' };
-  const res = await externalFileConflictChoice(id, 'reload-from-disk', s.text);
-  if (!res.ok) return res;
-  if (!res.file || res.file.id !== id) return { ok: false, canceled: false, error: 'bad-answer' };
-  put(sessionFromFile(res.file, s.accountId));
-  releaseIfPageGone(id);
-  return { ok: true, id };
+  if (!s || s.acting) return Promise.resolve(s ? { ok: false, canceled: false, error: 'busy' } : NOT_OPEN);
+  return trackAction(id, async () => {
+    const res = await externalFileConflictChoice(id, 'reload-from-disk', s.text);
+    if (!res.ok) return res;
+    if (!res.file || res.file.id !== id) return { ok: false, canceled: false, error: 'bad-answer' };
+    // The session ended while main answered ("Don't save"): main forgets the file, no copy comes back.
+    if (!sessions.has(id)) return NOT_OPEN;
+    put(sessionFromFile(res.file, s.accountId));
+    return { ok: true, id };
+  });
 }
 
 /**
  * "Save mine as a new file…": main asks where, writes there, and opens it. The new file becomes its own
  * session holding the text; the old session is closed only after that write succeeded.
  */
-export async function saveFileSessionAs(id: string): Promise<ConflictActionOutcome> {
+export function saveFileSessionAs(id: string): Promise<ConflictActionOutcome> {
   const s = visible(sessions.get(id));
-  if (!s) return { ok: false, canceled: false, error: 'not-open' };
+  if (!s || s.acting) return Promise.resolve(s ? { ok: false, canceled: false, error: 'busy' } : NOT_OPEN);
   const textToWrite = s.text;
-  const res = await externalFileConflictChoice(id, 'save-as', textToWrite);
-  if (!res.ok) return res;
-  if (!res.file) return { ok: false, canceled: false, error: 'bad-answer' };
-  const next = sessionFromFile(res.file, s.accountId);
-  put(next);
-  if (next.id !== id) {
-    // Typing after the dialog opened is not in the new file: keep the old session unsaved then.
-    const current = sessions.get(id);
-    if (current && current.text === textToWrite) {
-      sessions.delete(id);
-      emit();
+  return trackAction(id, async () => {
+    const res = await externalFileConflictChoice(id, 'save-as', textToWrite);
+    if (!res.ok) return res;
+    if (!res.file) return { ok: false, canceled: false, error: 'bad-answer' };
+    if (!sessions.has(id)) {
+      // The session ended meanwhile: the new file is on disk (where the user chose) but not opened here.
+      if (res.file.id !== id) void closeExternalFile(res.file.id);
+      return NOT_OPEN;
     }
-  }
-  releaseIfPageGone(id);
-  return { ok: true, id: next.id };
+    const next = sessionFromFile(res.file, s.accountId);
+    put(next);
+    if (next.id !== id) {
+      // Typing after the dialog opened is not in the new file: keep the old session unsaved then.
+      const current = sessions.get(id);
+      if (current && current.text === textToWrite) {
+        sessions.delete(id);
+        emit();
+      }
+    }
+    return { ok: true, id: next.id };
+  });
 }
 
 /** "Show differences": the disk text, read fresh; nothing changes. */
@@ -290,11 +351,14 @@ export async function readDiskText(id: string): Promise<{ ok: true; text: string
 }
 
 /**
- * Leaving File mode: a session without unsaved text is dropped (the next visit reads the disk again). One
- * still being read or saved, or holding unsaved text, is dropped later, once it settles clean.
+ * The page unmounted (lock screen or navigation): a session without unsaved text is dropped, so the next
+ * mount reads the disk again. One still being read or saved, or holding unsaved text, is dropped later,
+ * once it settles clean. Ending the session for good (and telling main) is FileModeHost's `leaveFileSession`.
  */
 export function releaseFileSessionIfClean(id: string): void {
   const s = sessions.get(id);
+  // Nothing open and nothing being read (already ended): nothing to drop later.
+  if (!s && !loadsInFlight.has(id)) return;
   if (!s || isSessionDirty(s) || s.saving) {
     releaseWhenClean.add(id);
     return;
@@ -304,7 +368,7 @@ export function releaseFileSessionIfClean(id: string): void {
   emit();
 }
 
-/** "Don't save" at quit / close: the user chose to drop these edits. */
+/** "Don't save" at quit / close / on the page: the user chose to drop these edits. */
 export function discardFileSessions(ids: readonly string[]): void {
   let changed = false;
   for (const id of ids) {
@@ -314,25 +378,166 @@ export function discardFileSessions(ids: readonly string[]): void {
   if (changed) emit();
 }
 
+/** FileModeHost keeps this in step with the route: the file whose page the URL shows, or null. */
+export function setShownFileId(id: string | null): void {
+  shownId = id;
+}
+
+export function shownFileId(): string | null {
+  return shownId;
+}
+
 /**
- * Sign-out of `accountId` went ahead: its sessions without unsaved text are dropped (nothing is lost; the
- * next visit reads the disk again). Unsaved ones were saved or discarded by the user before this.
+ * Ends the session of `id` and tells main to forget the file. Without `discard` it refuses (false) while
+ * the session holds unsaved text or a save runs; `discard` is only for the user's "Don't save". Main hears
+ * of it once a save still running settled, and not at all if the file was opened again meanwhile.
  */
-export function releaseCleanSessionsOf(accountId: string): void {
-  let changed = false;
-  for (const s of [...sessions.values()]) {
-    if (s.accountId !== accountId || isSessionDirty(s)) continue;
-    // A save still running is dropped once it lands clean.
-    if (s.saving) releaseWhenClean.add(s.id);
-    else changed = sessions.delete(s.id) || changed;
+export function endFileSession(id: string, opts: { discard?: boolean } = {}): boolean {
+  const s = sessions.get(id);
+  if (s && !opts.discard && (isSessionDirty(s) || s.saving || s.acting)) return false;
+  releaseWhenClean.delete(id);
+  if (s) {
+    sessions.delete(id);
+    emit();
   }
-  if (changed) emit();
+  void closeWhenSettled(id);
+  return true;
+}
+
+function runningFor(id: string): Promise<unknown> | undefined {
+  return loadsInFlight.get(id) ?? savesInFlight.get(id) ?? actionsInFlight.get(id);
+}
+
+async function closeWhenSettled(id: string): Promise<void> {
+  for (let running = runningFor(id); running; running = runningFor(id)) await running;
+  // Shown or read again while that settled, or parked under "Also opened": it is open, main keeps it.
+  if (sessions.has(id) || loadsInFlight.has(id) || shownId === id || endedIds.has(id)) return;
+  if (waiting.some((f) => f.id === id)) return;
+  endedIds.add(id);
+  await closeExternalFile(id);
+}
+
+export type LeaveOutcome = 'ended' | 'unsaved' | 'showing' | 'parked';
+
+/**
+ * The page of `id` is no longer showing. Waits for a read or save still running, then ends the session if
+ * nothing in it is unsaved. 'unsaved': the session stays until the user answers (FileModeHost asks);
+ * 'showing': the file was shown again meanwhile, nothing changes.
+ */
+export async function leaveFileSession(id: string): Promise<LeaveOutcome> {
+  for (let running = runningFor(id); running; running = runningFor(id)) await running;
+  if (shownId === id) return 'showing';
+  const s = sessions.get(id);
+  // Another account's session is that account's own to end (its sign-out asks); never touched from here.
+  if (s && s.accountId !== activeAccountId) return 'ended';
+  if (s && isSessionDirty(s)) return 'unsaved';
+  if (waiting.some((f) => f.id === id)) {
+    // Back under "Also opened": the text is dropped (nothing unsaved), main keeps the file.
+    if (s) {
+      releaseWhenClean.delete(id);
+      sessions.delete(id);
+      emit();
+    }
+    return 'parked';
+  }
+  endFileSession(id);
+  return 'ended';
+}
+
+/**
+ * Sign-out of `accountId` went ahead: no file page of it shows any more, so all its sessions end and main
+ * forgets them. Unsaved ones end only with `discard` (the user's "Don't save"); otherwise they were saved
+ * before this, and any still unsaved is kept rather than dropped without an answer.
+ */
+export function endFileSessionsOf(accountId: string, opts: { discard?: boolean } = {}): void {
+  shownId = null;
+  // Main forgets the account's files on sign-out; the list and the way back go with them.
+  lastNonFilePath = null;
+  if (waiting.length > 0) {
+    waiting = [];
+    emit();
+  }
+  for (const s of [...sessions.values()]) {
+    if (s.accountId !== accountId) continue;
+    if (opts.discard) endFileSession(s.id, { discard: true });
+    else void leaveFileSession(s.id);
+  }
+  // A read still running for the account lands after its page went: end it once it settles.
+  for (const id of [...loadsInFlight.keys()]) if (!sessions.has(id)) void leaveFileSession(id);
+}
+
+/** A file main has forgotten (its session ended here); a page naming it sends the user on. */
+export function isFileEnded(id: string): boolean {
+  return endedIds.has(id) && !sessions.has(id);
+}
+
+/** Main handed this file over (again): it is open in main, whatever ended before under that id. */
+export function markFileOpenedByMain(id: string): void {
+  endedIds.delete(id);
+}
+
+export function waitingFiles(): readonly OpenedFile[] {
+  return waiting;
+}
+
+export function addWaitingFile(file: OpenedFile): void {
+  if (waiting.some((f) => f.id === file.id)) return;
+  waiting = [...waiting, file];
+  emit();
+}
+
+export function removeWaitingFile(id: string): void {
+  if (!waiting.some((f) => f.id === id)) return;
+  waiting = waiting.filter((f) => f.id !== id);
+  emit();
+}
+
+export function setLastNonFilePath(path: string): void {
+  lastNonFilePath = path;
+}
+
+export function lastNonFilePage(): string | null {
+  return lastNonFilePath;
+}
+
+/** FileModeQuitGuard reports whether its quit / sign-out question is on screen. */
+export function setGuardQuestionOpen(open: boolean): void {
+  if (guardQuestion === open) return;
+  guardQuestion = open;
+  emit();
+}
+
+export function guardQuestionOpen(): boolean {
+  return guardQuestion;
+}
+
+export type RecoveryOutcome = { ok: true } | { ok: false; error: string };
+
+/**
+ * "Discard recovery copy": main drops the copy it kept from before an interrupted save. Only after main
+ * confirmed does the banner go; nothing else clears it.
+ */
+export async function dismissFileRecovery(id: string): Promise<RecoveryOutcome> {
+  const s = visible(sessions.get(id));
+  if (!s) return { ok: false, error: 'not-open' };
+  const res = await dismissExternalFileRecovery(id);
+  if (!res.ok) return res;
+  const current = sessions.get(id);
+  if (current) patch(id, { file: { ...current.file, interruptedSave: false } });
+  return { ok: true };
 }
 
 export function __resetFileSessionsForTests(accountId: string | null = null): void {
   sessions.clear();
   savesInFlight.clear();
+  loadsInFlight.clear();
+  actionsInFlight.clear();
+  endedIds.clear();
   releaseWhenClean.clear();
+  shownId = null;
+  waiting = [];
+  lastNonFilePath = null;
+  guardQuestion = false;
   listeners.clear();
   version = 0;
   activeAccountId = accountId;

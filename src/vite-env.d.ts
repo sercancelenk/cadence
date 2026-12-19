@@ -333,6 +333,11 @@ export type ExternalFileDoc = {
   readOnlyReason?: string;
   /** sha256 of the bytes read; sent back as `baseHash` so main refuses to overwrite a file changed on disk. */
   hash: string;
+  /**
+   * An earlier save of this file was cut short; the copy from before it is kept in Backups until the user
+   * discards it (`dismissExternalFileRecovery`). Missing = false (older main).
+   */
+  interruptedSave?: boolean;
 };
 
 export type ExternalFileOpenResult = { ok: boolean; file?: ExternalFileDoc; error?: string };
@@ -363,6 +368,12 @@ export type ExternalFileQuitCheck = {
 };
 
 export type ExternalFileBackupKind = 'original' | 'recovered';
+
+/** Answer to `closeExternalFile`: main forgot the file (and deleted its backups), or why not. */
+export type ExternalFileCloseResult = { ok: true } | { ok: false; error: string };
+
+/** Answer to `dismissExternalFileRecovery`: main dropped the copy kept from an interrupted save, or why not. */
+export type ExternalFileDismissRecoveryResult = { ok: true } | { ok: false; error: string };
 
 /** Main → main window: an app menu item (File › New Note, View › Go to Planning, …) was chosen. */
 export type AppCommandEvent = { id: string };
@@ -520,6 +531,10 @@ interface CadenceApi {
       /** File mode: the file's text for "Import as note" (the file is not touched). */
       importExternalFile?: (payload: { id: string }) => Promise<ExternalFileImportResult>;
       showExternalFileInFolder?: (payload: { id: string }) => Promise<{ ok: boolean; error?: string }>;
+      /** File mode: the file's session ended (page left, nothing unsaved); main forgets it and deletes its backups. */
+      closeExternalFile?: (payload: { id: string }) => Promise<ExternalFileCloseResult>;
+      /** File mode: "Discard recovery copy" after an interrupted save (IPC `externalFile:dismissRecovery`). */
+      dismissExternalFileRecovery?: (payload: { id: string }) => Promise<ExternalFileDismissRecoveryResult>;
       /** Returns the unsubscribe function. Main registered a file under `id`; open it in File mode. */
       onExternalFileOpened?: (cb: (event: { id: string; name?: string; dirLabel?: string }) => void) => () => void;
       /** Native Open dialog in main (main picks the path). */

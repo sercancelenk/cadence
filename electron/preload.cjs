@@ -317,6 +317,10 @@ const api = {
   readExternalFileBackup: (payload) => ipcRenderer.invoke('externalFile:readBackup', payload),
   /** Writes one backup's bytes to a new file main asks for (native save dialog): { ok, name } | { ok: false, canceled }. */
   saveExternalFileBackupAs: (payload) => ipcRenderer.invoke('externalFile:saveBackupAs', payload),
+  /** The file's session ended: main forgets the id and deletes its backups. { id } -> { ok } | { ok: false, error }. */
+  closeExternalFile: (payload) => ipcRenderer.invoke('externalFile:close', payload),
+  /** Discards the recovery of an interrupted save (the marker only; no backup is deleted). { id } -> { ok } | { ok: false, error }. */
+  dismissExternalFileRecovery: (payload) => ipcRenderer.invoke('externalFile:dismissRecovery', payload),
   /** Yes/no only: whether a file-mode editor holds unsaved text. Once sent, main asks before quit only on yes. */
   externalFileDirtyState: (dirty) => ipcRenderer.send('externalFile:dirty-state', dirty === true),
   /** A file was opened for this window; also called at once for files that arrived before subscribing. */

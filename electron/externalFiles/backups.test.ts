@@ -14,9 +14,8 @@ type Store = {
   readBackup: (a: string, p: string, id: unknown) => { ok: boolean; bytes?: Buffer; error?: string };
   dirFor: (a: string, p: string) => string | null;
 };
-const { createBackupStore, BACKUP_MAX_AGE_MS } = require('./backups.cjs') as {
+const { createBackupStore } = require('./backups.cjs') as {
   createBackupStore: (d: Record<string, unknown>) => Store;
-  BACKUP_MAX_AGE_MS: number;
 };
 
 let root: string;
@@ -112,7 +111,7 @@ describe('external file backups', () => {
     expect(fs.existsSync(path.join(root, ACCOUNT))).toBe(false);
   });
 
-  it('keeps the first original plus the newest 5, nothing else older than 30 days, never the newest', () => {
+  it('keeps the first original plus the newest 5, with no age limit (backups end with the session)', () => {
     const s = store();
     const ids: string[] = [];
     for (let i = 0; i < 7; i += 1) {
@@ -122,10 +121,10 @@ describe('external file backups', () => {
     // The 6th and 7th saves pushed out v1, never v0 (the file before Cadence first changed it).
     expect(s.listBackups(ACCOUNT, FILE).map((b) => b.backupId)).toEqual([...ids.slice(2).reverse(), ids[0]]);
     expect(s.readBackup(ACCOUNT, FILE, ids[0]).bytes!.toString()).toBe('v0');
-    // 31 days later one more: the others are past 30 days; the newest and the first original stay.
-    clock += BACKUP_MAX_AGE_MS + 24 * 3600 * 1000;
+    // 31 days later one more: age no longer prunes, only the count does.
+    clock += 31 * 24 * 3600 * 1000;
     const last = s.writeBackup(ACCOUNT, FILE, Buffer.from('new'), 'original').backupId!;
-    expect(s.listBackups(ACCOUNT, FILE).map((b) => b.backupId)).toEqual([last, ids[0]]);
+    expect(s.listBackups(ACCOUNT, FILE).map((b) => b.backupId)).toEqual([last, ...ids.slice(3).reverse(), ids[0]]);
   });
 
   it('original and recovered backups each keep their own newest 5 (one kind never pushes out the other)', () => {
@@ -144,10 +143,10 @@ describe('external file backups', () => {
     expect(list.filter((b) => b.kind === 'original').map((b) => b.backupId)).toEqual([...originals].reverse());
     // Only 'original' keeps its oldest: the oldest recovered copy is pruned like any other.
     expect(list.filter((b) => b.kind === 'recovered').map((b) => b.backupId)).toEqual(recovered.slice(2).reverse());
-    // Past 30 days, the originals keep their newest and their oldest, even when the recovered ones are newer.
-    clock += BACKUP_MAX_AGE_MS + 1000;
+    // Much later, a recovered copy never prunes an original.
+    clock += 31 * 24 * 3600 * 1000;
     s.writeBackup(ACCOUNT, FILE, Buffer.from('r-late'), 'recovered');
-    expect(s.listBackups(ACCOUNT, FILE).filter((b) => b.kind === 'original').map((b) => b.backupId)).toEqual([originals[4], originals[0]]);
+    expect(s.listBackups(ACCOUNT, FILE).filter((b) => b.kind === 'original').map((b) => b.backupId)).toEqual([...originals].reverse());
   });
 
   it('never prunes when the new backup could not be written (B4 spirit), and says so', () => {
@@ -157,7 +156,7 @@ describe('external file backups', () => {
       s.writeBackup(ACCOUNT, FILE, Buffer.from(`v${i}`), 'original');
     }
     const failing = { ...fs, openSync: () => { throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); } } as unknown as typeof fs;
-    clock += BACKUP_MAX_AGE_MS * 2;
+    clock += 1000;
     const r = store(failing).writeBackup(ACCOUNT, FILE, Buffer.from('x'), 'original');
     expect(r).toMatchObject({ ok: false });
     expect(r.error).toContain('ENOSPC');

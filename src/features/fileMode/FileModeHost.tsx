@@ -1,18 +1,62 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from '../../providers/AccountContext';
-import { onExternalFileOpened, type OpenedFile } from './externalFileBridge';
-import { dirtyFileSessions, fileSessionsVersion, setFileSessionsAccount, subscribeFileSessions } from './fileSessions';
+import { useToast } from '../../components/ui/Toast';
+import { isExternalFileId, onExternalFileOpened } from './externalFileBridge';
+import { fileErrorText } from './fileModeText';
+import {
+  addWaitingFile,
+  dirtyFileSessions,
+  endFileSession,
+  fileSessionsVersion,
+  getFileSession,
+  guardQuestionOpen,
+  isFileEnded,
+  isSessionDirty,
+  leaveFileSession,
+  markFileOpenedByMain,
+  removeWaitingFile,
+  saveFileSessionAfterRunning,
+  setFileSessionsAccount,
+  setLastNonFilePath,
+  setShownFileId,
+  shownFileId,
+  subscribeFileSessions,
+  waitingFiles,
+} from './fileSessions';
+import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
 export function fileModePath(id: string): string {
   return `/file/${encodeURIComponent(id)}`;
 }
 
+/** The file a File mode URL shows, or null for any other page. */
+export function fileIdFromPath(pathname: string): string | null {
+  const match = /^\/file\/([^/]+)\/?$/.exec(pathname);
+  if (!match) return null;
+  let id: string;
+  try {
+    id = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  return isExternalFileId(id) ? id : null;
+}
+
 /**
- * Signed-in shell side of File mode: opens File mode when main hands over a file (Finder, Open File…),
- * and, while File mode is not showing them, lists files with unsaved text and files opened together with
- * another one, each with a link to it (leaving File mode keeps the text; nothing is dropped on navigation).
- * It also tells the session store which account is signed in, so only that account's files are shown.
+ * Signed-in shell side of File mode (temporary by owner decision 2026-12-20: a file is open only while its
+ * page shows).
+ *
+ * - Opens File mode when main hands over a file (Finder, Open File…). Files handed over together with it
+ *   wait in a small "Also opened" list of links (kept in the store, so it survives the lock screen): only
+ *   id and name, no text is read until one is shown.
+ * - Leaving a file page in any way (Close, sidebar, shortcuts, links, back/forward, another file) ends that
+ *   file's session. The navigation happens first; a session with unsaved text then gets Save / Don't save /
+ *   Cancel over the new page. Cancel and a save that did not go through lead back to the file with the text;
+ *   when the page left that way is another file, it goes (back) under "Also opened" and stays open in main.
+ *   A session with unsaved text whose page is not showing exists only while that question is open. The
+ *   question waits while the quit / sign-out question is on screen (one dialog at a time).
+ * - Tells the session store which account is signed in, so only that account's files are shown.
  */
 export function FileModeHost() {
   const { user } = useAccount();
@@ -24,21 +68,25 @@ export function FileModeHost() {
   }, [accountId]);
   const navigate = useNavigate();
   const location = useLocation();
+  const toast = useToast();
   const live = useRef(navigate);
   live.current = navigate;
   const herePath = useRef(location.pathname);
   herePath.current = location.pathname;
   useSyncExternalStore(subscribeFileSessions, fileSessionsVersion);
-  /** Files that arrived while another one was being opened (several files dropped on the Dock icon). */
-  const [waiting, setWaiting] = useState<OpenedFile[]>([]);
+  const [saving, setSaving] = useState(false);
+  /** Names main gave with each hand-over, for a file parked again before its page read it. */
+  const names = useRef(new Map<string, string>());
 
   useEffect(() => {
     // The preload hands over one batch in a single loop (electron/preload.cjs pullExternalFiles): the first
-    // file of a batch opens, the rest wait in the notice instead of each replacing the one before.
+    // file of a batch opens, the rest wait in the list instead of each replacing the one before.
     let inBatch = false;
     return onExternalFileOpened((file) => {
+      markFileOpenedByMain(file.id);
+      if (file.name) names.current.set(file.id, file.name);
       if (inBatch) {
-        setWaiting((list) => (list.some((f) => f.id === file.id) ? list : [...list, file]));
+        addWaitingFile(file);
         return;
       }
       inBatch = true;
@@ -52,34 +100,86 @@ export function FileModeHost() {
   }, []);
 
   const here = location.pathname;
-  useEffect(() => {
-    setWaiting((list) => (list.some((f) => fileModePath(f.id) === here) ? list.filter((f) => fileModePath(f.id) !== here) : list));
-  }, [here]);
+  const hereFileId = fileIdFromPath(here);
 
-  const unsaved = dirtyFileSessions().filter((s) => here !== fileModePath(s.id));
-  const unsavedIds = new Set(unsaved.map((s) => s.id));
-  const opened = waiting.filter((f) => !unsavedIds.has(f.id) && here !== fileModePath(f.id));
-  if (unsaved.length === 0 && opened.length === 0) return null;
-  const links = (files: Array<{ id: string; name: string }>) =>
-    files.map((f) => (
-      <Link key={f.id} className="file-mode-unsaved-notice__link" to={fileModePath(f.id)}>
-        {f.name || 'File'}
-      </Link>
-    ));
+  // Layout effect: the store knows which file shows before that page's own effects read it. The previous
+  // one comes from the store, so a URL that changed while the lock screen had this unmounted still counts.
+  useLayoutEffect(() => {
+    const previous = shownFileId();
+    setShownFileId(hereFileId);
+    if (hereFileId !== null) removeWaitingFile(hereFileId);
+    if (previous !== null && previous !== hereFileId) void leaveFileSession(previous);
+  }, [hereFileId]);
+
+  // Where a file page that turns out to be ended sends the user (FileModePage).
+  const isFilePage = /^\/file\//.test(here);
+  const hereFull = `${here}${location.search}`;
+  useLayoutEffect(() => {
+    if (!isFilePage) setLastNonFilePath(hereFull);
+  }, [isFilePage, hereFull]);
+
+  // Only a left file can hold unsaved text without its page: that is exactly the question still open.
+  const asking = guardQuestionOpen() ? null : (dirtyFileSessions().find((s) => s.id !== hereFileId) ?? null);
+  const opened = waitingFiles().filter((f) => f.id !== hereFileId);
+
+  const backToFile = (id: string) => {
+    // The page being left is another file the user had just opened: it stays open, under "Also opened".
+    const leaving = hereFileId;
+    if (leaving !== null && leaving !== id && !isFileEnded(leaving)) {
+      const s = getFileSession(leaving);
+      if (!s || !isSessionDirty(s)) {
+        addWaitingFile({ id: leaving, name: s?.file.name ?? names.current.get(leaving) ?? '' });
+      }
+    }
+    navigate(fileModePath(id), { replace: true });
+  };
+
+  const onSave = async (id: string) => {
+    setSaving(true);
+    try {
+      await saveFileSessionAfterRunning(id);
+    } finally {
+      setSaving(false);
+    }
+    const s = getFileSession(id);
+    if (!s || !isSessionDirty(s)) {
+      // Saved: the session ends (unless the file is showing again by now).
+      void leaveFileSession(id);
+      return;
+    }
+    // Not saved (failure or changed on disk): back to the file, where the text and the ways out are.
+    toast.showError('File not saved', `${fileErrorText(s.error ?? 'write-failed')} Your text is still here.`);
+    backToFile(id);
+  };
+
   return (
-    <div className="file-mode-unsaved-notice" role="status">
-      {unsaved.length > 0 ? (
-        <span className="file-mode-unsaved-notice__group">
-          <span>Unsaved changes:</span>
-          {links(unsaved.map((s) => ({ id: s.id, name: s.file.name })))}
-        </span>
-      ) : null}
+    <>
       {opened.length > 0 ? (
-        <span className="file-mode-unsaved-notice__group">
-          <span>Also opened:</span>
-          {links(opened)}
-        </span>
+        <div className="file-mode-unsaved-notice" role="status">
+          <span className="file-mode-unsaved-notice__group">
+            <span>Also opened:</span>
+            {opened.map((f) => (
+              <Link key={f.id} className="file-mode-unsaved-notice__link" to={fileModePath(f.id)}>
+                {f.name || 'File'}
+              </Link>
+            ))}
+          </span>
+        </div>
       ) : null}
-    </div>
+      {asking ? (
+        <UnsavedChangesDialog
+          key={asking.id}
+          title={`Save changes to ${asking.file.name}?`}
+          description="You left this file. If you don’t save, your changes are lost. Cancel goes back to the file."
+          canSave={!asking.file.readOnly}
+          busy={saving || asking.saving || asking.acting}
+          onSave={() => void onSave(asking.id)}
+          onDiscard={() => {
+            endFileSession(asking.id, { discard: true });
+          }}
+          onCancel={() => backToFile(asking.id)}
+        />
+      ) : null}
+    </>
   );
 }

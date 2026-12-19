@@ -59,8 +59,37 @@ describe('file mode wiring in main.cjs', () => {
     expect(b.indexOf('confirmBeforeExit')).toBeLessThan(b.indexOf('u.quitAndInstall()'));
   });
 
-  it('a renderer reset ends the question', () => {
-    expect(src.match(/externalFiles\.onMainRendererReset\(\)/g)?.length).toBe(2);
+  it('a renderer reset ends the question and the page\'s files: closed, reload and crash of the main window', () => {
+    expect(src.match(/externalFiles\.onMainRendererReset\('/g)?.length).toBe(3);
+    // Only a real close deletes backups; a reload or a crash leaves them for the next close, sign-out or quit.
+    expect(between("mainWindow.on('closed'", '\n  });')).toContain("externalFiles.onMainRendererReset('closed')");
+    expect(between("mainWindow.webContents.on('did-navigate'", '\n  });')).toContain("externalFiles.onMainRendererReset('navigated')");
+    expect(between("mainWindow.webContents.on('render-process-gone', () => {", '\n  });')).toContain("externalFiles.onMainRendererReset('crashed')");
+  });
+});
+
+describe('file mode is session-scoped (owner decision 2026-12-20)', () => {
+  it('start-up sweeps leftover backups before any file can open', () => {
+    const ready = between('app.whenReady().then(', "app.on('will-quit'");
+    const sweep = ready.indexOf('externalFileBackups.sweepAll()');
+    expect(sweep).toBeGreaterThan(-1);
+    expect(sweep).toBeLessThan(ready.indexOf('externalFiles.markReady()'));
+  });
+
+  it('quit, sign-out and a new session end the files and their backups', () => {
+    expect(between("app.on('will-quit'", '\n});')).toContain('externalFiles.onQuit()');
+    expect(between('function clearSession(', '\n}\n')).toContain('externalFiles.onAccountChanged(null)');
+    const write = between('function writeSession(', '\n}\n');
+    expect(write).toContain('if (wrote) externalFiles.onAccountChanged(userId)');
+  });
+
+  it('externalFile:close is exposed by the preload and handled by main', () => {
+    const preload = readFileSync(join(__dirname, '..', 'preload.cjs'), 'utf8');
+    const controller = readFileSync(join(__dirname, 'index.cjs'), 'utf8');
+    expect(preload).toContain("closeExternalFile: (payload) => ipcRenderer.invoke('externalFile:close', payload)");
+    expect(controller).toContain("ipcMain.handle('externalFile:close'");
+    expect(preload).toContain("dismissExternalFileRecovery: (payload) => ipcRenderer.invoke('externalFile:dismissRecovery', payload)");
+    expect(controller).toContain("ipcMain.handle('externalFile:dismissRecovery'");
   });
 });
 

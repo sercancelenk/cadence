@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { registerSignOutGuard } from '../../providers/AccountContext';
 import {
   acknowledgeExternalFileQuitCheck,
@@ -11,8 +11,9 @@ import {
   discardFileSessions,
   dirtyFileSessions,
   dirtyFileSessionsOf,
-  releaseCleanSessionsOf,
+  endFileSessionsOf,
   saveFileSessionAfterRunning,
+  setGuardQuestionOpen,
   subscribeFileSessions,
   type FileSession,
 } from './fileSessions';
@@ -32,7 +33,8 @@ type SignOutPending = { accountId: string; resolve: (proceed: boolean) => void }
  * main stopped waiting for (`quit-cancelled`) closes the dialog without an answer and without changes.
  *
  * Sign-out asks the same question for the signed-in account's files (registerSignOutGuard): Save / Don't
- * save / Cancel; Cancel keeps the session. Only that account's files are counted, saved or dropped.
+ * save / Cancel; Cancel keeps the session. Only that account's files are counted, saved or dropped. When
+ * sign-out goes ahead, every session of that account ends and main forgets its files.
  */
 export function FileModeQuitGuard() {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -54,16 +56,25 @@ export function FileModeQuitGuard() {
     answerExternalFileQuitCheck(current.requestId, proceed);
   }, []);
 
-  const finishSignOut = useCallback((proceed: boolean) => {
+  /** `discard`: the user chose "Don't save", so unsaved text of that account ends too. */
+  const finishSignOut = useCallback((proceed: boolean, discard = false) => {
     const current = signOutRef.current;
     if (!current) return;
     signOutRef.current = null;
     setSignOut(null);
     setError(null);
     setBusy(false);
-    if (proceed) releaseCleanSessionsOf(current.accountId);
+    if (proceed) endFileSessionsOf(current.accountId, { discard });
     current.resolve(proceed);
   }, []);
+
+  // One dialog at a time: FileModeHost's leave question steps aside while this one is on screen (both listen
+  // for Escape and trap Tab). Layout effect, so they are never painted together.
+  const questionOpen = pending !== null || signOut !== null;
+  useLayoutEffect(() => {
+    setGuardQuestionOpen(questionOpen);
+  }, [questionOpen]);
+  useLayoutEffect(() => () => setGuardQuestionOpen(false), []);
 
   // Main asks before quit / close only while this says yes (yes/no only, never what or which file).
   useEffect(() => {
@@ -140,7 +151,7 @@ export function FileModeQuitGuard() {
     () =>
       registerSignOutGuard((accountId) => {
         if (dirtyFileSessionsOf(accountId).length === 0) {
-          releaseCleanSessionsOf(accountId);
+          endFileSessionsOf(accountId);
           return Promise.resolve(true);
         }
         // A quit question is on screen: that one is answered first; this sign-out does not go ahead.
@@ -217,10 +228,8 @@ export function FileModeQuitGuard() {
   }, [finishSignOut, saveAll]);
 
   const onSignOutDiscard = useCallback(() => {
-    const current = signOutRef.current;
-    if (!current) return;
-    discardFileSessions(dirtyFileSessionsOf(current.accountId).map((s) => s.id));
-    finishSignOut(true);
+    if (!signOutRef.current) return;
+    finishSignOut(true, true);
   }, [finishSignOut]);
 
   const what = (count: number) => (count === 1 ? 'A file opened from Finder has' : `${count} files opened from Finder have`);

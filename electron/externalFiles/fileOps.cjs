@@ -147,6 +147,16 @@ function readRegularFile(fs, p) {
 }
 
 /**
+ * The sha256 of what is at `realPath` now (a regular file, no link followed, size-capped), or null when it
+ * cannot be read. Used to decide from disk whether a write left the file whole.
+ * @param {typeof import('fs')} fs @param {string} realPath @returns {string | null}
+ */
+function hashOnDisk(fs, realPath) {
+  const read = readRegularFile(fs, realPath);
+  return read.ok ? sha256Hex(read.bytes) : null;
+}
+
+/**
  * Checks the editor text and turns it into the file's bytes.
  * @param {unknown} text @param {FileFormat} format
  * @returns {{ ok: true; bytes: Buffer } | { ok: false; error: 'invalid-text' | 'too-large' | 'read-only' }}
@@ -249,8 +259,10 @@ const NO_CREATE_CODES = new Set(['EACCES', 'EPERM', 'EROFS']);
  *   now?: () => number;
  *   copyMetadata?: (srcFd: number, dstFd: number) => MetadataResult;
  * }} args copyMetadata: tests only; default copyFileMetadata (macOS only).
- * @returns {{ ok: true; method: 'rename' | 'in-place' | 'unchanged'; hash: string; backupId: string | null; stat: StatSnapshot }
- *   | { ok: false; error: string; backupId?: string; method?: 'rename' | 'in-place'; restored?: boolean }}
+ * @returns {{ ok: true; method: 'rename' | 'in-place' | 'unchanged'; hash: string; backupId: string | null; stat: StatSnapshot; touched?: boolean }
+ *   | { ok: false; error: string; backupId?: string; method?: 'rename' | 'in-place'; restored?: boolean; touched?: boolean }}
+ * `touched` (after the backup): false when the user's file was certainly not written (nothing reached the rename or
+ * the first in-place write), true once that was attempted. Missing means "may have been" (callers keep the backup).
  */
 function saveOverExistingFile(args) {
   const { fs, realPath, expectedHash, bytes } = args;
@@ -280,7 +292,7 @@ function saveOverExistingFile(args) {
   let tmpPath = tempPathFor(realPath, randomSuffix());
   let temp = writeTempFile(fs, tmpPath, bytes, mode, addMetadata);
   if (!temp.ok && temp.stage === 'create') {
-    if (temp.code === 'EEXIST') return { ok: false, error: 'temp-exists', backupId };
+    if (temp.code === 'EEXIST') return { ok: false, error: 'temp-exists', backupId, touched: false };
     if (NO_CREATE_CODES.has(temp.code)) return writeInPlace(fs, realPath, expectedHash, bytes, newHash, backupId);
   }
   if (temp.ok && temp.metadata === 'failed') {
@@ -290,9 +302,9 @@ function saveOverExistingFile(args) {
     dropTemp(fs, tmpPath, temp);
     tmpPath = tempPathFor(realPath, randomSuffix());
     temp = writeTempFile(fs, tmpPath, bytes, mode, null);
-    if (!temp.ok && temp.stage === 'create' && temp.code === 'EEXIST') return { ok: false, error: 'temp-exists', backupId };
+    if (!temp.ok && temp.stage === 'create' && temp.code === 'EEXIST') return { ok: false, error: 'temp-exists', backupId, touched: false };
   }
-  if (!temp.ok) return { ok: false, error: `write-failed: ${temp.code}`, backupId };
+  if (!temp.ok) return { ok: false, error: `write-failed: ${temp.code}`, backupId, touched: false };
   /** Set when a copied ACL may be on the temp file (dropTemp may then have to clear it). */
   const aclOn = temp.metadata === 'skipped' ? null : temp;
 
@@ -300,18 +312,18 @@ function saveOverExistingFile(args) {
   const again = readCurrent(fs, realPath);
   if (!again.ok || again.hash !== expectedHash) {
     dropTemp(fs, tmpPath, aclOn);
-    return { ok: false, error: again.ok ? 'changed-on-disk' : again.error, backupId };
+    return { ok: false, error: again.ok ? 'changed-on-disk' : again.error, backupId, touched: false };
   }
 
   // The temp name must still be the file written above (another account may swap names in a shared folder).
   // A file that is not ours is neither renamed nor removed.
-  if (!isSameFileAt(fs, tmpPath, temp)) return { ok: false, error: 'write-failed: temp-replaced', backupId };
+  if (!isSameFileAt(fs, tmpPath, temp)) return { ok: false, error: 'write-failed: temp-replaced', backupId, touched: false };
 
   try {
     fs.renameSync(tmpPath, realPath);
   } catch (err) {
     dropTemp(fs, tmpPath, aclOn);
-    return { ok: false, error: `write-failed: ${errCode(err)}`, backupId };
+    return { ok: false, error: `write-failed: ${errCode(err)}`, backupId, touched: true };
   }
   fsyncDir(fs, dir);
   return verifyWritten(fs, realPath, newHash, backupId, 'rename');
@@ -500,12 +512,12 @@ function writeInPlace(fs, realPath, expectedHash, bytes, newHash, backupId) {
   try {
     fd = fs.openSync(realPath, 'r+');
   } catch (err) {
-    return { ok: false, error: `write-failed: ${errCode(err)}`, backupId, method: /** @type {const} */ ('in-place') };
+    return { ok: false, error: `write-failed: ${errCode(err)}`, backupId, touched: false, method: /** @type {const} */ ('in-place') };
   }
   try {
     const st = fs.fstatSync(fd);
     if (!st.isFile() || st.nlink > 1 || st.size > MAX_FILE_BYTES) {
-      return { ok: false, error: 'changed-on-disk', backupId, method: /** @type {const} */ ('in-place') };
+      return { ok: false, error: 'changed-on-disk', backupId, touched: false, method: /** @type {const} */ ('in-place') };
     }
     const onDisk = Buffer.alloc(st.size);
     let read = 0;
@@ -515,7 +527,7 @@ function writeInPlace(fs, realPath, expectedHash, bytes, newHash, backupId) {
       read += n;
     }
     if (read !== onDisk.length || sha256Hex(onDisk) !== expectedHash) {
-      return { ok: false, error: 'changed-on-disk', backupId, method: /** @type {const} */ ('in-place') };
+      return { ok: false, error: 'changed-on-disk', backupId, touched: false, method: /** @type {const} */ ('in-place') };
     }
     try {
       writeAllSync(fs, fd, bytes);
@@ -538,6 +550,7 @@ function writeInPlace(fs, realPath, expectedHash, bytes, newHash, backupId) {
         code,
         restored,
         backupId,
+        touched: true,
         method: /** @type {const} */ ('in-place'),
       };
     }
@@ -595,10 +608,10 @@ function restoreInPlace(fs, realPath, original, expectedHash, id) {
 function verifyWritten(fs, realPath, newHash, backupId, method) {
   try {
     const back = fs.readFileSync(realPath);
-    if (sha256Hex(back) !== newHash) return { ok: false, error: 'verify-failed', backupId: backupId ?? undefined, method };
-    return { ok: true, method, hash: newHash, backupId, stat: snapshotStat(fs.statSync(realPath)) };
+    if (sha256Hex(back) !== newHash) return { ok: false, error: 'verify-failed', backupId: backupId ?? undefined, method, touched: true };
+    return { ok: true, method, hash: newHash, backupId, stat: snapshotStat(fs.statSync(realPath)), touched: true };
   } catch (err) {
-    return { ok: false, error: `verify-failed: ${errCode(err)}`, backupId: backupId ?? undefined, method };
+    return { ok: false, error: `verify-failed: ${errCode(err)}`, backupId: backupId ?? undefined, method, touched: true };
   }
 }
 
@@ -686,6 +699,7 @@ function saveAsFile(args) {
 
 module.exports = {
   readExternalFile,
+  hashOnDisk,
   encodeForSave,
   saveOverExistingFile,
   saveAsFile,

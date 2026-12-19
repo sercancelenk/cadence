@@ -31,7 +31,7 @@ export function isExternalFileId(id: unknown): id is string {
 
 export function parseExternalFileDoc(v: unknown): ExternalFileDoc | null {
   if (!isRecord(v)) return null;
-  const { id, name, dirLabel, text, eol, bom, encoding, readOnly, readOnlyReason, hash } = v;
+  const { id, name, dirLabel, text, eol, bom, encoding, readOnly, readOnlyReason, hash, interruptedSave } = v;
   if (!isExternalFileId(id)) return null;
   if (typeof name !== 'string' || typeof text !== 'string' || typeof hash !== 'string' || !hash) return null;
   if (typeof eol !== 'string' || !EOLS.includes(eol as ExternalFileEol)) return null;
@@ -48,6 +48,8 @@ export function parseExternalFileDoc(v: unknown): ExternalFileDoc | null {
     readOnly: readOnly !== false,
     readOnlyReason: typeof readOnlyReason === 'string' ? readOnlyReason : undefined,
     hash,
+    // Only an explicit true shows the banner; a missing or odd value is false.
+    interruptedSave: interruptedSave === true,
   };
 }
 
@@ -79,7 +81,9 @@ export async function openExternalFile(id: string): Promise<OpenOutcome> {
   }
   const file = res?.ok ? parseExternalFileDoc(res.file) : null;
   if (!file || file.id !== id) return { ok: false, error: errorOf(res, 'read-failed') };
-  return { ok: true, file };
+  // Accepted on the result as well as on the file, whichever main sends.
+  const top: unknown = (res as unknown as Record<string, unknown>).interruptedSave;
+  return { ok: true, file: top === true ? { ...file, interruptedSave: true } : file };
 }
 
 export async function saveExternalFile(id: string, text: string, baseHash: string): Promise<SaveOutcome> {
@@ -140,6 +144,35 @@ export async function showExternalFileInFolder(id: string): Promise<boolean> {
     return (await api({ id }))?.ok === true;
   } catch {
     return false;
+  }
+}
+
+export type CloseOutcome = { ok: true } | { ok: false; error: string };
+
+/**
+ * The file's session ended (its page is gone and nothing in it is unsaved): main forgets the file and
+ * deletes its backups. An older preload without this call: nothing happens.
+ */
+export async function closeExternalFile(id: string): Promise<CloseOutcome> {
+  const api = window.cadence?.closeExternalFile;
+  if (!api || !isExternalFileId(id)) return { ok: false, error: UNAVAILABLE };
+  try {
+    const res: unknown = await api({ id });
+    return isRecord(res) && res.ok === true ? { ok: true } : { ok: false, error: errorOf(res, 'failed') };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'failed' };
+  }
+}
+
+/** "Discard recovery copy": main drops the copy kept from an interrupted save. Older preload: unavailable. */
+export async function dismissExternalFileRecovery(id: string): Promise<CloseOutcome> {
+  const api = window.cadence?.dismissExternalFileRecovery;
+  if (!api || !isExternalFileId(id)) return { ok: false, error: UNAVAILABLE };
+  try {
+    const res: unknown = await api({ id });
+    return isRecord(res) && res.ok === true ? { ok: true } : { ok: false, error: errorOf(res, 'failed') };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'failed' };
   }
 }
 

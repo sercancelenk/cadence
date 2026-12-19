@@ -13,9 +13,22 @@
  *   file's text on disk unsealed.
  * The directory name is a hash, so the folder does not spell the file's path.
  *
- * Retention: per file and per kind (original / recovered), newest 5, none older than 30 days. Never pruned:
- * the newest one of each kind, and the oldest 'original' (the file as it was before Cadence first changed
- * it). Pruning runs only after a backup was written and verified, and only touches names this module writes.
+ * Retention while the file is open: per file and per kind (original / recovered), newest 5. Never pruned: the
+ * newest one of each kind, and the oldest 'original' (the file as it was before Cadence first changed it).
+ * Pruning runs only after a backup was written and verified and only touches names this module writes. While
+ * the folder holds a write marker no 'original' is pruned ('recovered' keeps its count).
+ *
+ * Session scope (owner decision 2026-12-20: file mode is fully temporary): a file's backups are deleted when
+ * it is closed, when its account signs out or another signs in, on quit, and at start-up for anything a
+ * crash left (`removeFileBackups`, `sweepAccount`, `sweepAll`). The one exception is decided from disk: a
+ * folder holding WRITE_MARKER_NAME is never deleted. The marker is written (and fsynced) after the backup
+ * and before the user's file is touched (`beginWrite`). The controller removes it (`endWrite`) only when the
+ * save that created it ends with the file untouched or read back as the old or the new bytes, or when the
+ * user discards the recovery. A marker found at the start of a save is never removed by that save. So a crash
+ * at any point, or a save that left the file in an unknown state, keeps the backup until the user decides;
+ * reopening the file shows it under Backups.
+ * Deletion proves every folder it enters is a real directory inside the root (lstat, no symlink, realpath
+ * equals the expected path) and removes only backup names and their temp files, then the emptied folders.
  */
 
 const crypto = require('crypto');
@@ -27,10 +40,15 @@ const { sha256Hex } = require('./codec.cjs');
 
 const EXTERNAL_FILE_BACKUPS_DIRNAME = 'external-file-backups';
 const BACKUP_KEEP_COUNT = 5;
-const BACKUP_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+/** In a file's backup folder while a write to that file may be under way or ended in an unknown state. */
+const WRITE_MARKER_NAME = 'write-in-progress';
 
 const ACCOUNT_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const BACKUP_NAME_RE = /^(\d{13,16})-(original|recovered)-([a-f0-9]{8})\.(sealed|plain)\.bak$/;
+/** The temp name writeBackup uses before its rename; a crash can leave one behind. */
+const BACKUP_TMP_RE = /^\d{13,16}-(?:original|recovered)-[a-f0-9]{8}\.(?:sealed|plain)\.bak\.tmp$/;
+/** sha1 hex of the real path (fileKeyFor). */
+const FILE_KEY_RE = /^[a-f0-9]{40}$/;
 
 /** @typedef {'original' | 'recovered'} BackupKind */
 /** @typedef {{ backupId: string; createdAt: number; kind: BackupKind; sealed: boolean }} BackupEntry */
@@ -172,22 +190,24 @@ function createBackupStore(deps) {
       }
       return { ok: false, error: 'backup-verify-failed' };
     }
-    const pruned = prune(dir, name);
+    // A marker means an earlier write of this file may have left it damaged: no 'original' goes until the
+    // user discards the recovery. 'recovered' copies (the editor's text) keep their normal count so they
+    // cannot pile up.
+    const pruned = prune(dir, name, !hasMarkerIn(dir));
     return { ok: true, backupId: name, sealed, pruned };
   }
 
   /**
    * Per kind ('original' and 'recovered' each have their own BACKUP_KEEP_COUNT slots, so many reloads from
    * disk never push out the backups of the file's own earlier versions, and the other way round): keep the
-   * newest BACKUP_KEEP_COUNT and drop anything older than BACKUP_MAX_AGE_MS; the one just written
-   * (`keepName`) and the newest entry of each kind always stay. The oldest 'original' stays too, outside the
-   * count and the age limit: it is the file as it was before Cadence first changed it, the one copy no
-   * later save can give back. Errors are swallowed: a backup that stays is never a loss.
-   * @param {string} dir @param {string} keepName
+   * newest BACKUP_KEEP_COUNT; the one just written (`keepName`) and the newest entry of each kind always
+   * stay. The oldest 'original' stays too, outside the count: it is the file as it was before Cadence first
+   * changed it, the one copy no later save can give back. No age limit: backups end with the file's session.
+   * Errors are swallowed: a backup that stays is never a loss.
+   * @param {string} dir @param {string} keepName @param {boolean} pruneOriginals false while a marker is there
    */
-  function prune(dir, keepName) {
+  function prune(dir, keepName, pruneOriginals) {
     const entries = entriesIn(dir);
-    const cutoff = now() - BACKUP_MAX_AGE_MS;
     // entriesIn is newest first, so the last 'original' is the oldest one.
     const oldestOriginal = entries.filter((e) => e.kind === 'original').pop()?.backupId;
     /** @type {Record<BackupKind, number>} */
@@ -197,7 +217,8 @@ function createBackupStore(deps) {
       const index = seen[entry.kind];
       seen[entry.kind] = index + 1;
       if (index === 0 || entry.backupId === keepName || entry.backupId === oldestOriginal) continue;
-      if (index < BACKUP_KEEP_COUNT && entry.createdAt >= cutoff) continue;
+      if (entry.kind === 'original' && !pruneOriginals) continue;
+      if (index < BACKUP_KEEP_COUNT) continue;
       try {
         fs.unlinkSync(path.join(dir, entry.backupId));
         removed += 1;
@@ -233,7 +254,249 @@ function createBackupStore(deps) {
     return bytes ? { ok: true, bytes, entry } : { ok: false, error: 'sealed-under-another-key' };
   }
 
-  return { writeBackup, listBackups, readBackup, dirFor };
+  /** Any entry with the marker name counts (a file, a link, anything): when in doubt the backup stays. */
+  function hasMarkerIn(dir) {
+    try {
+      fs.lstatSync(path.join(dir, WRITE_MARKER_NAME));
+      return true;
+    } catch (err) {
+      return errCode(err) !== 'ENOENT';
+    }
+  }
+
+  /**
+   * Before the user's file is touched, after its backup was written: records on disk that a write is under
+   * way. Created exclusively ('wx' never follows a link), fsynced, and the folder fsynced, so it survives a
+   * crash. A marker already there (a write that never verified) is left as it is and reported.
+   * @param {string} accountId @param {string} realPath
+   * @returns {{ ok: true; existed: boolean } | { ok: false; error: string }}
+   */
+  function beginWrite(accountId, realPath) {
+    const dir = dirFor(accountId, realPath);
+    if (!dir) return { ok: false, error: 'no-account' };
+    try {
+      fs.lstatSync(path.join(dir, WRITE_MARKER_NAME));
+      return { ok: true, existed: true };
+    } catch (err) {
+      // Only a marker known to be absent is created; anything else unknown stops the save (B1).
+      if (errCode(err) !== 'ENOENT') return { ok: false, error: `marker-write-failed: ${errCode(err)}` };
+    }
+    const markerPath = path.join(dir, WRITE_MARKER_NAME);
+    let fd = null;
+    let created = false;
+    try {
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      fd = fs.openSync(markerPath, 'wx', 0o600);
+      created = true;
+      writeAllSync(fs, fd, Buffer.from(`${now()}\n`, 'utf8'));
+      fs.fsyncSync(fd);
+      fs.closeSync(fd);
+      fd = null;
+      fsyncDir(fs, dir);
+      return { ok: true, existed: false };
+    } catch (err) {
+      if (fd !== null) {
+        try {
+          fs.closeSync(fd);
+        } catch {
+          /* ignore */
+        }
+      }
+      // The save stops here and the file was not touched, so a marker this call created would only keep
+      // the backup for no reason.
+      if (created) {
+        try {
+          fs.unlinkSync(markerPath);
+        } catch {
+          /* it stays: it only keeps a backup longer */
+        }
+      }
+      return { ok: false, error: `marker-write-failed: ${errCode(err)}` };
+    }
+  }
+
+  /**
+   * The save that set the marker ended with the file whole, or the user discarded the recovery: the backup
+   * folder follows the normal rules again. Never deletes a backup.
+   * @param {string} accountId @param {string} realPath @returns {boolean} no marker is left
+   */
+  function endWrite(accountId, realPath) {
+    const dir = dirFor(accountId, realPath);
+    if (!dir) return false;
+    try {
+      fs.unlinkSync(path.join(dir, WRITE_MARKER_NAME));
+    } catch (err) {
+      if (errCode(err) !== 'ENOENT') return false;
+    }
+    fsyncDir(fs, dir);
+    return true;
+  }
+
+  /** @param {string} accountId @param {string} realPath */
+  function hasWriteMarker(accountId, realPath) {
+    const dir = dirFor(accountId, realPath);
+    return !!dir && hasMarkerIn(dir);
+  }
+
+  // ---- Deletion (session scope). Nothing here follows a link or leaves the root. ----
+
+  /**
+   * The root as a real directory. A root that is missing, not a directory, or a symlink gives null, and then
+   * nothing is deleted.
+   * @returns {{ path: string; real: string } | null}
+   */
+  function rootInfo() {
+    const root = deps.rootDir();
+    try {
+      if (!fs.lstatSync(root).isDirectory()) return null;
+      return { path: root, real: fs.realpathSync(root) };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * `parent/name` when it is a real directory (lstat: a symlink is not one) whose resolved path is exactly
+   * `parentReal/name`.
+   * @param {{ path: string; real: string }} parent @param {string} name
+   * @returns {{ path: string; real: string; dev: number; ino: number } | null}
+   */
+  function ownedDir(parent, name) {
+    const p = path.join(parent.path, name);
+    try {
+      const st = fs.lstatSync(p);
+      if (!st.isDirectory()) return null;
+      const real = fs.realpathSync(p);
+      if (real !== path.join(parent.real, name)) return null;
+      return { path: p, real, dev: st.dev, ino: st.ino };
+    } catch {
+      return null;
+    }
+  }
+
+  /** @param {{ path: string; dev: number; ino: number }} d */
+  function stillSameDir(d) {
+    try {
+      const st = fs.lstatSync(d.path);
+      return st.isDirectory() && st.dev === d.dev && st.ino === d.ino;
+    } catch {
+      return false;
+    }
+  }
+
+  /** @param {string} p */
+  function removeDirIfEmpty(p) {
+    try {
+      fs.rmdirSync(p);
+    } catch {
+      /* not empty, or gone */
+    }
+  }
+
+  /** @typedef {{ removedFiles: number; keptDirs: number }} SweepResult */
+
+  /**
+   * One file's backup folder: kept whole when it holds a marker; otherwise its backups and backup temp files
+   * (regular files only) are removed, then the folder if that left it empty.
+   * @param {{ path: string; real: string }} accountDir @param {string} fileKey @param {SweepResult} acc
+   */
+  function clearFileDir(accountDir, fileKey, acc) {
+    if (!FILE_KEY_RE.test(fileKey)) return;
+    const d = ownedDir(accountDir, fileKey);
+    if (!d) return;
+    if (hasMarkerIn(d.path)) {
+      acc.keptDirs += 1;
+      return;
+    }
+    let names;
+    try {
+      names = fs.readdirSync(d.path);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (!BACKUP_NAME_RE.test(name) && !BACKUP_TMP_RE.test(name)) continue;
+      // The folder must still be the one checked above (not swapped for a link meanwhile).
+      if (!stillSameDir(d)) return;
+      const p = path.join(d.path, name);
+      try {
+        if (!fs.lstatSync(p).isFile()) continue;
+        fs.unlinkSync(p);
+        acc.removedFiles += 1;
+      } catch {
+        /* stays */
+      }
+    }
+    removeDirIfEmpty(d.path);
+  }
+
+  /** @param {{ path: string; real: string }} root @param {string} accountId @param {string[] | null} fileKeys null: all */
+  function clearAccount(root, accountId, fileKeys, acc) {
+    if (typeof accountId !== 'string' || !ACCOUNT_ID_RE.test(accountId)) return;
+    const a = ownedDir(root, accountId);
+    if (!a) return;
+    let keys = fileKeys;
+    if (!keys) {
+      try {
+        keys = fs.readdirSync(a.path);
+      } catch {
+        return;
+      }
+    }
+    for (const key of keys) clearFileDir(a, key, acc);
+    removeDirIfEmpty(a.path);
+  }
+
+  /**
+   * The file was closed: its backups go, unless a marker keeps them.
+   * @param {string} accountId @param {string} realPath @returns {SweepResult}
+   */
+  function removeFileBackups(accountId, realPath) {
+    const acc = { removedFiles: 0, keptDirs: 0 };
+    const root = rootInfo();
+    if (root && typeof realPath === 'string') clearAccount(root, accountId, [fileKeyFor(realPath)], acc);
+    return acc;
+  }
+
+  /** The account signed out, or another signed in. @param {string} accountId @returns {SweepResult} */
+  function sweepAccount(accountId) {
+    const acc = { removedFiles: 0, keptDirs: 0 };
+    const root = rootInfo();
+    if (root) clearAccount(root, accountId, null, acc);
+    return acc;
+  }
+
+  /**
+   * Quit, and start-up (before any file opens) for what a crash or a force quit left; a session change sweeps
+   * every account but the one now signed in.
+   * @param {string | null} [exceptAccount] @returns {SweepResult}
+   */
+  function sweepAll(exceptAccount = null) {
+    const acc = { removedFiles: 0, keptDirs: 0 };
+    const root = rootInfo();
+    if (!root) return acc;
+    let names;
+    try {
+      names = fs.readdirSync(root.path);
+    } catch {
+      return acc;
+    }
+    for (const name of names) if (name !== exceptAccount) clearAccount(root, name, null, acc);
+    return acc;
+  }
+
+  return {
+    writeBackup,
+    listBackups,
+    readBackup,
+    dirFor,
+    beginWrite,
+    endWrite,
+    hasWriteMarker,
+    removeFileBackups,
+    sweepAccount,
+    sweepAll,
+  };
 }
 
 /** @param {typeof import('fs')} fs @param {string} dir */
@@ -259,7 +522,7 @@ function errCode(err) {
 module.exports = {
   EXTERNAL_FILE_BACKUPS_DIRNAME,
   BACKUP_KEEP_COUNT,
-  BACKUP_MAX_AGE_MS,
+  WRITE_MARKER_NAME,
   createBackupStore,
   fileKeyFor,
   fsyncDir,

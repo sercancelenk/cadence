@@ -106,6 +106,32 @@ Each layer refuses what it can know:
   everything the old single ranking kept is still kept.
 Enforced by: `backupRecoveryStandard.test.ts`, `mainSavePath.test.ts` › "an unreadable workspace is never exported", `retentionPolicy.test.ts`, `dailyBackupMirror.test.ts`, `SettingsBackups.test.tsx`, `SettingsWorkspaceFiles.test.tsx`.
 
+**B14. File mode backups live only while the file is open (owner decision, 2026-12-20).**
+File mode edits the user's own `.md` / `.txt` file in place. Its safety copies sit under
+`external-file-backups/<account>/<sha1(real path)>/`, never under `backups/<userId>/`, and they never hold notes or tasks.
+- B1 holds for every save of such a file: the copy is written and read back, then a write marker (`write-in-progress`,
+  fsynced with its folder) is written; without both, the file is not written. An encrypted account's copies are sealed,
+  and with no key in memory the save is refused.
+- While the file is open: the newest 5 per kind and the first copy taken (the file before Cadence first changed it); no age limit.
+- The copies are deleted when the file is closed (`externalFile:close`), when the main window really closes, when an
+  account signs out or another account signs in (every account but the one now signed in), when the quit goes ahead
+  (`will-quit`), and at start-up for whatever a crash or a force quit left. A reload or a crash of the window's page ends
+  its files but does not delete their copies (a 'recovered' copy may hold text the user typed and nobody asked about);
+  they go at that file's next close, sign-out, quit or start-up.
+- Exception, decided from disk and never from memory: a folder holding the marker is never deleted, and its 'original'
+  copies are not pruned ('recovered' copies keep their count). The save that wrote the marker removes it when the file
+  was not touched (`touched: false` from the writer) or reads back as the bytes it held before or the bytes the save meant
+  to write. A marker found when a save starts (an earlier failure or a crash) is never removed by a save: reading the file
+  reports `interruptedSave: true`, Backups shows the copies, and the marker goes only when the user discards the recovery
+  (`externalFile:dismissRecovery`, which deletes no copy itself). After that the copies follow the rules above.
+- B8 is about the workspace snapshots and daily folders the user sizes; it is unchanged. Deleting file-mode copies when the
+  file's session ends is documented product behaviour (`docs/USER-GUIDE.md`, File mode), not a retention change, and the
+  copies only exist to undo Cadence's own writes to that file during the session.
+- Deletion touches nothing outside `external-file-backups/`: every folder it enters must be a real directory there (lstat,
+  no symlink, resolved path as expected; a root that is itself a symlink means nothing is deleted), and it removes only
+  backup names this module writes, their temp files, and the folders left empty. The user's file is never touched by it.
+Enforced by: `externalFiles/sessionBackups.test.ts`, `externalFiles/mainWiring.static.test.ts`, `backupRecoveryStandard.test.ts`.
+
 ## Checklist for a new persisted artifact (a new file kind next to the workspace)
 
 1. Is it sealed? If yes: add it to key re-staging (`sidecarRekey`) and give its backup reader the earlier-key fallback (B2).

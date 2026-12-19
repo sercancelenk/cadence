@@ -30,18 +30,28 @@
  * "stay". Each check carries `locked` (content not allowed now): the renderer cannot save then and offers
  * Don't save / Cancel only.
  *
- * Recent files: memory only this phase (cleared on quit). Nothing in the workspace changes.
+ * Recent files: memory only (cleared on close, sign-out and quit). Nothing in the workspace changes.
+ *
+ * Fully temporary (owner decision 2026-12-20): nothing about a file stays once it is closed. `externalFile:close`
+ * forgets the record and deletes the file's backups; sign-out or another account signing in
+ * (`onAccountChanged`) does the same for that account's files, and quit (`onQuit`) for all. A main window
+ * that closes ends its page's files with their backups; a reload or a crash ends them but leaves the backups
+ * for those moments. Every save writes a marker into the file's backup folder before the file is touched;
+ * that save removes it only when the file was not touched or reads back as the old or the new bytes
+ * (`settleWrites`). A marker found when a file is read sets `interruptedSave`, and only the user's discard
+ * (`externalFile:dismissRecovery`) removes it. A folder with a marker is never deleted (backups.cjs).
  */
 
 const crypto = require('crypto');
 const path = require('path');
 
-const { isFileModeExtension, extensionOf, inspectBytes, FILE_MODE_EXTENSIONS } = require('./codec.cjs');
-const { readExternalFile, encodeForSave, saveOverExistingFile, saveAsFile } = require('./fileOps.cjs');
+const { isFileModeExtension, extensionOf, inspectBytes, FILE_MODE_EXTENSIONS, sha256Hex } = require('./codec.cjs');
+const { readExternalFile, hashOnDisk, encodeForSave, saveOverExistingFile, saveAsFile } = require('./fileOps.cjs');
 
 const MAX_QUEUED_PATHS = 20;
 const MAX_RECENT = 10;
 const MAX_PATH_LENGTH = 4096;
+const MAX_ID_LENGTH = 200;
 /** How long a renderer has to show the question; after it is shown there is no limit. */
 const SHOW_TIMEOUT_MS = 30_000;
 
@@ -57,7 +67,17 @@ const SHOW_TIMEOUT_MS = 30_000;
  *   hash: string | null;
  *   format: FileFormat | null;
  *   readOnlyReason: string | null;
+ *   backupPaths: Set<string>;
+ *   taken: boolean;
+ *   interrupted: boolean;
  * }} FileRecord
+ * backupPaths: every real path this record wrote a backup for (the file itself, a save-as target, a backup
+ *   saved over an existing file), so a close removes all of them.
+ * taken: the main window's current page has the id (took it, or used it). A page that goes away ends only
+ *   taken files; a file still waiting to be taken belongs to no page and stays for the next one.
+ * interrupted: the file's backup folder held a write marker when it was read (an earlier save may have left
+ *   the file damaged). Stays true until the user discards the recovery (`externalFile:dismissRecovery`).
+ * @typedef {{ realPath: string; oldHash: string; markerExisted: boolean }} PendingWrite
  */
 
 /**
@@ -227,6 +247,9 @@ function createExternalFilesController(deps) {
       hash: null,
       format: null,
       readOnlyReason: null,
+      backupPaths: new Set(),
+      taken: false,
+      interrupted: false,
     };
     records.set(rec.id, rec);
     pending.push(rec.id);
@@ -269,11 +292,54 @@ function createExternalFilesController(deps) {
     flushQueue();
   }
 
-  /** The main window's document went away (closed, reloaded, crashed): its unsaved state went with it. */
-  function onMainRendererReset() {
+  /**
+   * The main window's document went away: its unsaved state went with it.
+   * @param {'closed' | 'navigated' | 'crashed'} [reason] only 'closed' deletes backups
+   */
+  function onMainRendererReset(reason) {
     dirty = null;
     listening = false;
     endCheck(false);
+    endRendererFiles(reason === 'closed');
+  }
+
+  /**
+   * The main window's page went away: a file is open only while its page shows it, so every file that page
+   * held ends. A window really closed also deletes their backups (a folder with a write marker stays). A
+   * reload or a crash does not: a 'recovered' copy may hold text the user typed and nothing asked them, so
+   * those backups go at the file's next close, sign-out, quit or the start-up sweep. Files not yet taken stay
+   * pending for the next page; one opened again from Finder before it was taken comes back as a new pending
+   * file.
+   * @param {boolean} deleteBackups
+   */
+  function endRendererFiles(deleteBackups) {
+    const ended = [...records.values()].filter((rec) => rec.taken);
+    if (ended.length === 0) return;
+    /** @type {string[]} */
+    const reopen = [];
+    for (const rec of ended) {
+      if (pending.includes(rec.id)) reopen.push(rec.openedPath);
+      forgetRecord(rec);
+    }
+    if (deleteBackups) for (const rec of ended) removeBackupsOf(rec);
+    reopenPaths(reopen);
+  }
+
+  /**
+   * Files the user opened again (Finder) while their old session was ending: they come back as new pending
+   * files, or wait in the queue while content is not allowed.
+   * @param {string[]} paths
+   */
+  function reopenPaths(paths) {
+    let any = false;
+    for (const p of paths) {
+      if (contentOpen()) {
+        if (register(p)) any = true;
+      } else if (!queuedPaths.includes(p) && queuedPaths.length < MAX_QUEUED_PATHS) {
+        queuedPaths.push(p);
+      }
+    }
+    if (any) nudgeRenderer();
   }
 
   /** @param {boolean} proceed */
@@ -399,6 +465,7 @@ function createExternalFilesController(deps) {
     const p = /** @type {Record<string, unknown>} */ (payload);
     const rec = typeof p.id === 'string' ? records.get(p.id) : undefined;
     if (!rec || rec.accountId !== deps.currentAccount()) return { error: { ok: false, error: 'unknown-file' } };
+    rec.taken = true;
     return { rec, p };
   }
 
@@ -410,6 +477,8 @@ function createExternalFilesController(deps) {
     rec.hash = r.hash;
     rec.format = { encoding: r.inspection.encoding, bom: r.inspection.bom, eol: r.inspection.eol };
     rec.readOnlyReason = r.readOnlyReason;
+    // Decided from disk when the file is read; only the user's discard clears it.
+    if (!rec.interrupted) rec.interrupted = deps.backups.hasWriteMarker(rec.accountId, r.realPath);
     return { ok: /** @type {const} */ (true), file: viewOf(rec, r) };
   }
 
@@ -434,12 +503,158 @@ function createExternalFilesController(deps) {
       hash: r.hash,
       size: r.stat.size,
       symlinkTarget: r.isSymlink ? { name: path.basename(r.realPath), dirLabel: dirLabelOf(r.realPath) } : null,
+      interruptedSave: rec.interrupted,
     };
   }
 
+  /**
+   * The safe writer's backup step: the backup, then the write marker (B1: without both nothing is written).
+   * Each write it lets through is noted in `writes` for `settleWrites`.
+   * @param {FileRecord} rec @param {PendingWrite[]} writes
+   */
+  function guardedBackup(rec, writes) {
+    return (/** @type {string} */ realPath, /** @type {Buffer} */ current) => {
+      rec.backupPaths.add(realPath);
+      const b = deps.backups.writeBackup(rec.accountId, realPath, current, 'original');
+      if (!b.ok) return b;
+      const marker = deps.backups.beginWrite(rec.accountId, realPath);
+      if (!marker.ok) return { ok: /** @type {const} */ (false), error: marker.error };
+      writes.push({ realPath, oldHash: sha256Hex(current), markerExisted: marker.existed });
+      return b;
+    };
+  }
+
+  /**
+   * After the safe writer returned, whatever it returned. A marker found when the save started (an earlier
+   * failure or crash) is never removed here: only the user's discard does that, because a later good save
+   * would otherwise let the next close delete the only copy from before the damage. A marker this save
+   * created goes when the writer says the file was not touched, or when the file now reads as the bytes we
+   * meant to write or the bytes it held before. Anything else keeps the backup (when in doubt, it stays).
+   * @param {FileRecord} rec @param {PendingWrite[]} writes @param {string} newHash
+   * @param {boolean | undefined} touched the writer's `touched`; undefined (unknown, or it threw) counts as touched
+   */
+  function settleWrites(rec, writes, newHash, touched) {
+    for (const w of writes) {
+      if (w.markerExisted) continue;
+      let whole = touched === false;
+      if (!whole) {
+        const onDisk = hashOnDisk(fs, w.realPath);
+        whole = onDisk !== null && (onDisk === newHash || onDisk === w.oldHash);
+      }
+      if (whole) deps.backups.endWrite(rec.accountId, w.realPath);
+      else console.warn('[cadence] file mode: a save did not end in a verified state; its backup is kept');
+    }
+  }
+
+  /**
+   * Runs one safe write with guarded backups and settles its markers even if it throws.
+   * @template T
+   * @param {FileRecord} rec @param {Buffer} bytes
+   * @param {(backup: (realPath: string, current: Buffer) => ReturnType<ReturnType<typeof guardedBackup>>) => T} run
+   * @returns {T}
+   */
+  function writeGuarded(rec, bytes, run) {
+    /** @type {PendingWrite[]} */
+    const writes = [];
+    /** @type {boolean | undefined} */
+    let touched;
+    try {
+      const result = run(guardedBackup(rec, writes));
+      const t = result && typeof result === 'object' ? /** @type {{ touched?: unknown }} */ (result).touched : undefined;
+      touched = typeof t === 'boolean' ? t : undefined;
+      return result;
+    } finally {
+      settleWrites(rec, writes, sha256Hex(bytes), touched);
+    }
+  }
+
+  /** A record that was closed (or its account ended) while a dialog was up is not written for. @param {FileRecord} rec */
+  function isLive(rec) {
+    return records.get(rec.id) === rec;
+  }
+
   /** @param {FileRecord} rec */
-  function backupFn(rec, kind = /** @type {'original' | 'recovered'} */ ('original')) {
-    return (/** @type {string} */ realPath, /** @type {Buffer} */ bytes) => deps.backups.writeBackup(rec.accountId, realPath, bytes, kind);
+  function forgetRecord(rec) {
+    records.delete(rec.id);
+    for (const list of [pending, recent]) {
+      const at = list.indexOf(rec.id);
+      if (at >= 0) list.splice(at, 1);
+    }
+  }
+
+  /**
+   * Deletes the backups of a forgotten record (rule 3 is applied by the store), except folders another open
+   * file of the same account still uses.
+   * @param {FileRecord} rec
+   */
+  function removeBackupsOf(rec) {
+    /** @type {Set<string>} */
+    const inUse = new Set();
+    for (const other of records.values()) {
+      if (other.accountId !== rec.accountId) continue;
+      if (other.realPath) inUse.add(other.realPath);
+      for (const p of other.backupPaths) inUse.add(p);
+    }
+    const paths = new Set(rec.backupPaths);
+    if (rec.realPath) paths.add(rec.realPath);
+    for (const p of paths) if (!inUse.has(p)) deps.backups.removeFileBackups(rec.accountId, p);
+  }
+
+  /**
+   * `externalFile:close`: the renderer ended the file's session. Not refused while locked: it reveals nothing
+   * and only removes Cadence's own copies.
+   * @param {unknown} sender @param {unknown} payload
+   */
+  function handleClose(sender, payload) {
+    if (!deps.isMainWindowSender(sender)) return { ok: false, error: 'invalid' };
+    if (!payload || typeof payload !== 'object') return { ok: false, error: 'invalid' };
+    const id = /** @type {Record<string, unknown>} */ (payload).id;
+    if (typeof id !== 'string' || id.length === 0 || id.length > MAX_ID_LENGTH) return { ok: false, error: 'invalid' };
+    const rec = records.get(id);
+    if (!rec) return { ok: true };
+    if (rec.accountId !== deps.currentAccount()) return { ok: false, error: 'unknown-file' };
+    // Opened again from Finder before this close arrived: that open must not be swallowed.
+    const reopened = pending.includes(rec.id);
+    forgetRecord(rec);
+    removeBackupsOf(rec);
+    if (reopened) reopenPaths([rec.openedPath]);
+    return { ok: true };
+  }
+
+  /**
+   * `externalFile:dismissRecovery`: the user discards the recovery of an interrupted save. Removes the marker
+   * of the file's backup folder; the backups then follow the normal rules (they go when the file closes).
+   * Never deletes a backup itself.
+   * @param {unknown} sender @param {unknown} payload
+   */
+  function handleDismissRecovery(sender, payload) {
+    const r = resolve(sender, payload);
+    if ('error' in r) return r.error;
+    const { rec } = r;
+    if (!rec.realPath) return { ok: false, error: 'not-read' };
+    if (!deps.backups.endWrite(rec.accountId, rec.realPath)) return { ok: false, error: 'dismiss-failed' };
+    rec.interrupted = false;
+    return { ok: true };
+  }
+
+  /**
+   * A session was written or cleared: every file of another account ends, and every other account's backup
+   * folder is swept (markers kept). `current` null: signed out.
+   * @param {string | null} current
+   */
+  function onAccountChanged(current) {
+    for (const rec of [...records.values()]) if (rec.accountId !== current) forgetRecord(rec);
+    // Every other account's folder, not only those with records here: a reload or a crash forgets records
+    // and leaves their backups for this moment.
+    deps.backups.sweepAll(current);
+  }
+
+  /** The quit went ahead (`will-quit`): every file ends and every backup without a marker goes. */
+  function onQuit() {
+    for (const rec of [...records.values()]) forgetRecord(rec);
+    // Only a process that got as far as markReady (the primary instance) sweeps: a quit before that has
+    // opened nothing, and must never touch the copies of an instance that is running.
+    if (ready) deps.backups.sweepAll();
   }
 
   /** @param {unknown} sender @param {unknown} payload */
@@ -454,14 +669,17 @@ function createExternalFilesController(deps) {
     const encoded = encodeForSave(p.text, rec.format);
     if (!encoded.ok) return encoded;
     const realPath = rec.realPath;
-    const result = saveOverExistingFile({
-      fs,
-      realPath,
-      expectedHash: rec.hash,
-      bytes: encoded.bytes,
-      backup: (current) => backupFn(rec)(realPath, current),
-      randomSuffix: deps.randomSuffix,
-    });
+    const expectedHash = rec.hash;
+    const result = writeGuarded(rec, encoded.bytes, (backup) =>
+      saveOverExistingFile({
+        fs,
+        realPath,
+        expectedHash,
+        bytes: encoded.bytes,
+        backup: (current) => backup(realPath, current),
+        randomSuffix: deps.randomSuffix,
+      }),
+    );
     if (!result.ok) return result;
     rec.hash = result.hash;
     return { ok: true, hash: result.hash, method: result.method, backupId: result.backupId };
@@ -485,6 +703,7 @@ function createExternalFilesController(deps) {
         let encoded = encodeForSave(p.text, rec.format);
         if (!encoded.ok && encoded.error === 'read-only') encoded = encodeForSave(p.text, { encoding: 'utf8', bom: false, eol: 'lf' });
         if (!encoded.ok) return encoded;
+        rec.backupPaths.add(rec.realPath);
         const kept = deps.backups.writeBackup(rec.accountId, rec.realPath, encoded.bytes, 'recovered');
         if (!kept.ok) return { ok: false, error: 'backup-failed' };
         const read = readAndRemember(rec);
@@ -509,13 +728,11 @@ function createExternalFilesController(deps) {
       if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
       // Re-check after the dialog: the app may have locked, or the account changed, meanwhile.
       if (!contentOpen() || rec.accountId !== deps.currentAccount()) return { ok: false, error: 'locked' };
-      const saved = saveAsFile({
-        fs,
-        targetPath: pick.filePath,
-        bytes: encoded.bytes,
-        backup: (realPath, current) => backupFn(rec)(realPath, current),
-        randomSuffix: deps.randomSuffix,
-      });
+      if (!isLive(rec)) return { ok: false, error: 'unknown-file' };
+      const targetPath = pick.filePath;
+      const saved = writeGuarded(rec, encoded.bytes, (backup) =>
+        saveAsFile({ fs, targetPath, bytes: encoded.bytes, backup, randomSuffix: deps.randomSuffix }),
+      );
       if (!saved.ok) return saved;
       // The editor now edits the new file under the same id.
       rec.openedPath = pick.filePath;
@@ -553,13 +770,11 @@ function createExternalFilesController(deps) {
     const pick = win && !win.isDestroyed() ? await deps.dialog.showSaveDialog(win, options) : await deps.dialog.showSaveDialog(options);
     if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
     if (!contentOpen() || rec.accountId !== deps.currentAccount()) return { ok: false, error: 'locked' };
-    const saved = saveAsFile({
-      fs,
-      targetPath: pick.filePath,
-      bytes: backup.bytes,
-      backup: (realPath, current) => backupFn(rec)(realPath, current),
-      randomSuffix: deps.randomSuffix,
-    });
+    if (!isLive(rec)) return { ok: false, error: 'unknown-file' };
+    const targetPath = pick.filePath;
+    const saved = writeGuarded(rec, backup.bytes, (guarded) =>
+      saveAsFile({ fs, targetPath, bytes: backup.bytes, backup: guarded, randomSuffix: deps.randomSuffix }),
+    );
     if (!saved.ok) return saved;
     return { ok: true, name: path.basename(pick.filePath), method: saved.method };
   }
@@ -576,6 +791,7 @@ function createExternalFilesController(deps) {
         const rec = records.get(pending[i]);
         if (rec && rec.accountId === account) {
           files.push({ id: rec.id, name: rec.name, dirLabel: dirLabelOf(rec.realPath ?? rec.openedPath) });
+          rec.taken = true;
           pending.splice(i, 1);
         } else if (!rec) {
           pending.splice(i, 1);
@@ -611,7 +827,12 @@ function createExternalFilesController(deps) {
     });
     ipcMain.handle('externalFile:openDialog', (event) => {
       if (!deps.isMainWindowSender(event.sender)) return { ok: false, error: 'invalid' };
-      return openFromDialog();
+      return openFromDialog().then((r) => {
+        // The page got the id directly.
+        const rec = r.ok ? records.get(r.id) : undefined;
+        if (rec) rec.taken = true;
+        return r;
+      });
     });
     ipcMain.handle('externalFile:recent', (event) => {
       if (!deps.isMainWindowSender(event.sender) || !contentOpen()) return { ok: true, files: [] };
@@ -641,6 +862,8 @@ function createExternalFilesController(deps) {
       return { ok: true, backupId: b.entry.backupId, createdAt: b.entry.createdAt, kind: b.entry.kind, text: inspectBytes(b.bytes).text };
     });
     ipcMain.handle('externalFile:saveBackupAs', (event, payload) => handleSaveBackupAs(event.sender, payload));
+    ipcMain.handle('externalFile:close', (event, payload) => handleClose(event.sender, payload));
+    ipcMain.handle('externalFile:dismissRecovery', (event, payload) => handleDismissRecovery(event.sender, payload));
     // Yes/no only: whether a file-mode editor holds unsaved text.
     ipcMain.on('externalFile:dirty-state', (event, value) => {
       if (deps.isMainWindowSender(event.sender)) dirty = value === true;
@@ -740,6 +963,8 @@ function createExternalFilesController(deps) {
     holdQuit,
     guardWindowClose,
     confirmBeforeExit,
+    onAccountChanged,
+    onQuit,
     /** For tests. */
     queuedCount: () => queuedPaths.length,
   };

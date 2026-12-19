@@ -16,8 +16,11 @@ import {
   savedAtLabel,
 } from './fileModeText';
 import {
+  dismissFileRecovery,
   fileSessionsVersion,
   getFileSession,
+  isFileEnded,
+  lastNonFilePage,
   isSessionDirty,
   loadFileSession,
   readDiskText,
@@ -50,8 +53,9 @@ type LoadState = { status: 'loading' } | { status: 'ready' } | { status: 'error'
 
 /**
  * File mode: a .md / .markdown / .txt file opened from Finder, edited in place as source text. Saving is
- * ⌘S or the Save button only (decision K5). The text lives in fileSessions, not in this component, so
- * leaving the page keeps unsaved text; the file is never written without the user saving.
+ * ⌘S or the Save button only (decision K5); the file is never written without the user saving. The text
+ * lives in fileSessions so it survives this page unmounting while the URL still shows it (the lock
+ * screen). Leaving the page ends the session; FileModeHost asks first when text is unsaved.
  */
 export function FileModePage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -73,24 +77,45 @@ export function FileModePage() {
   const [showBackups, setShowBackups] = useState(false);
   /** Set while this page itself removes the session (save-as, "Don't save") and is about to leave. */
   const leavingRef = useRef(false);
-  /** Close went back from this location (key) while showing this file; null when not leaving by Close. */
-  const closedFromRef = useRef<{ key: string; id: string } | null>(null);
+  /**
+   * Close is walking back through history from this location (key) to the nearest page that is not a file
+   * page; null when not leaving by Close.
+   */
+  const closingFromRef = useRef<string | null>(null);
+
+  /** A file main no longer knows (its session ended, or Cadence restarted): on to a page, with a notice. */
+  const leaveEndedFile = useRef(() => {});
+  leaveEndedFile.current = () => {
+    toast.showInfo('This file is no longer open', 'Open it again from Finder to edit it.');
+    navigate(lastNonFilePage() ?? PATH_NOTES, { replace: true });
+  };
 
   useEffect(() => {
     if (!isExternalFileId(id)) {
       setLoad({ status: 'error', error: 'not-found' });
       return undefined;
     }
+    // Close walking back over another file page: nothing to read, the walk goes on (effect below).
+    if (closingFromRef.current !== null) return undefined;
     let alive = true;
     leavingRef.current = false;
     if (!getFileSession(id)) setLoad({ status: 'loading' });
+    if (isFileEnded(id)) {
+      leaveEndedFile.current();
+      return undefined;
+    }
     void loadFileSession(id).then((res) => {
       if (!alive) return;
+      if (!res.ok && res.error === 'unknown-file') {
+        leaveEndedFile.current();
+        return;
+      }
       setLoad(res.ok ? { status: 'ready' } : { status: 'error', error: res.error });
     });
     return () => {
       alive = false;
-      // Unsaved text stays in the session (and quit asks about it); a clean file is read again next time.
+      // Unsaved text stays in the session until it is answered for (FileModeHost on leaving, the quit
+      // guard on the lock screen); a clean file is read again when the page mounts again.
       releaseFileSessionIfClean(id);
     };
   }, [id]);
@@ -99,10 +124,12 @@ export function FileModePage() {
   // read the file again instead of showing "Opening file…" forever.
   const sessionGone = load.status === 'ready' && !session;
   useEffect(() => {
-    if (!sessionGone || leavingRef.current) return undefined;
+    if (!sessionGone || leavingRef.current || closingFromRef.current !== null) return undefined;
     let alive = true;
     void loadFileSession(id).then((res) => {
-      if (alive && !res.ok) setLoad({ status: 'error', error: res.error });
+      if (!alive || res.ok) return;
+      if (res.error === 'unknown-file') leaveEndedFile.current();
+      else setLoad({ status: 'error', error: res.error });
     });
     return () => {
       alive = false;
@@ -194,7 +221,7 @@ export function FileModePage() {
     const ok = await confirm({
       title: 'Load the version on disk?',
       description:
-        'Your text in the editor is replaced by the file on disk. Cadence keeps your text first: it will be in Backups (top bar), where you can copy it or save it as a new file.',
+        'Your text in the editor is replaced by the file on disk. Cadence keeps your text first: it will be in Backups (top bar) until you close this file or quit Cadence, so you can copy it or save it as a new file.',
       confirmLabel: 'Load disk version',
       danger: true,
     });
@@ -212,23 +239,37 @@ export function FileModePage() {
     }
   }, [confirm, id, toast]);
 
-  // Close went back but landed on this same file again (an older history entry of it; the page stays
-  // mounted): leave File mode for good instead of showing the file, or "Opening file…" after Don't save.
+  const stepBack = useCallback(() => {
+    if (canGoBack()) navigate(-1);
+    else navigate(lastNonFilePage() ?? PATH_NOTES, { replace: true });
+  }, [navigate]);
+
+  // Close landed on a file page again (an older entry of this file, or a file that has ended since: every
+  // other file in history was left, which ended it): keep going back to the nearest page that is not a file.
   useEffect(() => {
-    const from = closedFromRef.current;
-    if (!from || from.key === location.key) return;
-    closedFromRef.current = null;
-    if (from.id === id) navigate(PATH_NOTES, { replace: true });
-  }, [location.key, id, navigate]);
+    const from = closingFromRef.current;
+    if (from === null || from === location.key) return;
+    closingFromRef.current = location.key;
+    stepBack();
+  }, [location.key, stepBack]);
 
   const leave = useCallback(() => {
-    if (!canGoBack()) {
-      navigate(PATH_NOTES);
-      return;
-    }
-    closedFromRef.current = { key: location.key, id };
-    navigate(-1);
-  }, [navigate, location.key, id]);
+    closingFromRef.current = location.key;
+    stepBack();
+  }, [location.key, stepBack]);
+
+  const onDismissRecovery = useCallback(async () => {
+    const ok = await confirm({
+      title: 'Discard the recovery copy?',
+      description:
+        'Cadence deletes the version it kept from before the save that did not finish. The file itself is not changed.',
+      confirmLabel: 'Discard',
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await dismissFileRecovery(id);
+    if (!res.ok) toast.showError('Could not discard the recovery copy', fileErrorText(res.error));
+  }, [confirm, id, toast]);
 
   const onClose = useCallback(() => {
     const s = getFileSession(id);
@@ -263,6 +304,8 @@ export function FileModePage() {
 
   const { file } = session;
   const dirty = isSessionDirty(session);
+  // A conflict action may still run after a remount (lock screen): the store knows, not only this page.
+  const acting = busyAction || session.acting;
   const markdown = isMarkdownFileName(file.name);
   const previewOn = markdown && showPreview;
   let status = '';
@@ -332,6 +375,23 @@ export function FileModePage() {
         </div>
       ) : null}
 
+      {file.interruptedSave ? (
+        <div className="file-mode__banner file-mode__banner--danger" role="alert">
+          <p className="file-mode__banner-text">
+            <strong>An earlier save of this file did not finish.</strong> The file may be damaged. The version
+            from before that save is in Backups.
+          </p>
+          <div className="file-mode__banner-actions">
+            <button type="button" className="btn btn--secondary btn--small" onClick={() => setShowBackups(true)}>
+              Open Backups
+            </button>
+            <button type="button" className="btn btn--ghost btn--small" onClick={() => void onDismissRecovery()}>
+              Discard recovery copy
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {session.conflict ? (
         <div className="file-mode__banner file-mode__banner--danger" role="alert">
           <p className="file-mode__banner-text">
@@ -339,13 +399,13 @@ export function FileModePage() {
             is still here.
           </p>
           <div className="file-mode__banner-actions">
-            <button type="button" className="btn btn--secondary btn--small" disabled={busyAction} onClick={() => void onSaveAs()}>
+            <button type="button" className="btn btn--secondary btn--small" disabled={acting} onClick={() => void onSaveAs()}>
               Save mine as a new file…
             </button>
-            <button type="button" className="btn btn--secondary btn--small" disabled={busyAction} onClick={() => void onShowDiff()}>
+            <button type="button" className="btn btn--secondary btn--small" disabled={acting} onClick={() => void onShowDiff()}>
               Show differences
             </button>
-            <button type="button" className="btn btn--ghost btn--small" disabled={busyAction} onClick={() => void onLoadDisk()}>
+            <button type="button" className="btn btn--ghost btn--small" disabled={acting} onClick={() => void onLoadDisk()}>
               Load the disk version
             </button>
           </div>
@@ -356,10 +416,10 @@ export function FileModePage() {
             <strong>Not saved.</strong> {fileErrorText(session.error)} Your text is still here.
           </p>
           <div className="file-mode__banner-actions">
-            <button type="button" className="btn btn--secondary btn--small" disabled={busyAction || session.saving} onClick={() => void save()}>
+            <button type="button" className="btn btn--secondary btn--small" disabled={acting || session.saving} onClick={() => void save()}>
               Try again
             </button>
-            <button type="button" className="btn btn--secondary btn--small" disabled={busyAction} onClick={() => void onSaveAs()}>
+            <button type="button" className="btn btn--secondary btn--small" disabled={acting} onClick={() => void onSaveAs()}>
               Save as a new file…
             </button>
             {/^(write-failed-partial|write-failed-restored|verify-failed)/.test(session.error) ? (
@@ -384,7 +444,7 @@ export function FileModePage() {
         />
         {previewOn ? (
           <div className="file-mode__preview" aria-label="Preview">
-            <FileModePreview value={deferredText} />
+            <FileModePreview fileId={id} value={deferredText} />
           </div>
         ) : null}
       </div>

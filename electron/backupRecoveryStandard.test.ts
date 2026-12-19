@@ -145,4 +145,18 @@ describe('backup & recovery standard (static guards)', () => {
       expect(reader).toMatch(guard);
     }
   });
+
+  it('B14: file mode backups are session-scoped, keep a folder with a write marker, and stay inside their root', () => {
+    const store = fs.readFileSync(path.join(__dirname, 'externalFiles', 'backups.cjs'), 'utf8');
+    const controller = fs.readFileSync(path.join(__dirname, 'externalFiles', 'index.cjs'), 'utf8');
+    // The marker is written after the backup and before the file is touched; without it nothing is written.
+    expect(controller).toMatch(/writeBackup\([^)]*\);\s*if \(!b\.ok\) return b;\s*const marker = deps\.backups\.beginWrite\(/);
+    expect(controller).toMatch(/if \(!marker\.ok\) return/);
+    // A folder with the marker is never deleted; deletion never follows a link out of the root.
+    expect(store).toMatch(/if \(hasMarkerIn\(d\.path\)\) \{\s*acc\.keptDirs \+= 1;\s*return;/);
+    expect(store).toMatch(/if \(real !== path\.join\(parent\.real, name\)\) return null;/);
+    expect(store).not.toMatch(/rmSync|recursive: true, force/);
+    // Deletion never reaches the workspace backups.
+    expect(store).not.toMatch(/backups\/<userId>|snapshotCurrentDataFile/);
+  });
 });
