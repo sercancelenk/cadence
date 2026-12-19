@@ -159,13 +159,13 @@ describe('createCaptureRelay', () => {
     expect(sent).toEqual([]);
   });
 
-  it('refuses with account-changed when another account is signed in when the answer comes', async () => {
+  it('reports unconfirmed (not account-changed) when the account changed after the request was sent', async () => {
     const { relay, switchAccount } = makeRelay();
     relay.setReady(true);
     const outcome = relay.submit('note', 'x', 'cap-1');
     switchAccount('user-b');
     expect(relay.handleResult({ requestId: 'req-1', ok: true })).toBe(true);
-    await expect(outcome).resolves.toEqual({ ok: false, error: 'account-changed' });
+    await expect(outcome).resolves.toEqual({ ok: false, error: 'unconfirmed' });
   });
 
   it('ignores answers for unknown or unsent requests', () => {

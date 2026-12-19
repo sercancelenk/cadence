@@ -100,7 +100,8 @@ function createCaptureRelay(deps) {
     const entry = pending.get(result.requestId);
     if (!entry || !entry.sent) return false;
     if (currentAccount() !== entry.accountId) {
-      return settle(result.requestId, { ok: false, error: 'account-changed' });
+      // Already sent: the old account may have created it, so the text is not "still unsaved".
+      return settle(result.requestId, { ok: false, error: 'unconfirmed' });
     }
     return settle(result.requestId, result.ok ? { ok: true } : { ok: false, error: result.error || 'failed' });
   }

@@ -3089,6 +3089,13 @@ function getAutoUpdater() {
   }
 }
 
+function startPeriodicUpdateCheck() {
+  if (updateCheckTimer) clearInterval(updateCheckTimer);
+  updateCheckTimer = setInterval(() => {
+    runUpdateCheck('periodic').catch(() => { /* logged inside */ });
+  }, PERIODIC_CHECK_INTERVAL_MS);
+}
+
 function setupAutoUpdater() {
   const u = getAutoUpdater();
   if (!u) return;
@@ -3105,10 +3112,7 @@ function setupAutoUpdater() {
   //    workday with a single morning + afternoon poll. Slack uses 24 h,
   //    Spotify ~4 h; 6 h sits in the middle and respects long-running
   //    macOS sessions where people never quit.
-  if (updateCheckTimer) clearInterval(updateCheckTimer);
-  updateCheckTimer = setInterval(() => {
-    runUpdateCheck('periodic').catch(() => { /* logged inside */ });
-  }, PERIODIC_CHECK_INTERVAL_MS);
+  startPeriodicUpdateCheck();
 
   // 3) Focus-based "came back from sleep / background" check. We use the
   //    raised gap (`FOCUS_CHECK_MIN_GAP_MS`, 2 h) instead of the default
@@ -3125,6 +3129,8 @@ let appQuittingConfirmed = false;
 let workspaceImportLockUid = null;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let pendingQuitFlushTimeout = null;
+/** Set when finishAppQuit stopped reminder sync, so a cancelled quit can start it again. */
+let reminderSyncStopped = false;
 
 function finishAppQuit() {
   if (appQuittingConfirmed) return;
@@ -3140,10 +3146,29 @@ function finishAppQuit() {
   markQuitting();
   destroyTray();
   stopReminderSync();
+  reminderSyncStopped = true;
   // Anything the worker had staged is a tmp file nobody will ever commit; the
   // renderer's synchronous flush has already written the authoritative bytes.
   persistBridge?.dispose();
   app.quit();
+}
+
+function startReminderSync() {
+  initReminderSync({
+    readUserData,
+    writeUserData: (uid, payload) => commitUserData(uid, payload),
+    getSessionUserId: readSessionUserId,
+    notifyRenderer: (payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try {
+          mainWindow.webContents.send('reminder:event', payload);
+        } catch {
+          /* ignore */
+        }
+      }
+    },
+    emitDeepLink: deliverDeepLink,
+  });
 }
 
 /** Undo `finishAppQuit` / `markQuitting` after a cancelled quit, so the app keeps working in the background. */
@@ -3153,9 +3178,18 @@ function cancelAppQuit() {
     clearTimeout(pendingQuitFlushTimeout);
     pendingQuitFlushTimeout = null;
   }
-  // The disposed bridge would refuse every batch (saves fall back in-process); a later save spawns a new one.
+  const tornDown = reminderSyncStopped;
+  // A later save spawns a new bridge. Dispose first: when the quit came from an update install,
+  // finishAppQuit never ran and the bridge is still live.
+  persistBridge?.dispose();
   persistBridge = null;
   cancelBackgroundQuitting();
+  // finishAppQuit stopped reminders and update checks; the app keeps running, so start them again.
+  if (tornDown) {
+    reminderSyncStopped = false;
+    startReminderSync();
+    if (updaterInstance) startPeriodicUpdateCheck();
+  }
 }
 
 function requestRendererFlushBeforeQuit() {
@@ -6593,21 +6627,7 @@ app.whenReady().then(() => {
   createWindow({ startHidden });
   const launchUrl = process.argv.find((arg) => typeof arg === 'string' && arg.startsWith('cadence://'));
   if (launchUrl) deliverDeepLink(launchUrl);
-  initReminderSync({
-    readUserData,
-    writeUserData: (uid, payload) => commitUserData(uid, payload),
-    getSessionUserId: readSessionUserId,
-    notifyRenderer: (payload) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        try {
-          mainWindow.webContents.send('reminder:event', payload);
-        } catch {
-          /* ignore */
-        }
-      }
-    },
-    emitDeepLink: deliverDeepLink,
-  });
+  startReminderSync();
   setupAutoUpdater();
 
   // Take a "known good at launch" snapshot of every per-user data file we can

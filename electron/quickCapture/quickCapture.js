@@ -72,6 +72,8 @@
     busy = next;
     saveButton.disabled = next;
     cancelButton.disabled = next;
+    // Text typed while saving would be lost when the window closes on success.
+    textarea.readOnly = next;
   }
 
   function isDiscardShown() {
