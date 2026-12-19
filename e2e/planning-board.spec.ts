@@ -60,9 +60,20 @@ async function dragFrom(
 
   const b = await to.boundingBox();
   if (!b) throw new Error('drop target is not visible');
-  const tx = b.x + (offset ? offset.x : b.width / 2);
-  const ty = b.y + (offset ? offset.y : b.height / 2);
   const viewport = page.viewportSize();
+  let tx = b.x + (offset ? offset.x : b.width / 2);
+  let ty = b.y + (offset ? offset.y : b.height / 2);
+  if (!offset && viewport) {
+    // Aim at the part of the target that is on screen: the page may have scrolled to bring the source into view.
+    const top = Math.max(b.y, 0);
+    const bottom = Math.min(b.y + b.height, viewport.height);
+    const left = Math.max(b.x, 0);
+    const right = Math.min(b.x + b.width, viewport.width);
+    if (bottom - top > 8 && right - left > 8) {
+      tx = (left + right) / 2;
+      ty = (top + bottom) / 2;
+    }
+  }
   if (viewport && (tx < 0 || ty < 0 || tx > viewport.width || ty > viewport.height)) {
     throw new Error(`drop point ${Math.round(tx)},${Math.round(ty)} is outside the ${viewport.width}x${viewport.height} viewport`);
   }
@@ -224,6 +235,9 @@ test('planning: move and resize boxes on the dashboard grid, keyboard too, kept 
   await expect(grip).toBeFocused();
 
   // Cards still drag between boxes in their new places, by the card body too.
+  // A tall window keeps both the card (Unsorted is pushed below Delegate) and Do first on screen.
+  await page.setViewportSize({ width: 1600, height: 1600 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await dragFrom(page, cardBody(page, a), doFirst, doFirst);
   await expect.poll(() => cardTitles(page, 'Do first', stamp)).toEqual([a]);
 
