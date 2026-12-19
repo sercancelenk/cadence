@@ -357,7 +357,7 @@ function writeInPlace(fs, realPath, expectedHash, bytes, newHash, backupId) {
       }
       fd = null;
       // The file may now be partly written. Put the bytes it held back at once (one try), then check them.
-      const restored = restoreInPlace(fs, realPath, onDisk, expectedHash);
+      const restored = restoreInPlace(fs, realPath, onDisk, expectedHash, st.ino);
       if (!restored) console.warn(`[cadence] file mode: in-place write failed (${code}) and the previous version could not be put back`);
       return {
         ok: false,
@@ -384,12 +384,16 @@ function writeInPlace(fs, realPath, expectedHash, bytes, newHash, backupId) {
  * After a failed in-place write: writes `original` (the bytes the backup holds) over the file through the
  * same r+ path, cuts it to that length, fsyncs, and reads it back. True only when the file's hash is the
  * hash it had before the save.
+ * Writes nothing when the path no longer names the same file (inode) it wrote to.
  * @param {typeof import('fs')} fs @param {string} realPath @param {Buffer} original @param {string} expectedHash
+ * @param {number | bigint} ino
  */
-function restoreInPlace(fs, realPath, original, expectedHash) {
+function restoreInPlace(fs, realPath, original, expectedHash, ino) {
   let fd = null;
   try {
     fd = fs.openSync(realPath, 'r+');
+    const now = fs.fstatSync(fd);
+    if (!now.isFile() || now.ino !== ino) return false;
     writeAllSync(fs, fd, original);
     fs.ftruncateSync(fd, original.length);
     fs.fsyncSync(fd);

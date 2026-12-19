@@ -17,7 +17,7 @@ import {
  * Accounts: every session belongs to the account that opened it. Only the signed-in account's sessions are
  * shown, counted or saved (`setFileSessionsAccount`). Another account's sessions stay here hidden (main
  * refuses their saves anyway) until that account's own "Don't save" or the app quits; sign-out asks first
- * (fileModeSignOut.ts), so they are left behind only when a session ended without that question.
+ * (FileModeQuitGuard.tsx), so they are left behind only when a session ended without that question.
  */
 
 export type FileSession = {
