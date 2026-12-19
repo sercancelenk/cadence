@@ -75,6 +75,13 @@ describe('PlanningMatrixBoard AI entry', () => {
     expect(link.getAttribute('href')).toBe('/settings#ai');
     expect(screen.queryByRole('button', { name: /Classify with AI/ })).toBeNull();
   });
+
+  it('keeps the header actions (Set up AI, Layout) together in one group', () => {
+    board([item('a')], undefined, true);
+    const actions = screen.getByRole('link', { name: /Set up AI/ }).parentElement as HTMLElement;
+    expect(actions.className).toBe('planning-matrix__actions');
+    expect(within(actions).getByRole('button', { name: 'Board layout' })).toBeTruthy();
+  });
 });
 
 describe('PlanningMatrixBoard interactions', () => {
@@ -171,7 +178,7 @@ describe('PlanningMatrixBoard interactions', () => {
 
   it('cards in the user order inside a quadrant', () => {
     mountBoard([item('x', { planOrder: 2 }), item('y', { planOrder: 1 }), item('z')]);
-    const titles = [...document.querySelectorAll('.planning-matrix__unsorted [data-planning-title]')].map((el) =>
+    const titles = [...document.querySelectorAll('[data-quadrant="unsorted"] [data-planning-title]')].map((el) =>
       el.getAttribute('data-planning-title'),
     );
     expect(titles).toEqual(['y', 'x', 'z']);

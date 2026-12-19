@@ -407,9 +407,7 @@ export function PlanningPage() {
       <div className="planning-page__body">
         <PlanningFocusStrip
           items={focusItems}
-          groups={todoGroups}
           onToggleFocus={toggleFocus}
-          onToggleComplete={toggleComplete}
           onStatusChange={setItemStatus}
           onPreview={setPreviewId}
           onClearFocus={clearTodayFocus}
@@ -425,6 +423,7 @@ export function PlanningPage() {
           delegates={delegates}
           onClassifyWithAi={aiEnabled ? () => setClassifyOpen(true) : undefined}
           aiNeedsSetup={features.ai && !aiEnabled}
+          userId={user?.id ?? ''}
         />
       </div>
 

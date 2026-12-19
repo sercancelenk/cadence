@@ -1,7 +1,7 @@
-import { useDroppable } from '@dnd-kit/core';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { IcChevronDown, IcChevronRight, IcGrip } from '../../components/icons';
 import type { TodoGroup, TodoItem, TodoStatus } from '../../model';
 import { TODO_STATUS_OPTIONS } from '../../model';
@@ -13,6 +13,13 @@ import {
   type PlanningQuadrant,
 } from '../../lib/planningMatrix';
 import { PlanningTaskMeta } from './PlanningTaskMeta';
+import {
+  PLANNING_RESIZE_EDGES,
+  planningBoxDragId,
+  planningResizeDragId,
+  type PlanningBoxDragData,
+  type PlanningResizeEdge,
+} from './planningBoxMove';
 
 /** All move destinations, in display order, including back to Unsorted. */
 export const PLANNING_MOVE_TARGETS: { id: PlanningQuadrant; title: string; key: string }[] = [
@@ -47,7 +54,7 @@ function useDismiss(open: boolean, close: () => void, ref: RefObject<HTMLElement
   }, [open, close, ref]);
 }
 
-function CardMenu({
+export function CardMenu({
   label,
   title,
   ariaLabel,
@@ -64,9 +71,24 @@ function CardMenu({
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [down, setDown] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const close = useRef(() => setOpen(false)).current;
   useDismiss(open, close, wrapRef);
+  // Menus open upwards. Inside a box's card list (which scrolls, so it clips) the space above
+  // the first cards can be too short: there the menu opens downwards, where the list can
+  // scroll to it, instead of being cut off where nothing can reach it.
+  useLayoutEffect(() => {
+    if (!open) {
+      setDown(false);
+      return;
+    }
+    const wrap = wrapRef.current;
+    const list = wrap?.closest('.planning-quadrant__list');
+    const menu = wrap?.querySelector('[role="menu"]');
+    if (!list || !menu) return;
+    if (menu.getBoundingClientRect().top < list.getBoundingClientRect().top) setDown(true);
+  }, [open]);
   return (
     <div className="planning-card__menu-wrap" ref={wrapRef}>
       <button
@@ -81,7 +103,7 @@ function CardMenu({
         {label}
       </button>
       {open ? (
-        <div className={menuClassName} role="menu" aria-label={title}>
+        <div className={`${menuClassName}${down ? ' planning-card__menu--down' : ''}`} role="menu" aria-label={title}>
           {children(close)}
         </div>
       ) : null}
@@ -424,8 +446,48 @@ export type PlanningQuadrantCellProps = {
   onToggleCollapsed?: () => void;
   onClear?: () => void;
   toolbar?: ReactNode;
+  /**
+   * Moving and resizing on the dashboard grid: the header picks the box up (pointer and touch,
+   * past the board's activation distance, so header buttons still click), `grip` is the
+   * keyboard control, and `handles` adds the right, bottom and corner resize handles.
+   * Absent on narrow windows, where the boxes are stacked.
+   */
+  rearrange?: { grip: ReactNode; lifted: boolean; resizing: boolean; handles: boolean };
+  /** Grid placement (custom properties) from the board. */
+  style?: CSSProperties;
   className?: string;
 };
+
+/** DOM id of a box. */
+export const planningBoxId = (q: PlanningQuadrant) => `planning-box-${q}`;
+
+const RESIZE_TITLES: Record<PlanningResizeEdge, string> = {
+  e: 'Drag to change the width',
+  s: 'Drag to change the height',
+  se: 'Drag to change the size',
+};
+
+/**
+ * One resize handle. Pointer and touch only (`data-drag-handle` keeps the immediate touch
+ * drag): the keyboard resizes from the box's grip with Shift and the arrow keys. It sits
+ * outside every card, so a press here can never pick a card up.
+ */
+function PlanningResizeHandle({ box, edge }: { box: PlanningQuadrant; edge: PlanningResizeEdge }) {
+  const data: PlanningBoxDragData = { type: 'resize', box, edge };
+  const { setNodeRef, listeners } = useDraggable({ id: planningResizeDragId(box, edge), data });
+  const pointerListeners = Object.fromEntries(Object.entries(listeners ?? {}).filter(([event]) => event !== 'onKeyDown'));
+  return (
+    <div
+      ref={setNodeRef}
+      className={`planning-resize planning-resize--${edge}`}
+      data-drag-handle=""
+      data-resize-edge={edge}
+      aria-hidden="true"
+      title={RESIZE_TITLES[edge]}
+      {...pointerListeners}
+    />
+  );
+}
 
 export function PlanningQuadrantCell({
   quadrant,
@@ -445,20 +507,44 @@ export function PlanningQuadrantCell({
   onToggleCollapsed,
   onClear,
   toolbar,
+  rearrange,
+  style,
   className = '',
 }: PlanningQuadrantCellProps) {
-  const { setNodeRef } = useDroppable({ id: planningContainerId(quadrant), data: { quadrant } });
+  const { setNodeRef: setDropRef } = useDroppable({ id: planningContainerId(quadrant), data: { quadrant } });
+  const boxData: PlanningBoxDragData = { type: 'box', box: quadrant };
+  const { setNodeRef: setDragRef, listeners, transform, isDragging } = useDraggable({
+    id: planningBoxDragId(quadrant),
+    data: boxData,
+    disabled: !rearrange,
+  });
+  // The whole box is the dragged node (it follows the pointer); only the header starts it.
+  const setNodeRef = useCallback(
+    (el: HTMLElement | null) => {
+      setDropRef(el);
+      setDragRef(el);
+    },
+    [setDropRef, setDragRef],
+  );
+  // Pointer and touch only: the keyboard move is the grip's own, one grid cell at a time.
+  const headerListeners = rearrange
+    ? Object.fromEntries(Object.entries(listeners ?? {}).filter(([event]) => event !== 'onKeyDown'))
+    : undefined;
   const listId = `planning-quadrant-list-${quadrant}`;
   return (
     <section
       ref={setNodeRef}
+      id={planningBoxId(quadrant)}
       className={`planning-quadrant planning-quadrant--${quadrant}${dropActive ? ' planning-quadrant--drop-target' : ''}${
         collapsed ? ' planning-quadrant--collapsed' : ''
-      } ${className}`.trim()}
+      }${rearrange?.lifted ? ' planning-quadrant--lifted' : ''}${rearrange?.resizing ? ' planning-quadrant--resizing' : ''} ${className}`.trim()}
       aria-label={`${title} quadrant`}
       data-quadrant={quadrant}
+      // A box picked up by its header follows the pointer from where it started.
+      style={isDragging && transform ? { ...style, transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : style}
     >
-      <header className="planning-quadrant__head">
+      <header className={`planning-quadrant__head${rearrange ? ' planning-quadrant__head--draggable' : ''}`} {...headerListeners}>
+        {rearrange?.grip}
         {collapsible ? (
           <button
             type="button"
@@ -510,6 +596,7 @@ export function PlanningQuadrantCell({
           </ul>
         </SortableContext>
       )}
+      {rearrange?.handles ? PLANNING_RESIZE_EDGES.map((edge) => <PlanningResizeHandle key={edge} box={quadrant} edge={edge} />) : null}
     </section>
   );
 }

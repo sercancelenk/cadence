@@ -272,7 +272,6 @@
    that takes the pointer to at least 24x24; the drawn size and the layout do not change. */
 .toast__close,
 .todos-row__check,
-.planning-focus__check,
 .planning-focus__unpin,
 .planning-card__check,
 .planning-card__star,
@@ -281,7 +280,6 @@
 }
 .toast__close::after,
 .todos-row__check::after,
-.planning-focus__check::after,
 .planning-focus__unpin::after,
 .planning-card__check::after,
 .planning-card__star::after,
