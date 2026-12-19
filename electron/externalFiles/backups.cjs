@@ -13,10 +13,10 @@
  *   file's text on disk unsealed.
  * The directory name is a hash, so the folder does not spell the file's path.
  *
- * Retention while the file is open: per file and per kind (original / recovered), newest 5. Never pruned: the
- * newest one of each kind, and the oldest 'original' (the file as it was before Cadence first changed it).
- * Pruning runs only after a backup was written and verified and only touches names this module writes. While
- * the folder holds a write marker no 'original' is pruned ('recovered' keeps its count).
+ * Retention while the file is open: 'original' copies, newest 5 plus the oldest (the file as it was before
+ * Cadence first changed it); 'recovered' copies (the user's typed text) are never pruned. Pruning runs only
+ * after a backup was written and verified and only touches names this module writes. While the folder holds a
+ * write marker no 'original' is pruned either.
  *
  * Session scope (owner decision 2026-12-20: file mode is fully temporary): a file's backups are deleted when
  * it is closed, when its account signs out or another signs in, on quit, and at start-up for anything a
@@ -193,19 +193,17 @@ function createBackupStore(deps) {
       return { ok: false, error: 'backup-verify-failed' };
     }
     // A marker means an earlier write of this file may have left it damaged: no 'original' goes until the
-    // user discards the recovery. 'recovered' copies (the editor's text) keep their normal count so they
-    // cannot pile up.
+    // user discards the recovery. 'recovered' copies are never pruned (prune).
     const pruned = prune(dir, name, !hasMarkerIn(dir));
     return { ok: true, backupId: name, sealed, pruned };
   }
 
   /**
-   * Per kind ('original' and 'recovered' each have their own BACKUP_KEEP_COUNT slots, so many reloads from
-   * disk never push out the backups of the file's own earlier versions, and the other way round): keep the
-   * newest BACKUP_KEEP_COUNT; the one just written (`keepName`) and the newest entry of each kind always
-   * stay. The oldest 'original' stays too, outside the count: it is the file as it was before Cadence first
-   * changed it, the one copy no later save can give back. No age limit: backups end with the file's session.
-   * Errors are swallowed: a backup that stays is never a loss.
+   * Only 'original' copies are pruned: keep the newest BACKUP_KEEP_COUNT; the one just written (`keepName`)
+   * and the newest always stay, and so does the oldest: it is the file as it was before Cadence first changed
+   * it, the one copy no later save can give back. 'recovered' copies (text the user typed, kept when the disk
+   * version was loaded) are never pruned: the user was told they stay until the file closes. No age limit:
+   * backups end with the file's session. Errors are swallowed: a backup that stays is never a loss.
    * @param {string} dir @param {string} keepName @param {boolean} pruneOriginals false while a marker is there
    */
   function prune(dir, keepName, pruneOriginals) {
@@ -218,6 +216,7 @@ function createBackupStore(deps) {
     for (const entry of entries) {
       const index = seen[entry.kind];
       seen[entry.kind] = index + 1;
+      if (entry.kind === 'recovered') continue;
       if (index === 0 || entry.backupId === keepName || entry.backupId === oldestOriginal) continue;
       if (entry.kind === 'original' && !pruneOriginals) continue;
       if (index < BACKUP_KEEP_COUNT) continue;

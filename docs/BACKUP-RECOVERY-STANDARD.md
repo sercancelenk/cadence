@@ -112,14 +112,18 @@ File mode edits the user's own `.md` / `.txt` file in place. Its safety copies s
 - B1 holds for every save of such a file: the copy is written and read back, then a write marker (`write-in-progress`,
   fsynced with its folder) is written; without both, the file is not written. An encrypted account's copies are sealed,
   and with no key in memory the save is refused.
-- While the file is open: the newest 5 per kind and the first copy taken (the file before Cadence first changed it); no age limit.
+- While the file is open: 'original' copies, the newest 5 and the first one taken (the file before Cadence first changed
+  it); 'recovered' copies (text the user typed, kept by "Load the disk version") are never pruned; no age limit. Backups
+  lists, reads and saves copies from every folder the open file has used (`backupPaths`: the file read, a Save as source,
+  a Save as target), newest first, so a Save as to another file never hides the old file's copies; close applies the
+  rules below to each of those folders.
 - The copies are deleted when the file is closed (`externalFile:close`), when the main window really closes, when an
   account signs out or another account signs in (every account but the one now signed in), when the quit goes ahead
   (`will-quit`), and at start-up for whatever a crash or a force quit left. A reload or a crash of the window's page ends
   its files but does not delete their copies (a 'recovered' copy may hold text the user typed and nobody asked about);
   they go at that file's next close, sign-out, quit or start-up.
 - Exception, decided from disk and never from memory: a folder holding the marker is never deleted, and its 'original'
-  copies are not pruned ('recovered' copies keep their count). The save that wrote the marker removes it when the file
+  copies are not pruned either. The save that wrote the marker removes it when the file
   was not touched (`touched: false` from the writer) or reads back as the bytes it held before or the bytes the save meant
   to write. A marker found when a save starts (an earlier failure or a crash) is never removed by a save: reading the file
   reports `interruptedSave: true` (read from disk for the file the record points at now, so it follows a Save as to

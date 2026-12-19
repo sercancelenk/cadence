@@ -89,6 +89,24 @@ export function registerSignOutGuard(guard: SignOutGuard): () => void {
   };
 }
 
+/** Called when a sign-out the guards let through did not happen after all (a guard refused, or a step threw). */
+const signOutAbortedListeners = new Set<() => void>();
+
+/**
+ * A guard that already acted for the sign-out (File mode ends its files) hears here that the account is
+ * still signed in, so it can stop waiting for the shell to go. Returns the unregister function.
+ */
+export function registerSignOutAbortedListener(listener: () => void): () => void {
+  signOutAbortedListeners.add(listener);
+  return () => {
+    signOutAbortedListeners.delete(listener);
+  };
+}
+
+function signOutAborted(): void {
+  for (const listener of [...signOutAbortedListeners]) listener();
+}
+
 async function signOutAllowed(accountId: string): Promise<boolean> {
   for (const guard of [...signOutGuards]) {
     if (!(await guard(accountId))) return false;
@@ -315,12 +333,21 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     // Unsaved text outside the workspace (File mode) is asked about first: Save / Don't save / Cancel.
     // Cancel keeps the session exactly as it is.
-    if (user && !(await signOutAllowed(user.id))) return false;
-    await flushPendingSaveGlobal();
-    if (window.cadence?.accountLogout) {
-      await window.cadence.accountLogout();
-    } else {
-      writeDevSession(null);
+    if (user && !(await signOutAllowed(user.id))) {
+      signOutAborted();
+      return false;
+    }
+    try {
+      await flushPendingSaveGlobal();
+      if (window.cadence?.accountLogout) {
+        await window.cadence.accountLogout();
+      } else {
+        writeDevSession(null);
+      }
+    } catch (err) {
+      // Still signed in: tell the guards, then fail exactly as before.
+      signOutAborted();
+      throw err;
     }
     setUser(null);
     clearRichTextAttachmentUserIdCache();

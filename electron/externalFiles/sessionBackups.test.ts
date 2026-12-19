@@ -208,7 +208,7 @@ describe('store: session-scoped deletion', () => {
     expect(s.listBackups('acct-1', a)).toHaveLength(9);
   });
 
-  it('with a marker, originals are not pruned but recovered copies keep their count', () => {
+  it('with a marker, originals are not pruned; recovered copies are never pruned', () => {
     const s = makeStore();
     const a = file('a.md', 'a');
     s.writeBackup('acct-1', a, Buffer.from('o0'), 'original');
@@ -221,7 +221,7 @@ describe('store: session-scoped deletion', () => {
     }
     const list = s.listBackups('acct-1', a);
     expect(list.filter((b) => b.kind === 'original')).toHaveLength(8);
-    expect(list.filter((b) => b.kind === 'recovered')).toHaveLength(5);
+    expect(list.filter((b) => b.kind === 'recovered')).toHaveLength(9);
   });
 
   it('a marker this call created is removed again when it cannot be made durable', () => {
@@ -916,5 +916,111 @@ describe('controller: a recovery follows the file it belongs to, and is not rele
     expect(await save(ctx, opened.id, 'mine\n', opened.hash)).toMatchObject({ ok: false, error: 'changed-on-disk', damagedSince: false });
     expect(s.hasDamageMark('acct-1', f)).toBe(false);
     expect(await ctx.ipc.invoke('externalFile:dismissRecovery', sender, { id: opened.id })).toEqual({ ok: true });
+  });
+});
+
+describe('controller: Backups after Save as to another file, and kept typed text', () => {
+  it('a copy kept by "Load the disk version" stays listed, readable and savable after Save as; close removes it', async () => {
+    const s = makeStore();
+    const f = file('f.md', 'base\n');
+    const g = path.join(dir, 'g.md');
+    const restored = path.join(dir, 'restored.md');
+    let pick = g;
+    const ctx = makeController(fs, s, {
+      dialog: { showOpenDialog: vi.fn(), showSaveDialog: vi.fn(async () => ({ canceled: false, filePath: pick })) },
+    });
+    const { id } = await open(ctx, f);
+    fs.writeFileSync(f, 'theirs\n');
+    const reloaded = (await ctx.ipc.invoke('externalFile:conflict-choice', sender, { id, choice: 'reload-from-disk', text: 'typed\n' })) as {
+      recoveredBackupId: string;
+    };
+    expect(await ctx.ipc.invoke('externalFile:conflict-choice', sender, { id, choice: 'save-as', text: 'mine\n' })).toMatchObject({ ok: true });
+    const listed = (await ctx.ipc.invoke('externalFile:listBackups', sender, { id })) as { backups: { backupId: string; kind: string }[] };
+    expect(listed.backups).toContainEqual(expect.objectContaining({ backupId: reloaded.recoveredBackupId, kind: 'recovered' }));
+    expect(await ctx.ipc.invoke('externalFile:readBackup', sender, { id, backupId: reloaded.recoveredBackupId })).toMatchObject({ ok: true, text: 'typed\n' });
+    pick = restored;
+    expect(await ctx.ipc.invoke('externalFile:saveBackupAs', sender, { id, backupId: reloaded.recoveredBackupId })).toMatchObject({ ok: true });
+    expect(fs.readFileSync(restored, 'utf8')).toBe('typed\n');
+    // Name checks are unchanged.
+    expect(await ctx.ipc.invoke('externalFile:readBackup', sender, { id, backupId: '../x' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await ctx.ipc.invoke('externalFile:readBackup', sender, { id, backupId: '1766000000000-recovered-abcdef01.sealed.bak' })).toMatchObject({ ok: false, error: 'not-found' });
+    // Close removes every folder of the record (F's too).
+    await ctx.ipc.invoke('externalFile:close', sender, { id });
+    expect(fs.existsSync(path.join(root, 'acct-1'))).toBe(false);
+  });
+
+  it('the pre-damage copy of a marked file stays listed after Save as away from it, and close keeps it', async () => {
+    const s = makeStore();
+    const f = file('f.md', 'damaged\n');
+    s.writeBackup('acct-1', f, Buffer.from('before the crash\n'), 'original');
+    s.beginWrite('acct-1', f);
+    const g = path.join(dir, 'g.md');
+    const ctx = makeController(fs, s, {
+      dialog: { showOpenDialog: vi.fn(), showSaveDialog: vi.fn(async () => ({ canceled: false, filePath: g })) },
+    });
+    const { id } = await open(ctx, f);
+    await ctx.ipc.invoke('externalFile:conflict-choice', sender, { id, choice: 'save-as', text: 'mine\n' });
+    const listed = (await ctx.ipc.invoke('externalFile:listBackups', sender, { id })) as { backups: { backupId: string }[] };
+    expect(listed.backups).toHaveLength(1);
+    expect(await ctx.ipc.invoke('externalFile:readBackup', sender, { id, backupId: listed.backups[0].backupId })).toMatchObject({ text: 'before the crash\n' });
+    await ctx.ipc.invoke('externalFile:close', sender, { id });
+    expect(s.listBackups('acct-1', f)).toHaveLength(1);
+  });
+
+  it('six loads of the disk version in one session keep all six typed texts', async () => {
+    const s = makeStore();
+    const f = file('f.md', 'base\n');
+    const ctx = makeController(fs, s);
+    const { id } = await open(ctx, f);
+    for (let i = 0; i < 6; i += 1) {
+      await ctx.ipc.invoke('externalFile:conflict-choice', sender, { id, choice: 'reload-from-disk', text: `typed ${i}\n` });
+    }
+    const listed = (await ctx.ipc.invoke('externalFile:listBackups', sender, { id })) as { backups: { kind: string }[] };
+    expect(listed.backups.filter((b) => b.kind === 'recovered')).toHaveLength(6);
+  });
+});
+
+describe('controller: a damage mark that was already there', () => {
+  async function markedTwice() {
+    const s = makeStore();
+    const f = file('f.md', 'old\n');
+    s.writeBackup('acct-1', f, Buffer.from('older\n'), 'original');
+    s.beginWrite('acct-1', f);
+    s.beginWrite('acct-1', f);
+    expect(s.hasDamageMark('acct-1', f)).toBe(true);
+    return { s, f };
+  }
+
+  it('stays after a save that did not touch the file; the discard is still refused', async () => {
+    const { s, f } = await markedTwice();
+    const racing = {
+      ...s,
+      writeBackup: (a: string, fp: string, b: Buffer, k: 'original' | 'recovered') => {
+        const r = s.writeBackup(a, fp, b, k);
+        fs.writeFileSync(f, 'theirs\n');
+        return r;
+      },
+    } as Store;
+    const ctx = makeController(fs, racing);
+    const opened = await open(ctx, f);
+    expect(await save(ctx, opened.id, 'mine\n', opened.hash)).toMatchObject({ ok: false, error: 'changed-on-disk', damagedSince: true });
+    expect(s.hasDamageMark('acct-1', f)).toBe(true);
+    expect(await ctx.ipc.invoke('externalFile:dismissRecovery', sender, { id: opened.id })).toEqual({ ok: false, error: 'damaged-since' });
+  });
+
+  it('stays after a save that left the file as it was before that save', async () => {
+    const { s, f } = await markedTwice();
+    const busy = {
+      ...fs,
+      renameSync: (from: fs.PathLike, to: fs.PathLike) => {
+        if (String(to) === f) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+        return fs.renameSync(from, to);
+      },
+    } as unknown as typeof fs;
+    const ctx = makeController(busy, s);
+    const opened = await open(ctx, f);
+    expect(await save(ctx, opened.id, 'mine\n', opened.hash)).toMatchObject({ ok: false, error: 'write-failed: EBUSY', damagedSince: true });
+    expect(fs.readFileSync(f, 'utf8')).toBe('old\n');
+    expect(await ctx.ipc.invoke('externalFile:dismissRecovery', sender, { id: opened.id })).toEqual({ ok: false, error: 'damaged-since' });
   });
 });

@@ -6,6 +6,7 @@ import type { ExternalFileDoc, ExternalFileQuitCheck } from '../../vite-env';
 const acct = vi.hoisted(() => ({
   user: { id: 'acct-1', email: 'a@example.test' } as { id: string; email: string } | null,
   guards: new Set<(accountId: string) => Promise<boolean>>(),
+  aborted: new Set<() => void>(),
 }));
 vi.mock('../../components/ui/Toast', () => ({
   useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }),
@@ -15,6 +16,10 @@ vi.mock('../../providers/AccountContext', () => ({
   registerSignOutGuard: (g: (accountId: string) => Promise<boolean>) => {
     acct.guards.add(g);
     return () => acct.guards.delete(g);
+  },
+  registerSignOutAbortedListener: (l: () => void) => {
+    acct.aborted.add(l);
+    return () => acct.aborted.delete(l);
   },
 }));
 
@@ -29,6 +34,7 @@ import {
   saveFileSession,
   setFileSessionText,
   setFileSessionsAccount,
+  setShownFileId,
 } from './fileSessions';
 
 /** What AccountContext.logout does: every registered guard must say yes. */
@@ -519,5 +525,64 @@ describe('text kept by "Load the disk version"', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete it and sign out' }));
     await expect(result!).resolves.toBe(true);
     await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'a' }));
+  });
+
+  it('quit, Don’t save, then Cancel at the kept-text step: a left file is closed in main, the file on screen stays known', async () => {
+    await kept('k');
+    await dirty('left');
+    await dirty('here');
+    setShownFileId('here');
+    render(<FileModeQuitGuard />);
+    ask();
+    fireEvent.click(await screen.findByRole('button', { name: 'Don’t save' }));
+    expect(await screen.findByText('Delete your earlier text before quitting?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(api.externalFileQuitAnswer).toHaveBeenCalledWith({ requestId: 'q1', proceed: false });
+    await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'left' }));
+    expect(api.closeExternalFile).not.toHaveBeenCalledWith({ id: 'here' });
+    expect(api.closeExternalFile).not.toHaveBeenCalledWith({ id: 'k' });
+    expect(getFileSession('left')).toBeUndefined();
+    // The page of the file on screen reads it again (main still knows it).
+    expect(getFileSession('here')).toBeUndefined();
+    expect((await loadFileSession('here')).ok).toBe(true);
+    expect(getFileSession('k')?.recoveredBackupId).toBe('b1');
+  });
+
+  it('sign-out with unsaved text and a kept copy: Save leads to the kept-text step; sign-out waits for its answer', async () => {
+    await kept('k');
+    await dirty('a');
+    api.saveExternalFile.mockResolvedValue({ ok: true, hash: 'new' });
+    render(<FileModeQuitGuard />);
+    let settled = false;
+    let result: Promise<boolean> | null = null;
+    act(() => {
+      result = signOutAllowed('acct-1').then((v) => {
+        settled = true;
+        return v;
+      });
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Delete your earlier text before signing out?')).toBeTruthy();
+    expect(settled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete it and sign out' }));
+    await expect(result!).resolves.toBe(true);
+    await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'k' }));
+  });
+
+  it('sign-out with unsaved text and a kept copy: Don’t save leads to the kept-text step and keeps the copy', async () => {
+    await kept('k');
+    await dirty('a');
+    render(<FileModeQuitGuard />);
+    let result: Promise<boolean> | null = null;
+    act(() => {
+      result = signOutAllowed('acct-1');
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Don’t save' }));
+    expect(await screen.findByText('Delete your earlier text before signing out?')).toBeTruthy();
+    expect(getFileSession('k')?.recoveredBackupId).toBe('b1');
+    expect(api.closeExternalFile).not.toHaveBeenCalledWith({ id: 'k' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await expect(result!).resolves.toBe(false);
+    expect(getFileSession('k')?.recoveredBackupId).toBe('b1');
   });
 });

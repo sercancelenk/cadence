@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   toast: { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() },
   confirm: { impl: async (): Promise<boolean> => true },
   guards: new Set<(accountId: string) => Promise<boolean>>(),
+  aborted: new Set<() => void>(),
 }));
 vi.mock('../../components/ui/Toast', () => ({ useToast: () => h.toast }));
 vi.mock('../../components/ui/ConfirmProvider', () => ({ useConfirm: () => ({ confirm: () => h.confirm.impl() }) }));
@@ -18,6 +19,10 @@ vi.mock('../../providers/AccountContext', () => ({
   registerSignOutGuard: (g: (accountId: string) => Promise<boolean>) => {
     h.guards.add(g);
     return () => h.guards.delete(g);
+  },
+  registerSignOutAbortedListener: (l: () => void) => {
+    h.aborted.add(l);
+    return () => h.aborted.delete(l);
   },
 }));
 
@@ -239,6 +244,29 @@ describe('leaving a file with unsaved text', () => {
     expect(screen.getByRole('heading', { name: 'f2.md' })).toBeTruthy();
     await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' }));
     expect(api.closeExternalFile).not.toHaveBeenCalledWith({ id: 'f2' });
+  });
+
+  it('a "Show differences" answer that lands after another file took the page opens nothing there', async () => {
+    render(<App entries={['/todos', '/file/f1']} />);
+    await openAndEdit();
+    api.saveExternalFile.mockResolvedValueOnce({ ok: false, error: 'changed-on-disk' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    let answer: (v: unknown) => void = () => {};
+    api.externalFileConflictChoice.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          answer = r;
+        }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Show differences' }));
+    act(() => openedListener!({ id: 'f2', name: 'f2.md' }));
+    await screen.findByRole('heading', { name: 'f2.md' });
+    await act(async () => {
+      answer({ ok: true, diskText: 'disk of f1' });
+    });
+    await settle();
+    expect(screen.queryByText('Differences')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'f2.md' })).toBeTruthy();
   });
 });
 
@@ -567,5 +595,23 @@ describe('review round 2 flows', () => {
     await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' }));
     expect(h.toast.showInfo).not.toHaveBeenCalled();
     expect(screen.queryByTestId('where')).toBeNull();
+  });
+
+  it('a sign-out that fails after the files ended: the page leaves the ended file with the notice', async () => {
+    render(<App entries={['/todos', '/file/f1']} guard />);
+    await screen.findByRole('heading', { name: 'f1.md' });
+    await act(async () => {
+      for (const g of [...h.guards]) await g('acct-1');
+    });
+    await settle();
+    expect(h.toast.showInfo).not.toHaveBeenCalled();
+    // AccountContext.logout: the account logout threw, the user is still signed in.
+    await act(async () => {
+      for (const l of [...h.aborted]) l();
+    });
+    await settle();
+    expect(h.toast.showInfo).toHaveBeenCalledWith('This file is no longer open', 'Open it again from Finder to edit it.');
+    // The sign-out forgot the last page (it belonged to the account), so the way out is Notes.
+    expect(where()).toBe('/notes');
   });
 });

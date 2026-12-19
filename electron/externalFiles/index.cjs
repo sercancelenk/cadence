@@ -479,6 +479,9 @@ function createExternalFilesController(deps) {
     rec.hash = r.hash;
     rec.format = { encoding: r.inspection.encoding, bom: r.inspection.bom, eol: r.inspection.eol };
     rec.readOnlyReason = r.readOnlyReason;
+    // Its folder belongs to this record from now on: after a Save as to another file, Backups still lists
+    // what is kept for this one (typed text, a pre-damage copy) and close still applies the rules to it.
+    rec.backupPaths.add(r.realPath);
     // From disk for the path the record now points at (after a Save as it is the new file; the old file's
     // marked folder stays on disk and shows again when that file is reopened).
     rec.interrupted = deps.backups.hasWriteMarker(rec.accountId, r.realPath);
@@ -586,6 +589,41 @@ function createExternalFilesController(deps) {
   /** A record that was closed (or its account ended) while a dialog was up is not written for. @param {FileRecord} rec */
   function isLive(rec) {
     return records.get(rec.id) === rec;
+  }
+
+  /** The record's backup folders, current file first. @param {FileRecord} rec @returns {string[]} */
+  function backupFoldersOf(rec) {
+    const paths = rec.realPath ? [rec.realPath] : [];
+    for (const p of rec.backupPaths) if (!paths.includes(p)) paths.push(p);
+    return paths;
+  }
+
+  /**
+   * Every backup of the record's folders, newest first (names are unique; a duplicate is listed once).
+   * @param {FileRecord} rec
+   */
+  function listRecordBackups(rec) {
+    /** @type {Map<string, ReturnType<typeof deps.backups.listBackups>[number]>} */
+    const byId = new Map();
+    for (const p of backupFoldersOf(rec)) {
+      for (const b of deps.backups.listBackups(rec.accountId, p)) if (!byId.has(b.backupId)) byId.set(b.backupId, b);
+    }
+    return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt || (a.backupId < b.backupId ? 1 : -1));
+  }
+
+  /**
+   * One backup from any of the record's folders. The store checks the id against its own name pattern in
+   * each folder; only 'not-found' moves on to the next folder.
+   * @param {FileRecord} rec @param {unknown} backupId
+   */
+  function readRecordBackup(rec, backupId) {
+    /** @type {ReturnType<typeof deps.backups.readBackup>} */
+    let last = { ok: false, error: 'not-found' };
+    for (const p of backupFoldersOf(rec)) {
+      last = deps.backups.readBackup(rec.accountId, p, backupId);
+      if (last.ok || last.error !== 'not-found') return last;
+    }
+    return last;
   }
 
   /** @param {FileRecord} rec */
@@ -780,7 +818,7 @@ function createExternalFilesController(deps) {
     if ('error' in r) return r.error;
     const { rec, p } = r;
     if (!rec.realPath) return { ok: false, error: 'not-found' };
-    const backup = deps.backups.readBackup(rec.accountId, rec.realPath, p.backupId);
+    const backup = readRecordBackup(rec, p.backupId);
     if (!backup.ok) return backup;
     const base = rec.realPath;
     const ext = extensionOf(base) || 'md';
@@ -871,16 +909,14 @@ function createExternalFilesController(deps) {
       const r = resolve(event.sender, payload);
       if ('error' in r) return r.error;
       if (!r.rec.realPath) return { ok: true, backups: [] };
-      const backups = deps.backups
-        .listBackups(r.rec.accountId, r.rec.realPath)
-        .map((b) => ({ backupId: b.backupId, createdAt: b.createdAt, kind: b.kind }));
+      const backups = listRecordBackups(r.rec).map((b) => ({ backupId: b.backupId, createdAt: b.createdAt, kind: b.kind }));
       return { ok: true, backups };
     });
     ipcMain.handle('externalFile:readBackup', (event, payload) => {
       const r = resolve(event.sender, payload);
       if ('error' in r) return r.error;
       if (!r.rec.realPath) return { ok: false, error: 'not-found' };
-      const b = deps.backups.readBackup(r.rec.accountId, r.rec.realPath, r.p.backupId);
+      const b = readRecordBackup(r.rec, r.p.backupId);
       if (!b.ok) return b;
       // Text for viewing or copying; it is decoded the way the file is, without the BOM.
       return { ok: true, backupId: b.entry.backupId, createdAt: b.entry.createdAt, kind: b.entry.kind, text: inspectBytes(b.bytes).text };

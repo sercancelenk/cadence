@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { registerSignOutGuard } from '../../providers/AccountContext';
+import { registerSignOutAbortedListener, registerSignOutGuard } from '../../providers/AccountContext';
 import {
   acknowledgeExternalFileQuitCheck,
   answerExternalFileQuitCheck,
@@ -8,6 +8,7 @@ import {
   reportExternalFilesDirty,
 } from './externalFileBridge';
 import {
+  clearSignOutHold,
   discardFileSessions,
   dirtyFileSessions,
   dirtyFileSessionsOf,
@@ -211,6 +212,9 @@ export function FileModeQuitGuard() {
     [],
   );
 
+  // The sign-out did not happen after all: file pages handle ended files normally again.
+  useEffect(() => registerSignOutAbortedListener(clearSignOutHold), []);
+
   // Unmounting must not leave main, or a sign-out, waiting.
   useEffect(
     () => () => {
@@ -239,13 +243,13 @@ export function FileModeQuitGuard() {
 
   /**
    * "Don't save": the unsaved text goes. Text kept by "Load the disk version" stays for the next question.
-   * `tellMain`: the session ends here for good (sign-out), so main forgets the file now.
+   * Every other session ends and main forgets a left file now, since Cancel at the next step may keep the
+   * app open. Main keeps the file on screen (ending skips the shown file), so its page reads it again.
    */
-  const dropTexts = useCallback((list: FileSession[], tellMain: boolean) => {
+  const dropTexts = useCallback((list: FileSession[]) => {
     for (const s of list) {
       if (s.recoveredBackupId !== null) dropUnsavedText([s.id]);
-      else if (tellMain) endFileSession(s.id, { discard: true });
-      else discardFileSessions([s.id]);
+      else endFileSession(s.id, { discard: true });
     }
   }, []);
 
@@ -263,7 +267,7 @@ export function FileModeQuitGuard() {
   }, [quitNext, saveAll]);
 
   const onDiscard = useCallback(() => {
-    dropTexts(dirtyFileSessions(), false);
+    dropTexts(dirtyFileSessions());
     quitNext();
   }, [dropTexts, quitNext]);
 
@@ -291,7 +295,7 @@ export function FileModeQuitGuard() {
   const onSignOutDiscard = useCallback(() => {
     const current = signOutRef.current;
     if (!current) return;
-    dropTexts(dirtyFileSessionsOf(current.accountId), true);
+    dropTexts(dirtyFileSessionsOf(current.accountId));
     signOutNext();
   }, [dropTexts, signOutNext]);
 

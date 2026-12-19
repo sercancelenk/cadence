@@ -27,7 +27,7 @@
 
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AccountProvider, registerSignOutGuard, useAccount } from './AccountContext';
+import { AccountProvider, registerSignOutAbortedListener, registerSignOutGuard, useAccount } from './AccountContext';
 import { STORAGE_PREFIX } from '../lib/appBranding';
 
 type SessionResp = {
@@ -248,6 +248,47 @@ describe('AccountContext / sign-out guard (unsaved text outside the workspace)',
       await waitFor(() => expect(screen.getByTestId('user').textContent).toBe(''));
     } finally {
       off();
+    }
+  });
+
+  it('tells the aborted-listeners when a let-through sign-out does not happen (a guard says no, or logout throws)', async () => {
+    const cadence = setupCadence({ session: { user: { id: 'u1', email: 'ok@cadence.app' } } });
+    let answer = false;
+    const offGuard = registerSignOutGuard(async () => answer);
+    const aborted = vi.fn();
+    const offAborted = registerSignOutAbortedListener(aborted);
+    let api: ReturnType<typeof useAccount> | null = null;
+    function Probe() {
+      api = useAccount();
+      return <div data-testid="user">{api.user ? api.user.email : ''}</div>;
+    }
+    try {
+      render(
+        <AccountProvider>
+          <Probe />
+        </AccountProvider>,
+      );
+      await waitFor(() => expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app'));
+      await act(async () => {
+        expect(await api!.logout()).toBe(false);
+      });
+      expect(aborted).toHaveBeenCalledTimes(1);
+
+      answer = true;
+      cadence.accountLogout.mockRejectedValueOnce(new Error('ipc down'));
+      await act(async () => {
+        await expect(api!.logout()).rejects.toThrow('ipc down');
+      });
+      expect(aborted).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app');
+
+      await act(async () => {
+        expect(await api!.logout()).toBe(true);
+      });
+      expect(aborted).toHaveBeenCalledTimes(2);
+    } finally {
+      offGuard();
+      offAborted();
     }
   });
 });

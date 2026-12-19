@@ -712,6 +712,15 @@ describe('save-as under the same id (main re-points it)', () => {
     expect(s.file.name).toBe('copy.md');
     expect(dirtyFileSessions().map((x) => x.id)).toEqual(['f1']);
   });
+
+  it('keeps the recovered copy: writing the text elsewhere does not answer for it', async () => {
+    await withRecoveredCopy();
+    setFileSessionText('f1', 'typed');
+    api.externalFileConflictChoice.mockResolvedValueOnce({ ok: true, file: doc({ name: 'copy.md', text: 'typed', hash: 'h-copy' }) });
+    expect(await saveFileSessionAs('f1')).toEqual({ ok: true, id: 'f1' });
+    expect(getFileSession('f1')?.recoveredBackupId).toBe('b1');
+    expect(fileSessionsNeedingAnswer().map((x) => x.id)).toEqual(['f1']);
+  });
 });
 
 describe('a left file that becomes clean later is ended, and main is told', () => {
@@ -741,6 +750,21 @@ describe('a left file that becomes clean later is ended, and main is told', () =
     await flush();
     expect(getFileSession('f1')?.recoveredBackupId).toBe('b1');
     expect(api.closeExternalFile).not.toHaveBeenCalled();
+  });
+
+  it('nor, on the lock screen, a clean one holding a recovered copy (it is still shown)', async () => {
+    await withRecoveredCopy();
+    setShownFileId('f1');
+    setFileSessionText('f1', 'x');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    const saving = saveFileSession('f1');
+    releaseFileSessionIfClean('f1'); // locked: the page unmounts, the file stays the one shown
+    write.resolve({ ok: true, hash: 'h1' });
+    await saving;
+    await flush();
+    expect(getFileSession('f1')?.recoveredBackupId).toBe('b1');
+    expect(fileSessionsNeedingAnswer().map((x) => x.id)).toEqual(['f1']);
   });
 });
 

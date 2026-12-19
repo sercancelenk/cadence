@@ -610,7 +610,10 @@ export function signOutInProgress(): boolean {
 
 /** The signed-in shell mounted (sign-in, unlock): pages handle ended files normally again. */
 export function clearSignOutHold(): void {
+  if (!signOutHold) return;
   signOutHold = false;
+  // Pages waiting on it re-run their handling of an ended file.
+  emit();
 }
 
 /** The leave question's "Open Backups": the file page opens its Backups once it shows `id`. */

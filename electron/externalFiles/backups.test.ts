@@ -127,7 +127,7 @@ describe('external file backups', () => {
     expect(s.listBackups(ACCOUNT, FILE).map((b) => b.backupId)).toEqual([last, ...ids.slice(3).reverse(), ids[0]]);
   });
 
-  it('original and recovered backups each keep their own newest 5 (one kind never pushes out the other)', () => {
+  it('recovered copies are never pruned and never push out an original', () => {
     const s = store();
     const originals: string[] = [];
     for (let i = 0; i < 5; i += 1) {
@@ -141,8 +141,8 @@ describe('external file backups', () => {
     }
     const list = s.listBackups(ACCOUNT, FILE);
     expect(list.filter((b) => b.kind === 'original').map((b) => b.backupId)).toEqual([...originals].reverse());
-    // Only 'original' keeps its oldest: the oldest recovered copy is pruned like any other.
-    expect(list.filter((b) => b.kind === 'recovered').map((b) => b.backupId)).toEqual(recovered.slice(2).reverse());
+    // The user's typed text stays until the file closes, however many times the disk version was loaded.
+    expect(list.filter((b) => b.kind === 'recovered').map((b) => b.backupId)).toEqual([...recovered].reverse());
     // Much later, a recovered copy never prunes an original.
     clock += 31 * 24 * 3600 * 1000;
     s.writeBackup(ACCOUNT, FILE, Buffer.from('r-late'), 'recovered');

@@ -152,8 +152,10 @@ export function FileModePage() {
   // The session can go away while this page shows it ("Don't save" at a quit that was then cancelled):
   // read the file again instead of showing "Opening file…" forever.
   const sessionGone = load.status === 'ready' && !session;
+  // A sign-out ended the file; if the sign-out then fails, the hold lifts and this runs again.
+  const signingOut = useSyncExternalStore(subscribeFileSessions, signOutInProgress);
   useEffect(() => {
-    if (!sessionGone || leavingRef.current || closingFromRef.current !== null) return undefined;
+    if (!sessionGone || signingOut || leavingRef.current || closingFromRef.current !== null) return undefined;
     let alive = true;
     void loadFileSession(id).then((res) => {
       if (!alive || res.ok) return;
@@ -163,7 +165,7 @@ export function FileModePage() {
     return () => {
       alive = false;
     };
-  }, [sessionGone, id]);
+  }, [sessionGone, signingOut, id]);
 
   const save = useCallback(async () => {
     const s = getFileSession(id);
@@ -239,6 +241,8 @@ export function FileModePage() {
     setBusyAction(true);
     try {
       const res = await readDiskText(id);
+      // The page moved on to another file meanwhile: this answer is not for it.
+      if (!stillShowing(id)) return;
       if (res.ok) setDiff({ disk: res.text, mine: getFileSession(id)?.text ?? s.text });
       else toast.showError('Could not read the file on disk', fileErrorText(res.error));
     } finally {
