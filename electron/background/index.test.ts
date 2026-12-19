@@ -63,6 +63,7 @@ type BackgroundModule = {
   shouldStartHidden: () => boolean;
   applyInitialDock: (show: boolean) => void;
   attachWindowCloseHandler: (win: FakeWindow) => void;
+  hideWindowToBackground: (win: FakeWindow) => void;
   markQuitting: () => void;
   isQuittingNow: () => boolean;
   cancelQuitting: () => void;
@@ -243,6 +244,26 @@ describe('background on macOS', () => {
     // Showing the window by some other route does not bring the Dock back either; revealDockThen does.
     win.show();
     expect(dockVisible).toBe(false);
+  });
+
+  it('hideWindowToBackground (Open/hide Cadence shortcut) hides the window; Dock goes only in menu bar only', () => {
+    fs.writeFileSync(prefsFile(), JSON.stringify({ dockMode: 'menuBarOnly' }));
+    const bg = load('darwin');
+    bg.initBackground(makeHandlers());
+    const win = new FakeWindow();
+    bg.hideWindowToBackground(win);
+    expect(win.visible).toBe(false);
+    expect(win.destroyed).toBe(false);
+    expect(dockVisible).toBe(false);
+
+    dockVisible = true;
+    fs.writeFileSync(prefsFile(), JSON.stringify({ dockMode: 'dockAndMenuBar' }));
+    const bg2 = load('darwin');
+    bg2.initBackground(makeHandlers());
+    const win2 = new FakeWindow();
+    bg2.hideWindowToBackground(win2);
+    expect(win2.visible).toBe(false);
+    expect(dockVisible).toBe(true);
   });
 
   it('menu bar only: the main window closing for good hides the Dock icon', () => {

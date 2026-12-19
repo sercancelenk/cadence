@@ -251,6 +251,29 @@ export type BackgroundSettingsPatch = Partial<
   Pick<BackgroundSettings, 'keepRunningOnClose' | 'launchAtLogin' | 'dockMode' | 'showFocusInMenu'>
 >;
 
+/**
+ * `shortcuts:get` entry. `status` matters for global shortcuts: 'unavailable' means macOS refused the
+ * registration (another app holds the keys), 'invalid' a binding main would not register.
+ */
+export type ShortcutStatus = 'registered' | 'off' | 'unavailable' | 'invalid';
+
+export type ShortcutState = {
+  id: string;
+  accelerator: string;
+  enabled: boolean;
+  status?: ShortcutStatus;
+};
+
+export type ShortcutsState = { platform: string; entries: ShortcutState[] };
+
+/** `shortcuts:set`: `accelerator: null` resets that shortcut to its default. */
+export type ShortcutPatch = { id: string; accelerator?: string | null; enabled?: boolean };
+
+export type ShortcutsSetResult = (ShortcutsState & { ok?: true }) | { ok: false; error: string };
+
+/** Main → main window: an app menu item (File › New Note, View › Go to Planning, …) was chosen. */
+export type AppCommandEvent = { id: string };
+
 export type SaveDiagnostics = {
   ok: true;
   enabled: boolean;
@@ -370,6 +393,12 @@ interface CadenceApi {
       setQuickCaptureNotesEncrypted?: (encrypted: boolean) => void;
       getBackgroundSettings?: () => Promise<BackgroundSettings>;
       setBackgroundSettings?: (patch: BackgroundSettingsPatch) => Promise<BackgroundSettings & { ok: boolean }>;
+      /** Effective shortcut bindings and, for global ones, whether macOS accepted them. */
+      getShortcuts?: () => Promise<ShortcutsState>;
+      setShortcut?: (patch: ShortcutPatch) => Promise<ShortcutsSetResult>;
+      resetShortcuts?: () => Promise<ShortcutsState>;
+      /** Returns the unsubscribe function. */
+      onAppCommand?: (cb: (event: AppCommandEvent) => void) => () => void;
       userDataPath: () => Promise<string>;
       attachmentWrite?: (payload: {
         attachmentId: string;

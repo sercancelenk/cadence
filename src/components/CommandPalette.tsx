@@ -43,6 +43,7 @@ import { teamBase, teamPeople, teamPersonWorkspacePath, withItemFocus } from '..
 import type { AppData, Item, Note, NoteGroup, Person, Team, TodoItem } from '../model';
 import { isTodoItemArchived, noteArchiveLens } from '../model';
 import { openQuickAdd, openQuickAddMenu } from '../lib/quickAddEvents';
+import { openShortcutsSheet } from '../features/shortcuts/shortcutsState';
 import { availableAiActions } from '../lib/ai/entryPoints';
 import { isAiToolId, openAiTool, type AiToolId } from '../lib/ai/launcher';
 import {
@@ -55,6 +56,7 @@ import {
   IcFolder,
   IcHelpCircle,
   IcHome,
+  IcKey,
   IcListTodo,
   IcLock,
   IcPlus,
@@ -511,6 +513,15 @@ export function buildCommands(
       hint: 'Backups, recovery codes, daily workflow',
       icon: <IcHelpCircle size={16} />,
       run: () => navigate(PATH_GUIDE),
+    },
+    {
+      id: 'help-shortcuts',
+      group: 'Help',
+      label: 'Keyboard shortcuts',
+      hint: 'Every shortcut in one card',
+      searchText: 'keys keymap hotkeys cheat sheet',
+      icon: <IcKey size={16} />,
+      run: () => openShortcutsSheet(),
     },
   ];
 

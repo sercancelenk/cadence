@@ -33,6 +33,7 @@ import { useBackupTransfer } from '../components/settings/useBackupTransfer';
 import { AppearanceSettingsSection } from '../components/settings/AppearanceSettingsSection';
 import { PreferencesShell } from '../components/settings/PreferencesShell';
 import { BackgroundSettingsSection, backgroundSettingsPlatform } from '../components/settings/BackgroundSettingsSection';
+import { ShortcutsSettingsSection } from '../components/settings/ShortcutsSettingsSection';
 import { SaveDiagnosticsSection } from '../components/settings/SaveDiagnosticsSection';
 import { DesktopOnlyNote, WebBackupStatus, WebStorageDurability, WebVersionCard } from '../components/settings/WebEdition';
 import { BackupRetentionSettings } from '../components/settings/BackupRetentionSettings';
@@ -569,6 +570,10 @@ export function Settings() {
               ? 'Tray icon, running in the background, and launching at login.'
               : undefined,
           content: backgroundPlatform ? <BackgroundSettingsSection platform={backgroundPlatform} /> : null,
+        },
+        {
+          id: 'shortcuts',
+          content: <ShortcutsSettingsSection />,
         },
         {
           id: 'about',

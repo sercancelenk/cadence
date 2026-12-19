@@ -1,0 +1,135 @@
+/* ─── Keyboard shortcuts: ⌘/ cheat sheet and Settings → Keyboard shortcuts ─── */
+
+/* The sheet sizes to its content (no panel floor), so its body needs an auto basis (see modalFlexBody.test.ts). */
+.shortcuts-sheet-dialog.app-modal--flex {
+  min-height: 0;
+  max-height: min(760px, 92vh);
+}
+
+.shortcuts-sheet-dialog.app-modal--flex .app-modal__body {
+  flex: 1 1 auto;
+}
+
+.shortcuts-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--text);
+}
+
+.shortcuts-sheet__heading,
+.shortcuts-settings__heading {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.shortcuts-sheet__note {
+  margin: 0 0 6px;
+}
+
+.shortcuts-sheet__list {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.shortcuts-sheet__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.shortcuts-sheet__row:last-child {
+  border-bottom: none;
+}
+
+.shortcuts-sheet__row--off .shortcuts-sheet__keys {
+  opacity: 0.5;
+}
+
+.shortcuts-sheet__label {
+  min-width: 0;
+}
+
+.shortcuts-sheet__keys {
+  margin: 0;
+  flex: none;
+}
+
+.shortcuts-sheet kbd,
+.shortcuts-settings kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.shortcuts-settings__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.shortcuts-settings__row:last-child {
+  border-bottom: none;
+}
+
+.shortcuts-settings__label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shortcuts-settings__status--warn,
+.shortcuts-settings__error {
+  color: var(--danger, #c0392b);
+}
+
+.shortcuts-settings__controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.shortcuts-settings__recorder {
+  min-width: 112px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.shortcuts-settings__recorder:hover:not(:disabled) {
+  border-color: var(--border);
+}
+
+.shortcuts-settings__recorder--on {
+  border-color: var(--accent, var(--border));
+  color: var(--muted);
+}
+
+.shortcuts-settings__recorder:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

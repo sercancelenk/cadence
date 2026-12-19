@@ -22,9 +22,11 @@ const MAX_FOCUS_ITEMS_IN_MENU = 5;
 
 /**
  * @typedef {{ id: string; title: string; done: boolean }} FocusItem
- * @typedef {{ signedIn: boolean; contentAllowed: boolean; showFocusInMenu: boolean; focusItems: FocusItem[] }} TrayMenuState
+ * @typedef {{ quickNote?: string; newTask?: string; toggleCadence?: string }} TrayAccelerators
+ *   Global shortcuts that are registered right now, shown beside their items.
+ * @typedef {{ signedIn: boolean; contentAllowed: boolean; showFocusInMenu: boolean; focusItems: FocusItem[]; accelerators?: TrayAccelerators }} TrayMenuState
  * @typedef {(action: string, payload?: { itemId: string }) => void} TrayActionHandler
- * @typedef {{ label?: string; type?: 'separator'; enabled?: boolean; click?: () => void }} TrayMenuItem
+ * @typedef {{ label?: string; type?: 'separator'; enabled?: boolean; click?: () => void; accelerator?: string; registerAccelerator?: boolean }} TrayMenuItem
  */
 
 /**
@@ -35,19 +37,27 @@ const MAX_FOCUS_ITEMS_IN_MENU = 5;
  */
 function buildTrayMenuTemplate(state, onAction) {
   const item = (label, action, payload) => ({ label, click: () => onAction(action, payload) });
+  // The global shortcut does the work; the menu only shows the keys (registerAccelerator: false, per
+  // Electron's keyboard-shortcuts tutorial; that property applies on Windows and Linux).
+  const withKeys = (menuItem, accelerator) =>
+    typeof accelerator === 'string' && accelerator ? { ...menuItem, accelerator, registerAccelerator: false } : menuItem;
+  const keys = state.accelerators || {};
   const separator = { type: /** @type {'separator'} */ ('separator') };
 
   if (!state.signedIn || !state.contentAllowed) {
     return [
       { label: state.signedIn ? 'Cadence is locked' : 'Signed out', enabled: false },
-      item('Open Cadence', TRAY_ACTIONS.OPEN_APP),
+      withKeys(item('Open Cadence', TRAY_ACTIONS.OPEN_APP), keys.toggleCadence),
       separator,
       item('Quit Cadence', TRAY_ACTIONS.QUIT),
     ];
   }
 
   /** @type {TrayMenuItem[]} */
-  const template = [item('Quick note…', TRAY_ACTIONS.QUICK_NOTE), item('New task…', TRAY_ACTIONS.NEW_TASK)];
+  const template = [
+    withKeys(item('Quick note…', TRAY_ACTIONS.QUICK_NOTE), keys.quickNote),
+    withKeys(item('New task…', TRAY_ACTIONS.NEW_TASK), keys.newTask),
+  ];
 
   const focusItems = Array.isArray(state.focusItems) ? state.focusItems.slice(0, MAX_FOCUS_ITEMS_IN_MENU) : [];
   if (state.showFocusInMenu && focusItems.length > 0) {
@@ -61,7 +71,7 @@ function buildTrayMenuTemplate(state, onAction) {
 
   template.push(
     separator,
-    item('Open Cadence', TRAY_ACTIONS.OPEN_APP),
+    withKeys(item('Open Cadence', TRAY_ACTIONS.OPEN_APP), keys.toggleCadence),
     item('Settings…', TRAY_ACTIONS.OPEN_SETTINGS),
     separator,
     item('Quit Cadence', TRAY_ACTIONS.QUIT),

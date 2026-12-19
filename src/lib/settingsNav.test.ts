@@ -43,3 +43,15 @@ describe('settingsNav background category', () => {
     for (const q of ['tray', 'menu bar', 'Dock', 'login']) expect(categoryMatchesQuery(bg, q)).toBe(true);
   });
 });
+
+describe('settingsNav shortcuts category', () => {
+  it('has its own hash, sits before About, and is found by key words', () => {
+    expect(categoryIdForHash('#shortcuts')).toBe('shortcuts');
+    expect(defaultHashForCategory('shortcuts')).toBe('shortcuts');
+    const ids = SETTINGS_CATEGORIES.map((c) => c.id);
+    expect(ids.indexOf('shortcuts')).toBe(ids.indexOf('about') - 1);
+    const cat = SETTINGS_CATEGORIES.find((c) => c.id === 'shortcuts')!;
+    expect(cat.label).toBe('Keyboard shortcuts');
+    for (const q of ['shortcut', 'keyboard', 'hotkey', 'keymap']) expect(categoryMatchesQuery(cat, q)).toBe(true);
+  });
+});

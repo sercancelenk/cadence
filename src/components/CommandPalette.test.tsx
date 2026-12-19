@@ -185,6 +185,17 @@ describe('CommandPalette', () => {
 describe('buildCommands', () => {
   const navigate = vi.fn();
 
+  it('has a Help command that opens the keyboard shortcuts card', async () => {
+    const { SHORTCUTS_SHEET_OPEN_EVENT } = await import('../features/shortcuts/shortcutsState');
+    const opened = vi.fn();
+    window.addEventListener(SHORTCUTS_SHEET_OPEN_EVENT, opened);
+    const cmd = buildCommands(paletteData(), navigate).find((c) => c.id === 'help-shortcuts');
+    expect(cmd).toMatchObject({ group: 'Help', label: 'Keyboard shortcuts' });
+    cmd?.run();
+    expect(opened).toHaveBeenCalledTimes(1);
+    window.removeEventListener(SHORTCUTS_SHEET_OPEN_EVENT, opened);
+  });
+
   it('resolves a person team and an item owner without nested scans', () => {
     const commands = buildCommands(
       paletteData({

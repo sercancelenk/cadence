@@ -276,6 +276,16 @@ function attachWindowCloseHandler(win) {
   });
 }
 
+/**
+ * The "Open/hide Cadence" shortcut hides the main window the way closing it does in the background: the
+ * window (and its renderer) stays, and in "menu bar only" mode the Dock icon goes too.
+ * @param {import('electron').BrowserWindow} win
+ */
+function hideWindowToBackground(win) {
+  win.hide();
+  if (hidesDockWithoutWindow()) hideDock();
+}
+
 function markQuitting() {
   isQuitting = true;
 }
@@ -397,6 +407,7 @@ module.exports = {
   shouldStartHidden,
   applyInitialDock,
   attachWindowCloseHandler,
+  hideWindowToBackground,
   markQuitting,
   isQuittingNow,
   cancelQuitting,
