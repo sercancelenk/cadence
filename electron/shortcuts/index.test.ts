@@ -47,6 +47,7 @@ let file: string;
 let gs: FakeGlobalShortcut;
 let onGlobalAction: ReturnType<typeof vi.fn>;
 let onAppBindingsChanged: ReturnType<typeof vi.fn>;
+let unlocked: boolean;
 
 function make(platform = 'darwin', fsImpl: typeof fs = fs) {
   return createShortcutsController({
@@ -56,6 +57,7 @@ function make(platform = 'darwin', fsImpl: typeof fs = fs) {
     getGlobalShortcut: () => gs,
     onGlobalAction,
     onAppBindingsChanged,
+    contentAllowed: () => unlocked,
   });
 }
 const byId = (s: State, id: string) => s.entries.find((e) => e.id === id)!;
@@ -67,6 +69,7 @@ beforeEach(() => {
   gs = new FakeGlobalShortcut();
   onGlobalAction = vi.fn();
   onAppBindingsChanged = vi.fn();
+  unlocked = true;
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -197,6 +200,10 @@ describe('set', () => {
     [{ id: 'quickNote', accelerator: 5 }, 'invalid-request'],
     [{ id: 'newNote', enabled: false }, 'not-toggleable'],
     [{ id: 'quickNote', accelerator: 'Alt+J' }, 'needs-command-or-control'],
+    // A global needs two modifiers, one of them Command or Control.
+    [{ id: 'newTask', accelerator: 'Command+T' }, 'needs-two-modifiers'],
+    [{ id: 'quickNote', accelerator: 'Control+J' }, 'needs-two-modifiers'],
+    [{ id: 'quickNote', accelerator: 'Alt+Command+H' }, 'reserved'],
     [{ id: 'quickNote', accelerator: 'Control+Alt+Command' }, 'missing-key'],
     [{ id: 'quickNote', accelerator: 'Command+Q' }, 'reserved'],
     [{ id: 'newNote', accelerator: 'Command+C' }, 'reserved'],
@@ -215,6 +222,61 @@ describe('set', () => {
     expect(r.entries.length).toBeGreaterThan(0);
     expect(fs.readFileSync(file, 'utf8')).toBe(before);
     expect(onAppBindingsChanged).not.toHaveBeenCalled();
+  });
+
+  it('two modifiers are enough for a global; an app shortcut may still use one', () => {
+    const c = make();
+    c.start();
+    expect(c.set({ id: 'newTask', accelerator: 'Shift+Command+J' }).ok).toBe(true);
+    expect(gs.held.has('Shift+Command+J')).toBe(true);
+    expect(c.set({ id: 'quickNote', accelerator: "Control+Alt+'" }).ok).toBe(true);
+    expect(c.set({ id: 'goTodos', accelerator: 'Command+J' }).ok).toBe(true);
+  });
+
+  it('an old file with a one-modifier global → invalid, not registered', () => {
+    fs.writeFileSync(file, JSON.stringify({ version: 1, overrides: { newTask: { accelerator: 'Command+T' } } }));
+    const c = make();
+    c.start();
+    expect(byId(c.getState(), 'newTask')).toMatchObject({ accelerator: 'Command+T', status: 'invalid' });
+    expect(gs.register).not.toHaveBeenCalledWith('Command+T', expect.anything());
+  });
+
+  it('locked or signed out: set and reset are refused with locked and change nothing; get still works', () => {
+    fs.writeFileSync(file, JSON.stringify({ version: 1, overrides: { quickNote: { accelerator: 'Control+Alt+Command+J' } } }));
+    const c = make();
+    c.start();
+    unlocked = false;
+    const before = fs.readFileSync(file, 'utf8');
+    const r1 = c.set({ id: 'quickNote', accelerator: 'Control+Alt+Command+K' });
+    expect(r1).toMatchObject({ ok: false, error: 'locked' });
+    expect(byId(r1, 'quickNote').accelerator).toBe('Control+Alt+Command+J');
+    const r2 = c.reset();
+    expect(r2).toMatchObject({ ok: false, error: 'locked' });
+    expect(byId(r2, 'quickNote').accelerator).toBe('Control+Alt+Command+J');
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+    expect(onAppBindingsChanged).not.toHaveBeenCalled();
+    expect(gs.held.has('Control+Alt+Command+J')).toBe(true);
+    expect(byId(c.getState(), 'quickNote').status).toBe('registered');
+    unlocked = true;
+    expect(c.set({ id: 'quickNote', accelerator: 'Control+Alt+Command+K' }).ok).toBe(true);
+  });
+
+  it('fails closed without a lock gate, or when it throws', () => {
+    const noGate = createShortcutsController({
+      platform: 'darwin', fs, filePath: () => file, getGlobalShortcut: () => gs, onGlobalAction, onAppBindingsChanged,
+    });
+    expect(noGate.set({ id: 'goTodos', accelerator: 'Command+J' })).toMatchObject({ ok: false, error: 'locked' });
+    expect(noGate.reset()).toMatchObject({ ok: false, error: 'locked' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const throwing = createShortcutsController({
+      platform: 'darwin', fs, filePath: () => file, getGlobalShortcut: () => gs, onGlobalAction, onAppBindingsChanged,
+      contentAllowed: () => {
+        throw new Error('gate');
+      },
+    });
+    expect(throwing.set({ id: 'goTodos', accelerator: 'Command+J' })).toMatchObject({ ok: false, error: 'locked' });
+    expect(fs.existsSync(file)).toBe(false);
+    warn.mockRestore();
   });
 
   it('a failed save changes nothing in memory or registration', () => {

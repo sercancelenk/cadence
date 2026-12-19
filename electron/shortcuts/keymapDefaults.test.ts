@@ -11,6 +11,8 @@ const km = require('./keymapDefaults.cjs') as {
   BUILT_IN_ACCELERATORS: Record<string, string>;
   MENU_ROLE_ACCELERATORS: string[];
   RESERVED_ACCELERATORS: string[];
+  RESERVED_ACCELERATORS_BY_PLATFORM: Record<string, string[]>;
+  reservedAcceleratorsFor: (p: string) => string[];
   parseAccelerator: (a: unknown, p: string) => { ok: boolean; normalized?: string; error?: string };
   normalizeAccelerator: (a: string, p: string) => string | null;
   validateAccelerator: (a: unknown, scope: 'global' | 'app', p: string) => Check;
@@ -85,7 +87,7 @@ describe('parseAccelerator', () => {
   });
 
   it('accepts listed punctuation and named keys', () => {
-    for (const a of ['Command+,', 'Command+/', 'Command+Plus', 'Command+Space', 'Command+F12', 'Command+Up']) {
+    for (const a of ['Command+,', 'Command+/', 'Command+Plus', 'Command+Space', 'Command+F12', 'Command+Up', "Command+'"]) {
       expect(km.parseAccelerator(a, 'darwin').ok, a).toBe(true);
     }
   });
@@ -101,6 +103,17 @@ describe('validateAccelerator', () => {
     expect(km.validateAccelerator('Control+Alt+J', 'global', 'darwin').ok).toBe(true);
   });
 
+  it('a global binding needs at least two modifiers, one of them Command or Control', () => {
+    expect(km.validateAccelerator('Command+T', 'global', 'darwin')).toEqual({ ok: false, error: 'needs-two-modifiers' });
+    expect(km.validateAccelerator('Control+T', 'global', 'darwin')).toEqual({ ok: false, error: 'needs-two-modifiers' });
+    expect(km.validateAccelerator('Super+T', 'global', 'darwin')).toEqual({ ok: false, error: 'needs-two-modifiers' });
+    expect(km.validateAccelerator('Alt+Shift+T', 'global', 'darwin')).toEqual({ ok: false, error: 'needs-command-or-control' });
+    expect(km.validateAccelerator('Shift+Command+T', 'global', 'darwin').ok).toBe(true);
+    expect(km.validateAccelerator('Control+Alt+Command+N', 'global', 'darwin').ok).toBe(true);
+    // App bindings keep the one-modifier rule.
+    expect(km.validateAccelerator('Command+T', 'app', 'darwin').ok).toBe(true);
+  });
+
   it('requires a non-modifier key', () => {
     expect(km.validateAccelerator('Control+Alt+Command', 'global', 'darwin')).toEqual({ ok: false, error: 'missing-key' });
   });
@@ -108,8 +121,27 @@ describe('validateAccelerator', () => {
   it.each([
     'Command+Q', 'Command+W', 'Command+H', 'Command+M', 'Command+Tab', 'Command+Space', 'Control+Space',
     'Control+Alt+Space', 'Command+Shift+3', 'Command+Shift+4', 'Command+Shift+5', 'CommandOrControl+q',
+    'Alt+Command+H', 'Option+Cmd+h',
   ])('refuses reserved %s on macOS', (accel) => {
     expect(km.validateAccelerator(accel, 'global', 'darwin')).toEqual({ ok: false, error: 'reserved' });
+  });
+
+  it.each([
+    ['win32', ['Control+W', 'CmdOrCtrl+w', 'Control+M', 'F11', 'Control+Y']],
+    ['linux', ['Control+W', 'Control+M', 'Control+Q', 'CommandOrControl+q', 'F11']],
+  ])('refuses the reserved keys on %s', (platform, accels) => {
+    for (const accel of accels) {
+      expect(km.validateAccelerator(accel, 'app', platform), accel).toEqual({ ok: false, error: 'reserved' });
+    }
+  });
+
+  it('each platform refuses only its own reserved keys', () => {
+    expect(km.validateAccelerator('Control+Y', 'app', 'linux').ok).toBe(true);
+    expect(km.validateAccelerator('Control+Q', 'app', 'win32').ok).toBe(true);
+    expect(km.validateAccelerator('F11', 'app', 'darwin').ok).toBe(true);
+    expect(km.validateAccelerator('Control+W', 'app', 'darwin').ok).toBe(true);
+    expect(km.validateAccelerator('Control+Space', 'app', 'win32').ok).toBe(true);
+    expect(km.reservedAcceleratorsFor('freebsd')).toEqual(km.RESERVED_ACCELERATORS_BY_PLATFORM.linux);
   });
 
   it('refuses accelerators of app menu roles (copy, paste, undo…)', () => {

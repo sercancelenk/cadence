@@ -81,6 +81,7 @@ const RESERVED_ACCELERATORS = Object.freeze([
   'Command+Q',
   'Command+W',
   'Command+H',
+  'Alt+Command+H',
   'Command+M',
   'Command+Tab',
   'Command+Space',
@@ -90,6 +91,26 @@ const RESERVED_ACCELERATORS = Object.freeze([
   'Command+Shift+4',
   'Command+Shift+5',
 ]);
+
+/**
+ * Reserved keys per platform: macOS system keys, and on Windows / Linux the usual close / minimize / quit /
+ * full screen / redo keys. src/lib/keymap.ts keeps the same lists (keymapParity.test.ts).
+ */
+const RESERVED_ACCELERATORS_BY_PLATFORM = Object.freeze({
+  darwin: RESERVED_ACCELERATORS,
+  win32: Object.freeze(['Control+W', 'Control+M', 'F11', 'Control+Y']),
+  linux: Object.freeze(['Control+W', 'Control+M', 'Control+Q', 'F11']),
+});
+
+/**
+ * @param {string} platform process.platform
+ * @returns {ReadonlyArray<string>} the reserved list for it (any other platform uses Linux's)
+ */
+function reservedAcceleratorsFor(platform) {
+  if (platform === 'darwin') return RESERVED_ACCELERATORS_BY_PLATFORM.darwin;
+  if (platform === 'win32') return RESERVED_ACCELERATORS_BY_PLATFORM.win32;
+  return RESERVED_ACCELERATORS_BY_PLATFORM.linux;
+}
 
 const MAX_ACCELERATOR_LENGTH = 64;
 
@@ -115,7 +136,8 @@ const NAMED_KEYS = Object.freeze([
 ]);
 const KEY_ALIASES = Object.freeze({ esc: 'Escape', return: 'Enter' });
 // Punctuation key codes as listed in Electron's accelerator docs (the `+` key is written `Plus`).
-const PUNCTUATION_KEYS = ')!@#$%^&*(:;=<,_->.?/~`{][|\\}"';
+// `'` is added to match the renderer's recorder (src/lib/keymap.ts CODE_KEYS Quote).
+const PUNCTUATION_KEYS = ')!@#$%^&*(:;=<,_->.?/~`{][|\\}"\'';
 const MODIFIER_ORDER = ['Control', 'Alt', 'AltGr', 'Shift', 'Command', 'Super'];
 
 /**
@@ -184,7 +206,9 @@ function normalizeAccelerator(accelerator, platform) {
 /**
  * Rules for a binding on its own (duplicates are checked by the caller against every other binding).
  * Global and app bindings must use Command or Control: a bare key or an Option-only combination would
- * swallow typing (app) or every app's keys (global). App bindings may also be a bare F1–F24.
+ * swallow typing (app) or every app's keys (global). App bindings may also be a bare F1–F24. A global
+ * binding needs at least two modifiers (one of them Command or Control): ⌘T alone would take that key from
+ * every other app. The platform's reserved keys and the menu roles' keys are refused.
  * @param {unknown} accelerator
  * @param {MainScope} scope
  * @param {string} platform
@@ -198,10 +222,11 @@ function validateAccelerator(accelerator, scope, platform) {
   if (!hasCommandOrControl && !(scope === 'app' && isFunctionKey)) {
     return { ok: false, error: 'needs-command-or-control' };
   }
-  const reserved = RESERVED_ACCELERATORS.map((a) => normalizeAccelerator(a, 'darwin'));
-  if (platform === 'darwin' && reserved.includes(parsed.normalized)) return { ok: false, error: 'reserved' };
+  const reserved = reservedAcceleratorsFor(platform).map((a) => normalizeAccelerator(a, platform));
+  if (reserved.includes(parsed.normalized)) return { ok: false, error: 'reserved' };
   const takenByMenu = MENU_ROLE_ACCELERATORS.map((a) => normalizeAccelerator(a, platform));
   if (takenByMenu.includes(parsed.normalized)) return { ok: false, error: 'reserved' };
+  if (scope === 'global' && parsed.modifiers.length < 2) return { ok: false, error: 'needs-two-modifiers' };
   return { ok: true, normalized: parsed.normalized };
 }
 
@@ -217,6 +242,8 @@ module.exports = {
   BUILT_IN_ACCELERATORS,
   MENU_ROLE_ACCELERATORS,
   RESERVED_ACCELERATORS,
+  RESERVED_ACCELERATORS_BY_PLATFORM,
+  reservedAcceleratorsFor,
   MAX_ACCELERATOR_LENGTH,
   parseAccelerator,
   normalizeAccelerator,

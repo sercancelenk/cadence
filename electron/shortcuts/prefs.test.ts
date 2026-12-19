@@ -108,3 +108,31 @@ describe('saveShortcutPrefs', () => {
     expect(prefs.loadShortcutPrefs(fs, file).overrides).toEqual(o);
   });
 });
+
+describe('unsafe override ids', () => {
+  const POLLUTING = '{"version":1,"overrides":{"__proto__":{"accelerator":"Command+P","polluted":true},"constructor":{"accelerator":"Command+J"},"prototype":{"enabled":false},"quickNote":{"accelerator":"Control+Alt+Command+J"},"futureId":{"accelerator":"Command+9"}}}';
+
+  it('load skips __proto__, constructor and prototype and never touches a prototype', () => {
+    fs.writeFileSync(file, POLLUTING);
+    const { overrides } = prefs.loadShortcutPrefs(fs, file);
+    expect(Object.getPrototypeOf(overrides)).toBeNull();
+    expect(Object.keys(overrides).sort()).toEqual(['futureId', 'quickNote']);
+    expect(Object.prototype.hasOwnProperty.call(overrides, '__proto__')).toBe(false);
+    expect((overrides as Record<string, unknown>).polluted).toBeUndefined();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(({} as Record<string, unknown>).accelerator).toBeUndefined();
+  });
+
+  it('save drops the unsafe ids, keeps the rest, and sets no prototype', () => {
+    fs.writeFileSync(file, POLLUTING);
+    const { raw, overrides } = prefs.loadShortcutPrefs(fs, file);
+    const r = prefs.saveShortcutPrefs(fs, file, raw, { ...overrides, newTask: { enabled: false } }, [...KNOWN, '__proto__']);
+    expect(r.ok).toBe(true);
+    const disk = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(Object.keys(disk.overrides).sort()).toEqual(['futureId', 'newTask', 'quickNote']);
+    expect(disk.overrides.futureId).toEqual({ accelerator: 'Command+9' });
+    expect(disk.overrides.quickNote).toEqual({ accelerator: 'Control+Alt+Command+J' });
+    if (r.ok) expect(Object.getPrototypeOf(r.raw.overrides)).toBeNull();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});

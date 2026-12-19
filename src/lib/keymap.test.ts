@@ -10,6 +10,7 @@ import {
   globalKeymapDefaults,
   heldModifiersDisplay,
   parseAccelerator,
+  reservedAcceleratorsFor,
   validateCustomAccelerator,
   type EffectiveBinding,
   type KeyLike,
@@ -50,7 +51,7 @@ describe('KEYMAP table', () => {
   it('every customizable default passes its own validation, on macOS and elsewhere', () => {
     for (const e of KEYMAP.filter((x) => x.customizable)) {
       for (const platform of ['darwin', 'win32', 'linux']) {
-        expect(validateCustomAccelerator(e.defaultAccelerator ?? '', platform), `${e.id} ${platform}`).toEqual({ ok: true });
+        expect(validateCustomAccelerator(e.defaultAccelerator ?? '', platform, e.scope), `${e.id} ${platform}`).toEqual({ ok: true });
       }
     }
   });
@@ -126,8 +127,8 @@ describe('validateCustomAccelerator', () => {
       expect(validateCustomAccelerator(r, 'darwin'), r).toMatchObject({ ok: false, problem: 'reserved' });
     }
     expect(validateCustomAccelerator('Command+Shift+6', 'darwin')).toEqual({ ok: true });
-    // Main refuses them on macOS only.
-    expect(validateCustomAccelerator('Control+Space', 'win32')).toEqual({ ok: true });
+    // The macOS list applies on macOS only (Windows and Linux have their own lists).
+    expect(validateCustomAccelerator('Control+Space', 'win32', 'app')).toEqual({ ok: true });
   });
 
   it('lets an app shortcut (not a background one) be a bare function key', () => {
@@ -208,5 +209,53 @@ describe('user guide', () => {
   it('no longer claims ⌘K inserts a link in the editor', () => {
     expect(section).not.toMatch(/⌘K \(in editor\)/);
     expect(section).not.toMatch(/Insert link/);
+  });
+});
+
+describe('background shortcuts need two modifiers (same rule as main)', () => {
+  it('refuses one modifier for a global, accepts two with ⌘ or ⌃, keeps one for app shortcuts', () => {
+    expect(validateCustomAccelerator('Command+T', 'darwin', 'global')).toMatchObject({ ok: false, problem: 'needs-two-modifiers' });
+    expect(validateCustomAccelerator('Control+T', 'darwin')).toMatchObject({ ok: false, problem: 'needs-two-modifiers' });
+    expect(validateCustomAccelerator('Alt+Shift+T', 'darwin', 'global')).toMatchObject({ problem: 'needs-command-or-control' });
+    expect(validateCustomAccelerator('Shift+Command+T', 'darwin', 'global')).toEqual({ ok: true });
+    expect(validateCustomAccelerator('Control+Alt+Command+N', 'darwin', 'global')).toEqual({ ok: true });
+    expect(validateCustomAccelerator('Command+T', 'darwin', 'app')).toEqual({ ok: true });
+    const r = checkCustomAccelerator('newTask', 'Command+T', defaults, 'darwin');
+    expect(r).toMatchObject({ ok: false, problem: 'needs-two-modifiers' });
+    if (!r.ok) expect(r.message).toMatch(/two modifier keys/);
+  });
+});
+
+describe('reserved keys per platform (same lists as main)', () => {
+  it('refuses ⌥⌘H on macOS', () => {
+    expect(validateCustomAccelerator('Alt+Command+H', 'darwin', 'app')).toMatchObject({ problem: 'reserved' });
+    expect(validateCustomAccelerator('Option+Cmd+H', 'darwin')).toMatchObject({ problem: 'reserved' });
+  });
+
+  it.each([
+    ['win32', ['Control+W', 'CmdOrCtrl+W', 'Control+M', 'F11', 'Control+Y']],
+    ['linux', ['Control+W', 'Control+M', 'Control+Q', 'F11']],
+  ])('refuses the reserved keys on %s', (platform, accels) => {
+    for (const a of accels) {
+      expect(validateCustomAccelerator(a, platform, 'app'), a).toMatchObject({ ok: false, problem: 'reserved' });
+    }
+  });
+
+  it('each platform refuses only its own', () => {
+    expect(validateCustomAccelerator('Control+Y', 'linux', 'app')).toEqual({ ok: true });
+    expect(validateCustomAccelerator('Control+Q', 'win32', 'app')).toEqual({ ok: true });
+    expect(validateCustomAccelerator('F11', 'darwin', 'app')).toEqual({ ok: true });
+    expect(reservedAcceleratorsFor('freebsd')).toEqual(reservedAcceleratorsFor('linux'));
+  });
+});
+
+describe("the ' key (Quote)", () => {
+  it('records and validates like main', () => {
+    const accel = acceleratorFromKeyEvent(
+      { key: "'", code: 'Quote', metaKey: true, ctrlKey: true, altKey: false, shiftKey: false },
+      'darwin',
+    );
+    expect(accel).toBe("Control+Command+'");
+    expect(validateCustomAccelerator(accel!, 'darwin', 'global')).toEqual({ ok: true });
   });
 });

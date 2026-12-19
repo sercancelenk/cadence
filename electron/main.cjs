@@ -473,6 +473,8 @@ function isMainWindowSender(sender) {
 /** In "menu bar only" mode the Dock icon comes back first; the window is shown once it is there. */
 function showMainWindow() {
   revealDockThen(() => {
+    // The Open/hide shortcut may have hidden the app (app.hide()); unhide it before showing a window.
+    if (process.platform === 'darwin' && typeof app.show === 'function') app.show();
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
@@ -594,7 +596,11 @@ function handleGlobalShortcut(id) {
     openQuickCapture: (kind) => handleTrayAction(kind === 'task' ? TRAY_ACTIONS.NEW_TASK : TRAY_ACTIONS.QUICK_NOTE),
     showMainWindow,
     hideMainWindow: () => {
-      if (mainWindow && !mainWindow.isDestroyed()) hideWindowToBackground(mainWindow);
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      const main = mainWindow;
+      hideWindowToBackground(main, () =>
+        BrowserWindow.getAllWindows().some((w) => w !== main && !w.isDestroyed() && w.isVisible()),
+      );
     },
     isMainWindowFrontmost,
     openPath: (routePath) => openPathInMainWindow(routePath),
@@ -629,6 +635,8 @@ const shortcuts = createShortcutsController({
   getGlobalShortcut: () => globalShortcut,
   onGlobalAction: handleGlobalShortcut,
   onAppBindingsChanged: () => buildMenu(),
+  // shortcuts:set / shortcuts:reset change settings only while the app is signed in and unlocked.
+  contentAllowed: () => lockGate.contentAllowed(),
 });
 
 /** Same quit path the Linux tray always used: before-quit still asks the renderer to flush. */
@@ -649,6 +657,8 @@ function deliverDeepLinkPath(path) {
     revealDockThen(() => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       try {
+        // Unhide the app if the Open/hide shortcut hid it (app.hide()).
+        if (process.platform === 'darwin' && typeof app.show === 'function') app.show();
         if (mainWindow.isMinimized()) mainWindow.restore();
         mainWindow.show();
         mainWindow.focus();

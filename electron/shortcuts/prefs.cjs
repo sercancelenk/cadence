@@ -11,7 +11,8 @@ const path = require('path');
  *
  * Expand-only and tolerant: a missing, unreadable or malformed file reads as "no overrides" and is never
  * deleted or rewritten by a read. A save keeps every top-level key and every override entry this build does
- * not know (ids from a newer build, extra fields inside an entry). tmp + rename, so a crash mid-write leaves
+ * not know (ids from a newer build, extra fields inside an entry), except the unsafe ids `__proto__`,
+ * `constructor` and `prototype`, which are never read or written. tmp + rename, so a crash mid-write leaves
  * the old file whole.
  */
 
@@ -22,6 +23,17 @@ const SHORTCUTS_FILE_VERSION = 1;
  * @typedef {{ accelerator?: string; enabled?: boolean }} ShortcutOverride
  * @typedef {Record<string, ShortcutOverride>} ShortcutOverrides
  */
+
+/**
+ * Keys never used as an override id. A file could hold them (JSON.parse makes `"__proto__"` an own key);
+ * assigning one to a plain object would change its prototype. They are skipped on read and not written back.
+ */
+const UNSAFE_KEYS = Object.freeze(['__proto__', 'constructor', 'prototype']);
+
+/** @param {string} key */
+function isUnsafeKey(key) {
+  return UNSAFE_KEYS.includes(key);
+}
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 function isPlainObject(v) {
@@ -59,9 +71,10 @@ function loadShortcutPrefs(fsImpl, filePath) {
     raw = {};
   }
   /** @type {ShortcutOverrides} */
-  const overrides = {};
+  const overrides = Object.create(null);
   if (isPlainObject(raw.overrides)) {
     for (const [id, value] of Object.entries(raw.overrides)) {
+      if (isUnsafeKey(id)) continue;
       const o = readOverride(value);
       if (o) overrides[id] = o;
     }
@@ -83,11 +96,13 @@ function loadShortcutPrefs(fsImpl, filePath) {
 function saveShortcutPrefs(fsImpl, filePath, raw, overrides, knownIds) {
   const rawOverrides = isPlainObject(raw.overrides) ? raw.overrides : {};
   /** @type {Record<string, unknown>} */
-  const nextOverrides = {};
+  const nextOverrides = Object.create(null);
   for (const [id, value] of Object.entries(rawOverrides)) {
+    if (isUnsafeKey(id)) continue;
     if (!knownIds.includes(id)) nextOverrides[id] = value;
   }
   for (const id of knownIds) {
+    if (isUnsafeKey(id)) continue;
     const prev = isPlainObject(rawOverrides[id]) ? { ...rawOverrides[id] } : {};
     delete prev.accelerator;
     delete prev.enabled;
@@ -114,4 +129,4 @@ function saveShortcutPrefs(fsImpl, filePath, raw, overrides, knownIds) {
   }
 }
 
-module.exports = { SHORTCUTS_FILENAME, SHORTCUTS_FILE_VERSION, loadShortcutPrefs, saveShortcutPrefs };
+module.exports = { UNSAFE_KEYS, SHORTCUTS_FILENAME, SHORTCUTS_FILE_VERSION, loadShortcutPrefs, saveShortcutPrefs };

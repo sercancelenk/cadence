@@ -228,6 +228,7 @@ export const RESERVED_ACCELERATORS: readonly string[] = [
   'Command+Q',
   'Command+W',
   'Command+H',
+  'Alt+Command+H',
   'Command+M',
   'Command+Tab',
   'Command+Space',
@@ -238,10 +239,29 @@ export const RESERVED_ACCELERATORS: readonly string[] = [
   'Command+Shift+5',
 ];
 
+/**
+ * Reserved keys per platform, the same lists main uses (electron/shortcuts/keymapDefaults.cjs
+ * RESERVED_ACCELERATORS_BY_PLATFORM): macOS system keys; on Windows and Linux close, minimize, quit, full
+ * screen and redo.
+ */
+export const RESERVED_ACCELERATORS_BY_PLATFORM: Readonly<Record<'darwin' | 'win32' | 'linux', readonly string[]>> = {
+  darwin: RESERVED_ACCELERATORS,
+  win32: ['Control+W', 'Control+M', 'F11', 'Control+Y'],
+  linux: ['Control+W', 'Control+M', 'Control+Q', 'F11'],
+};
+
+/** The reserved list for a platform; any platform other than macOS and Windows uses Linux's, as main does. */
+export function reservedAcceleratorsFor(platform: string): readonly string[] {
+  if (platform === 'darwin') return RESERVED_ACCELERATORS_BY_PLATFORM.darwin;
+  if (platform === 'win32') return RESERVED_ACCELERATORS_BY_PLATFORM.win32;
+  return RESERVED_ACCELERATORS_BY_PLATFORM.linux;
+}
+
 export type AcceleratorProblem =
   | 'empty'
   | 'no-key'
   | 'needs-command-or-control'
+  | 'needs-two-modifiers'
   | 'reserved'
   | 'duplicate';
 
@@ -252,8 +272,9 @@ export type AcceleratorCheck =
 /**
  * Checks a custom binding, by the same rules main applies (electron/shortcuts/keymapDefaults.cjs):
  * a key that is not a modifier, and ⌘ or ⌃ (Ctrl), except that an app shortcut may be a bare function
- * key (F1–F24). An app menu accelerator without ⌘/⌃ would otherwise swallow ordinary typing. On macOS
- * the reserved system keys are refused.
+ * key (F1–F24). An app menu accelerator without ⌘/⌃ would otherwise swallow ordinary typing. The
+ * platform's reserved keys are refused. A background (global) shortcut needs at least two modifiers,
+ * one of them ⌘ or ⌃, so it does not take a plain ⌘T from every other app.
  */
 export function validateCustomAccelerator(
   accel: string,
@@ -272,9 +293,17 @@ export function validateCustomAccelerator(
     };
   }
   const canonical = canonicalAccelerator(accel, platform);
-  // The reserved keys are macOS system keys; main refuses them on macOS only, and so does this.
-  if (isMac(platform) && RESERVED_ACCELERATORS.some((r) => canonicalAccelerator(r, platform) === canonical)) {
+  if (reservedAcceleratorsFor(platform).some((r) => canonicalAccelerator(r, platform) === canonical)) {
     return { ok: false, problem: 'reserved', message: 'This shortcut is reserved by the system.' };
+  }
+  if (scope === 'global' && modifiers.length < 2) {
+    return {
+      ok: false,
+      problem: 'needs-two-modifiers',
+      message: isMac(platform)
+        ? 'Use at least two modifier keys, one of them ⌘ or ⌃ (for example ⌃⌥⌘N).'
+        : 'Use at least two modifier keys, one of them Ctrl (for example Ctrl+Alt+N).',
+    };
   }
   return { ok: true };
 }

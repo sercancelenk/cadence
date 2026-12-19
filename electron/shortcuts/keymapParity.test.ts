@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { KEYMAP } from '../../src/lib/keymap';
+import { KEYMAP, RESERVED_ACCELERATORS_BY_PLATFORM } from '../../src/lib/keymap';
 
 /** Main's copy (electron/shortcuts/keymapDefaults.cjs) must equal the renderer's table (src/lib/keymap.ts). */
 
@@ -9,6 +9,7 @@ type Entry = { id: string; scope: string; defaultAccelerator: string; defaultEna
 const km = require('./keymapDefaults.cjs') as {
   CUSTOMIZABLE_SHORTCUTS: Entry[];
   BUILT_IN_ACCELERATORS: Record<string, string>;
+  RESERVED_ACCELERATORS_BY_PLATFORM: Record<string, string[]>;
 };
 
 const pick = (e: Entry) => ({ id: e.id, scope: e.scope, defaultAccelerator: e.defaultAccelerator, defaultEnabled: e.defaultEnabled });
@@ -35,5 +36,12 @@ describe('main keymap defaults equal the renderer table', () => {
     expect(Object.keys(km.BUILT_IN_ACCELERATORS).sort()).toEqual(
       KEYMAP.filter((e) => !e.customizable && e.defaultAccelerator).map((e) => e.id).sort(),
     );
+  });
+
+  it('reserved keys per platform are the same lists', () => {
+    expect(Object.keys(km.RESERVED_ACCELERATORS_BY_PLATFORM).sort()).toEqual(Object.keys(RESERVED_ACCELERATORS_BY_PLATFORM).sort());
+    for (const [platform, list] of Object.entries(RESERVED_ACCELERATORS_BY_PLATFORM)) {
+      expect([...km.RESERVED_ACCELERATORS_BY_PLATFORM[platform]!], platform).toEqual([...list]);
+    }
   });
 });

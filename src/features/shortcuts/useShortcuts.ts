@@ -26,6 +26,8 @@ const SAVE_FAILED = 'Could not save this shortcut.';
 /** Main's `shortcuts:set` error codes (electron/shortcuts/), in words. */
 const MAIN_ERRORS: Record<string, string> = {
   'needs-command-or-control': 'Use ⌘ or ⌃ in the shortcut.',
+  'needs-two-modifiers': 'Use at least two modifier keys, one of them ⌘ or ⌃ (for example ⌃⌥⌘N).',
+  locked: 'Unlock Cadence to change shortcuts.',
   reserved: 'This shortcut is reserved by the system or a Cadence menu.',
   duplicate: 'Another Cadence shortcut already uses these keys.',
   'invalid-accelerator': 'Cadence cannot use this key combination.',
@@ -33,7 +35,9 @@ const MAIN_ERRORS: Record<string, string> = {
 };
 
 export function shortcutErrorText(code: unknown): string {
-  return (typeof code === 'string' && MAIN_ERRORS[code]) || SAVE_FAILED;
+  // Own keys only: a code such as "__proto__" or "toString" must not read Object.prototype.
+  if (typeof code !== 'string' || !Object.prototype.hasOwnProperty.call(MAIN_ERRORS, code)) return SAVE_FAILED;
+  return MAIN_ERRORS[code] || SAVE_FAILED;
 }
 
 /**

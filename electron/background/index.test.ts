@@ -63,7 +63,7 @@ type BackgroundModule = {
   shouldStartHidden: () => boolean;
   applyInitialDock: (show: boolean) => void;
   attachWindowCloseHandler: (win: FakeWindow) => void;
-  hideWindowToBackground: (win: FakeWindow) => void;
+  hideWindowToBackground: (win: FakeWindow, isOtherWindowVisible?: () => boolean) => void;
   markQuitting: () => void;
   isQuittingNow: () => boolean;
   cancelQuitting: () => void;
@@ -79,6 +79,7 @@ type BackgroundModule = {
 
 let userDataDir: string;
 let dockVisible: boolean;
+let appHideCalls: number;
 /** When set, app.dock.show() resolves only when the test calls it. */
 let holdDockShow: (() => void) | null;
 let dockShowHeld: boolean;
@@ -95,6 +96,9 @@ function fakeElectron() {
       getAppPath: () => path.join(__dirname, '..', '..'),
       setLoginItemSettings: (s: unknown) => setLoginCalls.push(s),
       getLoginItemSettings: () => loginItem,
+      hide: () => {
+        appHideCalls += 1;
+      },
       dock: {
         hide: () => {
           dockVisible = false;
@@ -154,6 +158,7 @@ const prefsFile = () => path.join(userDataDir, 'reminder-background.json');
 beforeEach(() => {
   userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-bg-'));
   dockVisible = true;
+  appHideCalls = 0;
   dockShowHeld = false;
   holdDockShow = null;
   loginItem = { wasOpenedAtLogin: false, status: 'enabled', openAtLogin: false };
@@ -264,6 +269,38 @@ describe('background on macOS', () => {
     bg2.hideWindowToBackground(win2);
     expect(win2.visible).toBe(false);
     expect(dockVisible).toBe(true);
+  });
+
+  it('hideWindowToBackground hides the app (focus returns to the previous app) only when no other Cadence window is visible', () => {
+    for (const dockMode of ['menuBarOnly', 'dockAndMenuBar']) {
+      fs.writeFileSync(prefsFile(), JSON.stringify({ dockMode }));
+      dockVisible = true;
+      appHideCalls = 0;
+      const bg = load('darwin');
+      bg.initBackground(makeHandlers());
+      const win = new FakeWindow();
+      bg.hideWindowToBackground(win, () => false);
+      expect(win.visible, dockMode).toBe(false);
+      expect(appHideCalls, dockMode).toBe(1);
+      // The Dock rule is unchanged: only menu bar only takes the icon away.
+      expect(dockVisible, dockMode).toBe(dockMode !== 'menuBarOnly');
+
+      // Quick capture visible: the app stays active so that window keeps focus.
+      const win2 = new FakeWindow();
+      bg.hideWindowToBackground(win2, () => true);
+      expect(win2.visible).toBe(false);
+      expect(appHideCalls, dockMode).toBe(1);
+    }
+  });
+
+  it('hideWindowToBackground does not hide the app when the visibility check is missing or throws', () => {
+    const bg = load('darwin');
+    bg.initBackground(makeHandlers());
+    bg.hideWindowToBackground(new FakeWindow());
+    bg.hideWindowToBackground(new FakeWindow(), () => {
+      throw new Error('boom');
+    });
+    expect(appHideCalls).toBe(0);
   });
 
   it('menu bar only: the main window closing for good hides the Dock icon', () => {
@@ -394,6 +431,15 @@ describe('background on Linux (unchanged behaviour)', () => {
     expect(tray.popped).toEqual([]);
     expect(bg.isActive()).toBe(true);
     expect(setLoginCalls).toEqual([{ openAtLogin: false, openAsHidden: false }]);
+  });
+
+  it('hideWindowToBackground never hides the app on Linux', () => {
+    const bg = load('linux');
+    bg.initBackground(makeHandlers());
+    const win = new FakeWindow();
+    bg.hideWindowToBackground(win, () => false);
+    expect(win.visible).toBe(false);
+    expect(appHideCalls).toBe(0);
   });
 
   it('a cancelled quit brings the tray back', () => {

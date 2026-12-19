@@ -11,6 +11,8 @@
  *
  * Settings only (userData/shortcuts.json, electron/shortcuts/prefs.cjs). Nothing here reads or writes notes or
  * todos. A pressed global shortcut only calls `onGlobalAction(id)`; the caller applies the lock gate.
+ * Changing shortcuts (`set`, `reset`) also needs the lock gate (`deps.contentAllowed`): while the app is locked
+ * or signed out they are refused with 'locked'. Reading them (`getState`) stays allowed.
  */
 
 const {
@@ -39,6 +41,7 @@ const { loadShortcutPrefs, saveShortcutPrefs } = require('./prefs.cjs');
  *   getGlobalShortcut: () => GlobalShortcutApi | null | undefined;
  *   onGlobalAction: (id: string) => void;
  *   onAppBindingsChanged?: () => void;
+ *   contentAllowed: () => boolean;
  * }} ShortcutsDeps
  */
 
@@ -186,6 +189,16 @@ function createShortcutsController(deps) {
     }
   }
 
+  /** Fails closed: without a gate function, or when it throws, changes are refused. */
+  function changesAllowed() {
+    try {
+      return typeof deps.contentAllowed === 'function' && deps.contentAllowed() === true;
+    } catch (err) {
+      console.warn('[cadence] shortcuts lock check failed', err);
+      return false;
+    }
+  }
+
   /**
    * @param {import('./prefs.cjs').ShortcutOverrides} next
    * @returns {{ ok: true } | { ok: false; error: string }}
@@ -215,6 +228,7 @@ function createShortcutsController(deps) {
   function set(patch) {
     ensureLoaded();
     const fail = (error) => ({ ok: /** @type {false} */ (false), error, ...getState() });
+    if (!changesAllowed()) return fail('locked');
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return fail('invalid-request');
     const p = /** @type {Record<string, unknown>} */ (patch);
     const entry = typeof p.id === 'string' ? findEntry(p.id) : undefined;
@@ -254,9 +268,10 @@ function createShortcutsController(deps) {
     return { ...result, ...getState() };
   }
 
-  /** `shortcuts:reset`: every entry back to its default. */
+  /** `shortcuts:reset`: every entry back to its default. Refused with 'locked' while the lock gate is closed. */
   function reset() {
     ensureLoaded();
+    if (!changesAllowed()) return { ok: /** @type {false} */ (false), error: 'locked', ...getState() };
     const result = commit({});
     return { ...result, ...getState() };
   }
