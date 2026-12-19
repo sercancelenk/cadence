@@ -911,6 +911,8 @@ export function addTodoItem(
     bodyFormat?: 'markdown' | 'prosemirror';
     bodyPlainText?: string;
     sourceNoteId?: string;
+    /** Set only by desktop quick capture (dedupe marker for its retries). */
+    quickCaptureId?: string;
   } = {},
 ): AppData {
   const gid = data.todoGroups.some((g) => g.id === groupId) ? groupId : data.todoGroups[0]?.id;
@@ -954,6 +956,7 @@ export function addTodoItem(
     ...(extras.bodyFormat ? { bodyFormat: extras.bodyFormat } : {}),
     ...(extras.bodyPlainText?.trim() ? { bodyPlainText: extras.bodyPlainText.trim() } : {}),
     ...(sourceNoteId ? { sourceNoteId } : {}),
+    ...(extras.quickCaptureId ? { quickCaptureId: extras.quickCaptureId } : {}),
   };
   const withItem = { ...data, todoItems: [item, ...data.todoItems] };
   return sourceNoteId ? linkNoteTodo(withItem, sourceNoteId, item.id) : withItem;
@@ -1347,7 +1350,16 @@ export function patchNote(
   patch: Partial<
     Pick<
       Note,
-      'title' | 'body' | 'bodyFormat' | 'bodyPlainText' | 'pinned' | 'sortOrder' | 'lastOpenedAt' | 'archived' | 'groupId'
+      | 'title'
+      | 'body'
+      | 'bodyFormat'
+      | 'bodyPlainText'
+      | 'pinned'
+      | 'sortOrder'
+      | 'lastOpenedAt'
+      | 'archived'
+      | 'groupId'
+      | 'quickCaptureId'
     >
   >,
 ): AppData {

@@ -18,6 +18,12 @@ import {
 } from '../lib/richTextBody';
 import { PATH_LOGIN, PATH_NOTES, PATH_REGISTER, PATH_TODOS } from '../lib/routes';
 import { deriveStoredTitleFromPlainText } from '../features/notes/noteDisplay';
+import {
+  QUICK_ADD_LAST_LIST_KEY,
+  pickQuickAddGroupId,
+  readQuickAddLastListId,
+  todoBodyExtras,
+} from '../lib/quickAddTarget';
 import { AutoResizeTextarea } from './ui/AutoResizeTextarea';
 import {
   QUICK_ADD_MENU_EVENT,
@@ -75,16 +81,6 @@ function noteBodyHasContent(fields: RichTextBodyFields): boolean {
   } catch {
     return false;
   }
-}
-
-function todoBodyExtras(fields: RichTextBodyFields) {
-  // Image-only / table-only docs have empty plainText but must still save.
-  if (richBodyFieldsIsEmpty(fields)) return undefined;
-  return {
-    body: fields.body,
-    bodyFormat: fields.bodyFormat,
-    bodyPlainText: fields.bodyPlainText,
-  };
 }
 
 /**
@@ -211,7 +207,6 @@ type DialogProps = {
   onClose: () => void;
 };
 
-const LAST_LIST_KEY = 'cadence.quickadd.lastList';
 const NEW_LIST_TOKEN = '__new__';
 
 const selectQuickAddSlice = (d: AppData) => ({ todoGroups: d.todoGroups, hasNotesLock: !!d.notesLock });
@@ -232,15 +227,10 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
     [todoGroups],
   );
 
-  const initialGroupId = useMemo(() => {
-    try {
-      const stored = localStorage.getItem(LAST_LIST_KEY);
-      if (stored && activeGroups.some((g) => g.id === stored)) return stored;
-    } catch {
-      /* ignore */
-    }
-    return activeGroups[0]?.id ?? todoGroups[0]?.id ?? '';
-  }, [activeGroups, todoGroups]);
+  const initialGroupId = useMemo(
+    () => pickQuickAddGroupId(todoGroups, readQuickAddLastListId()),
+    [todoGroups],
+  );
 
   const [title, setTitle] = useState('');
   const [bodyFields, setBodyFields] = useState<RichTextBodyFields>(() => emptyBodyFields());
@@ -317,7 +307,7 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
       const targetGroupId = creatingList ? addTodoGroup(newListName.trim()) : groupId;
       addTodoItem(targetGroupId, trimmedTitle, todoBodyExtras(bodyFields));
       try {
-        localStorage.setItem(LAST_LIST_KEY, targetGroupId);
+        localStorage.setItem(QUICK_ADD_LAST_LIST_KEY, targetGroupId);
       } catch {
         /* ignore */
       }

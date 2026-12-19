@@ -71,14 +71,28 @@ const {
   stopReminderSync,
 } = require('./reminder/index.cjs');
 const {
-  initLinuxBackground,
+  initBackground,
+  shouldStartHidden,
+  applyInitialDock,
   attachWindowCloseHandler,
   markQuitting,
+  isQuittingNow: isBackgroundQuitting,
+  cancelQuitting: cancelBackgroundQuitting,
+  revealDockThen,
   isActive: isLinuxBackgroundActive,
   destroyTray,
   getBackgroundStatus,
   setBackgroundSettings,
-} = require('./reminder/linuxBackground.cjs');
+  getSettings: getBackgroundSettings,
+  setSettings: setBackgroundSettingsV2,
+  getPrefs: getBackgroundPrefs,
+} = require('./background/index.cjs');
+const { TRAY_ACTIONS } = require('./background/trayMenu.cjs');
+const { createFocusSummaryStore } = require('./background/focusSummary.cjs');
+const { createLockGate } = require('./lockGate.cjs');
+const { createCaptureRelay } = require('./quickCapture/relay.cjs');
+const { validateQuickCaptureResult } = require('./quickCapture/validation.cjs');
+const { createQuickCaptureController } = require('./quickCapture/window.cjs');
 const { parseCadenceDeepLink, deepLinkToRendererPath } = require('./reminder/deepLink.cjs');
 const { getBuildAppId } = require('./buildAppId.cjs');
 const { windowChromeOptions } = require('./windowChrome.cjs');
@@ -416,17 +430,162 @@ let pendingDeepLinkPath = null;
 /** @type {{ kind: string; itemId: string } | null} */
 let pendingDeepLinkParsed = null;
 
-function deliverDeepLinkPath(path) {
-  if (!path || typeof path !== 'string') return;
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    try {
+// ---------- Lock gate, menu bar, quick capture -------------------------------------
+//
+// The PIN lock lives in the renderer; `lockGate` mirrors it here so the menu bar menu and the quick capture
+// window show or accept content only while the app is signed in and unlocked (electron/lockGate.cjs).
+
+const lockGate = createLockGate({
+  readSessionUserId: () => readSessionUserId(),
+  readPinEnabled: () => fs.existsSync(authPath()),
+});
+const trayFocusSummary = createFocusSummaryStore(lockGate);
+/** Whether the signed-in account's notes are encrypted (reported by the main renderer), for a quick capture hint. */
+let quickCaptureNotesEncrypted = false;
+const captureRelay = createCaptureRelay({
+  newId: () => crypto.randomUUID(),
+  // A capture belongs to the account signed in at submit; a switch before it is sent or answered refuses it.
+  currentAccount: () => readSessionUserId(),
+  timeoutMs: 10_000,
+  send: (payload) => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return false;
+    mainWindow.webContents.send('quick-capture:create', payload);
+    return true;
+  },
+});
+lockGate.subscribe((state) => {
+  if (state.contentAllowed) return;
+  trayFocusSummary.clear();
+  quickCaptureNotesEncrypted = false;
+  captureRelay.failAll('locked');
+});
+
+function isMainWindowSender(sender) {
+  return !!mainWindow && !mainWindow.isDestroyed() && sender === mainWindow.webContents;
+}
+
+/** In "menu bar only" mode the Dock icon comes back first; the window is shown once it is there. */
+function showMainWindow() {
+  revealDockThen(() => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
       mainWindow.focus();
+    } else {
+      createWindow();
+    }
+  });
+}
+
+/** Opens a renderer route from the menu bar. A window created here picks the path up on its first load. */
+function openPathInMainWindow(routePath) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    pendingDeepLinkPath = routePath;
+    revealDockThen(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+      else flushPendingDeepLink();
+    });
+    return;
+  }
+  deliverDeepLinkPath(routePath);
+}
+
+/** Quick capture needs the main renderer (the only writer); with no window, load one without showing it. */
+function ensureMainRendererForCapture() {
+  if (!mainWindow || mainWindow.isDestroyed()) createWindow({ startHidden: true });
+}
+
+const quickCapture = createQuickCaptureController({
+  gate: lockGate,
+  relay: captureRelay,
+  ensureMainRenderer: ensureMainRendererForCapture,
+  isQuitting: () => appQuittingConfirmed || isBackgroundQuitting(),
+  getHints: () => ({ notesEncrypted: quickCaptureNotesEncrypted }),
+  // A quit held for the quick capture window's question goes on, after a save or a discard, through the
+  // normal path: `before-quit` then asks the main window to flush, exactly as for any other quit.
+  onQuitResume: () => requestQuitFromBackground(),
+  // `holdQuitForQuickCapture` already undid the quit state; again here in case anything set it since.
+  onQuitCancelled: () => cancelBackgroundQuitting(),
+});
+
+/**
+ * `before-quit`, ahead of the main window flush: the quick capture window has unsaved text, so the quit
+ * waits for the user's answer there. Until then the app is not quitting (the tray Quit marked it already),
+ * so hide-on-close and the quick capture window's own close question keep working.
+ * @returns {boolean} true when the quit was held; the caller prevents it.
+ */
+function holdQuitForQuickCapture() {
+  if (!quickCapture.holdQuit()) return false;
+  cancelBackgroundQuitting();
+  return true;
+}
+
+function getTrayMenuState() {
+  const state = lockGate.getState();
+  return {
+    signedIn: state.signedIn,
+    contentAllowed: state.contentAllowed,
+    showFocusInMenu: getBackgroundPrefs().showFocusInMenu,
+    focusItems: state.contentAllowed ? trayFocusSummary.get() : [],
+  };
+}
+
+/** The gate is checked again at click time: the menu may have been built before the app locked. */
+function handleTrayAction(action, payload) {
+  switch (action) {
+    case TRAY_ACTIONS.QUICK_NOTE:
+    case TRAY_ACTIONS.NEW_TASK:
+      if (lockGate.contentAllowed()) quickCapture.open(action === TRAY_ACTIONS.NEW_TASK ? 'task' : 'note');
+      else showMainWindow();
+      return;
+    case TRAY_ACTIONS.OPEN_FOCUS_ITEM:
+      if (lockGate.contentAllowed() && payload && typeof payload.itemId === 'string' && payload.itemId) {
+        openPathInMainWindow(`/todos?focus=${encodeURIComponent(payload.itemId)}`);
+      } else {
+        showMainWindow();
+      }
+      return;
+    case TRAY_ACTIONS.OPEN_PLANNING:
+      if (lockGate.contentAllowed()) openPathInMainWindow('/planning');
+      else showMainWindow();
+      return;
+    case TRAY_ACTIONS.OPEN_SETTINGS:
+      openPathInMainWindow('/settings');
+      return;
+    case TRAY_ACTIONS.QUIT:
+      requestQuitFromBackground();
+      return;
+    case TRAY_ACTIONS.OPEN_APP:
+    default:
+      showMainWindow();
+  }
+}
+
+/** Same quit path the Linux tray always used: before-quit still asks the renderer to flush. */
+function requestQuitFromBackground() {
+  markQuitting();
+  app.quit();
+}
+
+function deliverDeepLinkPath(path) {
+  if (!path || typeof path !== 'string') return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    // Sent now (the renderer is there either way); the window comes forward once the Dock icon is back.
+    try {
       mainWindow.webContents.send('app:deepLink', { path });
     } catch {
       /* ignore */
     }
+    revealDockThen(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      try {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      } catch {
+        /* ignore */
+      }
+    });
     return;
   }
   pendingDeepLinkPath = path;
@@ -2431,7 +2590,10 @@ function readSessionUserId() {
 }
 
 function writeSession(userId) {
-  return writeJsonSafe(sessionPath(), { userId });
+  const wrote = writeJsonSafe(sessionPath(), { userId });
+  // A session (re)started: with a PIN set the renderer shows its lock screen first, so the gate closes too.
+  lockGate.onSessionOrRendererReset();
+  return wrote;
 }
 
 function clearSession() {
@@ -2441,6 +2603,7 @@ function clearSession() {
   } catch {
     /* ignore */
   }
+  lockGate.onSignedOut();
 }
 
 function readAccounts() {
@@ -2485,7 +2648,11 @@ function openExternalSafe(url) {
   return true;
 }
 
-function createWindow() {
+/**
+ * @param {{ startHidden?: boolean }} [options] startHidden: load the renderer without showing the window
+ *   (launch at login into the menu bar, or a quick capture that needs the renderer while the window is closed).
+ */
+function createWindow(options = {}) {
   // In packaged builds electron-builder bakes the platform-specific icon
   // (`.icns` / `.ico`) into the bundle, so the OS uses it everywhere
   // automatically. In dev mode there's no bundle — Electron would fall
@@ -2517,11 +2684,35 @@ function createWindow() {
 
   // Show only when the renderer has painted to avoid white flashes.
   mainWindow.once('ready-to-show', () => {
+    if (options.startHidden) return;
     mainWindow.show();
   });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    captureRelay.setReady(false);
+    captureRelay.failAll('unavailable');
+    lockGate.onSessionOrRendererReset();
+  });
+
+  // A new document (first load, reload) starts on the renderer's lock screen when a PIN is set; it must
+  // also say again that it listens for quick capture.
+  mainWindow.webContents.on('did-navigate', () => {
+    captureRelay.setReady(false);
+    // The old document may have created what it was sent before it went away: never resend, never claim.
+    captureRelay.failSent();
+    lockGate.onSessionOrRendererReset();
+  });
+
+  // A page's beforeunload (an unsaved Profile or sketch draft) kept the window open while quitting. Electron
+  // then cancels the quit (app.quit docs). Not calling preventDefault keeps the page and its draft. Undo our
+  // own quit state too, or the app would stay running with no window, no menu bar icon and (in "menu bar
+  // only") no Dock icon, and every later Quit would be ignored by `before-quit`.
+  mainWindow.webContents.on('will-prevent-unload', () => {
+    if (!appQuittingConfirmed && !isBackgroundQuitting()) return; // a reload: Electron keeps the page
+    console.warn(LOG_TAG, 'quit cancelled: the page has unsaved changes');
+    cancelAppQuit();
+    showMainWindow();
   });
 
   // Native fullscreen hides the traffic lights, so the renderer drops the space it reserves for them.
@@ -2915,6 +3106,13 @@ function getAutoUpdater() {
   }
 }
 
+function startPeriodicUpdateCheck() {
+  if (updateCheckTimer) clearInterval(updateCheckTimer);
+  updateCheckTimer = setInterval(() => {
+    runUpdateCheck('periodic').catch(() => { /* logged inside */ });
+  }, PERIODIC_CHECK_INTERVAL_MS);
+}
+
 function setupAutoUpdater() {
   const u = getAutoUpdater();
   if (!u) return;
@@ -2931,10 +3129,7 @@ function setupAutoUpdater() {
   //    workday with a single morning + afternoon poll. Slack uses 24 h,
   //    Spotify ~4 h; 6 h sits in the middle and respects long-running
   //    macOS sessions where people never quit.
-  if (updateCheckTimer) clearInterval(updateCheckTimer);
-  updateCheckTimer = setInterval(() => {
-    runUpdateCheck('periodic').catch(() => { /* logged inside */ });
-  }, PERIODIC_CHECK_INTERVAL_MS);
+  startPeriodicUpdateCheck();
 
   // 3) Focus-based "came back from sleep / background" check. We use the
   //    raised gap (`FOCUS_CHECK_MIN_GAP_MS`, 2 h) instead of the default
@@ -2951,6 +3146,8 @@ let appQuittingConfirmed = false;
 let workspaceImportLockUid = null;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let pendingQuitFlushTimeout = null;
+/** Set when finishAppQuit stopped reminder sync, so a cancelled quit can start it again. */
+let reminderSyncStopped = false;
 
 function finishAppQuit() {
   if (appQuittingConfirmed) return;
@@ -2966,10 +3163,50 @@ function finishAppQuit() {
   markQuitting();
   destroyTray();
   stopReminderSync();
+  reminderSyncStopped = true;
   // Anything the worker had staged is a tmp file nobody will ever commit; the
   // renderer's synchronous flush has already written the authoritative bytes.
   persistBridge?.dispose();
   app.quit();
+}
+
+function startReminderSync() {
+  initReminderSync({
+    readUserData,
+    writeUserData: (uid, payload) => commitUserData(uid, payload),
+    getSessionUserId: readSessionUserId,
+    notifyRenderer: (payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try {
+          mainWindow.webContents.send('reminder:event', payload);
+        } catch {
+          /* ignore */
+        }
+      }
+    },
+    emitDeepLink: deliverDeepLink,
+  });
+}
+
+/** Undo `finishAppQuit` / `markQuitting` after a cancelled quit, so the app keeps working in the background. */
+function cancelAppQuit() {
+  appQuittingConfirmed = false;
+  if (pendingQuitFlushTimeout) {
+    clearTimeout(pendingQuitFlushTimeout);
+    pendingQuitFlushTimeout = null;
+  }
+  const tornDown = reminderSyncStopped;
+  // A later save spawns a new bridge. Dispose first: when the quit came from an update install,
+  // finishAppQuit never ran and the bridge is still live.
+  persistBridge?.dispose();
+  persistBridge = null;
+  cancelBackgroundQuitting();
+  // finishAppQuit stopped reminders and update checks; the app keeps running, so start them again.
+  if (tornDown) {
+    reminderSyncStopped = false;
+    startReminderSync();
+    if (updaterInstance) startPeriodicUpdateCheck();
+  }
 }
 
 function requestRendererFlushBeforeQuit() {
@@ -2993,6 +3230,11 @@ ipcMain.on('app:flush-done', () => {
 
 app.on('before-quit', (event) => {
   if (appQuittingConfirmed) return;
+  // Before the flush (it needs the main renderer alive to save the capture), and never once it started.
+  if (!pendingQuitFlushTimeout && holdQuitForQuickCapture()) {
+    event.preventDefault();
+    return;
+  }
   if (mainWindow && !mainWindow.isDestroyed()) {
     event.preventDefault();
     requestRendererFlushBeforeQuit();
@@ -4729,6 +4971,15 @@ ipcMain.handle('app:installUpdate', () => {
   if (blocked) return blocked;
   const u = getAutoUpdater();
   if (!u) return { ok: false, error: 'updater unavailable' };
+  // quitAndInstall closes every window before `before-quit` (Electron autoUpdater docs), so the quick
+  // capture window could not ask first and its text would be lost. Ask the user to finish it instead.
+  if (quickCapture.hasUnsavedText()) {
+    quickCapture.bringToFront();
+    return {
+      ok: false,
+      error: 'The quick capture window has text that is not saved. Save or discard it, then install the update.',
+    };
+  }
   // Defer so this IPC can return its result before the app quits.
   setImmediate(() => {
     try {
@@ -5037,7 +5288,9 @@ ipcMain.handle('policy:get', () => getCachedPolicy());
 // ---------- IPC: auth (PIN) ---------------------------------------------------
 
 ipcMain.handle('auth:status', () => {
-  return { enabled: fs.existsSync(authPath()) };
+  const enabled = fs.existsSync(authPath());
+  lockGate.onAuthStatus(enabled);
+  return { enabled };
 });
 
 ipcMain.handle('auth:setPin', (_evt, { pin, currentPin } = {}) => {
@@ -5099,12 +5352,17 @@ ipcMain.handle('auth:setPin', (_evt, { pin, currentPin } = {}) => {
     try { fs.unlinkSync(authPath()); } catch (_e) { void _e; }
     return { ok: false, error: 'PIN could not be saved reliably on this device. Please try again.' };
   }
+  lockGate.onPinSet();
   return { ok: true };
 });
 
 ipcMain.handle('auth:verify', (_evt, { pin } = {}) => {
   const d = readAuth();
-  if (!d || typeof d.salt !== 'string' || typeof d.hash !== 'string') return { ok: true };
+  if (!d || typeof d.salt !== 'string' || typeof d.hash !== 'string') {
+    // No usable PIN record: the renderer opens. A PIN file that exists but cannot be read stays locked here.
+    if (!fs.existsSync(authPath())) lockGate.onPinRemoved();
+    return { ok: true };
+  }
   const gate = checkAuthThrottle('pin');
   if (!gate.allowed) {
     return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
@@ -5128,6 +5386,7 @@ ipcMain.handle('auth:verify', (_evt, { pin } = {}) => {
       return { ok: false };
     }
     clearAuthFailures('pin');
+    lockGate.onPinVerified();
     return { ok: true };
   } catch (err) {
     console.error('[cadence] auth:verify threw', err);
@@ -5137,7 +5396,10 @@ ipcMain.handle('auth:verify', (_evt, { pin } = {}) => {
 
 ipcMain.handle('auth:clear', (_evt, { pin } = {}) => {
   const d = readAuth();
-  if (!d) return { ok: true };
+  if (!d) {
+    if (!fs.existsSync(authPath())) lockGate.onPinRemoved();
+    return { ok: true };
+  }
   // Same budget as unlocking: removal must not be a way around the PIN lockout.
   const gate = checkAuthThrottle('pin');
   if (!gate.allowed) {
@@ -5154,6 +5416,7 @@ ipcMain.handle('auth:clear', (_evt, { pin } = {}) => {
     }
     clearAuthFailures('pin');
     fs.unlinkSync(authPath());
+    lockGate.onPinRemoved();
     return { ok: true };
   } catch (e) {
     return { ok: false, error: String(e) };
@@ -5212,10 +5475,49 @@ ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
         return { ok: false, error: `Could not remove PIN file: ${String(err)}` };
       }
     }
+    lockGate.onPinRemoved();
     return { ok: true };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
+});
+
+// Renderer → main: its lock screen is up (boot included). Trusted to lower the gate only.
+ipcMain.on('auth:reportLocked', () => {
+  lockGate.reportLocked();
+});
+
+// ---------- IPC: background, menu bar, quick capture --------------------------
+
+// Today's focus for the menu bar menu: memory only, validated, dropped while locked or signed out.
+ipcMain.on('tray:focusSummary', (event, items) => {
+  if (!isMainWindowSender(event.sender)) return;
+  trayFocusSummary.set(items);
+});
+
+// The main renderer says whether it listens for `quick-capture:create` (sent by its preload on subscribe).
+ipcMain.on('quick-capture:listening', (event, listening) => {
+  if (!isMainWindowSender(event.sender)) return;
+  captureRelay.setReady(listening === true);
+});
+
+ipcMain.on('quick-capture:notesEncrypted', (event, encrypted) => {
+  if (!isMainWindowSender(event.sender)) return;
+  quickCaptureNotesEncrypted = lockGate.contentAllowed() && encrypted === true;
+});
+
+ipcMain.on('quick-capture:result', (event, result) => {
+  if (!isMainWindowSender(event.sender)) return;
+  const checked = validateQuickCaptureResult(result);
+  if (checked) captureRelay.handleResult(checked);
+});
+
+quickCapture.registerIpc(ipcMain);
+
+ipcMain.handle('background:get', () => getBackgroundSettings());
+ipcMain.handle('background:set', (event, partial) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', ...getBackgroundSettings() };
+  return setBackgroundSettingsV2(partial || {});
 });
 
 // ---------- IPC: accounts ------------------------------------------------------
@@ -6342,39 +6644,21 @@ app.whenReady().then(() => {
     }
   });
 
-  createWindow();
+  lockGate.boot();
+  // Before the window: on macOS a launch at login with the menu bar icon starts with the window hidden.
+  initBackground({
+    showMainWindow,
+    requestQuit: requestQuitFromBackground,
+    onTrayAction: handleTrayAction,
+    getMenuState: getTrayMenuState,
+    isMainWindowVisible: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible(),
+  });
+  const startHidden = shouldStartHidden();
+  applyInitialDock(!startHidden);
+  createWindow({ startHidden });
   const launchUrl = process.argv.find((arg) => typeof arg === 'string' && arg.startsWith('cadence://'));
   if (launchUrl) deliverDeepLink(launchUrl);
-  initLinuxBackground({
-    showMainWindow: () => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.show();
-        mainWindow.focus();
-      } else {
-        createWindow();
-      }
-    },
-    requestQuit: () => {
-      markQuitting();
-      app.quit();
-    },
-  });
-  initReminderSync({
-    readUserData,
-    writeUserData: (uid, payload) => commitUserData(uid, payload),
-    getSessionUserId: readSessionUserId,
-    notifyRenderer: (payload) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        try {
-          mainWindow.webContents.send('reminder:event', payload);
-        } catch {
-          /* ignore */
-        }
-      }
-    },
-    emitDeepLink: deliverDeepLink,
-  });
+  startReminderSync();
   setupAutoUpdater();
 
   // Take a "known good at launch" snapshot of every per-user data file we can
@@ -6396,8 +6680,13 @@ app.whenReady().then(() => {
 
   sweepOrphanStagedWrites();
 
+  // Dock click / relaunch. A window hidden by close-to-menu-bar comes back; with no window, one is created.
+  // When a window is already visible (the main one, or the quick capture window) nothing changes.
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    // Dock click: bring the main window back even when only the quick capture
+    // window is visible (hasVisibleWindows would be true then).
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()) return;
+    showMainWindow();
   });
 });
 

@@ -73,6 +73,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  // Main keeps its own lock gate for content it shows outside this window (menu bar focus rows,
+  // quick capture). The renderer may only lower it: main opens the gate itself after a verified
+  // unlock, so 'open' is never reported from here.
+  useEffect(() => {
+    if (phase === 'locked') window.cadence?.reportLocked?.();
+  }, [phase]);
+
   const unlockWithPin = useCallback(async (pin: string) => {
     const r = await window.cadence?.authVerify?.({ pin });
     if (r?.ok) {

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    />
+    <title>Quick capture</title>
+    <link rel="stylesheet" href="quickCapture.css" />
+  </head>
+  <body>
+    <form id="capture" class="capture" autocomplete="off">
+      <div class="capture__modes" role="radiogroup" aria-label="Save as">
+        <button type="button" class="capture__mode" data-mode="note" role="radio" aria-checked="true">Note</button>
+        <button type="button" class="capture__mode" data-mode="task" role="radio" aria-checked="false">Task</button>
+      </div>
+      <label class="capture__label" for="text">Quick capture text</label>
+      <textarea id="text" class="capture__text" maxlength="20000" placeholder="Write a note…" autofocus></textarea>
+      <p id="notice" class="capture__notice" hidden>
+        Notes are encrypted. This note will be added unlocked; you can lock it from the Notes page.
+      </p>
+      <div id="discard" class="capture__confirm" role="alertdialog" aria-labelledby="discard-text" hidden>
+        <p id="discard-text" class="capture__confirm-text">Discard this note?</p>
+        <button type="button" id="discard-keep" class="capture__button">Keep</button>
+        <button type="button" id="discard-yes" class="capture__button capture__button--danger">Discard</button>
+      </div>
+      <div id="quit" class="capture__confirm" role="alertdialog" aria-labelledby="quit-text" hidden>
+        <p id="quit-text" class="capture__confirm-text">Cadence is quitting. Save this note first?</p>
+        <button type="button" id="quit-keep" class="capture__button">Keep editing</button>
+        <button type="button" id="quit-discard" class="capture__button capture__button--danger">Discard and quit</button>
+        <button type="button" id="quit-save" class="capture__button capture__button--primary">Save and quit</button>
+      </div>
+      <div class="capture__footer">
+        <p id="error" class="capture__error" role="alert" hidden></p>
+        <p id="hint" class="capture__hint"></p>
+        <button type="button" id="cancel" class="capture__button">Cancel</button>
+        <button type="submit" id="save" class="capture__button capture__button--primary">Save</button>
+      </div>
+    </form>
+    <script src="quickCapture.js"></script>
+  </body>
+</html>

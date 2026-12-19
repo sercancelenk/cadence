@@ -1,0 +1,85 @@
+'use strict';
+
+/**
+ * Menu bar (tray) menu templates. Pure: no Electron import, so tests can check exactly what a locked or
+ * signed-out menu shows. The caller turns the template into a menu with `Menu.buildFromTemplate` each time
+ * the icon is clicked, so the menu is never stale.
+ *
+ * Content (Today's focus) appears only when the lock gate allows it.
+ */
+
+const TRAY_ACTIONS = Object.freeze({
+  QUICK_NOTE: 'quick-note',
+  NEW_TASK: 'new-task',
+  OPEN_FOCUS_ITEM: 'open-focus-item',
+  OPEN_PLANNING: 'open-planning',
+  OPEN_APP: 'open-app',
+  OPEN_SETTINGS: 'open-settings',
+  QUIT: 'quit',
+});
+
+const MAX_FOCUS_ITEMS_IN_MENU = 5;
+
+/**
+ * @typedef {{ id: string; title: string; done: boolean }} FocusItem
+ * @typedef {{ signedIn: boolean; contentAllowed: boolean; showFocusInMenu: boolean; focusItems: FocusItem[] }} TrayMenuState
+ * @typedef {(action: string, payload?: { itemId: string }) => void} TrayActionHandler
+ * @typedef {{ label?: string; type?: 'separator'; enabled?: boolean; click?: () => void }} TrayMenuItem
+ */
+
+/**
+ * macOS menu bar menu.
+ * @param {TrayMenuState} state
+ * @param {TrayActionHandler} onAction
+ * @returns {TrayMenuItem[]}
+ */
+function buildTrayMenuTemplate(state, onAction) {
+  const item = (label, action, payload) => ({ label, click: () => onAction(action, payload) });
+  const separator = { type: /** @type {'separator'} */ ('separator') };
+
+  if (!state.signedIn || !state.contentAllowed) {
+    return [
+      { label: state.signedIn ? 'Cadence is locked' : 'Signed out', enabled: false },
+      item('Open Cadence', TRAY_ACTIONS.OPEN_APP),
+      separator,
+      item('Quit Cadence', TRAY_ACTIONS.QUIT),
+    ];
+  }
+
+  /** @type {TrayMenuItem[]} */
+  const template = [item('Quick note…', TRAY_ACTIONS.QUICK_NOTE), item('New task…', TRAY_ACTIONS.NEW_TASK)];
+
+  const focusItems = Array.isArray(state.focusItems) ? state.focusItems.slice(0, MAX_FOCUS_ITEMS_IN_MENU) : [];
+  if (state.showFocusInMenu && focusItems.length > 0) {
+    template.push(separator, { label: "Today's focus", enabled: false });
+    for (const focus of focusItems) {
+      const title = focus.title || 'Untitled task';
+      template.push(item(focus.done ? `✓ ${title}` : title, TRAY_ACTIONS.OPEN_FOCUS_ITEM, { itemId: focus.id }));
+    }
+    template.push(item('Open Planning', TRAY_ACTIONS.OPEN_PLANNING));
+  }
+
+  template.push(
+    separator,
+    item('Open Cadence', TRAY_ACTIONS.OPEN_APP),
+    item('Settings…', TRAY_ACTIONS.OPEN_SETTINGS),
+    separator,
+    item('Quit Cadence', TRAY_ACTIONS.QUIT),
+  );
+  return template;
+}
+
+/**
+ * Linux tray menu: unchanged from the Linux-only module (Show Cadence / Quit Cadence).
+ * @param {TrayActionHandler} onAction
+ * @returns {TrayMenuItem[]}
+ */
+function buildLinuxTrayMenuTemplate(onAction) {
+  return [
+    { label: 'Show Cadence', click: () => onAction(TRAY_ACTIONS.OPEN_APP) },
+    { type: 'separator' },
+    { label: 'Quit Cadence', click: () => onAction(TRAY_ACTIONS.QUIT) },
+  ];
+}
+
+module.exports = { TRAY_ACTIONS, MAX_FOCUS_ITEMS_IN_MENU, buildTrayMenuTemplate, buildLinuxTrayMenuTemplate };

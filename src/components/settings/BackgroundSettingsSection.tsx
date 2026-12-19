@@ -1,0 +1,266 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { CollapsibleCard } from '../ui/CollapsibleCard';
+import { useToast } from '../ui/Toast';
+import type { ReminderSyncStatus } from '../../lib/reminderDelivery/types';
+import type { BackgroundDockMode, BackgroundSettings, BackgroundSettingsPatch } from '../../vite-env';
+
+export type BackgroundSettingsPlatform = 'darwin' | 'linux';
+
+/**
+ * The desktop platforms that get the "Background & menu bar" category, read synchronously so a
+ * `/settings#background` deep link resolves on first render. macOS needs the background bridge;
+ * Linux keeps using the reminder bridge its tray rows always used.
+ */
+export function backgroundSettingsPlatform(): BackgroundSettingsPlatform | null {
+  const api = typeof window === 'undefined' ? undefined : window.cadence;
+  const platform = api?.windowChrome?.platform;
+  if (platform === 'darwin' && typeof api?.getBackgroundSettings === 'function') return 'darwin';
+  if (
+    platform === 'linux' &&
+    typeof api?.reminderSyncStatus === 'function' &&
+    typeof api?.setReminderBackgroundSettings === 'function'
+  ) {
+    return 'linux';
+  }
+  return null;
+}
+
+const DOCK_MODE_OPTIONS: ReadonlyArray<{ value: BackgroundDockMode; label: string }> = [
+  { value: 'dockAndMenuBar', label: 'Dock and menu bar' },
+  { value: 'menuBarOnly', label: 'Menu bar only' },
+  { value: 'dockOnly', label: 'Dock only' },
+];
+
+function ToggleRow({
+  checked,
+  disabled,
+  onChange,
+  label,
+  hint,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  hint?: ReactNode;
+}) {
+  return (
+    <div className="stack" style={{ gap: 2 }}>
+      <label className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span>{label}</span>
+      </label>
+      {hint ? <p className="muted small" style={{ margin: '0 0 0 24px' }}>{hint}</p> : null}
+    </div>
+  );
+}
+
+function MacBackgroundSettings() {
+  const toast = useToast();
+  const [settings, setSettings] = useState<BackgroundSettings | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+
+  const load = useCallback(() => {
+    const get = window.cadence?.getBackgroundSettings;
+    if (!get) return;
+    get().then(
+      (s) => {
+        if (!alive.current) return;
+        setSettings(s);
+        setLoadFailed(false);
+      },
+      () => {
+        if (alive.current) setLoadFailed(true);
+      },
+    );
+  }, []);
+
+  useEffect(() => {
+    alive.current = true;
+    load();
+    return () => {
+      alive.current = false;
+    };
+  }, [load]);
+
+  const update = (patch: BackgroundSettingsPatch) => {
+    const set = window.cadence?.setBackgroundSettings;
+    if (!set || busy) return;
+    setBusy(true);
+    set(patch)
+      .then(
+        (r) => {
+          if (!alive.current) return;
+          if (!r?.ok) {
+            toast.showError('Background settings', 'Could not save this change.');
+            load();
+            return;
+          }
+          setSettings(r);
+        },
+        () => {
+          if (!alive.current) return;
+          toast.showError('Background settings', 'Could not save this change.');
+          load();
+        },
+      )
+      .finally(() => {
+        if (alive.current) setBusy(false);
+      });
+  };
+
+  if (loadFailed) return <p className="muted">Could not read the background settings.</p>;
+  if (!settings) return <p className="muted">Loading…</p>;
+  if (!settings.supported) {
+    return <p className="muted">Running in the background is not available in this build of Cadence.</p>;
+  }
+
+  const dockOnly = settings.dockMode === 'dockOnly';
+
+  return (
+    <>
+      <p className="muted">
+        Keep Cadence one click away: a menu bar icon with Quick note, New task and your Today focus, and the app keeps
+        running (reminders included) after you close its window.
+      </p>
+      <div className="stack" style={{ marginTop: 12, gap: 14 }}>
+        <div className="appearance-settings__block">
+          <div className="appearance-settings__block-head">
+            <span className="appearance-settings__label">Show Cadence in</span>
+            <span className="appearance-settings__hint muted small">
+              {settings.dockMode === 'menuBarOnly'
+                ? 'The Dock icon shows only while a Cadence window is open.'
+                : dockOnly
+                  ? 'No menu bar icon; closing the window works as before.'
+                  : 'Dock icon and menu bar icon.'}
+            </span>
+          </div>
+          <div className="seg" role="group" aria-label="Show Cadence in">
+            {DOCK_MODE_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                className={`seg__btn${settings.dockMode === opt.value ? ' seg__btn--on' : ''}`}
+                aria-pressed={settings.dockMode === opt.value}
+                disabled={busy}
+                onClick={() => {
+                  if (settings.dockMode !== opt.value) update({ dockMode: opt.value });
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <ToggleRow
+          checked={settings.keepRunningOnClose}
+          disabled={busy || dockOnly}
+          onChange={(v) => update({ keepRunningOnClose: v })}
+          label="Keep running in the background when the window is closed"
+          hint={
+            dockOnly
+              ? 'Needs the menu bar icon: choose “Dock and menu bar” or “Menu bar only”.'
+              : 'Quit Cadence from the menu bar icon or with ⌘Q.'
+          }
+        />
+
+        <ToggleRow
+          checked={settings.launchAtLogin}
+          disabled={busy}
+          onChange={(v) => update({ launchAtLogin: v })}
+          label="Open Cadence at login"
+          hint={
+            settings.loginItemNeedsApproval
+              ? 'macOS is waiting for your approval: open System Settings → General → Login Items and allow Cadence.'
+              : undefined
+          }
+        />
+
+        <ToggleRow
+          checked={settings.showFocusInMenu}
+          disabled={busy || dockOnly}
+          onChange={(v) => update({ showFocusInMenu: v })}
+          label="Show today’s focus in the menu"
+          hint="Up to 5 tasks from Planning, and only while Cadence is unlocked."
+        />
+      </div>
+    </>
+  );
+}
+
+/** The Linux tray rows, moved here from Reminders; same bridge calls and behaviour as before. */
+function LinuxBackgroundSettings() {
+  const toast = useToast();
+  const [status, setStatus] = useState<ReminderSyncStatus | null>(null);
+  const alive = useRef(true);
+
+  const refreshStatus = useCallback(() => {
+    void window.cadence?.reminderSyncStatus?.().then((s) => {
+      if (alive.current && s) setStatus(s);
+    });
+  }, []);
+
+  useEffect(() => {
+    alive.current = true;
+    refreshStatus();
+    return () => {
+      alive.current = false;
+    };
+  }, [refreshStatus]);
+
+  const updateBackground = (patch: { launchAtLogin?: boolean; hideToTrayOnClose?: boolean }) => {
+    void window.cadence?.setReminderBackgroundSettings?.(patch).then((r) => {
+      if (!alive.current) return;
+      if (!r?.ok) {
+        toast.showError('Background settings', r?.error || 'Could not save');
+        return;
+      }
+      refreshStatus();
+    });
+  };
+
+  if (!status) return <p className="muted">Loading…</p>;
+
+  return (
+    <>
+      <p className="muted">
+        Reminders fire while the Cadence process is running. Keep it in the system tray and launch it at login so it
+        stays available in the background.
+      </p>
+      <div className="stack" style={{ marginTop: 12, gap: 10 }}>
+        <label className="row" style={{ gap: 8, alignItems: 'center' }}>
+          <input
+            type="checkbox"
+            checked={status.launchAtLogin === true}
+            onChange={(e) => updateBackground({ launchAtLogin: e.target.checked })}
+          />
+          <span>Launch Cadence at login</span>
+        </label>
+        <label className="row" style={{ gap: 8, alignItems: 'center' }}>
+          <input
+            type="checkbox"
+            checked={status.hideToTrayOnClose !== false}
+            onChange={(e) => updateBackground({ hideToTrayOnClose: e.target.checked })}
+          />
+          <span>Minimize to tray when closing the window (keeps reminders running)</span>
+        </label>
+      </div>
+    </>
+  );
+}
+
+export function BackgroundSettingsSection({ platform }: { platform: BackgroundSettingsPlatform }) {
+  return (
+    <CollapsibleCard id="background" title={platform === 'darwin' ? 'Background & menu bar' : 'Background & tray'}>
+      {platform === 'darwin' ? <MacBackgroundSettings /> : <LinuxBackgroundSettings />}
+    </CollapsibleCard>
+  );
+}

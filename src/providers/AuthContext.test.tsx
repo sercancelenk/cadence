@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthGate, AuthProvider } from './AuthContext';
+import { AuthGate, AuthProvider, useSession } from './AuthContext';
 
 type VerifyReply = { ok: boolean; lockedOut?: boolean; retryAfterMs?: number; error?: string };
 
@@ -141,5 +141,54 @@ describe('AuthGate', () => {
     }
     await typePinAndSubmit(field, '0000');
     expect(await screen.findByText(/Too many attempts/)).toBeTruthy();
+  });
+});
+
+describe('lock report to main', () => {
+  function LockButton() {
+    const { lockSession } = useSession();
+    return (
+      <button type="button" onClick={lockSession}>
+        Lock now
+      </button>
+    );
+  }
+
+  it('reports the boot lock and a later lockSession, and never reports an open session', async () => {
+    const reportLocked = vi.fn();
+    installBridge((pin) => ({ ok: pin === '1234' }));
+    (window as unknown as { cadence: Record<string, unknown> }).cadence.reportLocked = reportLocked;
+    render(
+      <AuthProvider>
+        <AuthGate>
+          <LockButton />
+        </AuthGate>
+      </AuthProvider>,
+    );
+    const input = await screen.findByPlaceholderText('PIN');
+    expect(reportLocked).toHaveBeenCalledTimes(1);
+
+    await typePinAndSubmit(input, '1234');
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock now' }));
+    await screen.findByPlaceholderText('PIN');
+    expect(reportLocked).toHaveBeenCalledTimes(2);
+    expect(reportLocked.mock.calls.every((args) => args.length === 0)).toBe(true);
+  });
+
+  it('says nothing when no PIN is set', async () => {
+    const reportLocked = vi.fn();
+    (window as unknown as { cadence: unknown }).cadence = {
+      authStatus: async () => ({ enabled: false }),
+      reportLocked,
+    };
+    render(
+      <AuthProvider>
+        <AuthGate>
+          <div>workspace</div>
+        </AuthGate>
+      </AuthProvider>,
+    );
+    await screen.findByText('workspace');
+    expect(reportLocked).not.toHaveBeenCalled();
   });
 });

@@ -17,6 +17,7 @@ import { WelcomeTour } from './components/WelcomeTour';
 import { useAppDeepLink } from './hooks/useAppDeepLink';
 import { FeaturesProvider } from './lib/features';
 import { BreakReminderCard } from './features/breakReminder/BreakReminderCard';
+import { DesktopBackgroundBridge } from './features/desktopBackground/DesktopBackgroundBridge';
 import { shellFallbackRoutes } from './views/NotFoundPage';
 import './app.css';
 
@@ -157,6 +158,9 @@ function ProtectedShell() {
   return (
     <AppDataProvider key={user.id}>
       <AuthProvider>
+        {/* Beside the gate, not under it: it watches the lock itself, clearing the menu bar focus
+            rows and stopping quick capture while the lock screen is up. */}
+        <DesktopBackgroundBridge />
         <AuthGate>
           <NotesUnlockProvider>
             <Boot />

@@ -34,6 +34,11 @@ export function taskTitleFromEditorSelection(editor: SelectionTextSource): strin
     .replace(/\s+/g, ' ')
     .trim();
   if (!collapsed) return null;
+  return clampTaskTitle(collapsed);
+}
+
+/** Cut an already single-line title to {@link RICH_TEXT_TASK_TITLE_MAX}, at a word boundary when one is near. */
+export function clampTaskTitle(collapsed: string): string {
   if (collapsed.length <= RICH_TEXT_TASK_TITLE_MAX) return collapsed;
   // Prefer a clean break at a word boundary when truncating.
   const sliced = collapsed.slice(0, RICH_TEXT_TASK_TITLE_MAX);

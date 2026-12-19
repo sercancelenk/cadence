@@ -576,7 +576,7 @@ ipcMain.handle('app:showNotification', (_evt, { title, body } = {}) => {
 | `index.cjs` | Reconcile AppData → in-process timer + OS adapter on every save |
 | `adapters/macos.cjs` | Swift helper + long-lived **agent** for quit-after-fire + click deep links |
 | `adapters/windows.cjs` | C# `ScheduledToastNotification` helper |
-| `linuxBackground.cjs` | Tray + launch-at-login (no OS schedule on Linux) |
+| `../background/` | Tray, hide-on-close, Dock mode and launch-at-login (Linux + macOS) |
 | `preload.cjs` | `syncReminders`, `cancelReminderSlots`, `reminderSyncStatus`, `onReminderEvent` |
 
 Flow:
@@ -588,7 +588,7 @@ Flow:
 
 The renderer **does not** run `useReminderWatcher` on Electron (main owns scheduling). PWA uses a service worker when `Notification` supports `showTrigger` (Chrome).
 
-**Build helpers:** `npm run build:reminder-helper` (macOS Swift binary), `npm run build:reminder-helper-win` (Windows C# toast helper). Linux uses in-process scheduling + optional tray (`linuxBackground.cjs`); no OS-level schedule.
+**Build helpers:** `npm run build:reminder-helper` (macOS Swift binary), `npm run build:reminder-helper-win` (Windows C# toast helper). Linux uses in-process scheduling + optional tray (`electron/background/`); no OS-level schedule.
 
 **Platform matrix**
 
