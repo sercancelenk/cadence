@@ -1583,3 +1583,176 @@
   user-select: none;
   -webkit-user-select: none;
 }
+
+/* —— "How to" guide (PlanningHowToDialog) —— */
+
+.planning-howto-dialog.app-modal--flex {
+  min-height: 0;
+  max-height: min(760px, 92vh);
+}
+
+.planning-howto {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.planning-howto p {
+  margin: 0;
+}
+
+.planning-howto__intro {
+  color: var(--text);
+}
+
+/* The 2×2 diagram: urgency across, importance down, like the board's own boxes. */
+.planning-howto__matrix {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    '. urgent not-urgent'
+    'important do schedule'
+    'not-important delegate eliminate';
+  gap: 8px;
+}
+
+.planning-howto__axis {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-align: center;
+  align-self: center;
+}
+
+.planning-howto__axis--urgent {
+  grid-area: urgent;
+}
+
+.planning-howto__axis--not-urgent {
+  grid-area: not-urgent;
+}
+
+.planning-howto__axis--important,
+.planning-howto__axis--not-important {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  justify-self: center;
+}
+
+.planning-howto__axis--important {
+  grid-area: important;
+}
+
+.planning-howto__axis--not-important {
+  grid-area: not-important;
+}
+
+.planning-howto__cell {
+  --plan-q-accent: var(--border);
+  min-width: 0;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--plan-q-accent) 34%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--plan-q-accent) 10%, var(--modal-surface));
+  box-shadow: inset 4px 0 0 var(--plan-q-accent);
+}
+
+.planning-howto__cell--do {
+  --plan-q-accent: var(--plan-do);
+  grid-area: do;
+}
+
+.planning-howto__cell--schedule {
+  --plan-q-accent: var(--plan-schedule);
+  grid-area: schedule;
+}
+
+.planning-howto__cell--delegate {
+  --plan-q-accent: var(--plan-delegate);
+  grid-area: delegate;
+}
+
+.planning-howto__cell--eliminate {
+  --plan-q-accent: var(--plan-eliminate);
+  grid-area: eliminate;
+}
+
+.planning-howto__cell-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--plan-q-accent) 78%, var(--text));
+}
+
+.planning-howto__cell-tag {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.planning-howto .planning-howto__cell-text {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.planning-howto__unsorted {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text);
+}
+
+.planning-howto__dot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border: 1px dashed var(--plan-unsorted);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--plan-unsorted) 20%, transparent);
+}
+
+.planning-howto__heading {
+  margin: 4px 0 6px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.planning-howto__tips {
+  margin: 0;
+  padding-left: 1.15em;
+  color: var(--text);
+}
+
+.planning-howto__tips li + li {
+  margin-top: 4px;
+}
+
+.planning-howto kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* Narrow windows: one column; each box's own line ("Important and urgent") carries the axes. */
+@media (max-width: 600px) {
+  .planning-howto__matrix {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'do' 'schedule' 'delegate' 'eliminate';
+  }
+
+  .planning-howto__axis {
+    display: none;
+  }
+}

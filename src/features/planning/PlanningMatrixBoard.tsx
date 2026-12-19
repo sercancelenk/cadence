@@ -19,7 +19,7 @@ import {
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { IcGrip, IcSparkles } from '../../components/icons';
+import { IcGrip, IcHelpCircle, IcSparkles } from '../../components/icons';
 import type { DelegateOption } from '../../lib/ai/delegates';
 import { PATH_SETTINGS } from '../../lib/routes';
 import { PlanningPointerSensor, PlanningTouchSensor } from './planningDragSensors';
@@ -60,6 +60,7 @@ import {
   type PlanningCardHandlers,
 } from './PlanningMatrix';
 import { PlanningLayoutMenu } from './PlanningBoardLayoutMenus';
+import { PlanningHowToDialog } from './PlanningHowToDialog';
 import {
   isPlanningArrowKey,
   planningBoxDragOf,
@@ -239,6 +240,7 @@ export function PlanningMatrixBoard({
     [],
   );
   const [layoutNote, setLayoutNote] = useState('');
+  const [howToOpen, setHowToOpen] = useState(false);
   /** aria-label of the control to focus once a change has been drawn (boxes may reorder). */
   const focusAfterMove = useRef<string | null>(null);
 
@@ -757,8 +759,19 @@ export function PlanningMatrixBoard({
               <IcSparkles size={16} /> Classify with AI
             </button>
           ) : null}
+          {/* Shown at every width: the guide is as useful when the boxes are stacked. */}
+          <button
+            type="button"
+            className="btn btn--ghost planning-matrix__action planning-matrix__howto"
+            onClick={() => setHowToOpen(true)}
+            aria-haspopup="dialog"
+            title="How the Eisenhower matrix and this page work"
+          >
+            <IcHelpCircle size={16} /> How to
+          </button>
         </div>
       </div>
+      {howToOpen ? <PlanningHowToDialog onClose={() => setHowToOpen(false)} /> : null}
       {focusPanel ? (
         <>
           {focusPanel}
