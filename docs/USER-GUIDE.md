@@ -36,6 +36,18 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 - **Version history** (desktop): open the clock icon on a note to browse and restore earlier revisions.
 - **Sticky notes** (macOS desktop app): **Pin to desktop** (the sticky-note icon in the note header, or right-click a note in the list) shows the note as a small window on your desktop, on every Space. A sticky shows the note read-only; you can tick its task boxes, and double-click or **Open in Cadence** opens the note here. Up to 8 notes can be pinned; locked notes can't be. Where a sticky sits, its size and color are remembered on this Mac only and are not part of your workspace. While Cadence is locked, every sticky is hidden and emptied. A note that was last saved in the older markdown format shows its task boxes read-only until you edit it once in Cadence. **⌘H** (Hide Cadence) and **Hide Others** also hide the sticky notes.
 
+### Open files from Finder (File mode, desktop app)
+
+Double-click a `.md`, `.markdown` or `.txt` file and choose Cadence (**Open With → Cadence**), drag it onto the Cadence icon, or use **File → Open File…** (**⌘O**). The file opens in **File mode**: you edit the file itself, as plain text, next to a live preview for Markdown (**Preview** turns it off). Nothing goes into your workspace.
+
+- **Save with ⌘S** (or **Save**). Cadence never saves the file on its own. The dot next to the name means unsaved changes. Line endings, byte order mark and encoding stay as they were.
+- Before it writes, Cadence keeps a copy of the file's previous version in its own data folder (the last 5 versions per file, for up to 30 days). If that copy can't be made, the file is not saved.
+- If the file **changed on disk** since you opened it (another app saved it), Cadence does not overwrite it. Choose **Save mine as a new file…**, **Show differences**, or **Load the disk version** (your text is kept in that backup first).
+- Some files open **read-only**, with the reason shown: a file you can't write, a file with more than one name on disk (hard link), a file that mixes line endings, or text Cadence can't write back exactly.
+- **Import as note** makes a new note from what is on screen. The file is not changed.
+- Leaving File mode keeps unsaved text, and a small notice leads back to it. **Close**, quitting Cadence and closing the window ask **Save / Don't save / Cancel** first.
+- While Cadence is locked, a file you open waits until you unlock; it is not read before.
+
 ### Tools: Document and JSON / YAML
 
 Scratch pads under **Tools**. They are not notes or to-dos, but they are saved with your workspace like everything else.
@@ -252,11 +264,12 @@ While Cadence is locked with a PIN, Quick note, New task, Today focus and sticky
 |----------|--------|
 | ⌘N | New note |
 | ⇧⌘N | New task |
+| ⌘O | Open a file in File mode |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 | Go to To-dos / Agenda / Planning / Notes |
 | ⌘, | Settings |
 | ⌘/ | Keyboard shortcuts |
 | ⌘K | Command palette (includes *Open user guide*) |
-| ⌘S | Save now (every page) |
+| ⌘S | Save now (every page); in File mode, save the file |
 | ⇧⌘S | Save the open note or Tools tab as a file |
 
 **Editor (rich-text notes).**

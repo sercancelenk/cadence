@@ -130,7 +130,7 @@ export type ImportNoteDeps = {
 
 export type ImportNoteOutcome = 'imported' | 'canceled' | 'error';
 
-function createNoteFromText(
+export function createNoteFromText(
   name: string,
   ext: string,
   text: string,

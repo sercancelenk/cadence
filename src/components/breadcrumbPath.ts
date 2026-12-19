@@ -4,6 +4,7 @@ import {
   PATH_ANALYTICS,
   PATH_ANALYTICS_ACTIVITY,
   PATH_ARCHIVE,
+  PATH_FILE,
   PATH_GAMES,
   PATH_GUIDE,
   PATH_HOME,
@@ -71,6 +72,9 @@ export function breadcrumbFromPath(data: Pick<AppData, 'teams' | 'people'>, rawP
     if (!tool) return [{ label: 'Utilities' }, { label: 'Tools' }];
     return [{ label: 'Utilities' }, { label: 'Tools', to: PATH_UTILITIES_TOOLS }, { label: tool }];
   }
+
+  // Static label only: the file name never reaches the tab title or history.
+  if (pathname.startsWith(`${PATH_FILE}/`)) return [{ label: 'File' }];
 
   if (pathname === PATH_GAMES) return [{ label: 'Games' }];
   if (pathname.startsWith(`${PATH_GAMES}/`)) {

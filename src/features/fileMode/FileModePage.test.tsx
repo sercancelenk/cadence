@@ -1,0 +1,276 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ExternalFileDoc } from '../../vite-env';
+
+const h = vi.hoisted(() => ({
+  toast: { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() },
+  confirm: vi.fn(async () => true),
+  notes: [] as { id: string }[],
+  addNote: vi.fn(),
+  patchNote: vi.fn(),
+  createNoteFromText: vi.fn(),
+}));
+
+vi.mock('../../components/ui/Toast', () => ({ useToast: () => h.toast }));
+vi.mock('../../components/ui/ConfirmProvider', () => ({ useConfirm: () => ({ confirm: h.confirm }) }));
+vi.mock('../../providers/AppDataContext', () => ({
+  useAppDataActions: () => ({
+    addNote: h.addNote,
+    patchNote: h.patchNote,
+    getLatestSnapshot: () => ({ notes: h.notes }),
+  }),
+}));
+vi.mock('../notes/noteFileActions', async (orig) => {
+  const real = await orig<typeof import('../notes/noteFileActions')>();
+  h.createNoteFromText.mockImplementation(real.createNoteFromText);
+  return { ...real, createNoteFromText: h.createNoteFromText };
+});
+// The diff view needs a real layout engine; its own wiring is covered by the session tests.
+vi.mock('./FileDiffView', () => ({
+  default: ({ diskText, mineText }: { diskText: string; mineText: string }) => (
+    <div data-testid="diff">
+      {diskText}|{mineText}
+    </div>
+  ),
+}));
+
+import { FileModePage } from './FileModePage';
+import { __resetFileSessionsForTests, getFileSession } from './fileSessions';
+import { routeSaveShortcut } from './fileModeSaveRoute';
+
+function doc(over: Partial<ExternalFileDoc> = {}): ExternalFileDoc {
+  return {
+    id: 'f1',
+    name: 'notes.md',
+    dirLabel: 'Documents',
+    text: '# Title\n',
+    eol: 'lf',
+    bom: false,
+    encoding: 'utf8',
+    readOnly: false,
+    hash: 'h0',
+    ...over,
+  };
+}
+
+const api = {
+  openExternalFile: vi.fn(),
+  saveExternalFile: vi.fn(),
+  externalFileConflictChoice: vi.fn(),
+  showExternalFileInFolder: vi.fn(),
+  importExternalFile: vi.fn(),
+};
+
+function Where() {
+  const loc = useLocation();
+  return <div data-testid="where">{`${loc.pathname}${loc.search}`}</div>;
+}
+
+function mount(path = '/file/f1') {
+  return render(
+    <MemoryRouter initialEntries={['/notes', path]} initialIndex={1}>
+      <Routes>
+        <Route path="/file/:id" element={<FileModePage />} />
+        <Route path="*" element={<Where />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const editor = () => screen.getByRole('textbox', { name: /Text of/ }) as HTMLTextAreaElement;
+
+beforeEach(() => {
+  __resetFileSessionsForTests();
+  for (const fn of Object.values(api)) fn.mockReset();
+  for (const fn of Object.values(h.toast)) fn.mockReset();
+  h.confirm.mockReset().mockResolvedValue(true);
+  h.addNote.mockReset();
+  h.patchNote.mockReset();
+  h.createNoteFromText.mockClear();
+  h.notes = [];
+  api.openExternalFile.mockResolvedValue({ ok: true, file: doc() });
+  (window as unknown as { cadence: typeof api }).cadence = api;
+});
+afterEach(() => {
+  cleanup();
+  delete (window as unknown as { cadence?: unknown }).cadence;
+});
+
+describe('FileModePage', () => {
+  it('shows the file with its format and saves with ⌘S (routed away from save-now)', async () => {
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    expect(screen.getByText('Markdown · UTF-8 · LF')).toBeTruthy();
+    expect(api.openExternalFile).toHaveBeenCalledWith({ id: 'f1' });
+
+    fireEvent.change(editor(), { target: { value: '# Title\nmore\n' } });
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+
+    api.saveExternalFile.mockResolvedValue({ ok: true, hash: 'h1' });
+    let routed = false;
+    act(() => {
+      routed = routeSaveShortcut();
+    });
+    expect(routed).toBe(true);
+    await waitFor(() => expect(screen.getByText(/^Saved · /)).toBeTruthy());
+    expect(api.saveExternalFile).toHaveBeenCalledWith({ id: 'f1', text: '# Title\nmore\n', baseHash: 'h0' });
+  });
+
+  it('gives ⌘S back to save-now when File mode leaves the screen', async () => {
+    const view = mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    view.unmount();
+    expect(routeSaveShortcut()).toBe(false);
+  });
+
+  it('keeps the text and offers retry / save-as when the save fails', async () => {
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.change(editor(), { target: { value: 'mine' } });
+    api.saveExternalFile.mockResolvedValue({ ok: false, error: 'backup-failed' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/could not make a backup/);
+    expect(editor().value).toBe('mine');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save as a new file…' })).toBeTruthy();
+  });
+
+  it('shows the changed-on-disk choices, the diff and loads the disk version only after confirming', async () => {
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.change(editor(), { target: { value: 'mine' } });
+    api.saveExternalFile.mockResolvedValue({ ok: false, error: 'changed-on-disk' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('This file changed on disk.');
+
+    api.externalFileConflictChoice.mockResolvedValueOnce({ ok: true, diskText: 'theirs' });
+    fireEvent.click(screen.getByRole('button', { name: 'Show differences' }));
+    expect((await screen.findByTestId('diff')).textContent).toBe('theirs|mine');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByTestId('diff')).toBeNull());
+
+    h.confirm.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Load the disk version' }));
+    await waitFor(() => expect(h.confirm).toHaveBeenCalledTimes(1));
+    expect(api.externalFileConflictChoice).toHaveBeenCalledTimes(1);
+    expect(editor().value).toBe('mine');
+
+    api.externalFileConflictChoice.mockResolvedValueOnce({ ok: true, file: doc({ text: 'theirs', hash: 'h5' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Load the disk version' }));
+    await waitFor(() => expect(editor().value).toBe('theirs'));
+    expect(api.externalFileConflictChoice).toHaveBeenLastCalledWith({ id: 'f1', choice: 'reload-from-disk', text: 'mine' });
+    expect(screen.queryByText('This file changed on disk.')).toBeNull();
+  });
+
+  it('save-as from a conflict opens the new file', async () => {
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.change(editor(), { target: { value: 'mine' } });
+    api.saveExternalFile.mockResolvedValue({ ok: false, error: 'changed-on-disk' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('This file changed on disk.');
+    api.externalFileConflictChoice.mockResolvedValueOnce({ ok: true, file: doc({ id: 'f2', name: 'copy.md', text: 'mine', hash: 'n1' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Save mine as a new file…' }));
+    await screen.findByRole('heading', { name: 'copy.md' });
+    expect(getFileSession('f1')).toBeUndefined();
+    // The old file was not read again behind the user's back.
+    expect(api.openExternalFile).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['hard-link', /hard link/],
+    ['read-only', /read-only, or you do not have permission/],
+    ['mixed-eol', /mixes line endings/],
+    ['not-utf8', /not valid UTF-8/],
+  ])('read-only (%s): banner, no Save, editor read-only', async (reason, text) => {
+    api.openExternalFile.mockResolvedValue({ ok: true, file: doc({ readOnly: true, readOnlyReason: reason }) });
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    expect(screen.getByRole('note').textContent).toMatch(text);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(editor().readOnly).toBe(true);
+    act(() => {
+      routeSaveShortcut();
+    });
+    await waitFor(() => expect(h.toast.showInfo).toHaveBeenCalled());
+    expect(api.saveExternalFile).not.toHaveBeenCalled();
+  });
+
+  it('a .txt file has no preview', async () => {
+    api.openExternalFile.mockResolvedValue({ ok: true, file: doc({ name: 'todo.txt', eol: 'crlf', bom: true }) });
+    mount();
+    await screen.findByRole('heading', { name: 'todo.txt' });
+    expect(screen.getByText('Plain text · UTF-8 BOM · CRLF')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
+  });
+
+  it('Import as note goes through the existing createNoteFromText and opens the new note; the file is not written', async () => {
+    h.addNote.mockImplementation(() => {
+      h.notes = [{ id: 'n1' }];
+      return 'n1';
+    });
+    api.importExternalFile.mockResolvedValue({ ok: true, name: 'notes.md', ext: 'md', text: '# Title\n' });
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.click(screen.getByRole('button', { name: 'Import as note' }));
+    await waitFor(() => expect(h.createNoteFromText).toHaveBeenCalledWith('notes.md', 'md', '# Title\n', expect.anything()));
+    expect(api.importExternalFile).toHaveBeenCalledWith({ id: 'f1' });
+    expect(h.patchNote).toHaveBeenCalledWith('n1', expect.objectContaining({ title: 'notes' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/notes?id=n1');
+    expect(api.saveExternalFile).not.toHaveBeenCalled();
+  });
+
+  it('Import as note stops when main refuses (policy) and creates nothing', async () => {
+    api.importExternalFile.mockResolvedValue({ ok: false, error: 'Blocked by policy' });
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.click(screen.getByRole('button', { name: 'Import as note' }));
+    await waitFor(() => expect(h.toast.showError).toHaveBeenCalledWith('Could not import note', 'Blocked by policy'));
+    expect(h.createNoteFromText).not.toHaveBeenCalled();
+    expect(h.addNote).not.toHaveBeenCalled();
+  });
+
+  it('Close with unsaved text asks Save / Don’t save / Cancel', async () => {
+    mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.change(editor(), { target: { value: 'mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await screen.findByText('Save changes to notes.md?');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('Save changes to notes.md?')).toBeNull();
+    expect(editor().value).toBe('mine');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    api.saveExternalFile.mockResolvedValue({ ok: false, error: 'backup-failed' });
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Save')!);
+    await waitFor(() => expect(api.saveExternalFile).toHaveBeenCalledTimes(1));
+    // Failed save: still here, still unsaved.
+    expect(screen.queryByTestId('where')).toBeNull();
+    expect(getFileSession('f1')?.text).toBe('mine');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Don’t save' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/notes');
+    expect(getFileSession('f1')).toBeUndefined();
+  });
+
+  it('leaving the page keeps unsaved text for the next visit', async () => {
+    const view = mount();
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.change(editor(), { target: { value: 'mine' } });
+    view.unmount();
+    expect(getFileSession('f1')?.text).toBe('mine');
+    mount();
+    expect(editor().value).toBe('mine');
+    expect(api.openExternalFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an error for an id main does not know', async () => {
+    api.openExternalFile.mockResolvedValue({ ok: false, error: 'not-found' });
+    mount('/file/zz');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/no longer there/);
+  });
+});

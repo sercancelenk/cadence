@@ -8,6 +8,7 @@ import { useNavPreference } from './useNavPreference';
 import { useAccount } from '../AccountContext';
 import { useAppDataActions, usePersistStatus } from '../AppDataContext';
 import { isSaveNowShortcut } from '../lib/saveNowShortcut';
+import { routeSaveShortcut } from '../features/fileMode/fileModeSaveRoute';
 import { IcAlertTriangle, IcX } from './icons';
 import { PATH_SETTINGS } from '../lib/routes';
 import { isElectronApp } from '../lib/runtime';
@@ -58,6 +59,8 @@ export function Layout() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!isSaveNowShortcut(e)) return;
       e.preventDefault();
+      // File mode on screen: ⌘S saves the open file instead (and only that).
+      if (routeSaveShortcut()) return;
       flushPendingSave().catch((err: unknown) => {
         // The save banner already shows the failure; nothing else to do here.
         console.error('[cadence] save now failed', err);

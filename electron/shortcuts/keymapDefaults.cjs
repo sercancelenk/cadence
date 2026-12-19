@@ -33,6 +33,8 @@ const GLOBAL_SHORTCUTS = Object.freeze([
 const APP_SHORTCUTS = Object.freeze([
   Object.freeze({ id: 'newNote', scope: 'app', defaultAccelerator: 'CommandOrControl+N', defaultEnabled: true }),
   Object.freeze({ id: 'newTaskInApp', scope: 'app', defaultAccelerator: 'CommandOrControl+Shift+N', defaultEnabled: true }),
+  // File > Open File… (phase 3, file mode). Main shows the dialog itself (electron/main.cjs sendAppCommand).
+  Object.freeze({ id: 'openFile', scope: 'app', defaultAccelerator: 'CommandOrControl+O', defaultEnabled: true }),
   Object.freeze({ id: 'goTodos', scope: 'app', defaultAccelerator: 'CommandOrControl+1', defaultEnabled: true }),
   Object.freeze({ id: 'goAgenda', scope: 'app', defaultAccelerator: 'CommandOrControl+2', defaultEnabled: true }),
   Object.freeze({ id: 'goPlanning', scope: 'app', defaultAccelerator: 'CommandOrControl+3', defaultEnabled: true }),

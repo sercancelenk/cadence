@@ -1,0 +1,76 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// main.cjs cannot run without Electron; check the file-mode wiring statically.
+const src = readFileSync(join(__dirname, '..', 'main.cjs'), 'utf8');
+const pkg = JSON.parse(readFileSync(join(__dirname, '..', '..', 'package.json'), 'utf8'));
+const enterprise = JSON.parse(readFileSync(join(__dirname, '..', '..', 'electron-builder.enterprise.json'), 'utf8'));
+
+function between(start: string, end: string): string {
+  const a = src.indexOf(start);
+  expect(a, start).toBeGreaterThan(-1);
+  const b = src.indexOf(end, a);
+  expect(b, end).toBeGreaterThan(a);
+  return src.slice(a, b);
+}
+
+describe('file mode wiring in main.cjs', () => {
+  it("'open-file' is handled at load time (before ready), with preventDefault", () => {
+    const at = src.indexOf("app.on('open-file'");
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(src.indexOf('app.whenReady()'));
+    const block = src.slice(at, src.indexOf('});', at));
+    expect(block).toContain('event.preventDefault()');
+    expect(block).toContain('externalFiles.openPath(filePath)');
+  });
+
+  it('before-quit: quick capture first, then file mode, then the renderer flush', () => {
+    const b = between("app.on('before-quit'", '\n});');
+    const qc = b.indexOf('holdQuitForQuickCapture()');
+    const ef = b.indexOf('holdQuitForExternalFiles()');
+    const flush = b.indexOf('requestRendererFlushBeforeQuit()');
+    expect(qc).toBeGreaterThan(-1);
+    expect(ef).toBeGreaterThan(qc);
+    expect(flush).toBeGreaterThan(ef);
+    expect(b).toContain('!pendingQuitFlushTimeout && holdQuitForExternalFiles()');
+  });
+
+  it('second-instance and launch argv go through filePathsFromArgv; markReady runs after the window exists', () => {
+    expect(between("app.on('second-instance'", '\n});')).toContain('filePathsFromArgv(commandLine, fs)');
+    const ready = between('app.whenReady().then(', "app.on('will-quit'");
+    expect(ready.indexOf('externalFiles.markReady()')).toBeGreaterThan(ready.indexOf('createWindow({ startHidden })'));
+  });
+
+  it('the close guard is attached after the background close handler', () => {
+    const at = src.indexOf('attachWindowCloseHandler(mainWindow);');
+    expect(src.indexOf('externalFiles.guardWindowClose(mainWindow', at)).toBeGreaterThan(at);
+  });
+
+  it('Open File… is shown by main, never sent to the renderer as a command', () => {
+    const b = between('function sendAppCommand(', '\n}\n');
+    expect(b.indexOf("id === 'openFile'")).toBeLessThan(b.indexOf('dispatchAppCommand('));
+    expect(b).toContain('externalFiles.openFromMenu()');
+  });
+
+  it('an update install asks first', () => {
+    const b = between("ipcMain.handle('app:installUpdate'", '\n});');
+    expect(b).toContain('await externalFiles.confirmBeforeExit()');
+    expect(b.indexOf('confirmBeforeExit')).toBeLessThan(b.indexOf('u.quitAndInstall()'));
+  });
+
+  it('a renderer reset ends the question', () => {
+    expect(src.match(/externalFiles\.onMainRendererReset\(\)/g)?.length).toBe(2);
+  });
+});
+
+describe('Finder associations (macOS)', () => {
+  const expected = [
+    { ext: ['md', 'markdown'], name: 'Markdown document', role: 'Editor', rank: 'Alternate' },
+    { ext: 'txt', name: 'Plain text document', role: 'Editor', rank: 'Alternate' },
+  ];
+  it('Editor role, Alternate rank (never takes the default by itself), same in the enterprise build', () => {
+    expect(pkg.build.mac.fileAssociations).toEqual(expected);
+    expect(enterprise.mac.fileAssociations).toEqual(expected);
+  });
+});

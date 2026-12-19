@@ -20,6 +20,7 @@ export type KeymapId =
   // app (app menu items; main sends them to this window as `app:command`)
   | 'newNote'
   | 'newTaskInApp'
+  | 'openFile'
   | 'goTodos'
   | 'goAgenda'
   | 'goPlanning'
@@ -58,6 +59,7 @@ export const KEYMAP: readonly KeymapEntry[] = [
 
   { id: 'newNote', scope: 'app', label: 'New note', defaultAccelerator: 'CommandOrControl+N', display: '⌘N', customizable: true, defaultEnabled: true },
   { id: 'newTaskInApp', scope: 'app', label: 'New task', defaultAccelerator: 'CommandOrControl+Shift+N', display: '⇧⌘N', customizable: true, defaultEnabled: true },
+  { id: 'openFile', scope: 'app', label: 'Open a file (edit it in File mode)', defaultAccelerator: 'CommandOrControl+O', display: '⌘O', customizable: true, defaultEnabled: true },
   { id: 'goTodos', scope: 'app', label: 'Go to To-dos', defaultAccelerator: 'CommandOrControl+1', display: '⌘1', customizable: true, defaultEnabled: true },
   { id: 'goAgenda', scope: 'app', label: 'Go to Agenda', defaultAccelerator: 'CommandOrControl+2', display: '⌘2', customizable: true, defaultEnabled: true },
   { id: 'goPlanning', scope: 'app', label: 'Go to Planning', defaultAccelerator: 'CommandOrControl+3', display: '⌘3', customizable: true, defaultEnabled: true },

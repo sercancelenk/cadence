@@ -52,6 +52,20 @@
         "schemes": ["cadence"]
       }
     ],
+    "fileAssociations": [
+      {
+        "ext": ["md", "markdown"],
+        "name": "Markdown document",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": "txt",
+        "name": "Plain text document",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ],
     "extraFiles": [
       {
         "from": "electron/reminder/native/cadence-notify-schedule",

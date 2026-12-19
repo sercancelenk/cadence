@@ -101,6 +101,8 @@ const { runGlobalShortcutAction, dispatchAppCommand } = require('./shortcuts/act
 const { buildAppCommandMenuItems } = require('./shortcuts/menuItems.cjs');
 const { createStickiesController, STICKIES_FILENAME } = require('./stickies/window.cjs');
 const { createToggleRelay } = require('./stickies/relay.cjs');
+const { createExternalFilesController, filePathsFromArgv } = require('./externalFiles/index.cjs');
+const { createBackupStore, EXTERNAL_FILE_BACKUPS_DIRNAME } = require('./externalFiles/backups.cjs');
 const { parseCadenceDeepLink, deepLinkToRendererPath } = require('./reminder/deepLink.cjs');
 const { getBuildAppId } = require('./buildAppId.cjs');
 const { windowChromeOptions } = require('./windowChrome.cjs');
@@ -568,6 +570,48 @@ const stickies = createStickiesController({
 });
 lockGate.subscribe((state) => stickies.onGateChange(state));
 
+// ---------- File mode: files opened from Finder ------------------------------------
+//
+// .md / .markdown / .txt from Finder (`open-file`), a second instance's command line or File > Open File…,
+// edited in place in the main window (electron/externalFiles/). Paths stay in main; the renderer gets ids.
+// Backups of the file's previous bytes: userData/external-file-backups/<account>/, sealed with the account key.
+
+const externalFileBackups = createBackupStore({
+  fs,
+  rootDir: () => path.join(app.getPath('userData'), EXTERNAL_FILE_BACKUPS_DIRNAME),
+  getKey: (uid) => dataKeys.get(uid) || null,
+  getPreviousKeys: (uid) => previousKeysFor(uid),
+});
+
+const externalFiles = createExternalFilesController({
+  fs,
+  gate: lockGate,
+  currentAccount: () => readSessionUserId(),
+  backups: externalFileBackups,
+  dialog,
+  shell,
+  getMainWindow: () => mainWindow,
+  isMainWindowSender,
+  showMainWindow,
+  // Import as a note is an import: the same policy as File > Open document as a new note.
+  importBlocked: () => requirePolicyFeature('dataExport', isFeatureAllowed),
+  // Same as the quick capture window: a held quit goes on through `before-quit` and the normal flush.
+  onQuitResume: () => requestQuitFromBackground(),
+  onQuitCancelled: () => cancelBackgroundQuitting(),
+});
+lockGate.subscribe(() => externalFiles.onGateChange());
+
+/**
+ * `before-quit`, after the quick capture check and ahead of the main window flush: a file-mode editor has
+ * unsaved text, so the quit waits for the renderer's Save / Don't save / Cancel.
+ * @returns {boolean} true when the quit was held; the caller prevents it.
+ */
+function holdQuitForExternalFiles() {
+  if (!externalFiles.holdQuit()) return false;
+  cancelBackgroundQuitting();
+  return true;
+}
+
 function getTrayMenuState() {
   const state = lockGate.getState();
   return {
@@ -671,6 +715,11 @@ function handleGlobalShortcut(id) {
  * ignored anyway.
  */
 function sendAppCommand(id) {
+  // File > Open File… shows main's own dialog; the renderer never names the path.
+  if (id === 'openFile') {
+    void externalFiles.openFromMenu();
+    return;
+  }
   dispatchAppCommand(id, {
     contentAllowed: () => lockGate.contentAllowed(),
     showMainWindow,
@@ -765,6 +814,12 @@ if (process.platform === 'darwin') {
     event.preventDefault();
     deliverDeepLink(url);
   });
+  // Electron docs: listen early, before `ready`; a file dropped on the Dock or opened from Finder before the
+  // app is up arrives here. The controller keeps it in memory until the app is ready and unlocked.
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    externalFiles.openPath(filePath);
+  });
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -776,6 +831,8 @@ if (!gotLock) {
 app.on('second-instance', (_event, commandLine) => {
   const url = commandLine.find((arg) => typeof arg === 'string' && arg.startsWith('cadence://'));
   if (url) deliverDeepLink(url);
+  // Windows / Linux "Open with": the file comes on the second instance's command line.
+  for (const filePath of filePathsFromArgv(commandLine, fs)) externalFiles.openPath(filePath);
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
@@ -2831,6 +2888,7 @@ function createWindow(options = {}) {
     captureRelay.setReady(false);
     captureRelay.failAll('unavailable');
     stickies.onMainRendererReset('closed');
+    externalFiles.onMainRendererReset();
     lockGate.onSessionOrRendererReset();
   });
 
@@ -2841,6 +2899,7 @@ function createWindow(options = {}) {
     // The old document may have created what it was sent before it went away: never resend, never claim.
     captureRelay.failSent();
     stickies.onMainRendererReset('navigated');
+    externalFiles.onMainRendererReset();
     lockGate.onSessionOrRendererReset();
   });
 
@@ -2915,6 +2974,8 @@ function createWindow(options = {}) {
   });
 
   attachWindowCloseHandler(mainWindow);
+  // After the background handler: a close it turned into a hide keeps the renderer and is not asked about.
+  externalFiles.guardWindowClose(mainWindow, () => appQuittingConfirmed || isBackgroundQuitting());
 }
 
 // ---------- Application menu (English) -----------------------------------------
@@ -3386,6 +3447,10 @@ app.on('before-quit', (event) => {
   if (appQuittingConfirmed) return;
   // Before the flush (it needs the main renderer alive to save the capture), and never once it started.
   if (!pendingQuitFlushTimeout && holdQuitForQuickCapture()) {
+    event.preventDefault();
+    return;
+  }
+  if (!pendingQuitFlushTimeout && holdQuitForExternalFiles()) {
     event.preventDefault();
     return;
   }
@@ -5119,7 +5184,7 @@ ipcMain.handle('app:checkUpdates', async () => {
   return { ok: true };
 });
 
-ipcMain.handle('app:installUpdate', () => {
+ipcMain.handle('app:installUpdate', async () => {
   if (!app.isPackaged) return { ok: false, reason: 'dev' };
   const blocked = requirePolicyFeature('updateCheck', isFeatureAllowed);
   if (blocked) return blocked;
@@ -5132,6 +5197,14 @@ ipcMain.handle('app:installUpdate', () => {
     return {
       ok: false,
       error: 'The quick capture window has text that is not saved. Save or discard it, then install the update.',
+    };
+  }
+  // Same for a file open in file mode: quitAndInstall would close the window before it could ask, so the
+  // renderer is asked first (Save / Don't save / Cancel).
+  if (!(await externalFiles.confirmBeforeExit())) {
+    return {
+      ok: false,
+      error: 'A file open in Cadence has changes that are not saved. Nothing was installed yet; save or discard them, then install the update.',
     };
   }
   // Defer so this IPC can return its result before the app quits.
@@ -5669,6 +5742,7 @@ ipcMain.on('quick-capture:result', (event, result) => {
 quickCapture.registerIpc(ipcMain);
 // Sticky notes: the main window's pin / unpin / content / tick answers, and each sticky window's own calls.
 stickies.registerIpc(ipcMain, isMainWindowSender);
+externalFiles.registerIpc(ipcMain);
 
 ipcMain.handle('background:get', () => getBackgroundSettings());
 
@@ -6833,6 +6907,12 @@ app.whenReady().then(() => {
   createWindow({ startHidden });
   const launchUrl = process.argv.find((arg) => typeof arg === 'string' && arg.startsWith('cadence://'));
   if (launchUrl) deliverDeepLink(launchUrl);
+  // Files the app was launched with: on Windows / Linux on the command line (macOS sends `open-file`).
+  if (process.platform !== 'darwin') {
+    for (const filePath of filePathsFromArgv(process.argv, fs)) externalFiles.openPath(filePath);
+  }
+  // After the window exists, so a queued file does not create a second one.
+  externalFiles.markReady();
   startReminderSync();
   setupAutoUpdater();
 
