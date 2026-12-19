@@ -6,8 +6,10 @@ import { isExternalFileId, onExternalFileOpened } from './externalFileBridge';
 import { fileErrorText } from './fileModeText';
 import {
   addWaitingFile,
-  dirtyFileSessions,
+  clearSignOutHold,
+  dropUnsavedText,
   endFileSession,
+  fileSessionsNeedingAnswer,
   fileSessionsVersion,
   getFileSession,
   guardQuestionOpen,
@@ -16,7 +18,9 @@ import {
   leaveFileSession,
   markFileOpenedByMain,
   removeWaitingFile,
+  requestOpenBackups,
   saveFileSessionAfterRunning,
+  sessionNeedsAnswer,
   setFileSessionsAccount,
   setLastNonFilePath,
   setShownFileId,
@@ -24,6 +28,7 @@ import {
   subscribeFileSessions,
   waitingFiles,
 } from './fileSessions';
+import { RecoveredCopyDialog } from './RecoveredCopyDialog';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
 export function fileModePath(id: string): string {
@@ -66,6 +71,8 @@ export function FileModeHost() {
   useLayoutEffect(() => {
     if (accountId) setFileSessionsAccount(accountId);
   }, [accountId]);
+  // The shell is back (sign-in, unlock): file pages handle ended files normally again.
+  useLayoutEffect(() => clearSignOutHold(), []);
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
@@ -118,8 +125,9 @@ export function FileModeHost() {
     if (!isFilePage) setLastNonFilePath(hereFull);
   }, [isFilePage, hereFull]);
 
-  // Only a left file can hold unsaved text without its page: that is exactly the question still open.
-  const asking = guardQuestionOpen() ? null : (dirtyFileSessions().find((s) => s.id !== hereFileId) ?? null);
+  // Only a left file can hold unsaved text (or a recovered copy) without its page: that is exactly the
+  // question still open. Unsaved text is asked about first, its recovered copy after that.
+  const asking = guardQuestionOpen() ? null : (fileSessionsNeedingAnswer().find((s) => s.id !== hereFileId) ?? null);
   const opened = waitingFiles().filter((f) => f.id !== hereFileId);
 
   const backToFile = (id: string) => {
@@ -127,7 +135,7 @@ export function FileModeHost() {
     const leaving = hereFileId;
     if (leaving !== null && leaving !== id && !isFileEnded(leaving)) {
       const s = getFileSession(leaving);
-      if (!s || !isSessionDirty(s)) {
+      if (!s || !sessionNeedsAnswer(s)) {
         addWaitingFile({ id: leaving, name: s?.file.name ?? names.current.get(leaving) ?? '' });
       }
     }
@@ -143,7 +151,7 @@ export function FileModeHost() {
     }
     const s = getFileSession(id);
     if (!s || !isSessionDirty(s)) {
-      // Saved: the session ends (unless the file is showing again by now).
+      // Saved: the session ends (unless the file is showing again, or a recovered copy still needs its answer).
       void leaveFileSession(id);
       return;
     }
@@ -166,7 +174,7 @@ export function FileModeHost() {
           </span>
         </div>
       ) : null}
-      {asking ? (
+      {asking && isSessionDirty(asking) ? (
         <UnsavedChangesDialog
           key={asking.id}
           title={`Save changes to ${asking.file.name}?`}
@@ -175,6 +183,23 @@ export function FileModeHost() {
           busy={saving || asking.saving || asking.acting}
           onSave={() => void onSave(asking.id)}
           onDiscard={() => {
+            // A recovered copy is not deleted with the text: its own question comes next.
+            dropUnsavedText([asking.id]);
+            void leaveFileSession(asking.id);
+          }}
+          onCancel={() => backToFile(asking.id)}
+        />
+      ) : asking ? (
+        <RecoveredCopyDialog
+          key={`recovered-${asking.id}`}
+          title={`Delete your earlier text in ${asking.file.name}?`}
+          description="The text you had before the disk version was loaded is in Backups. It will be deleted when this file closes."
+          deleteLabel="Delete it and close"
+          onOpenBackups={() => {
+            requestOpenBackups(asking.id);
+            backToFile(asking.id);
+          }}
+          onDelete={() => {
             endFileSession(asking.id, { discard: true });
           }}
           onCancel={() => backToFile(asking.id)}

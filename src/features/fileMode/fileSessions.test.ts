@@ -12,6 +12,12 @@ import {
   loadFileSession,
   markFileOpenedByMain,
   addWaitingFile,
+  dismissFileRecovery,
+  dropUnsavedText,
+  fileSessionsNeedingAnswer,
+  lastNonFilePage,
+  setLastNonFilePath,
+  waitingFiles,
   readDiskText,
   releaseFileSessionIfClean,
   reloadFileSessionFromDisk,
@@ -281,7 +287,10 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-describe('a page that left before its read or save settled', () => {
+describe('a page that unmounted (lock screen) before its read or save settled', () => {
+  // The URL still shows the file: nothing ends, main is not told.
+  beforeEach(() => setShownFileId('f1'));
+
   it('a read that lands after the page left is not kept: the next visit reads the disk again', async () => {
     const read = deferred<unknown>();
     api.openExternalFile
@@ -635,5 +644,142 @@ describe('a file parked under "Also opened"', () => {
     write.resolve({ ok: true, hash: 'h1' });
     await flush();
     expect(api.closeExternalFile).not.toHaveBeenCalled();
+  });
+});
+
+/** A session that loaded the disk version: main kept the editor's text as backup `b1`. */
+async function withRecoveredCopy(id = 'f1') {
+  await loadFileSession(id);
+  setFileSessionText(id, 'mine');
+  api.externalFileConflictChoice.mockResolvedValueOnce({ ok: true, file: doc({ id, text: 'disk', hash: 'h-disk' }), recoveredBackupId: 'b1' });
+  expect((await reloadFileSessionFromDisk(id)).ok).toBe(true);
+}
+
+describe('text kept by "Load the disk version"', () => {
+  it('the session remembers it and leaving does not end it (main is not told) until the user deletes it', async () => {
+    await withRecoveredCopy();
+    const s = getFileSession('f1')!;
+    expect(s.text).toBe('disk');
+    expect(isSessionDirty(s)).toBe(false);
+    expect(s.recoveredBackupId).toBe('b1');
+    expect(fileSessionsNeedingAnswer().map((x) => x.id)).toEqual(['f1']);
+    expect(await leaveFileSession('f1')).toBe('unsaved');
+    expect(endFileSession('f1')).toBe(false);
+    releaseFileSessionIfClean('f1'); // the page unmounting does not drop it either
+    await flush();
+    expect(getFileSession('f1')).toBeDefined();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+
+    endFileSession('f1', { discard: true }); // "Delete it and close"
+    await flush();
+    expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' });
+  });
+
+  it('"Don\'t save" drops typed text but keeps the recovered copy for its own answer; a save does not clear it', async () => {
+    await withRecoveredCopy();
+    setFileSessionText('f1', 'typed after');
+    dropUnsavedText(['f1']);
+    expect(getFileSession('f1')?.text).toBe('disk');
+    expect(getFileSession('f1')?.recoveredBackupId).toBe('b1');
+    setFileSessionText('f1', 'edit');
+    api.saveExternalFile.mockResolvedValueOnce({ ok: true, hash: 'h2' });
+    expect(await saveFileSession('f1')).toBe('saved');
+    expect(getFileSession('f1')?.recoveredBackupId).toBe('b1');
+  });
+
+  it('a reload without a kept backup sets nothing', async () => {
+    await loadFileSession('f1');
+    api.externalFileConflictChoice.mockResolvedValueOnce({ ok: true, file: doc({ text: 'disk' }), recoveredBackupId: 7 });
+    await reloadFileSessionFromDisk('f1');
+    expect(getFileSession('f1')?.recoveredBackupId).toBeNull();
+  });
+});
+
+describe('save-as under the same id (main re-points it)', () => {
+  it('text typed while the dialog was open stays, unsaved against what was written', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const choice = deferred<unknown>();
+    api.externalFileConflictChoice.mockImplementationOnce(() => choice.promise);
+    const run = saveFileSessionAs('f1');
+    setFileSessionText('f1', 'mine plus typed');
+    choice.resolve({ ok: true, file: doc({ name: 'copy.md', text: 'mine', hash: 'h-copy' }) });
+    expect(await run).toEqual({ ok: true, id: 'f1' });
+    const s = getFileSession('f1')!;
+    expect(s.text).toBe('mine plus typed');
+    expect(s.baseText).toBe('mine');
+    expect(s.baseHash).toBe('h-copy');
+    expect(s.file.name).toBe('copy.md');
+    expect(dirtyFileSessions().map((x) => x.id)).toEqual(['f1']);
+  });
+});
+
+describe('a left file that becomes clean later is ended, and main is told', () => {
+  it('a save landing after its page left (not the lock screen)', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    const saving = saveFileSession('f1');
+    releaseFileSessionIfClean('f1'); // unmounted; another page shows (shown id is not f1)
+    write.resolve({ ok: true, hash: 'h1' });
+    await saving;
+    await flush();
+    expect(getFileSession('f1')).toBeUndefined();
+    expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' });
+  });
+
+  it('but not one holding a recovered copy', async () => {
+    await withRecoveredCopy();
+    setFileSessionText('f1', 'x');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    const saving = saveFileSession('f1');
+    releaseFileSessionIfClean('f1');
+    write.resolve({ ok: true, hash: 'h1' });
+    await saving;
+    await flush();
+    expect(getFileSession('f1')?.recoveredBackupId).toBe('b1');
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('sign-out', () => {
+  it('clears the "Also opened" list and the way back', () => {
+    addWaitingFile({ id: 'w1', name: 'w.md' });
+    setLastNonFilePath('/agenda');
+    endFileSessionsOf('acct-1');
+    expect(waitingFiles()).toEqual([]);
+    expect(lastNonFilePage()).toBeNull();
+  });
+});
+
+describe('interrupted save follows main', () => {
+  it('every save answer that carries the fields updates the banner state; one without them changes nothing', async () => {
+    api.openExternalFile.mockResolvedValueOnce({ ok: true, file: { ...doc(), interruptedSave: true } });
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'a');
+    api.saveExternalFile.mockResolvedValueOnce({ ok: false, error: 'write-failed', interruptedSave: true, damagedSince: true });
+    await saveFileSession('f1');
+    expect(getFileSession('f1')!.file).toMatchObject({ interruptedSave: true, damagedSince: true });
+    api.saveExternalFile.mockResolvedValueOnce({ ok: false, error: 'changed-on-disk' });
+    await saveFileSession('f1');
+    expect(getFileSession('f1')!.file).toMatchObject({ interruptedSave: true, damagedSince: true });
+    api.saveExternalFile.mockResolvedValueOnce({ ok: true, hash: 'h1', interruptedSave: true, damagedSince: false });
+    await saveFileSession('f1');
+    expect(getFileSession('f1')!.file).toMatchObject({ interruptedSave: true, damagedSince: false });
+  });
+
+  it('a discard refused with damaged-since shows the later damage too', async () => {
+    api.openExternalFile.mockResolvedValueOnce({ ok: true, file: { ...doc(), interruptedSave: true } });
+    await loadFileSession('f1');
+    api.dismissExternalFileRecovery.mockResolvedValueOnce({ ok: false, error: 'damaged-since' });
+    expect(await dismissFileRecovery('f1')).toEqual({ ok: false, error: 'damaged-since' });
+    expect(getFileSession('f1')!.file).toMatchObject({ interruptedSave: true, damagedSince: true });
+  });
+
+  it('reads damagedSince only as an explicit true', () => {
+    expect(parseExternalFileDoc({ ...doc(), damagedSince: true })?.damagedSince).toBe(true);
+    expect(parseExternalFileDoc({ ...doc(), damagedSince: 1 })?.damagedSince).toBe(false);
   });
 });

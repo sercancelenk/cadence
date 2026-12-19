@@ -25,6 +25,7 @@ import {
   dirtyFileSessions,
   getFileSession,
   loadFileSession,
+  reloadFileSessionFromDisk,
   saveFileSession,
   setFileSessionText,
   setFileSessionsAccount,
@@ -47,6 +48,7 @@ const api = {
   openExternalFile: vi.fn(async ({ id }: { id: string }) => ({ ok: true, file: doc(id) })),
   saveExternalFile: vi.fn(),
   closeExternalFile: vi.fn(async () => ({ ok: true })),
+  externalFileConflictChoice: vi.fn(),
   externalFileQuitAnswer: vi.fn(),
   externalFileQuitShown: vi.fn(),
   onExternalFileQuitCheck: vi.fn((cb: (r: ExternalFileQuitCheck) => void) => {
@@ -476,5 +478,46 @@ describe('FileModeHost', () => {
     fireEvent.click(screen.getByRole('link', { name: 'two.md' }));
     expect(screen.getByTestId('where').textContent).toBe('/file/two');
     expect(screen.queryByRole('link', { name: 'two.md' })).toBeNull();
+  });
+});
+
+describe('text kept by "Load the disk version"', () => {
+  async function kept(id: string) {
+    await loadFileSession(id);
+    setFileSessionText(id, 'mine');
+    api.externalFileConflictChoice.mockResolvedValueOnce({ ok: true, file: { ...doc(id), text: 'disk' }, recoveredBackupId: 'b1' });
+    await reloadFileSessionFromDisk(id);
+  }
+
+  it('counts for main\'s dirty state and for unload', async () => {
+    const sent: boolean[] = [];
+    (window as unknown as { cadence: Record<string, unknown> }).cadence.externalFileDirtyState = (d: boolean) => sent.push(d);
+    render(<FileModeQuitGuard />);
+    await act(async () => {
+      await kept('a');
+    });
+    expect(sent[sent.length - 1]).toBe(true);
+    const ev = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it('sign-out asks; Cancel keeps it; "Delete it and sign out" ends it and main is told', async () => {
+    await kept('a');
+    render(<FileModeQuitGuard />);
+    let result: Promise<boolean> | null = null;
+    act(() => {
+      result = signOutAllowed('acct-1');
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await expect(result!).resolves.toBe(false);
+    expect(getFileSession('a')?.recoveredBackupId).toBe('b1');
+    act(() => {
+      result = signOutAllowed('acct-1');
+    });
+    expect(await screen.findByText('Delete your earlier text before signing out?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete it and sign out' }));
+    await expect(result!).resolves.toBe(true);
+    await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'a' }));
   });
 });

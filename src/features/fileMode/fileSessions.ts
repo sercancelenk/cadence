@@ -37,6 +37,11 @@ export type FileSession = {
   saving: boolean;
   /** "Load the disk version" or "Save mine as a new file…" is running. */
   acting: boolean;
+  /**
+   * "Load the disk version" kept the editor's text as a backup (its id). Main deletes it when the file
+   * closes, so until the user chooses to delete it this counts like unsaved text wherever leaving is decided.
+   */
+  recoveredBackupId: string | null;
   /** Main refused the save because the file changed on disk. */
   conflict: boolean;
   /** Last save / read failure, shown with the text kept. */
@@ -63,6 +68,13 @@ let waiting: OpenedFile[] = [];
 let lastNonFilePath: string | null = null;
 /** The quit / sign-out question is on screen: the leave question waits for it. */
 let guardQuestion = false;
+/**
+ * Sign-out ended the sessions while the shell is still mounted: a file page must not announce "no longer
+ * open" and navigate in the middle of it. Cleared when the signed-in shell mounts again.
+ */
+let signOutHold = false;
+/** A file page should open its Backups dialog once it shows (the leave question's "Open Backups"). */
+let backupsRequest: string | null = null;
 /**
  * Sessions whose page unmounted (lock screen, navigation) while their read or save was still running, or
  * while they held unsaved text. Once that settles and the session is clean, it is dropped, so the next
@@ -107,8 +119,13 @@ function releaseIfPageGone(id: string): void {
     releaseWhenClean.delete(id);
     return;
   }
-  if (isSessionDirty(s) || s.saving || s.acting) return;
+  if (sessionNeedsAnswer(s) || s.saving || s.acting) return;
   releaseWhenClean.delete(id);
+  // Left for good (not the lock screen): main is told, as for any session that ends.
+  if (shownId !== id) {
+    endFileSession(id);
+    return;
+  }
   sessions.delete(id);
   emit();
 }
@@ -149,6 +166,21 @@ export function isSessionDirty(s: FileSession): boolean {
   return s.text !== s.baseText;
 }
 
+/** Unsaved text, or a recovered copy the user has not chosen to delete: leaving asks first. */
+export function sessionNeedsAnswer(s: FileSession): boolean {
+  return isSessionDirty(s) || s.recoveredBackupId !== null;
+}
+
+/** Sessions of the signed-in account that must not end without the user's answer (quit, close, leave). */
+export function fileSessionsNeedingAnswer(): FileSession[] {
+  return fileSessionsNeedingAnswerOf(activeAccountId);
+}
+
+export function fileSessionsNeedingAnswerOf(accountId: string | null): FileSession[] {
+  if (accountId === null) return [];
+  return [...sessions.values()].filter((s) => s.accountId === accountId && sessionNeedsAnswer(s));
+}
+
 /** Unsaved sessions of the signed-in account (another account's are never counted or shown). */
 export function dirtyFileSessions(): FileSession[] {
   return dirtyFileSessionsOf(activeAccountId);
@@ -170,6 +202,7 @@ function sessionFromFile(file: ExternalFileDoc, accountId: string): FileSession 
     text: file.text,
     saving: false,
     acting: false,
+    recoveredBackupId: null,
     conflict: false,
     error: null,
     savedAt: null,
@@ -242,7 +275,10 @@ export function saveFileSession(id: string): Promise<SaveSessionOutcome> {
 
 async function writeSession(id: string, s: FileSession, textToWrite: string): Promise<SaveSessionOutcome> {
   const res = await saveExternalFile(id, textToWrite, s.baseHash);
-  if (!sessions.has(id)) return 'skipped';
+  const current = sessions.get(id);
+  if (!current) return 'skipped';
+  // The banner follows what main says after every write (success or failure), when it says it.
+  const file = res.recovery ? { ...current.file, ...res.recovery } : current.file;
   if (res.ok) {
     patch(id, {
       saving: false,
@@ -250,16 +286,16 @@ async function writeSession(id: string, s: FileSession, textToWrite: string): Pr
       error: null,
       baseText: textToWrite,
       baseHash: res.hash,
-      file: { ...s.file, text: textToWrite, hash: res.hash },
+      file: { ...file, text: textToWrite, hash: res.hash },
       savedAt: Date.now(),
     });
     return 'saved';
   }
   if (res.error === 'changed-on-disk') {
-    patch(id, { saving: false, conflict: true, error: res.error });
+    patch(id, { saving: false, conflict: true, error: res.error, file });
     return 'conflict';
   }
-  patch(id, { saving: false, error: res.error });
+  patch(id, { saving: false, error: res.error, file });
   return 'error';
 }
 
@@ -305,8 +341,12 @@ export function reloadFileSessionFromDisk(id: string): Promise<ConflictActionOut
     if (!res.ok) return res;
     if (!res.file || res.file.id !== id) return { ok: false, canceled: false, error: 'bad-answer' };
     // The session ended while main answered ("Don't save"): main forgets the file, no copy comes back.
-    if (!sessions.has(id)) return NOT_OPEN;
-    put(sessionFromFile(res.file, s.accountId));
+    const current = sessions.get(id);
+    if (!current) return NOT_OPEN;
+    const next = sessionFromFile(res.file, s.accountId);
+    // The editor's text now lives only in that backup: leaving asks before main deletes it.
+    next.recoveredBackupId = res.recoveredBackupId ?? current.recoveredBackupId;
+    put(next);
     return { ok: true, id };
   });
 }
@@ -328,12 +368,23 @@ export function saveFileSessionAs(id: string): Promise<ConflictActionOutcome> {
       if (res.file.id !== id) void closeExternalFile(res.file.id);
       return NOT_OPEN;
     }
+    const current = sessions.get(id);
+    const typedSince = current !== undefined && current.text !== textToWrite;
     const next = sessionFromFile(res.file, s.accountId);
+    if (next.id === id) {
+      // Main re-pointed this id at the new file. Text typed after the dialog opened is not in it: keep that
+      // text, unsaved against what was written; a recovered copy of the old file still needs its answer.
+      if (typedSince) next.text = current.text;
+      next.recoveredBackupId = current?.recoveredBackupId ?? null;
+      put(next);
+      return { ok: true, id };
+    }
     put(next);
-    if (next.id !== id) {
-      // Typing after the dialog opened is not in the new file: keep the old session unsaved then.
-      const current = sessions.get(id);
-      if (current && current.text === textToWrite) {
+    if (current && !typedSince) {
+      if (current.recoveredBackupId !== null) {
+        // The text is in the new file now; only the recovered copy still waits for its answer.
+        patch(id, { text: current.baseText, conflict: false, error: null });
+      } else {
         sessions.delete(id);
         emit();
       }
@@ -359,7 +410,7 @@ export function releaseFileSessionIfClean(id: string): void {
   const s = sessions.get(id);
   // Nothing open and nothing being read (already ended): nothing to drop later.
   if (!s && !loadsInFlight.has(id)) return;
-  if (!s || isSessionDirty(s) || s.saving) {
+  if (!s || sessionNeedsAnswer(s) || s.saving || s.acting) {
     releaseWhenClean.add(id);
     return;
   }
@@ -368,7 +419,27 @@ export function releaseFileSessionIfClean(id: string): void {
   emit();
 }
 
-/** "Don't save" at quit / close / on the page: the user chose to drop these edits. */
+/**
+ * "Don't save": the unsaved text goes. A session that still holds a recovered copy stays, with the text the
+ * file has, until that copy gets its own answer; any other session ends here (the caller tells main).
+ */
+export function dropUnsavedText(ids: readonly string[]): void {
+  let changed = false;
+  for (const id of ids) {
+    const s = sessions.get(id);
+    if (!s) continue;
+    if (s.recoveredBackupId !== null) {
+      sessions.set(id, { ...s, text: s.baseText, conflict: false, error: null });
+    } else {
+      releaseWhenClean.delete(id);
+      sessions.delete(id);
+    }
+    changed = true;
+  }
+  if (changed) emit();
+}
+
+/** The user chose to delete everything: the sessions go (quit / window close; main forgets the files). */
 export function discardFileSessions(ids: readonly string[]): void {
   let changed = false;
   for (const id of ids) {
@@ -394,7 +465,7 @@ export function shownFileId(): string | null {
  */
 export function endFileSession(id: string, opts: { discard?: boolean } = {}): boolean {
   const s = sessions.get(id);
-  if (s && !opts.discard && (isSessionDirty(s) || s.saving || s.acting)) return false;
+  if (s && !opts.discard && (sessionNeedsAnswer(s) || s.saving || s.acting)) return false;
   releaseWhenClean.delete(id);
   if (s) {
     sessions.delete(id);
@@ -430,7 +501,7 @@ export async function leaveFileSession(id: string): Promise<LeaveOutcome> {
   const s = sessions.get(id);
   // Another account's session is that account's own to end (its sign-out asks); never touched from here.
   if (s && s.accountId !== activeAccountId) return 'ended';
-  if (s && isSessionDirty(s)) return 'unsaved';
+  if (s && sessionNeedsAnswer(s)) return 'unsaved';
   if (waiting.some((f) => f.id === id)) {
     // Back under "Also opened": the text is dropped (nothing unsaved), main keeps the file.
     if (s) {
@@ -451,6 +522,7 @@ export async function leaveFileSession(id: string): Promise<LeaveOutcome> {
  */
 export function endFileSessionsOf(accountId: string, opts: { discard?: boolean } = {}): void {
   shownId = null;
+  signOutHold = true;
   // Main forgets the account's files on sign-out; the list and the way back go with them.
   lastNonFilePath = null;
   if (waiting.length > 0) {
@@ -521,10 +593,37 @@ export async function dismissFileRecovery(id: string): Promise<RecoveryOutcome> 
   const s = visible(sessions.get(id));
   if (!s) return { ok: false, error: 'not-open' };
   const res = await dismissExternalFileRecovery(id);
-  if (!res.ok) return res;
   const current = sessions.get(id);
-  if (current) patch(id, { file: { ...current.file, interruptedSave: false } });
+  if (!res.ok) {
+    // Main says a later save also did not finish: the banner says so too.
+    if (res.error === 'damaged-since' && current) patch(id, { file: { ...current.file, damagedSince: true } });
+    return res;
+  }
+  if (current) patch(id, { file: { ...current.file, interruptedSave: false, damagedSince: false } });
   return { ok: true };
+}
+
+/** Sign-out is ending the sessions: file pages stay quiet until the shell goes. */
+export function signOutInProgress(): boolean {
+  return signOutHold;
+}
+
+/** The signed-in shell mounted (sign-in, unlock): pages handle ended files normally again. */
+export function clearSignOutHold(): void {
+  signOutHold = false;
+}
+
+/** The leave question's "Open Backups": the file page opens its Backups once it shows `id`. */
+export function requestOpenBackups(id: string): void {
+  backupsRequest = id;
+  emit();
+}
+
+/** The page showing `id` takes the request (true once). */
+export function takeOpenBackupsRequest(id: string): boolean {
+  if (backupsRequest !== id) return false;
+  backupsRequest = null;
+  return true;
 }
 
 export function __resetFileSessionsForTests(accountId: string | null = null): void {
@@ -538,6 +637,8 @@ export function __resetFileSessionsForTests(accountId: string | null = null): vo
   waiting = [];
   lastNonFilePath = null;
   guardQuestion = false;
+  signOutHold = false;
+  backupsRequest = null;
   listeners.clear();
   version = 0;
   activeAccountId = accountId;

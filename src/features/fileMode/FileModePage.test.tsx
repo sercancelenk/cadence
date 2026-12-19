@@ -36,7 +36,7 @@ vi.mock('./FileDiffView', () => ({
 }));
 
 import { FileModePage } from './FileModePage';
-import { __resetFileSessionsForTests, getFileSession, setLastNonFilePath } from './fileSessions';
+import { __resetFileSessionsForTests, getFileSession, setLastNonFilePath, setShownFileId } from './fileSessions';
 import { routeSaveShortcut } from './fileModeSaveRoute';
 
 function doc(over: Partial<ExternalFileDoc> = {}): ExternalFileDoc {
@@ -395,8 +395,9 @@ describe('Close always leaves the file page', () => {
   });
 });
 
-describe('leaving before the file was read', () => {
-  it('the next visit reads the disk again instead of showing an old read', async () => {
+describe('unmounting before the file was read (the lock screen: the URL still shows the file)', () => {
+  it('the next mount reads the disk again instead of showing an old read', async () => {
+    setShownFileId('f1');
     let answer: (v: unknown) => void = () => {};
     api.openExternalFile
       .mockImplementationOnce(
@@ -517,5 +518,32 @@ describe('a file the preview cannot render', () => {
     } finally {
       quiet.mockRestore();
     }
+  });
+});
+
+describe('a later save also did not finish (damagedSince)', () => {
+  it('the banner says so and the discard is disabled; a refusal shows words, not the code', async () => {
+    api.openExternalFile.mockResolvedValue({ ok: true, file: { ...doc(), interruptedSave: true, damagedSince: true } });
+    mount();
+    const banner = (await screen.findByText('An earlier save of this file did not finish.')).closest('[role="alert"]')!;
+    expect(banner.textContent).toMatch(/A save in this session did not finish either.*until a save goes through/);
+    expect((screen.getByRole('button', { name: 'Discard recovery copy' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a discard refused by main is explained in words', async () => {
+    api.openExternalFile.mockResolvedValue({ ok: true, file: { ...doc(), interruptedSave: true } });
+    mount();
+    await screen.findByText('An earlier save of this file did not finish.');
+    api.dismissExternalFileRecovery.mockResolvedValueOnce({ ok: false, error: 'dismiss-failed' });
+    fireEvent.click(screen.getByRole('button', { name: 'Discard recovery copy' }));
+    await waitFor(() =>
+      expect(h.toast.showError).toHaveBeenCalledWith('Could not discard the recovery copy', expect.stringMatching(/still in Backups/)),
+    );
+    api.dismissExternalFileRecovery.mockResolvedValueOnce({ ok: false, error: 'damaged-since' });
+    fireEvent.click(screen.getByRole('button', { name: 'Discard recovery copy' }));
+    await waitFor(() =>
+      expect(h.toast.showError).toHaveBeenLastCalledWith('Could not discard the recovery copy', expect.stringMatching(/did not finish either/)),
+    );
+    expect((screen.getByRole('button', { name: 'Discard recovery copy' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

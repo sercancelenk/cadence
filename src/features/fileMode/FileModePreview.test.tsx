@@ -176,4 +176,23 @@ describe('FileModePreview: HTML inside Markdown', () => {
       open.mockRestore();
     }
   });
+
+  it('a "#/route" link changes no route, and scrolling never reaches outside the preview', () => {
+    const outside = document.createElement('div');
+    outside.id = 'user-content-x';
+    document.body.appendChild(outside);
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    const before = window.location.href;
+    try {
+      const el = preview('[to notes](#/notes)\n\n[to x](#x)\n');
+      for (const a of el.querySelectorAll('a')) fireEvent.click(a);
+      expect(window.location.href).toBe(before);
+      expect(scroll).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+      outside.remove();
+    }
+  });
 });

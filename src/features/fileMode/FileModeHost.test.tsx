@@ -5,15 +5,20 @@ import type { ExternalFileDoc } from '../../vite-env';
 
 const h = vi.hoisted(() => ({
   toast: { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() },
+  confirm: { impl: async (): Promise<boolean> => true },
+  guards: new Set<(accountId: string) => Promise<boolean>>(),
 }));
 vi.mock('../../components/ui/Toast', () => ({ useToast: () => h.toast }));
-vi.mock('../../components/ui/ConfirmProvider', () => ({ useConfirm: () => ({ confirm: vi.fn(async () => true) }) }));
+vi.mock('../../components/ui/ConfirmProvider', () => ({ useConfirm: () => ({ confirm: () => h.confirm.impl() }) }));
 vi.mock('../../providers/AppDataContext', () => ({
   useAppDataActions: () => ({ addNote: vi.fn(), patchNote: vi.fn(), getLatestSnapshot: () => ({ notes: [] }) }),
 }));
 vi.mock('../../providers/AccountContext', () => ({
   useAccount: () => ({ user: { id: 'acct-1', email: 'a@example.test' } }),
-  registerSignOutGuard: () => () => {},
+  registerSignOutGuard: (g: (accountId: string) => Promise<boolean>) => {
+    h.guards.add(g);
+    return () => h.guards.delete(g);
+  },
 }));
 
 import type { ExternalFileQuitCheck } from '../../vite-env';
@@ -34,6 +39,7 @@ const api = {
   closeExternalFile: vi.fn(),
   externalFileConflictChoice: vi.fn(),
   externalFileQuitAnswer: vi.fn(),
+  listExternalFileBackups: vi.fn(async () => ({ ok: true, backups: [] })),
   onExternalFileQuitCheck: vi.fn((cb: (r: ExternalFileQuitCheck) => void) => {
     quitListener = cb;
     return () => {
@@ -104,6 +110,7 @@ beforeEach(() => {
     fn.mockReset();
   }
   for (const fn of Object.values(h.toast)) fn.mockReset();
+  h.confirm.impl = async () => true;
   api.openExternalFile.mockImplementation(async ({ id }: { id: string }) => ({ ok: true, file: doc(id) }));
   api.closeExternalFile.mockResolvedValue({ ok: true });
   (window as unknown as { cadence: typeof api }).cadence = api;
@@ -406,5 +413,159 @@ describe('one question at a time', () => {
     expect(await screen.findByText('Save changes to f1.md?')).toBeTruthy();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(dirtyFileSessions().map((s) => s.text)).toEqual(['mine']);
+  });
+});
+
+/** On the f1 page: a conflict, then "Load the disk version" (main keeps the editor's text as backup b1). */
+async function loadDiskVersion() {
+  api.saveExternalFile.mockResolvedValueOnce({ ok: false, error: 'changed-on-disk' });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  api.externalFileConflictChoice.mockResolvedValueOnce({ ok: true, file: doc('f1', { text: 'disk', hash: 'h-disk' }), recoveredBackupId: 'b1' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Load the disk version' }));
+  await waitFor(() => expect(editor().value).toBe('disk'));
+}
+
+const settle = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+
+describe('leaving a file that holds the text kept by "Load the disk version"', () => {
+  it('asks first and main is not told until the user answered; Cancel, Open Backups, then Delete', async () => {
+    render(<App entries={['/todos', '/file/f1']} />);
+    await openAndEdit();
+    await loadDiskVersion();
+    fireEvent.click(screen.getByRole('button', { name: 'Sidebar Notes' }));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete your earlier text in f1.md?')).toBeTruthy();
+    expect(dialog.textContent).toMatch(/in Backups.*deleted when this file closes/);
+    await settle();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('heading', { name: 'f1.md' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sidebar Notes' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open Backups' }));
+    expect(await screen.findByText('Backups of f1.md')).toBeTruthy();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sidebar Notes' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete it and close' }));
+    await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' }));
+    expect(where()).toBe('/notes');
+  });
+
+  it('with unsaved text too: "Don’t save" drops the text only; the kept text gets its own question', async () => {
+    render(<App entries={['/todos', '/file/f1']} />);
+    await openAndEdit();
+    await loadDiskVersion();
+    fireEvent.change(editor(), { target: { value: 'typed again' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sidebar Notes' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Don’t save' }));
+    expect(await screen.findByText('Delete your earlier text in f1.md?')).toBeTruthy();
+    await settle();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+    expect(getFileSession('f1')?.text).toBe('disk');
+  });
+
+  it('Close on the page asks the same before leaving', async () => {
+    render(<App entries={['/todos', '/file/f1']} />);
+    await openAndEdit();
+    await loadDiskVersion();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete your earlier text in f1.md?')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('heading', { name: 'f1.md' })).toBeTruthy();
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+  });
+
+  it('quit asks about it too (after unsaved text), and only "Delete it and quit" lets quit go on', async () => {
+    render(<App entries={['/todos', '/file/f1']} guard />);
+    await openAndEdit();
+    await loadDiskVersion();
+    act(() => quitListener!({ requestId: 'q1', reason: 'quit' }));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete your earlier text before quitting?')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(api.externalFileQuitAnswer).toHaveBeenLastCalledWith({ requestId: 'q1', proceed: false });
+
+    fireEvent.change(editor(), { target: { value: 'more' } });
+    act(() => quitListener!({ requestId: 'q2', reason: 'quit' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Don’t save' }));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete your earlier text before quitting?')).toBeTruthy();
+    expect(api.externalFileQuitAnswer).not.toHaveBeenCalledWith({ requestId: 'q2', proceed: true });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete it and quit' }));
+    expect(api.externalFileQuitAnswer).toHaveBeenLastCalledWith({ requestId: 'q2', proceed: true });
+  });
+});
+
+describe('review round 2 flows', () => {
+  it('a Close dialog open when Finder hands over another file does not carry over to it', async () => {
+    render(<App entries={['/todos', '/file/f1']} />);
+    await openAndEdit();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(await screen.findByText('Save changes to f1.md?')).toBeTruthy();
+    await handOver('f2');
+    await screen.findByRole('heading', { name: 'f2.md' });
+    const dialogs = await screen.findAllByRole('dialog');
+    expect(dialogs).toHaveLength(1);
+    expect(within(dialogs[0]).getByText('Save changes to f1.md?')).toBeTruthy();
+    expect(screen.queryByText('Save changes to f2.md?')).toBeNull();
+  });
+
+  it('a left file saved by the quit guard, quit then not happening: the session ends and main is told', async () => {
+    render(<App entries={['/todos', '/file/f1']} guard />);
+    await openAndEdit();
+    fireEvent.click(screen.getByRole('button', { name: 'Sidebar Notes' }));
+    await screen.findByText('Save changes to f1.md?');
+    api.saveExternalFile.mockResolvedValue({ ok: true, hash: 'h2' });
+    act(() => quitListener!({ requestId: 'q1', reason: 'quit' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.externalFileQuitAnswer).toHaveBeenCalledWith({ requestId: 'q1', proceed: true }));
+    await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' }));
+    expect(getFileSession('f1')).toBeUndefined();
+  });
+
+  it('"Load the disk version" confirmed after the page was left does nothing to the left file', async () => {
+    let answer: (v: boolean) => void = () => {};
+    h.confirm.impl = () =>
+      new Promise<boolean>((r) => {
+        answer = r;
+      });
+    api.saveExternalFile.mockResolvedValue({ ok: false, error: 'changed-on-disk' });
+    render(<App entries={['/todos', '/file/f1']} />);
+    await openAndEdit();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load the disk version' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sidebar Notes' }));
+    await screen.findByText('Save changes to f1.md?');
+    await act(async () => {
+      answer(true);
+    });
+    await settle();
+    expect(api.externalFileConflictChoice).not.toHaveBeenCalled();
+    expect(getFileSession('f1')?.text).toBe('mine');
+  });
+
+  it('signing out while a clean file page shows: no notice and no navigation during sign-out', async () => {
+    render(<App entries={['/todos', '/file/f1']} guard />);
+    await screen.findByRole('heading', { name: 'f1.md' });
+    let ok = false;
+    await act(async () => {
+      for (const g of [...h.guards]) ok = await g('acct-1');
+    });
+    await settle();
+    expect(ok).toBe(true);
+    await waitFor(() => expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'f1' }));
+    expect(h.toast.showInfo).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('where')).toBeNull();
   });
 });

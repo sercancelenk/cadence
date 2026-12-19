@@ -19,9 +19,11 @@ type Store = {
   listBackups: (a: string, p: string) => { backupId: string; kind: string }[];
   readBackup: (a: string, p: string, id: unknown) => { ok: boolean; bytes?: Buffer };
   dirFor: (a: string, p: string) => string | null;
-  beginWrite: (a: string, p: string) => { ok: true; existed: boolean } | { ok: false; error: string };
+  beginWrite: (a: string, p: string) => { ok: true; existed: boolean; damageExisted: boolean } | { ok: false; error: string };
   endWrite: (a: string, p: string) => boolean;
+  endDamage: (a: string, p: string) => boolean;
   hasWriteMarker: (a: string, p: string) => boolean;
+  hasDamageMark: (a: string, p: string) => boolean;
   removeFileBackups: (a: string, p: string) => SweepResult;
   sweepAccount: (a: string) => SweepResult;
   sweepAll: (except?: string | null) => SweepResult;
@@ -179,7 +181,7 @@ describe('store: session-scoped deletion', () => {
     const a = file('a.md', 'a');
     const b = file('b.md', 'b');
     s.writeBackup('acct-1', a, Buffer.from('before the crash'), 'original');
-    expect(s.beginWrite('acct-1', a)).toEqual({ ok: true, existed: false });
+    expect(s.beginWrite('acct-1', a)).toEqual({ ok: true, existed: false, damageExisted: false });
     s.writeBackup('acct-1', b, Buffer.from('normal'), 'original');
     // The app died here: no endWrite.
     const next = makeStore();
@@ -200,8 +202,8 @@ describe('store: session-scoped deletion', () => {
     const s = makeStore();
     const a = file('a.md', 'a');
     s.writeBackup('acct-1', a, Buffer.from('v0'), 'original');
-    expect(s.beginWrite('acct-1', a)).toEqual({ ok: true, existed: false });
-    expect(s.beginWrite('acct-1', a)).toEqual({ ok: true, existed: true });
+    expect(s.beginWrite('acct-1', a)).toEqual({ ok: true, existed: false, damageExisted: false });
+    expect(s.beginWrite('acct-1', a)).toEqual({ ok: true, existed: true, damageExisted: false });
     for (let i = 1; i < 9; i += 1) s.writeBackup('acct-1', a, Buffer.from(`v${i}`), 'original');
     expect(s.listBackups('acct-1', a)).toHaveLength(9);
   });
@@ -250,7 +252,7 @@ describe('store: session-scoped deletion', () => {
     const victim = path.join(outside, 'victim.txt');
     fs.writeFileSync(victim, 'keep me');
     fs.symlinkSync(victim, path.join(s.dirFor('acct-1', a)!, WRITE_MARKER_NAME));
-    expect(s.beginWrite('acct-1', a)).toEqual({ ok: true, existed: true });
+    expect(s.beginWrite('acct-1', a)).toEqual({ ok: true, existed: true, damageExisted: false });
     expect(fs.readFileSync(victim, 'utf8')).toBe('keep me');
   });
 });
@@ -791,5 +793,128 @@ describe('controller: close and dialogs', () => {
     d.answer({ canceled: false, filePath: target });
     expect(await pending).toEqual({ ok: false, error: 'unknown-file' });
     expect(fs.existsSync(target)).toBe(false);
+  });
+});
+
+describe('controller: a recovery follows the file it belongs to, and is not released over new damage', () => {
+  it('after Save as to another file the flag follows the new file; the old file\'s marked folder stays and shows on reopen', async () => {
+    const s = makeStore();
+    const f = file('f.md', 'damaged\n');
+    s.writeBackup('acct-1', f, Buffer.from('before the crash\n'), 'original');
+    s.beginWrite('acct-1', f);
+    const g = path.join(dir, 'g.md');
+    const ctx = makeController(fs, s, {
+      dialog: { showOpenDialog: vi.fn(), showSaveDialog: vi.fn(async () => ({ canceled: false, filePath: g })) },
+    });
+    const opened = await open(ctx, f);
+    expect(opened.interruptedSave).toBe(true);
+    const moved = (await ctx.ipc.invoke('externalFile:conflict-choice', sender, { id: opened.id, choice: 'save-as', text: 'mine\n' })) as {
+      ok: boolean;
+      file: { name: string; interruptedSave: boolean };
+    };
+    expect(moved).toMatchObject({ ok: true, file: { name: 'g.md', interruptedSave: false } });
+    await ctx.ipc.invoke('externalFile:close', sender, { id: opened.id });
+    ctx.ctl.onQuit();
+    makeStore().sweepAll();
+    expect(s.hasWriteMarker('acct-1', f)).toBe(true);
+    const again = await open(ctx, f);
+    expect(again.interruptedSave).toBe(true);
+    const listed = (await ctx.ipc.invoke('externalFile:listBackups', sender, { id: again.id })) as { backups: unknown[] };
+    expect(listed.backups).toHaveLength(1);
+  });
+
+  /** In-place write that stops part way and cannot be put back (see the rule 3 tests). */
+  function partialOnce(target: string) {
+    let inPlaceFd: number | null = null;
+    let rPlusOpens = 0;
+    let armed = true;
+    const fake = {
+      ...fs,
+      openSync: (p: fs.PathLike, flags?: fs.OpenMode, mode?: fs.Mode) => {
+        if (armed && flags === 'wx' && String(p).includes('.cadence-')) throw Object.assign(new Error('no create'), { code: 'EACCES' });
+        if (armed && flags === 'r+' && String(p) === target) {
+          rPlusOpens += 1;
+          if (rPlusOpens > 1) throw Object.assign(new Error('gone'), { code: 'EIO' });
+          inPlaceFd = fs.openSync(p, flags, mode);
+          return inPlaceFd;
+        }
+        return fs.openSync(p, flags, mode);
+      },
+      writeSync: (fd: number, buf: Buffer, off?: number, len?: number, pos?: number) => {
+        if (armed && fd === inPlaceFd) {
+          fs.writeSync(fd, Buffer.from('XXXX'), 0, 4, 0);
+          throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+        }
+        return fs.writeSync(fd, buf, off, len, pos);
+      },
+    } as unknown as typeof fs;
+    return { fake, disarm: () => (armed = false) };
+  }
+
+  it('a save under an old marker that ends damaged blocks the discard until a save verifies', async () => {
+    const s = makeStore();
+    const f = file('f.md', 'after the crash\n');
+    s.writeBackup('acct-1', f, Buffer.from('before the crash\n'), 'original');
+    s.beginWrite('acct-1', f);
+    const faulty = partialOnce(f);
+    const ctx = makeController(faulty.fake, s);
+    const opened = await open(ctx, f);
+    expect(opened.interruptedSave).toBe(true);
+    const failed = (await save(ctx, opened.id, 'new text\n', opened.hash)) as Record<string, unknown>;
+    expect(failed).toMatchObject({ ok: false, error: 'write-failed-partial', interruptedSave: true, damagedSince: true });
+    faulty.disarm();
+    // The copy of 'after the crash' (taken just before the new damage) must not be released by a discard.
+    expect(await ctx.ipc.invoke('externalFile:dismissRecovery', sender, { id: opened.id })).toEqual({ ok: false, error: 'damaged-since' });
+    await ctx.ipc.invoke('externalFile:close', sender, { id: opened.id });
+    ctx.ctl.onQuit();
+    const texts = s.listBackups('acct-1', f).map((b) => s.readBackup('acct-1', f, b.backupId).bytes!.toString());
+    expect(texts).toEqual(expect.arrayContaining(['before the crash\n', 'after the crash\n']));
+
+    // Reopened: the read says so; a verified save makes the discard possible again.
+    const again = await open(ctx, f);
+    const read = (await ctx.ipc.invoke('externalFile:read', sender, { id: again.id })) as { file: { damagedSince: boolean } };
+    expect(read.file.damagedSince).toBe(true);
+    const good = await save(ctx, again.id, 'fixed\n', again.hash);
+    expect(good).toMatchObject({ ok: true, interruptedSave: true, damagedSince: false });
+    expect(await ctx.ipc.invoke('externalFile:dismissRecovery', sender, { id: again.id })).toEqual({ ok: true });
+    await ctx.ipc.invoke('externalFile:close', sender, { id: again.id });
+    expect(fs.existsSync(path.join(root, 'acct-1'))).toBe(false);
+  });
+
+  it('a crash in the middle of a save under an old marker also blocks the discard', async () => {
+    const f = file('f.md', 'x\n');
+    const crashed = makeStore();
+    crashed.writeBackup('acct-1', f, Buffer.from('x\n'), 'original');
+    crashed.beginWrite('acct-1', f);
+    // A second save started under that marker, then the app died before it settled.
+    expect(crashed.beginWrite('acct-1', f)).toEqual({ ok: true, existed: true, damageExisted: false });
+    const s = makeStore();
+    s.sweepAll();
+    expect(s.hasDamageMark('acct-1', f)).toBe(true);
+    expect(s.endWrite('acct-1', f)).toBe(false);
+    const ctx = makeController(fs, s);
+    const opened = await open(ctx, f);
+    expect(await ctx.ipc.invoke('externalFile:dismissRecovery', sender, { id: opened.id })).toEqual({ ok: false, error: 'damaged-since' });
+    expect(s.hasWriteMarker('acct-1', f)).toBe(true);
+  });
+
+  it('a save under an old marker that never touched the file leaves the discard possible', async () => {
+    const s = makeStore();
+    const f = file('f.md', 'old\n');
+    s.writeBackup('acct-1', f, Buffer.from('older\n'), 'original');
+    s.beginWrite('acct-1', f);
+    const racing = {
+      ...s,
+      writeBackup: (a: string, fp: string, b: Buffer, k: 'original' | 'recovered') => {
+        const r = s.writeBackup(a, fp, b, k);
+        fs.writeFileSync(f, 'theirs\n');
+        return r;
+      },
+    } as Store;
+    const ctx = makeController(fs, racing);
+    const opened = await open(ctx, f);
+    expect(await save(ctx, opened.id, 'mine\n', opened.hash)).toMatchObject({ ok: false, error: 'changed-on-disk', damagedSince: false });
+    expect(s.hasDamageMark('acct-1', f)).toBe(false);
+    expect(await ctx.ipc.invoke('externalFile:dismissRecovery', sender, { id: opened.id })).toEqual({ ok: true });
   });
 });

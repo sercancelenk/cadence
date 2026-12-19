@@ -338,12 +338,21 @@ export type ExternalFileDoc = {
    * discards it (`dismissExternalFileRecovery`). Missing = false (older main).
    */
   interruptedSave?: boolean;
+  /** A save in this session also did not finish since: main refuses to discard the copies until a save verifies. */
+  damagedSince?: boolean;
 };
 
 export type ExternalFileOpenResult = { ok: boolean; file?: ExternalFileDoc; error?: string };
 
 /** `error: 'changed-on-disk'` means nothing was written. */
-export type ExternalFileSaveResult = { ok: boolean; hash?: string; error?: string };
+export type ExternalFileSaveResult = {
+  ok: boolean;
+  hash?: string;
+  error?: string;
+  /** After a write, on success and on failure: whether the file's interrupted-save state holds now. */
+  interruptedSave?: boolean;
+  damagedSince?: boolean;
+};
 
 export type ExternalFileConflictChoice = 'reload-from-disk' | 'save-as' | 'disk-text';
 
@@ -353,6 +362,8 @@ export type ExternalFileConflictResult = {
   error?: string;
   /** reload-from-disk: the disk version; save-as: the newly written file. */
   file?: ExternalFileDoc;
+  /** reload-from-disk: the backup that keeps the editor's text (deleted when the file closes). */
+  recoveredBackupId?: string;
   /** disk-text: what the file holds on disk now (normalised like `ExternalFileDoc.text`). */
   diskText?: string;
 };

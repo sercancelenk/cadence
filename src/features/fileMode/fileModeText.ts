@@ -60,6 +60,9 @@ const ERRORS: Record<string, string> = {
     'Cadence could not finish writing the file and could not put the previous version back, so the file may be incomplete. Open Backups to copy the previous version or save it as a new file.',
   'sealed-under-another-key': 'This backup was sealed with a key Cadence no longer has, so it cannot be opened.',
   'not-open': 'This file is no longer open in Cadence.',
+  'damaged-since':
+    'A save in this session did not finish either, so the copies stay in Backups until a save of this file goes through.',
+  'dismiss-failed': 'Cadence could not discard the recovery copy. It is still in Backups.',
   locked: 'Cadence is locked. Unlock it first.',
   unavailable: 'Opening files needs the desktop app.',
   'too-large': 'This file is larger than 5 MB.',

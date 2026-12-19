@@ -122,8 +122,15 @@ File mode edits the user's own `.md` / `.txt` file in place. Its safety copies s
   copies are not pruned ('recovered' copies keep their count). The save that wrote the marker removes it when the file
   was not touched (`touched: false` from the writer) or reads back as the bytes it held before or the bytes the save meant
   to write. A marker found when a save starts (an earlier failure or a crash) is never removed by a save: reading the file
-  reports `interruptedSave: true`, Backups shows the copies, and the marker goes only when the user discards the recovery
-  (`externalFile:dismissRecovery`, which deletes no copy itself). After that the copies follow the rules above.
+  reports `interruptedSave: true` (read from disk for the file the record points at now, so it follows a Save as to
+  another file; the old file's marked folder stays and shows again when that file is reopened), Backups shows the
+  copies, and the marker goes only when the user discards the recovery (`externalFile:dismissRecovery`, which deletes no
+  copy itself). After that the copies follow the rules above.
+- A save made while the marker is already there first sets a second mark (`damaged-under-marker`, fsynced). That save
+  removes it when the file verifies as the new bytes, or, if this save set it, when the file was not touched or still
+  holds its bytes from before the save; otherwise (and after a crash mid-save) it stays. While it is there the read and
+  save results say `damagedSince: true` and the discard is refused (`damaged-since`), so the copy taken just before the
+  new damage cannot be released; it goes only after a later save of that file verifies as the new bytes.
 - B8 is about the workspace snapshots and daily folders the user sizes; it is unchanged. Deleting file-mode copies when the
   file's session ends is documented product behaviour (`docs/USER-GUIDE.md`, File mode), not a retention change, and the
   copies only exist to undo Cadence's own writes to that file during the session.

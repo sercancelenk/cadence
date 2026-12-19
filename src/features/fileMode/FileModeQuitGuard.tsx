@@ -11,30 +11,39 @@ import {
   discardFileSessions,
   dirtyFileSessions,
   dirtyFileSessionsOf,
+  dropUnsavedText,
+  endFileSession,
   endFileSessionsOf,
+  fileSessionsNeedingAnswer,
+  fileSessionsNeedingAnswerOf,
   saveFileSessionAfterRunning,
   setGuardQuestionOpen,
   subscribeFileSessions,
   type FileSession,
 } from './fileSessions';
+import { RecoveredCopyDialog } from './RecoveredCopyDialog';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
-type Pending = { requestId: string; reason: 'quit' | 'close'; locked: boolean };
-type SignOutPending = { accountId: string; resolve: (proceed: boolean) => void };
+/** First unsaved text (Save / Don't save / Cancel), then text kept by "Load the disk version" (delete / Cancel). */
+type Step = 'unsaved' | 'recovered';
+type Pending = { requestId: string; reason: 'quit' | 'close'; locked: boolean; step: Step };
+type SignOutPending = { accountId: string; resolve: (proceed: boolean) => void; step: Step };
 
 /**
- * Main asks before quit / closing the window whether files opened in File mode have unsaved text.
- * Mounted once at the app root (outside the lock gate and the signed-in shell), so the question is
- * answered on the lock screen too. The dialog names no file, only how many. While Cadence is locked main
- * refuses saves, so the dialog offers Don't save / Cancel and says to unlock first.
+ * Main asks before quit / closing the window whether files opened in File mode hold something that would be
+ * lost: unsaved text, or the text "Load the disk version" kept in Backups (main deletes it when the file
+ * closes). Mounted once at the app root (outside the lock gate and the signed-in shell), so the question is
+ * answered on the lock screen too. The dialogs name no file, only how many. While Cadence is locked main
+ * refuses saves, so the first dialog offers Don't save / Cancel and says to unlock first.
  *
- * Every check gets exactly one answer: proceed only after a successful save of every file or the
- * user's "Don't save"; Cancel, Escape or a failed save keep the app open and the text as it is. A check
- * main stopped waiting for (`quit-cancelled`) closes the dialog without an answer and without changes.
+ * Every check gets exactly one answer: proceed only after every file was saved or let go by the user
+ * ("Don't save", then "Delete it…" for kept text). Cancel, Escape or a failed save keep the app open and
+ * everything as it is. "Don't save" never deletes kept text: its own question follows. A check main stopped
+ * waiting for (`quit-cancelled`) closes the dialog without an answer and without changes.
  *
- * Sign-out asks the same question for the signed-in account's files (registerSignOutGuard): Save / Don't
- * save / Cancel; Cancel keeps the session. Only that account's files are counted, saved or dropped. When
- * sign-out goes ahead, every session of that account ends and main forgets its files.
+ * Sign-out asks the same for the signed-in account's files (registerSignOutGuard); Cancel keeps the session.
+ * Only that account's files are counted, saved or dropped. When sign-out goes ahead, every session of that
+ * account ends and main forgets its files.
  */
 export function FileModeQuitGuard() {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -46,6 +55,14 @@ export function FileModeQuitGuard() {
   const signOutRef = useRef<SignOutPending | null>(null);
   signOutRef.current = signOut;
 
+  // One dialog at a time: FileModeHost's leave question steps aside while this one is on screen (both listen
+  // for Escape and trap Tab). Layout effect, so they are never painted together.
+  const questionOpen = pending !== null || signOut !== null;
+  useLayoutEffect(() => {
+    setGuardQuestionOpen(questionOpen);
+  }, [questionOpen]);
+  useLayoutEffect(() => () => setGuardQuestionOpen(false), []);
+
   const finish = useCallback((proceed: boolean) => {
     const current = pendingRef.current;
     if (!current) return;
@@ -56,7 +73,7 @@ export function FileModeQuitGuard() {
     answerExternalFileQuitCheck(current.requestId, proceed);
   }, []);
 
-  /** `discard`: the user chose "Don't save", so unsaved text of that account ends too. */
+  /** `discard`: the user let everything of that account go, so its sessions end without further asking. */
   const finishSignOut = useCallback((proceed: boolean, discard = false) => {
     const current = signOutRef.current;
     if (!current) return;
@@ -68,22 +85,43 @@ export function FileModeQuitGuard() {
     current.resolve(proceed);
   }, []);
 
-  // One dialog at a time: FileModeHost's leave question steps aside while this one is on screen (both listen
-  // for Escape and trap Tab). Layout effect, so they are never painted together.
-  const questionOpen = pending !== null || signOut !== null;
-  useLayoutEffect(() => {
-    setGuardQuestionOpen(questionOpen);
-  }, [questionOpen]);
-  useLayoutEffect(() => () => setGuardQuestionOpen(false), []);
+  /** After the unsaved step: the kept-text question when there is any, else go ahead. */
+  const quitNext = useCallback(() => {
+    const current = pendingRef.current;
+    if (!current) return;
+    if (fileSessionsNeedingAnswer().length === 0) {
+      finish(true);
+      return;
+    }
+    const next: Pending = { ...current, step: 'recovered' };
+    pendingRef.current = next;
+    setBusy(false);
+    setError(null);
+    setPending(next);
+  }, [finish]);
+
+  const signOutNext = useCallback(() => {
+    const current = signOutRef.current;
+    if (!current) return;
+    if (fileSessionsNeedingAnswerOf(current.accountId).length === 0) {
+      finishSignOut(true, true);
+      return;
+    }
+    const next: SignOutPending = { ...current, step: 'recovered' };
+    signOutRef.current = next;
+    setBusy(false);
+    setError(null);
+    setSignOut(next);
+  }, [finishSignOut]);
 
   // Main asks before quit / close only while this says yes (yes/no only, never what or which file).
   useEffect(() => {
     let last: boolean | null = null;
     const report = () => {
-      const dirty = dirtyFileSessions().length > 0;
-      if (dirty === last) return;
-      last = dirty;
-      reportExternalFilesDirty(dirty);
+      const needed = fileSessionsNeedingAnswer().length > 0;
+      if (needed === last) return;
+      last = needed;
+      reportExternalFilesDirty(needed);
     };
     report();
     return subscribeFileSessions(report);
@@ -94,7 +132,7 @@ export function FileModeQuitGuard() {
   // the window never blocks that close.
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (dirtyFileSessions().length === 0) return;
+      if (fileSessionsNeedingAnswer().length === 0) return;
       e.preventDefault();
       e.returnValue = '';
     };
@@ -104,7 +142,7 @@ export function FileModeQuitGuard() {
 
   useEffect(() => {
     const off = onExternalFileQuitCheck((request) => {
-      if (dirtyFileSessions().length === 0) {
+      if (fileSessionsNeedingAnswer().length === 0) {
         answerExternalFileQuitCheck(request.requestId, true);
         return;
       }
@@ -117,6 +155,7 @@ export function FileModeQuitGuard() {
         requestId: request.requestId,
         reason: request.reason === 'close' ? 'close' : 'quit',
         locked: request.locked === true,
+        step: dirtyFileSessions().length > 0 ? 'unsaved' : 'recovered',
       };
       pendingRef.current = next;
       setError(null);
@@ -150,7 +189,7 @@ export function FileModeQuitGuard() {
   useEffect(
     () =>
       registerSignOutGuard((accountId) => {
-        if (dirtyFileSessionsOf(accountId).length === 0) {
+        if (fileSessionsNeedingAnswerOf(accountId).length === 0) {
           endFileSessionsOf(accountId);
           return Promise.resolve(true);
         }
@@ -158,7 +197,11 @@ export function FileModeQuitGuard() {
         if (pendingRef.current) return Promise.resolve(false);
         return new Promise<boolean>((resolve) => {
           signOutRef.current?.resolve(false);
-          const next = { accountId, resolve };
+          const next: SignOutPending = {
+            accountId,
+            resolve,
+            step: dirtyFileSessionsOf(accountId).length > 0 ? 'unsaved' : 'recovered',
+          };
           signOutRef.current = next;
           setError(null);
           setBusy(false);
@@ -194,21 +237,39 @@ export function FileModeQuitGuard() {
       : 'Some changes could not be saved. Your text is still in Cadence.';
   }, []);
 
+  /**
+   * "Don't save": the unsaved text goes. Text kept by "Load the disk version" stays for the next question.
+   * `tellMain`: the session ends here for good (sign-out), so main forgets the file now.
+   */
+  const dropTexts = useCallback((list: FileSession[], tellMain: boolean) => {
+    for (const s of list) {
+      if (s.recoveredBackupId !== null) dropUnsavedText([s.id]);
+      else if (tellMain) endFileSession(s.id, { discard: true });
+      else discardFileSessions([s.id]);
+    }
+  }, []);
+
   const onSave = useCallback(async () => {
     setBusy(true);
     setError(null);
     const failed = await saveAll(dirtyFileSessions);
     if (!pendingRef.current) return;
     if (failed === null) {
-      finish(true);
+      quitNext();
       return;
     }
     setBusy(false);
     setError(failed);
-  }, [finish, saveAll]);
+  }, [quitNext, saveAll]);
 
   const onDiscard = useCallback(() => {
-    discardFileSessions(dirtyFileSessions().map((s) => s.id));
+    dropTexts(dirtyFileSessions(), false);
+    quitNext();
+  }, [dropTexts, quitNext]);
+
+  const onDeleteKept = useCallback(() => {
+    // Quit / close goes ahead: main deletes the kept copies with everything else.
+    discardFileSessions(fileSessionsNeedingAnswer().map((s) => s.id));
     finish(true);
   }, [finish]);
 
@@ -220,21 +281,39 @@ export function FileModeQuitGuard() {
     const failed = await saveAll(() => dirtyFileSessionsOf(current.accountId));
     if (signOutRef.current !== current) return;
     if (failed === null) {
-      finishSignOut(true);
+      signOutNext();
       return;
     }
     setBusy(false);
     setError(failed);
-  }, [finishSignOut, saveAll]);
+  }, [saveAll, signOutNext]);
 
   const onSignOutDiscard = useCallback(() => {
-    if (!signOutRef.current) return;
-    finishSignOut(true, true);
-  }, [finishSignOut]);
+    const current = signOutRef.current;
+    if (!current) return;
+    dropTexts(dirtyFileSessionsOf(current.accountId), true);
+    signOutNext();
+  }, [dropTexts, signOutNext]);
 
   const what = (count: number) => (count === 1 ? 'A file opened from Finder has' : `${count} files opened from Finder have`);
+  const kept = (count: number) =>
+    count === 1
+      ? 'The text you had before loading the disk version of a file opened from Finder is in Backups.'
+      : `The text you had before loading the disk version of ${count} files opened from Finder is in Backups.`;
 
   if (pending) {
+    if (pending.step === 'recovered') {
+      const count = fileSessionsNeedingAnswer().length;
+      return (
+        <RecoveredCopyDialog
+          title={pending.reason === 'close' ? 'Delete your earlier text before closing?' : 'Delete your earlier text before quitting?'}
+          description={`${kept(count)} It will be deleted when ${pending.reason === 'close' ? 'the window closes' : 'Cadence quits'}. Choose Cancel to keep it and open Backups first.`}
+          deleteLabel={pending.reason === 'close' ? 'Delete it and close' : 'Delete it and quit'}
+          onDelete={onDeleteKept}
+          onCancel={() => finish(false)}
+        />
+      );
+    }
     const count = dirtyFileSessions().length;
     return (
       <UnsavedChangesDialog
@@ -254,6 +333,18 @@ export function FileModeQuitGuard() {
     );
   }
   if (signOut) {
+    if (signOut.step === 'recovered') {
+      const count = fileSessionsNeedingAnswerOf(signOut.accountId).length;
+      return (
+        <RecoveredCopyDialog
+          title="Delete your earlier text before signing out?"
+          description={`${kept(count)} It will be deleted when you sign out. Choose Cancel to keep it and open Backups first.`}
+          deleteLabel="Delete it and sign out"
+          onDelete={() => finishSignOut(true, true)}
+          onCancel={() => finishSignOut(false)}
+        />
+      );
+    }
     const count = dirtyFileSessionsOf(signOut.accountId).length;
     return (
       <UnsavedChangesDialog

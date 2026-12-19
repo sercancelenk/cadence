@@ -75,9 +75,11 @@ const SHOW_TIMEOUT_MS = 30_000;
  *   saved over an existing file), so a close removes all of them.
  * taken: the main window's current page has the id (took it, or used it). A page that goes away ends only
  *   taken files; a file still waiting to be taken belongs to no page and stays for the next one.
- * interrupted: the file's backup folder held a write marker when it was read (an earlier save may have left
- *   the file damaged). Stays true until the user discards the recovery (`externalFile:dismissRecovery`).
- * @typedef {{ realPath: string; oldHash: string; markerExisted: boolean }} PendingWrite
+ * interrupted: the file's backup folder holds a write marker (an earlier save may have left the file damaged).
+ *   Read from disk for the record's current real path at every read, so it follows a Save as to another
+ *   file; for a marker found at the start of a save only the user's discard (`externalFile:dismissRecovery`)
+ *   removes it.
+ * @typedef {{ realPath: string; oldHash: string; markerExisted: boolean; damageExisted: boolean }} PendingWrite
  */
 
 /**
@@ -477,8 +479,9 @@ function createExternalFilesController(deps) {
     rec.hash = r.hash;
     rec.format = { encoding: r.inspection.encoding, bom: r.inspection.bom, eol: r.inspection.eol };
     rec.readOnlyReason = r.readOnlyReason;
-    // Decided from disk when the file is read; only the user's discard clears it.
-    if (!rec.interrupted) rec.interrupted = deps.backups.hasWriteMarker(rec.accountId, r.realPath);
+    // From disk for the path the record now points at (after a Save as it is the new file; the old file's
+    // marked folder stays on disk and shows again when that file is reopened).
+    rec.interrupted = deps.backups.hasWriteMarker(rec.accountId, r.realPath);
     return { ok: /** @type {const} */ (true), file: viewOf(rec, r) };
   }
 
@@ -504,6 +507,7 @@ function createExternalFilesController(deps) {
       size: r.stat.size,
       symlinkTarget: r.isSymlink ? { name: path.basename(r.realPath), dirLabel: dirLabelOf(r.realPath) } : null,
       interruptedSave: rec.interrupted,
+      damagedSince: deps.backups.hasDamageMark(rec.accountId, r.realPath),
     };
   }
 
@@ -519,7 +523,7 @@ function createExternalFilesController(deps) {
       if (!b.ok) return b;
       const marker = deps.backups.beginWrite(rec.accountId, realPath);
       if (!marker.ok) return { ok: /** @type {const} */ (false), error: marker.error };
-      writes.push({ realPath, oldHash: sha256Hex(current), markerExisted: marker.existed });
+      writes.push({ realPath, oldHash: sha256Hex(current), markerExisted: marker.existed, damageExisted: marker.damageExisted });
       return b;
     };
   }
@@ -535,7 +539,18 @@ function createExternalFilesController(deps) {
    */
   function settleWrites(rec, writes, newHash, touched) {
     for (const w of writes) {
-      if (w.markerExisted) continue;
+      if (w.markerExisted) {
+        // The marker stays (only the user's discard removes it). beginWrite set the damage mark too: it goes
+        // when the file verifies as the new bytes, or, when this save set it, when the file was not touched
+        // or still holds the bytes from before this save.
+        let clear = touched === false && !w.damageExisted;
+        if (!clear) {
+          const onDisk = hashOnDisk(fs, w.realPath);
+          clear = onDisk !== null && (onDisk === newHash || (!w.damageExisted && onDisk === w.oldHash));
+        }
+        if (clear) deps.backups.endDamage(rec.accountId, w.realPath);
+        continue;
+      }
       let whole = touched === false;
       if (!whole) {
         const onDisk = hashOnDisk(fs, w.realPath);
@@ -632,6 +647,9 @@ function createExternalFilesController(deps) {
     if ('error' in r) return r.error;
     const { rec } = r;
     if (!rec.realPath) return { ok: false, error: 'not-read' };
+    // A save made since the marker may have damaged the file again: the copy taken just before it must stay
+    // until a save verifies.
+    if (deps.backups.hasDamageMark(rec.accountId, rec.realPath)) return { ok: false, error: 'damaged-since' };
     if (!deps.backups.endWrite(rec.accountId, rec.realPath)) return { ok: false, error: 'dismiss-failed' };
     rec.interrupted = false;
     return { ok: true };
@@ -680,9 +698,15 @@ function createExternalFilesController(deps) {
         randomSuffix: deps.randomSuffix,
       }),
     );
-    if (!result.ok) return result;
+    // What is on disk now, so the page can say why a discard is refused (or offer it).
+    const recovery = {
+      interruptedSave: deps.backups.hasWriteMarker(rec.accountId, realPath),
+      damagedSince: deps.backups.hasDamageMark(rec.accountId, realPath),
+    };
+    rec.interrupted = recovery.interruptedSave;
+    if (!result.ok) return { ...result, ...recovery };
     rec.hash = result.hash;
-    return { ok: true, hash: result.hash, method: result.method, backupId: result.backupId };
+    return { ok: true, hash: result.hash, method: result.method, backupId: result.backupId, ...recovery };
   }
 
   /** @param {unknown} sender @param {unknown} payload */

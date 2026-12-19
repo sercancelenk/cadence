@@ -28,10 +28,15 @@ import {
   reloadFileSessionFromDisk,
   saveFileSession,
   saveFileSessionAs,
+  sessionNeedsAnswer,
+  signOutInProgress,
+  takeOpenBackupsRequest,
   setFileSessionText,
   subscribeFileSessions,
-  discardFileSessions,
+  dropUnsavedText,
+  endFileSession,
 } from './fileSessions';
+import { RecoveredCopyDialog } from './RecoveredCopyDialog';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import { FileBackupsDialog } from './FileBackupsDialog';
 import { FileModePreview } from './FileModePreview';
@@ -73,8 +78,30 @@ export function FileModePage() {
   const [showPreview, setShowPreview] = useState(true);
   const [diff, setDiff] = useState<{ disk: string; mine: string } | null>(null);
   const [busyAction, setBusyAction] = useState(false);
-  const [closing, setClosing] = useState(false);
+  /** Close asks first: about unsaved text, then (or only) about the text kept by "Load the disk version". */
+  const [closing, setClosing] = useState<'unsaved' | 'recovered' | null>(null);
   const [showBackups, setShowBackups] = useState(false);
+  // The route element is reused for another file (Finder, Close walking back): this page's dialogs and
+  // busy state belonged to the previous one. Reset while rendering, so a stale dialog never shows the new
+  // file (the page is not remounted: the Close walk lives in this instance).
+  const [stateFor, setStateFor] = useState(id);
+  if (stateFor !== id) {
+    setStateFor(id);
+    setClosing(null);
+    setDiff(null);
+    setShowBackups(false);
+    setBusyAction(false);
+  }
+  /** The file this page shows now, read after an await: an answer for another file must not act here. */
+  const shownIdRef = useRef<string | null>(id);
+  shownIdRef.current = id;
+  useEffect(() => {
+    shownIdRef.current = id;
+    return () => {
+      shownIdRef.current = null;
+    };
+  }, [id]);
+  const stillShowing = (fileId: string) => shownIdRef.current === fileId;
   /** Set while this page itself removes the session (save-as, "Don't save") and is about to leave. */
   const leavingRef = useRef(false);
   /**
@@ -86,6 +113,8 @@ export function FileModePage() {
   /** A file main no longer knows (its session ended, or Cadence restarted): on to a page, with a notice. */
   const leaveEndedFile = useRef(() => {});
   leaveEndedFile.current = () => {
+    // Sign-out ended it: the shell is about to go, no notice and no navigation in the middle of that.
+    if (signOutInProgress()) return;
     toast.showInfo('This file is no longer open', 'Open it again from Finder to edit it.');
     navigate(lastNonFilePage() ?? PATH_NOTES, { replace: true });
   };
@@ -195,7 +224,7 @@ export function FileModePage() {
       if (!res.ok || res.id === id) leavingRef.current = false;
       if (res.ok) {
         toast.showSuccess('Saved as a new file');
-        if (res.id !== id) navigate(`/file/${encodeURIComponent(res.id)}`, { replace: true });
+        if (res.id !== id && stillShowing(id)) navigate(`/file/${encodeURIComponent(res.id)}`, { replace: true });
       } else if (!res.canceled) {
         toast.showError('File not saved', `${fileErrorText(res.error)} Your text is still here.`);
       }
@@ -225,7 +254,8 @@ export function FileModePage() {
       confirmLabel: 'Load disk version',
       danger: true,
     });
-    if (!ok) return;
+    // The page moved on while the question was open: the file it asked about has been left.
+    if (!ok || !stillShowing(id)) return;
     setBusyAction(true);
     try {
       const res = await reloadFileSessionFromDisk(id);
@@ -273,9 +303,16 @@ export function FileModePage() {
 
   const onClose = useCallback(() => {
     const s = getFileSession(id);
-    if (s && isSessionDirty(s)) setClosing(true);
+    if (s && isSessionDirty(s)) setClosing('unsaved');
+    else if (s && sessionNeedsAnswer(s)) setClosing('recovered');
     else leave();
   }, [id, leave]);
+
+  // The leave question's "Open Backups" brought the user here: open them.
+  const hasSession = session !== undefined;
+  useEffect(() => {
+    if (hasSession && takeOpenBackupsRequest(id)) setShowBackups(true);
+  });
 
   const deferredText = useDeferredValue(session?.text ?? '');
 
@@ -375,17 +412,26 @@ export function FileModePage() {
         </div>
       ) : null}
 
-      {file.interruptedSave ? (
+      {file.interruptedSave || file.damagedSince ? (
         <div className="file-mode__banner file-mode__banner--danger" role="alert">
           <p className="file-mode__banner-text">
             <strong>An earlier save of this file did not finish.</strong> The file may be damaged. The version
             from before that save is in Backups.
+            {file.damagedSince
+              ? ' A save in this session did not finish either, so these copies can’t be discarded until a save goes through.'
+              : null}
           </p>
           <div className="file-mode__banner-actions">
             <button type="button" className="btn btn--secondary btn--small" onClick={() => setShowBackups(true)}>
               Open Backups
             </button>
-            <button type="button" className="btn btn--ghost btn--small" onClick={() => void onDismissRecovery()}>
+            <button
+              type="button"
+              className="btn btn--ghost btn--small"
+              disabled={file.damagedSince === true}
+              title={file.damagedSince ? 'Save the file first: the copies stay until a save goes through.' : undefined}
+              onClick={() => void onDismissRecovery()}
+            >
               Discard recovery copy
             </button>
           </div>
@@ -465,7 +511,7 @@ export function FileModePage() {
 
       {showBackups ? <FileBackupsDialog id={id} fileName={file.name} onClose={() => setShowBackups(false)} /> : null}
 
-      {closing ? (
+      {closing === 'unsaved' ? (
         <UnsavedChangesDialog
           title={`Save changes to ${file.name}?`}
           description="If you don’t save, your changes are lost."
@@ -474,19 +520,46 @@ export function FileModePage() {
           error={session.conflict ? fileErrorText('changed-on-disk') : session.error ? fileErrorText(session.error) : null}
           onSave={() => {
             void saveFileSession(id).then((outcome) => {
-              if (outcome === 'saved' && !isSessionDirty(getFileSession(id) ?? session)) {
-                setClosing(false);
-                leave();
+              const latest = getFileSession(id);
+              if (!stillShowing(id) || outcome !== 'saved' || !latest || isSessionDirty(latest)) return;
+              // Saved; the text kept by "Load the disk version" still gets its own question.
+              if (sessionNeedsAnswer(latest)) {
+                setClosing('recovered');
+                return;
               }
+              setClosing(null);
+              leave();
             });
           }}
           onDiscard={() => {
+            dropUnsavedText([id]);
+            if (getFileSession(id)) {
+              // A recovered copy stays until it is answered for.
+              setClosing('recovered');
+              return;
+            }
             leavingRef.current = true;
-            setClosing(false);
-            discardFileSessions([id]);
+            setClosing(null);
             leave();
           }}
-          onCancel={() => setClosing(false)}
+          onCancel={() => setClosing(null)}
+        />
+      ) : closing === 'recovered' ? (
+        <RecoveredCopyDialog
+          title={`Delete your earlier text in ${file.name}?`}
+          description="The text you had before the disk version was loaded is in Backups. It will be deleted when this file closes."
+          deleteLabel="Delete it and close"
+          onOpenBackups={() => {
+            setClosing(null);
+            setShowBackups(true);
+          }}
+          onDelete={() => {
+            leavingRef.current = true;
+            setClosing(null);
+            endFileSession(id, { discard: true });
+            leave();
+          }}
+          onCancel={() => setClosing(null)}
         />
       ) : null}
     </div>

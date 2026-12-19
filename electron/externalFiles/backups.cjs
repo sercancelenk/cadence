@@ -42,6 +42,8 @@ const EXTERNAL_FILE_BACKUPS_DIRNAME = 'external-file-backups';
 const BACKUP_KEEP_COUNT = 5;
 /** In a file's backup folder while a write to that file may be under way or ended in an unknown state. */
 const WRITE_MARKER_NAME = 'write-in-progress';
+/** Next to the marker: a save made while the marker was already there may have damaged the file again. */
+const DAMAGE_MARKER_NAME = 'damaged-under-marker';
 
 const ACCOUNT_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const BACKUP_NAME_RE = /^(\d{13,16})-(original|recovered)-([a-f0-9]{8})\.(sealed|plain)\.bak$/;
@@ -254,39 +256,42 @@ function createBackupStore(deps) {
     return bytes ? { ok: true, bytes, entry } : { ok: false, error: 'sealed-under-another-key' };
   }
 
-  /** Any entry with the marker name counts (a file, a link, anything): when in doubt the backup stays. */
-  function hasMarkerIn(dir) {
+  /** Any entry with the name counts (a file, a link, anything): when in doubt the backup stays. */
+  function hasMark(dir, name) {
     try {
-      fs.lstatSync(path.join(dir, WRITE_MARKER_NAME));
+      fs.lstatSync(path.join(dir, name));
       return true;
     } catch (err) {
       return errCode(err) !== 'ENOENT';
     }
   }
 
+  /** Either mark keeps the folder (the damage mark alone should not occur; it still counts). */
+  function hasMarkerIn(dir) {
+    return hasMark(dir, WRITE_MARKER_NAME) || hasMark(dir, DAMAGE_MARKER_NAME);
+  }
+
   /**
-   * Before the user's file is touched, after its backup was written: records on disk that a write is under
-   * way. Created exclusively ('wx' never follows a link), fsynced, and the folder fsynced, so it survives a
-   * crash. A marker already there (a write that never verified) is left as it is and reported.
-   * @param {string} accountId @param {string} realPath
+   * Creates the mark `name` in `dir` unless it is there: exclusively ('wx' never follows a link), fsynced, and
+   * the folder fsynced, so it survives a crash. A mark this call created and could not make durable is
+   * removed again (the save stops before the file is touched). Only a mark known to be absent is created;
+   * anything else unknown fails (B1).
+   * @param {string} dir @param {string} name
    * @returns {{ ok: true; existed: boolean } | { ok: false; error: string }}
    */
-  function beginWrite(accountId, realPath) {
-    const dir = dirFor(accountId, realPath);
-    if (!dir) return { ok: false, error: 'no-account' };
+  function createMark(dir, name) {
+    const markPath = path.join(dir, name);
     try {
-      fs.lstatSync(path.join(dir, WRITE_MARKER_NAME));
+      fs.lstatSync(markPath);
       return { ok: true, existed: true };
     } catch (err) {
-      // Only a marker known to be absent is created; anything else unknown stops the save (B1).
       if (errCode(err) !== 'ENOENT') return { ok: false, error: `marker-write-failed: ${errCode(err)}` };
     }
-    const markerPath = path.join(dir, WRITE_MARKER_NAME);
     let fd = null;
     let created = false;
     try {
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      fd = fs.openSync(markerPath, 'wx', 0o600);
+      fd = fs.openSync(markPath, 'wx', 0o600);
       created = true;
       writeAllSync(fs, fd, Buffer.from(`${now()}\n`, 'utf8'));
       fs.fsyncSync(fd);
@@ -302,11 +307,9 @@ function createBackupStore(deps) {
           /* ignore */
         }
       }
-      // The save stops here and the file was not touched, so a marker this call created would only keep
-      // the backup for no reason.
       if (created) {
         try {
-          fs.unlinkSync(markerPath);
+          fs.unlinkSync(markPath);
         } catch {
           /* it stays: it only keeps a backup longer */
         }
@@ -315,21 +318,63 @@ function createBackupStore(deps) {
     }
   }
 
-  /**
-   * The save that set the marker ended with the file whole, or the user discarded the recovery: the backup
-   * folder follows the normal rules again. Never deletes a backup.
-   * @param {string} accountId @param {string} realPath @returns {boolean} no marker is left
-   */
-  function endWrite(accountId, realPath) {
-    const dir = dirFor(accountId, realPath);
-    if (!dir) return false;
+  /** @param {string} dir @param {string} name @returns {boolean} the mark is gone */
+  function removeMark(dir, name) {
     try {
-      fs.unlinkSync(path.join(dir, WRITE_MARKER_NAME));
+      fs.unlinkSync(path.join(dir, name));
     } catch (err) {
       if (errCode(err) !== 'ENOENT') return false;
     }
     fsyncDir(fs, dir);
     return true;
+  }
+
+  /**
+   * Before the user's file is touched, after its backup was written: records on disk that a write is under
+   * way (WRITE_MARKER_NAME). A marker already there (an earlier write that never verified) is left as it is
+   * and reported; this write could then add damage that marker does not describe, so DAMAGE_MARKER_NAME is
+   * set too (`damageExisted` says whether it was already there).
+   * @param {string} accountId @param {string} realPath
+   * @returns {{ ok: true; existed: boolean; damageExisted: boolean } | { ok: false; error: string }}
+   */
+  function beginWrite(accountId, realPath) {
+    const dir = dirFor(accountId, realPath);
+    if (!dir) return { ok: false, error: 'no-account' };
+    const marker = createMark(dir, WRITE_MARKER_NAME);
+    if (!marker.ok) return marker;
+    if (!marker.existed) return { ok: true, existed: false, damageExisted: false };
+    const damage = createMark(dir, DAMAGE_MARKER_NAME);
+    if (!damage.ok) return damage;
+    return { ok: true, existed: true, damageExisted: damage.existed };
+  }
+
+  /**
+   * The save that set the marker ended with the file whole, or the user discarded the recovery: the backup
+   * folder follows the normal rules again. Never deletes a backup. Refused (false) while the damage mark is
+   * there: a later save may have damaged the file again and the newest copy from before must stay.
+   * @param {string} accountId @param {string} realPath @returns {boolean} no marker is left
+   */
+  function endWrite(accountId, realPath) {
+    const dir = dirFor(accountId, realPath);
+    if (!dir) return false;
+    if (hasMark(dir, DAMAGE_MARKER_NAME)) return false;
+    return removeMark(dir, WRITE_MARKER_NAME);
+  }
+
+  /**
+   * A save under an existing marker ended whole (or did not touch the file when it set the damage mark):
+   * the damage mark goes, the write marker stays.
+   * @param {string} accountId @param {string} realPath @returns {boolean}
+   */
+  function endDamage(accountId, realPath) {
+    const dir = dirFor(accountId, realPath);
+    return !!dir && removeMark(dir, DAMAGE_MARKER_NAME);
+  }
+
+  /** @param {string} accountId @param {string} realPath */
+  function hasDamageMark(accountId, realPath) {
+    const dir = dirFor(accountId, realPath);
+    return !!dir && hasMark(dir, DAMAGE_MARKER_NAME);
   }
 
   /** @param {string} accountId @param {string} realPath */
@@ -492,7 +537,9 @@ function createBackupStore(deps) {
     dirFor,
     beginWrite,
     endWrite,
+    endDamage,
     hasWriteMarker,
+    hasDamageMark,
     removeFileBackups,
     sweepAccount,
     sweepAll,
@@ -523,6 +570,7 @@ module.exports = {
   EXTERNAL_FILE_BACKUPS_DIRNAME,
   BACKUP_KEEP_COUNT,
   WRITE_MARKER_NAME,
+  DAMAGE_MARKER_NAME,
   createBackupStore,
   fileKeyFor,
   fsyncDir,
