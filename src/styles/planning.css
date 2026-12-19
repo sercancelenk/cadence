@@ -108,7 +108,8 @@
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x proximity;
-  scroll-padding-inline: 2px;
+  /* A card brought into view stops clear of the edge fade and the arrow over it. */
+  scroll-padding-inline: var(--focus-fade);
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
 }
@@ -221,12 +222,17 @@
   line-height: 1.35;
   color: var(--text);
   overflow-wrap: anywhere;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+/* The clamp sits on an inner span: a button's own box does not clamp reliably in every engine. */
+.planning-focus__card-title-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
-  cursor: pointer;
 }
 
 .planning-focus__card-title:hover {
@@ -1195,6 +1201,20 @@
 
 .planning-quadrant--collapsed {
   min-height: 0;
+}
+
+/* A folded box is drawn exactly header-high (PLANNING_COLLAPSED_H rows), so its header must not
+   grow: the title shrinks with an ellipsis and the hint keeps to one line, even at 3 columns. */
+.planning-quadrant--collapsed .planning-quadrant__title,
+.planning-quadrant--collapsed .planning-quadrant__hint {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.planning-quadrant--collapsed .planning-quadrant__title {
+  flex: 1 1 0;
 }
 
 .planning-quadrant__item {

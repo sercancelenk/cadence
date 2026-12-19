@@ -90,6 +90,8 @@ describe('PlanningFocusStrip cards', () => {
     const props = strip([item('a', 'Alpha')]);
     fireEvent.change(screen.getByRole('combobox', { name: 'Status for Alpha' }), { target: { value: 'done' } });
     expect(props.onStatusChange).toHaveBeenCalledWith('a', 'done');
+    expect(props.onPreview).not.toHaveBeenCalled();
+    expect(props.onToggleFocus).not.toHaveBeenCalled();
   });
 
   it('unpins with the star', () => {

@@ -198,6 +198,9 @@ export function PlanningFocusStrip({
             <button
               type="button"
               className="planning-focus__nav planning-focus__nav--left"
+              // Out of the tab order: these vanish at the ends and would drop focus to the page;
+              // the cards are reachable with Tab and the arrow keys.
+              tabIndex={-1}
               aria-label="Scroll focus tasks left"
               title="Scroll left"
               onClick={() => listRef.current && scrollStrip(listRef.current, -1)}
@@ -230,7 +233,7 @@ export function PlanningFocusStrip({
                       title={item.title}
                       onClick={() => onPreview(item.id)}
                     >
-                      {item.title}
+                      <span className="planning-focus__card-title-text">{item.title}</span>
                     </button>
                     <button
                       type="button"
@@ -269,6 +272,9 @@ export function PlanningFocusStrip({
             <button
               type="button"
               className="planning-focus__nav planning-focus__nav--right"
+              // Out of the tab order: these vanish at the ends and would drop focus to the page;
+              // the cards are reachable with Tab and the arrow keys.
+              tabIndex={-1}
               aria-label="Scroll focus tasks right"
               title="Scroll right"
               onClick={() => listRef.current && scrollStrip(listRef.current, 1)}
