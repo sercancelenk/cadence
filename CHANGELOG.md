@@ -12,6 +12,12 @@ rather than per build number.
 
 ## Unreleased
 
+### Security: dependency updates
+
+- **Shipped dependencies updated for known advisories, without major version bumps.** `npm audit --omit=dev` goes from 28 findings (1 critical, 18 high) to 10 (0 critical, 2 high). Tiptap 2.27.2 → 2.27.3 (the code block extensions from 2.11.5), electron-updater 6.8.3 → 6.8.12, markdown-it 14.2.0 → 14.3.4, mermaid 11.16.0 → 11.16.1, react-router-dom 6.30.4 → 6.30.6, plus in-range transitive updates (prosemirror-view 1.42.9, dompurify 3.5.1 and others).
+- **Overrides** pin four transitive packages to fixed versions: prosemirror-view `~1.42.9`, electron-updater's semver 7.8.6, lodash-es 4.18.1 under chevrotain and nanoid 3.3.20 under Excalidraw. Why each exists, when it can go, and the upgrades left for later (react-router 7, Tiptap 3, Mermaid 13, the Electron runtime) are in `docs/DEPENDENCIES.md`.
+- **Notes are unchanged.** A frozen round-trip corpus (`src/lib/richTextRoundTrip.golden.test.ts`), generated on the versions the support floor shipped with, proves that legacy markdown and rich text notes open, save, export and re-import byte-identically on the new versions, including code block language and collapsed state, table spans and column widths, image titles and link attributes. No data format change; no migration.
+
 ### Planning board
 
 - **Drag and drop rebuilt.** Cards move between boxes and keep the order you give them inside each box. A card can be dragged from anywhere on it (5px before a drag starts, so its buttons still click; long press on touch). Keyboard: 1–4 and 0 move a focused card, the grip moves it with the arrow keys.
