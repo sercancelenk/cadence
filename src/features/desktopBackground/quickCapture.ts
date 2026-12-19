@@ -2,7 +2,8 @@
  * Desktop quick capture: text typed in the small always-on-top window reaches this renderer (the
  * only writer of workspace data) and becomes a NEW note or a NEW task. Nothing existing is read
  * for writing, changed or removed, and the created rows have exactly the shape the in-app Quick
- * add dialog and "Open file as a new note" create (same AppData actions, same fields).
+ * add dialog and "Open file as a new note" create (same AppData actions, same fields), plus the
+ * optional `quickCaptureId` marker that lets a retry of the same capture find it.
  */
 import { deriveStoredTitleFromPlainText } from '../notes/noteDisplay';
 import { pickQuickAddGroupId, todoBodyExtras } from '../../lib/quickAddTarget';
@@ -56,6 +57,8 @@ export type CaptureLedger = {
  * In-memory record of the capture ids this window created. Main may give up waiting on an attempt that
  * was in fact created (a slow answer, a reload) and the quick capture window then retries with the same
  * id. Kept per signed-in account by its owner (the bridge mounts once per account) and never stored.
+ * A reload empties it; the retry then finds the created item by its `quickCaptureId` instead
+ * (`workspaceHasQuickCapture`, checked in `applyQuickCapture`).
  */
 export function createCaptureLedger(max = HANDLED_CAPTURE_IDS_MAX): CaptureLedger {
   const created = new Set<string>();
@@ -148,23 +151,49 @@ export function quickCaptureTaskArgs(
   return { title, extras };
 }
 
+/** The capture's id, stored on the note or task it creates (`quickCaptureId`) and on nothing else. */
+type QuickCaptureMarker = { quickCaptureId: string };
+
 /** The AppData actions quick capture uses — the same ones the Quick add dialog uses. */
 export type QuickCaptureDeps = {
   addNote: () => string;
-  patchNote: (id: string, patch: QuickCaptureNoteFields) => boolean;
-  addTodoItem: (groupId: string, title: string, extras: QuickCaptureTaskArgs['extras']) => boolean;
-  getLatestSnapshot: () => Pick<AppData, 'notes' | 'todoGroups'>;
+  patchNote: (id: string, patch: QuickCaptureNoteFields & QuickCaptureMarker) => boolean;
+  addTodoItem: (
+    groupId: string,
+    title: string,
+    extras: NonNullable<QuickCaptureTaskArgs['extras']> | QuickCaptureMarker,
+  ) => boolean;
+  getLatestSnapshot: () => Pick<AppData, 'notes' | 'todoGroups' | 'todoItems'>;
   isPersistBlocked: () => boolean;
   readStoredGroupId: () => string | null;
   toBodyFields: PlainTextToBodyFields;
 };
 
+/**
+ * True when the loaded workspace already holds the note or task this capture created. The id is stored on
+ * the item in the same update that creates it, so it is saved (or lost, by a reload before the save) together
+ * with the item: a retry after a main window reload finds it only when the item really is there.
+ */
+export function workspaceHasQuickCapture(
+  snapshot: Partial<Pick<AppData, 'notes' | 'todoItems'>>,
+  captureId: string,
+): boolean {
+  if (!captureId) return false;
+  return (
+    (snapshot.notes ?? []).some((n) => n.quickCaptureId === captureId) ||
+    (snapshot.todoItems ?? []).some((t) => t.quickCaptureId === captureId)
+  );
+}
+
 /** Create the note or task. Callers check the lock and that the workspace has loaded first. */
 export function applyQuickCapture(
-  request: Pick<QuickCaptureCreateRequest, 'mode' | 'text'>,
+  request: Pick<QuickCaptureCreateRequest, 'mode' | 'text' | 'captureId'>,
   deps: QuickCaptureDeps,
 ): QuickCaptureOutcome {
   if (deps.isPersistBlocked()) return { ok: false, error: 'not-writable' };
+  // A retry of a capture this workspace already has (the first answer was lost to a reload): nothing to create.
+  if (workspaceHasQuickCapture(deps.getLatestSnapshot(), request.captureId)) return { ok: true };
+  const marker: QuickCaptureMarker = { quickCaptureId: request.captureId };
 
   if (request.mode === 'note') {
     const fields = quickCaptureNoteFields(request.text, deps.toBodyFields);
@@ -172,7 +201,7 @@ export function applyQuickCapture(
     const id = deps.addNote();
     // `addNote` hands back an id even when the workspace refused the write.
     if (!deps.getLatestSnapshot().notes.some((n) => n.id === id)) return { ok: false, error: 'not-writable' };
-    return deps.patchNote(id, fields) ? { ok: true } : { ok: false, error: 'not-writable' };
+    return deps.patchNote(id, { ...fields, ...marker }) ? { ok: true } : { ok: false, error: 'not-writable' };
   }
 
   const args = quickCaptureTaskArgs(request.text, deps.toBodyFields);
@@ -180,5 +209,7 @@ export function applyQuickCapture(
   const groupId = pickQuickAddGroupId(deps.getLatestSnapshot().todoGroups, deps.readStoredGroupId());
   // `addTodoItem` reports success even when there is no list to add to, so check first.
   if (!groupId) return { ok: false, error: 'no-list' };
-  return deps.addTodoItem(groupId, args.title, args.extras) ? { ok: true } : { ok: false, error: 'not-writable' };
+  return deps.addTodoItem(groupId, args.title, { ...args.extras, ...marker })
+    ? { ok: true }
+    : { ok: false, error: 'not-writable' };
 }

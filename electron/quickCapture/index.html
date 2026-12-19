@@ -25,6 +25,12 @@
         <button type="button" id="discard-keep" class="capture__button">Keep</button>
         <button type="button" id="discard-yes" class="capture__button capture__button--danger">Discard</button>
       </div>
+      <div id="quit" class="capture__confirm" role="alertdialog" aria-labelledby="quit-text" hidden>
+        <p id="quit-text" class="capture__confirm-text">Cadence is quitting. Save this note first?</p>
+        <button type="button" id="quit-keep" class="capture__button">Keep editing</button>
+        <button type="button" id="quit-discard" class="capture__button capture__button--danger">Discard and quit</button>
+        <button type="button" id="quit-save" class="capture__button capture__button--primary">Save and quit</button>
+      </div>
       <div class="capture__footer">
         <p id="error" class="capture__error" role="alert" hidden></p>
         <p id="hint" class="capture__hint"></p>

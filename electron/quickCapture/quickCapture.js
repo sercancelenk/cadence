@@ -14,6 +14,10 @@
   const noticeEl = document.getElementById('notice');
   const discardYes = document.getElementById('discard-yes');
   const discardKeep = document.getElementById('discard-keep');
+  const quitEl = document.getElementById('quit');
+  const quitSave = document.getElementById('quit-save');
+  const quitDiscard = document.getElementById('quit-discard');
+  const quitKeep = document.getElementById('quit-keep');
   const modeButtons = Array.from(document.querySelectorAll('.capture__mode'));
 
   const ERRORS = {
@@ -72,12 +76,40 @@
     busy = next;
     saveButton.disabled = next;
     cancelButton.disabled = next;
+    quitSave.disabled = next;
+    quitDiscard.disabled = next;
     // Text typed while saving would be lost when the window closes on success.
     textarea.readOnly = next;
   }
 
   function isDiscardShown() {
     return !discardEl.hidden;
+  }
+
+  function isQuitShown() {
+    return !quitEl.hidden;
+  }
+
+  /** Tells main whether there is text to lose, so a quit asks first. Sent only when it changes. */
+  let reportedHasText = false;
+  function reportText() {
+    const next = textarea.value.trim() !== '';
+    if (next === reportedHasText || !api || typeof api.setHasText !== 'function') return;
+    reportedHasText = next;
+    api.setHasText(next);
+  }
+
+  /** Main held a quit because this box has text. A save or a discard lets it go on; Keep editing cancels it. */
+  function showQuitPrompt() {
+    discardEl.hidden = true;
+    quitEl.hidden = false;
+    (busy ? quitKeep : quitSave).focus();
+  }
+
+  function keepEditing() {
+    quitEl.hidden = true;
+    if (api && typeof api.quitChoice === 'function') api.quitChoice('keep');
+    textarea.focus();
   }
 
   function hideDiscard() {
@@ -88,6 +120,7 @@
   /** Esc, Cancel and the window frame's close all come here. */
   function requestClose() {
     if (!api || busy) return; // never close while a save is in flight
+    if (isQuitShown()) return; // the quit question is already asking
     if (!textarea.value.trim()) {
       api.close();
       return;
@@ -110,13 +143,19 @@
     errorEl.hidden = true;
     try {
       const result = await api.submit({ mode, text, captureId });
-      // On success the main process closes this window.
-      if (!result || result.ok !== true) showError(result && result.error);
+      // On success the main process closes this window (and lets a held quit go on).
+      if (!result || result.ok !== true) failed(result && result.error);
     } catch {
-      showError('unavailable');
+      failed('unavailable');
     } finally {
       setBusy(false);
     }
+  }
+
+  /** A failed save keeps the text; main has cancelled a held quit, so the quit question goes away. */
+  function failed(code) {
+    quitEl.hidden = true;
+    showError(code);
   }
 
   for (const button of modeButtons) {
@@ -134,13 +173,24 @@
   discardYes.addEventListener('click', () => {
     if (api && !busy) api.close();
   });
+  quitSave.addEventListener('click', () => {
+    void submit();
+  });
+  quitDiscard.addEventListener('click', () => {
+    if (!api || busy || typeof api.quitChoice !== 'function') return;
+    api.quitChoice('discard');
+  });
+  quitKeep.addEventListener('click', keepEditing);
+  textarea.addEventListener('input', reportText);
   if (api && typeof api.onCloseRequested === 'function') api.onCloseRequested(requestClose);
+  if (api && typeof api.onQuitRequested === 'function') api.onQuitRequested(showQuitPrompt);
   document.addEventListener('keydown', (event) => {
     // An input method (Japanese, Chinese, Korean…) uses Esc and Enter to edit its own composition.
     if (event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (isDiscardShown()) hideDiscard();
+      if (isQuitShown()) keepEditing();
+      else if (isDiscardShown()) hideDiscard();
       else requestClose();
       return;
     }
@@ -151,6 +201,7 @@
   });
 
   setMode(mode);
+  reportText();
   textarea.focus();
   if (api && typeof api.getHints === 'function') {
     api

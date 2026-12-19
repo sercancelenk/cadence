@@ -332,6 +332,7 @@ type Api = {
       bodyFormat?: 'markdown' | 'prosemirror';
       bodyPlainText?: string;
       sourceNoteId?: string;
+      quickCaptureId?: string;
     },
   ) => boolean;
   updateTodoItem: (
@@ -387,6 +388,7 @@ type Api = {
         | 'lastOpenedAt'
         | 'archived'
         | 'groupId'
+        | 'quickCaptureId'
       >
     >,
     /** `typing` marks editor body saves, which are written on the slow typing cadence. */

@@ -14,6 +14,17 @@ contextBridge.exposeInMainWorld('cadenceQuickCapture', {
     if (typeof cb !== 'function') return;
     ipcRenderer.on('quick-capture:close-requested', () => cb());
   },
+  /** Whether the box has text, so a quit can ask first. A yes/no only. @param {boolean} value */
+  setHasText: (value) => ipcRenderer.send('quick-capture:text-state', value === true),
+  /** Cadence is quitting and the box has text: the page asks what to do. @param {() => void} cb */
+  onQuitRequested: (cb) => {
+    if (typeof cb !== 'function') return;
+    ipcRenderer.on('quick-capture:quit-requested', () => cb());
+  },
+  /** The answer to a held quit; a save goes through submit. @param {'discard' | 'keep'} choice */
+  quitChoice: (choice) => {
+    if (choice === 'discard' || choice === 'keep') ipcRenderer.send('quick-capture:quit-choice', choice);
+  },
   /** @returns {Promise<{ notesEncrypted: boolean }>} yes/no facts for hints; never any content. */
   getHints: () => ipcRenderer.invoke('quick-capture:hints'),
   platform: process.platform,

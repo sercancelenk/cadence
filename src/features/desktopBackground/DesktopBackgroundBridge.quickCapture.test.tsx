@@ -84,14 +84,39 @@ describe('DesktopBackgroundBridge quick capture', () => {
     deliver!({ requestId: 'r3', captureId: 'c3', mode: 'note', text: 'Idea' });
     await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r3', ok: true }));
     expect(actions.addNote).toHaveBeenCalledTimes(1);
-    expect(actions.patchNote).toHaveBeenCalledWith('new-note', expect.objectContaining({ title: 'Idea' }));
+    expect(actions.patchNote).toHaveBeenCalledWith(
+      'new-note',
+      expect.objectContaining({ title: 'Idea', quickCaptureId: 'c3' }),
+    );
   });
 
   it('creates a task through addTodoItem and answers ok', async () => {
     render(<DesktopBackgroundBridge />);
     deliver!({ requestId: 'r4', captureId: 'c4', mode: 'task', text: 'Pay rent' });
     await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r4', ok: true }));
-    expect(actions.addTodoItem).toHaveBeenCalledWith('g1', 'Pay rent', undefined);
+    expect(actions.addTodoItem).toHaveBeenCalledWith('g1', 'Pay rent', { quickCaptureId: 'c4' });
+  });
+
+  it('after a main window reload (new bridge, empty ledger) a retry of a saved capture creates nothing', async () => {
+    const first = render(<DesktopBackgroundBridge />);
+    first.unmount(); // the reload: the old document and its ledger are gone
+    actions.getLatestSnapshot.mockReturnValue({
+      notes: [{ id: 'saved-note', quickCaptureId: 'c-reload' }],
+      todoGroups: [{ id: 'g1', name: 'General', sortOrder: 0, createdAt: '' }],
+    } as unknown as ReturnType<typeof actions.getLatestSnapshot>);
+    try {
+      render(<DesktopBackgroundBridge />);
+      deliver!({ requestId: 'r-retry', captureId: 'c-reload', mode: 'note', text: 'Once' });
+      await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r-retry', ok: true }));
+      expect(actions.addNote).not.toHaveBeenCalled();
+      expect(actions.patchNote).not.toHaveBeenCalled();
+    } finally {
+      actions.getLatestSnapshot.mockReset();
+      actions.getLatestSnapshot.mockImplementation(() => ({
+        notes: [{ id: 'new-note' }],
+        todoGroups: [{ id: 'g1', name: 'General', sortOrder: 0, createdAt: '' }],
+      }));
+    }
   });
 
   it('a retry with the same captureId (main gave up waiting) answers ok and creates once', async () => {

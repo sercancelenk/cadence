@@ -281,6 +281,11 @@ export interface TodoItem {
   archived?: boolean;
   /** ISO time the task was archived; cleared on restore. */
   archivedAt?: string;
+  /**
+   * Id of the desktop quick capture that created this task. Optional and expand-only: written only by
+   * quick capture, so a retry of the same capture (after a main window reload) finds it and creates nothing.
+   */
+  quickCaptureId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -515,6 +520,11 @@ export interface Note {
   archivedAt?: string;
   /** Optional personal note list. Never auto-assigned on load — only set by explicit user action. */
   groupId?: string;
+  /**
+   * Id of the desktop quick capture that created this note. Optional and expand-only: written only by
+   * quick capture, so a retry of the same capture (after a main window reload) finds it and creates nothing.
+   */
+  quickCaptureId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -1044,6 +1054,11 @@ function parseTodoStatus(raw: unknown, done: boolean): TodoStatus {
   return done ? 'done' : 'todo';
 }
 
+/** A quick capture id is kept only as a non-empty string; it is a dedupe marker, never user content. */
+function parseQuickCaptureId(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined;
+}
+
 function parseOptionalBoolean(value: unknown): boolean | undefined {
   if (value === true || value === false) return value;
   return undefined;
@@ -1137,6 +1152,7 @@ function parseTodoItems(raw: unknown[]): TodoItem[] {
         planOrder: typeof x.planOrder === 'number' && Number.isFinite(x.planOrder) ? x.planOrder : undefined,
         archived: parseOptionalBoolean(x.archived) === true ? true : undefined,
         archivedAt: parseArchivedAt(x.archivedAt),
+        quickCaptureId: parseQuickCaptureId(x.quickCaptureId),
         createdAt: typeof x.createdAt === 'string' ? x.createdAt : nowIso(),
         updatedAt: typeof x.updatedAt === 'string' ? x.updatedAt : nowIso(),
       });
@@ -1792,6 +1808,7 @@ function parseNotes(raw: unknown): Note[] {
       lastOpenedAt: typeof o.lastOpenedAt === 'string' ? o.lastOpenedAt : undefined,
       ...parseArchiveStamp(o),
       groupId: typeof o.groupId === 'string' && o.groupId ? o.groupId : undefined,
+      quickCaptureId: parseQuickCaptureId(o.quickCaptureId),
       createdAt: typeof o.createdAt === 'string' ? o.createdAt : nowIso(),
       updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : nowIso(),
     }));

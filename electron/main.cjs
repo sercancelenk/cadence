@@ -501,7 +501,24 @@ const quickCapture = createQuickCaptureController({
   ensureMainRenderer: ensureMainRendererForCapture,
   isQuitting: () => appQuittingConfirmed || isBackgroundQuitting(),
   getHints: () => ({ notesEncrypted: quickCaptureNotesEncrypted }),
+  // A quit held for the quick capture window's question goes on, after a save or a discard, through the
+  // normal path: `before-quit` then asks the main window to flush, exactly as for any other quit.
+  onQuitResume: () => requestQuitFromBackground(),
+  // `holdQuitForQuickCapture` already undid the quit state; again here in case anything set it since.
+  onQuitCancelled: () => cancelBackgroundQuitting(),
 });
+
+/**
+ * `before-quit`, ahead of the main window flush: the quick capture window has unsaved text, so the quit
+ * waits for the user's answer there. Until then the app is not quitting (the tray Quit marked it already),
+ * so hide-on-close and the quick capture window's own close question keep working.
+ * @returns {boolean} true when the quit was held; the caller prevents it.
+ */
+function holdQuitForQuickCapture() {
+  if (!quickCapture.holdQuit()) return false;
+  cancelBackgroundQuitting();
+  return true;
+}
 
 function getTrayMenuState() {
   const state = lockGate.getState();
@@ -3213,6 +3230,11 @@ ipcMain.on('app:flush-done', () => {
 
 app.on('before-quit', (event) => {
   if (appQuittingConfirmed) return;
+  // Before the flush (it needs the main renderer alive to save the capture), and never once it started.
+  if (!pendingQuitFlushTimeout && holdQuitForQuickCapture()) {
+    event.preventDefault();
+    return;
+  }
   if (mainWindow && !mainWindow.isDestroyed()) {
     event.preventDefault();
     requestRendererFlushBeforeQuit();
@@ -4949,6 +4971,15 @@ ipcMain.handle('app:installUpdate', () => {
   if (blocked) return blocked;
   const u = getAutoUpdater();
   if (!u) return { ok: false, error: 'updater unavailable' };
+  // quitAndInstall closes every window before `before-quit` (Electron autoUpdater docs), so the quick
+  // capture window could not ask first and its text would be lost. Ask the user to finish it instead.
+  if (quickCapture.hasUnsavedText()) {
+    quickCapture.bringToFront();
+    return {
+      ok: false,
+      error: 'The quick capture window has text that is not saved. Save or discard it, then install the update.',
+    };
+  }
   // Defer so this IPC can return its result before the app quits.
   setImmediate(() => {
     try {

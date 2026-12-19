@@ -81,6 +81,8 @@ export function useQuickCaptureNotesEncryptedSync(active: boolean, encrypted: bo
  * A capture id already created here is answered ok without creating it again (main may have given up
  * waiting and the quick capture window retries the same text). The ledger lives as long as this hook,
  * which mounts once per signed-in account (App.tsx keys AppDataProvider by user id), and survives a lock.
+ * After a reload the ledger is new; the created note or task carries the capture id (`quickCaptureId`),
+ * so a retry finds it in the loaded workspace and creates nothing.
  */
 function useQuickCaptureBridge(phaseOpen: boolean, ready: boolean): void {
   const { addNote, patchNote, addTodoItem, getLatestSnapshot, isPersistBlocked } = useAppDataActions();
