@@ -31,7 +31,11 @@ codes, two snapshots, a full backup folder and a JSON export), plus what it must
    `node scripts/compat/make-fixture.mjs <label> <git-ref-or-sha>`
 3. Run `node scripts/compat/downgrade-check.mjs <ref>` for every entry in `releases.json` and read the output: notes, tasks, teams and
    images must be identical; the history line is information.
-4. Run the whole suite. If a fixture test fails, the change is wrong, not the fixture.
+4. If the new fixture adds a legacy (markdown) note or task body that the rich text round-trip corpus does not have
+   yet, `src/lib/richTextRoundTrip.golden.test.ts` fails with "compat fixture body missing from corpus". Add it by
+   re-running the corpus writer on the floor versions (the corpus's `generatedWith`), following the steps at the top of
+   that file. Never write it on the current versions; the writer refuses to.
+5. Run the whole suite. If a fixture test fails, the change is wrong, not the fixture.
 
 ### When you change persistence, backup, auth or a file format
 
