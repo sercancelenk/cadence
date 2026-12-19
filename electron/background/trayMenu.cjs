@@ -15,6 +15,8 @@ const TRAY_ACTIONS = Object.freeze({
   OPEN_PLANNING: 'open-planning',
   OPEN_APP: 'open-app',
   OPEN_SETTINGS: 'open-settings',
+  TOGGLE_STICKIES: 'toggle-stickies',
+  FOCUS_STICKY: 'focus-sticky',
   QUIT: 'quit',
 });
 
@@ -22,12 +24,16 @@ const MAX_FOCUS_ITEMS_IN_MENU = 5;
 
 /**
  * @typedef {{ id: string; title: string; done: boolean }} FocusItem
- * @typedef {{ quickNote?: string; newTask?: string; toggleCadence?: string }} TrayAccelerators
+ * @typedef {{ quickNote?: string; newTask?: string; toggleCadence?: string; toggleStickies?: string }} TrayAccelerators
  *   Global shortcuts that are registered right now, shown beside their items.
- * @typedef {{ signedIn: boolean; contentAllowed: boolean; showFocusInMenu: boolean; focusItems: FocusItem[]; accelerators?: TrayAccelerators }} TrayMenuState
+ * @typedef {{ supported: boolean; visible: boolean; pinnedCount: number; items: { noteId: string; title: string }[] }} TrayStickiesState
+ *   Desktop sticky notes (macOS). `items` holds titles only while content is allowed.
+ * @typedef {{ signedIn: boolean; contentAllowed: boolean; showFocusInMenu: boolean; focusItems: FocusItem[]; accelerators?: TrayAccelerators; stickies?: TrayStickiesState }} TrayMenuState
  * @typedef {(action: string, payload?: { itemId: string }) => void} TrayActionHandler
- * @typedef {{ label?: string; type?: 'separator'; enabled?: boolean; click?: () => void; accelerator?: string; registerAccelerator?: boolean }} TrayMenuItem
+ * @typedef {{ label?: string; type?: 'separator'; enabled?: boolean; click?: () => void; accelerator?: string; registerAccelerator?: boolean; submenu?: TrayMenuItem[] }} TrayMenuItem
  */
+
+const MAX_STICKY_ITEMS_IN_MENU = 8;
 
 /**
  * macOS menu bar menu.
@@ -69,6 +75,30 @@ function buildTrayMenuTemplate(state, onAction) {
     template.push(item('Open Planning', TRAY_ACTIONS.OPEN_PLANNING));
   }
 
+  const stickies = state.stickies;
+  if (stickies && stickies.supported) {
+    /** @type {TrayMenuItem[]} */
+    const submenu = [];
+    if (stickies.pinnedCount > 0) {
+      submenu.push(
+        withKeys(
+          item(stickies.visible ? 'Hide all' : 'Show all', TRAY_ACTIONS.TOGGLE_STICKIES),
+          keys.toggleStickies,
+        ),
+      );
+      const titled = Array.isArray(stickies.items) ? stickies.items.slice(0, MAX_STICKY_ITEMS_IN_MENU) : [];
+      if (titled.length > 0) {
+        submenu.push(separator);
+        for (const sticky of titled) {
+          submenu.push(item(sticky.title || 'Untitled note', TRAY_ACTIONS.FOCUS_STICKY, { itemId: sticky.noteId }));
+        }
+      }
+    } else {
+      submenu.push({ label: 'No notes pinned', enabled: false });
+    }
+    template.push(separator, { label: 'Sticky notes', submenu });
+  }
+
   template.push(
     separator,
     withKeys(item('Open Cadence', TRAY_ACTIONS.OPEN_APP), keys.toggleCadence),
@@ -92,4 +122,10 @@ function buildLinuxTrayMenuTemplate(onAction) {
   ];
 }
 
-module.exports = { TRAY_ACTIONS, MAX_FOCUS_ITEMS_IN_MENU, buildTrayMenuTemplate, buildLinuxTrayMenuTemplate };
+module.exports = {
+  TRAY_ACTIONS,
+  MAX_FOCUS_ITEMS_IN_MENU,
+  MAX_STICKY_ITEMS_IN_MENU,
+  buildTrayMenuTemplate,
+  buildLinuxTrayMenuTemplate,
+};

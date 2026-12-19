@@ -24,6 +24,8 @@ const GLOBAL_SHORTCUTS = Object.freeze([
   Object.freeze({ id: 'newTask', scope: 'global', defaultAccelerator: 'Control+Alt+Command+T', defaultEnabled: true }),
   Object.freeze({ id: 'toggleCadence', scope: 'global', defaultAccelerator: 'Control+Alt+Command+C', defaultEnabled: true }),
   Object.freeze({ id: 'todayFocus', scope: 'global', defaultAccelerator: 'Control+Alt+Command+F', defaultEnabled: false }),
+  // Show or hide every desktop sticky note (approved decision Y7, ⌃⌥⌘S).
+  Object.freeze({ id: 'toggleStickies', scope: 'global', defaultAccelerator: 'Control+Alt+Command+S', defaultEnabled: true }),
 ]);
 
 /** App shortcuts, served by the application menu (accelerators on its items). Customizable, always on. */

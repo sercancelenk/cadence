@@ -99,6 +99,8 @@ const { createShortcutsController } = require('./shortcuts/index.cjs');
 const { SHORTCUTS_FILENAME } = require('./shortcuts/prefs.cjs');
 const { runGlobalShortcutAction, dispatchAppCommand } = require('./shortcuts/actions.cjs');
 const { buildAppCommandMenuItems } = require('./shortcuts/menuItems.cjs');
+const { createStickiesController, STICKIES_FILENAME } = require('./stickies/window.cjs');
+const { createToggleRelay } = require('./stickies/relay.cjs');
 const { parseCadenceDeepLink, deepLinkToRendererPath } = require('./reminder/deepLink.cjs');
 const { getBuildAppId } = require('./buildAppId.cjs');
 const { windowChromeOptions } = require('./windowChrome.cjs');
@@ -528,6 +530,44 @@ function holdQuitForQuickCapture() {
   return true;
 }
 
+// ---------- Desktop sticky notes (macOS) ----------------------------------------------
+//
+// One small window per pinned note (electron/stickies/). Content comes from the main renderer only while the
+// lock gate is open; a task tick goes back to it through `stickyToggleRelay`. Placement lives in
+// userData/stickies.json (machine settings, no workspace data).
+
+const stickyToggleRelay = createToggleRelay({
+  newId: () => crypto.randomUUID(),
+  currentAccount: () => readSessionUserId(),
+  timeoutMs: 10_000,
+  send: (payload) => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return false;
+    mainWindow.webContents.send('stickies:toggle-task', payload);
+    return true;
+  },
+});
+
+const stickies = createStickiesController({
+  platform: process.platform,
+  BrowserWindow,
+  // The screen module cannot be used before the app's `ready` event; the controller asks for it lazily.
+  getScreen: () => require('electron').screen,
+  isPackaged: () => app.isPackaged,
+  gate: lockGate,
+  fs,
+  filePath: () => path.join(app.getPath('userData'), STICKIES_FILENAME),
+  relay: stickyToggleRelay,
+  requestContent: (noteIds) => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return false;
+    mainWindow.webContents.send('stickies:request-content', { noteIds });
+    return true;
+  },
+  ensureMainRenderer: ensureMainRendererForCapture,
+  openNoteInMain: (noteId) => openPathInMainWindow(`/notes?id=${encodeURIComponent(noteId)}`),
+  isQuitting: () => appQuittingConfirmed || isBackgroundQuitting(),
+});
+lockGate.subscribe((state) => stickies.onGateChange(state));
+
 function getTrayMenuState() {
   const state = lockGate.getState();
   return {
@@ -539,8 +579,15 @@ function getTrayMenuState() {
       quickNote: shortcuts.registeredGlobalAccelerator('quickNote'),
       newTask: shortcuts.registeredGlobalAccelerator('newTask'),
       toggleCadence: shortcuts.registeredGlobalAccelerator('toggleCadence'),
+      toggleStickies: shortcuts.registeredGlobalAccelerator('toggleStickies'),
     },
+    stickies: stickies.menuState(),
   };
+}
+
+/** Show or hide every sticky note; while locked or signed out the main window comes forward instead. */
+function toggleStickiesOrShowMain() {
+  if (stickies.toggle() === 'locked') showMainWindow();
 }
 
 /** The gate is checked again at click time: the menu may have been built before the app locked. */
@@ -564,6 +611,16 @@ function handleTrayAction(action, payload) {
       return;
     case TRAY_ACTIONS.OPEN_SETTINGS:
       openPathInMainWindow('/settings');
+      return;
+    case TRAY_ACTIONS.TOGGLE_STICKIES:
+      toggleStickiesOrShowMain();
+      return;
+    case TRAY_ACTIONS.FOCUS_STICKY:
+      if (lockGate.contentAllowed() && payload && typeof payload.itemId === 'string' && payload.itemId) {
+        stickies.focusSticky(payload.itemId);
+      } else {
+        showMainWindow();
+      }
       return;
     case TRAY_ACTIONS.QUIT:
       requestQuitFromBackground();
@@ -604,6 +661,7 @@ function handleGlobalShortcut(id) {
     },
     isMainWindowFrontmost,
     openPath: (routePath) => openPathInMainWindow(routePath),
+    toggleStickies: () => stickies.toggle(),
   });
 }
 
@@ -2772,6 +2830,7 @@ function createWindow(options = {}) {
     mainWindow = null;
     captureRelay.setReady(false);
     captureRelay.failAll('unavailable');
+    stickies.onMainRendererReset('closed');
     lockGate.onSessionOrRendererReset();
   });
 
@@ -2781,6 +2840,7 @@ function createWindow(options = {}) {
     captureRelay.setReady(false);
     // The old document may have created what it was sent before it went away: never resend, never claim.
     captureRelay.failSent();
+    stickies.onMainRendererReset('navigated');
     lockGate.onSessionOrRendererReset();
   });
 
@@ -5604,6 +5664,8 @@ ipcMain.on('quick-capture:result', (event, result) => {
 });
 
 quickCapture.registerIpc(ipcMain);
+// Sticky notes: the main window's pin / unpin / content / tick answers, and each sticky window's own calls.
+stickies.registerIpc(ipcMain, isMainWindowSender);
 
 ipcMain.handle('background:get', () => getBackgroundSettings());
 
@@ -6761,6 +6823,8 @@ app.whenReady().then(() => {
   });
   // Global shortcuts work before unlock; each action checks the lock gate when pressed (shortcuts/actions.cjs).
   shortcuts.start();
+  // Sticky notes listen for unplugged displays (screen is usable from here on).
+  stickies.start();
   const startHidden = shouldStartHidden();
   applyInitialDock(!startHidden);
   createWindow({ startHidden });
@@ -6801,6 +6865,8 @@ app.whenReady().then(() => {
 // Electron's globalShortcut example unregisters every shortcut on `will-quit`.
 app.on('will-quit', () => {
   shortcuts.stop();
+  // Sticky positions still waiting for their debounce are written now.
+  stickies.stop();
 });
 
 app.on('window-all-closed', () => {

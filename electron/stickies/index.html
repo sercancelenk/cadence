@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    />
+    <title>Sticky note</title>
+    <link rel="stylesheet" href="sticky.css" />
+  </head>
+  <body class="sticky sticky--yellow">
+    <header class="sticky__bar">
+      <button type="button" id="color" class="sticky__icon sticky__dot" aria-label="Color" aria-haspopup="true" aria-expanded="false" title="Color"></button>
+      <p id="title" class="sticky__title"></p>
+      <button type="button" id="on-top" class="sticky__icon" aria-pressed="false" aria-label="Keep on top" title="Keep on top">⤒</button>
+      <button type="button" id="open" class="sticky__icon" aria-label="Open in Cadence" title="Open in Cadence">↗</button>
+      <button type="button" id="unpin" class="sticky__icon" aria-label="Unpin from desktop" title="Unpin from desktop (the note stays)">×</button>
+    </header>
+    <div id="palette" class="sticky__palette" role="menu" aria-label="Color" hidden>
+      <button type="button" class="sticky__swatch sticky__swatch--yellow" data-color="yellow" role="menuitemradio" aria-label="Yellow"></button>
+      <button type="button" class="sticky__swatch sticky__swatch--pink" data-color="pink" role="menuitemradio" aria-label="Pink"></button>
+      <button type="button" class="sticky__swatch sticky__swatch--blue" data-color="blue" role="menuitemradio" aria-label="Blue"></button>
+      <button type="button" class="sticky__swatch sticky__swatch--green" data-color="green" role="menuitemradio" aria-label="Green"></button>
+      <button type="button" class="sticky__swatch sticky__swatch--purple" data-color="purple" role="menuitemradio" aria-label="Purple"></button>
+      <button type="button" class="sticky__swatch sticky__swatch--gray" data-color="gray" role="menuitemradio" aria-label="Gray"></button>
+    </div>
+    <main id="content" class="sticky__content" aria-live="polite"></main>
+    <p id="more" class="sticky__more" hidden>Open in Cadence to see the rest.</p>
+    <p id="error" class="sticky__error" role="alert" hidden></p>
+    <script src="sticky.js"></script>
+  </body>
+</html>

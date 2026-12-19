@@ -10,13 +10,15 @@ type MenuItem = {
   click?: () => void;
   accelerator?: string;
   registerAccelerator?: boolean;
+  submenu?: MenuItem[];
 };
 type State = {
   signedIn: boolean;
   contentAllowed: boolean;
   showFocusInMenu: boolean;
   focusItems: { id: string; title: string; done: boolean }[];
-  accelerators?: { quickNote?: string; newTask?: string; toggleCadence?: string };
+  accelerators?: { quickNote?: string; newTask?: string; toggleCadence?: string; toggleStickies?: string };
+  stickies?: { supported: boolean; visible: boolean; pinnedCount: number; items: { noteId: string; title: string }[] };
 };
 type Handler = (action: string, payload?: { itemId: string }) => void;
 const { TRAY_ACTIONS, buildTrayMenuTemplate, buildLinuxTrayMenuTemplate } = require('./trayMenu.cjs') as {
@@ -160,6 +162,64 @@ describe('buildTrayMenuTemplate shortcut keys', () => {
       () => undefined,
     );
     expect(keysOf(items)).toEqual({});
+  });
+});
+
+describe('Sticky notes submenu', () => {
+  const open = { signedIn: true, contentAllowed: true, showFocusInMenu: false, focusItems: [] };
+  const sub = (items: MenuItem[]) => items.find((i) => i.label === 'Sticky notes')?.submenu;
+
+  it('absent when not supported or not given', () => {
+    expect(sub(buildTrayMenuTemplate(open, () => undefined))).toBeUndefined();
+    expect(
+      sub(buildTrayMenuTemplate({ ...open, stickies: { supported: false, visible: false, pinnedCount: 0, items: [] } }, () => undefined)),
+    ).toBeUndefined();
+  });
+
+  it('never in the locked menu, even if sticky state was passed', () => {
+    const items = buildTrayMenuTemplate(
+      { ...open, contentAllowed: false, stickies: { supported: true, visible: true, pinnedCount: 1, items: [{ noteId: 'n1', title: 'Secret' }] } },
+      () => undefined,
+    );
+    expect(sub(items)).toBeUndefined();
+    expect(JSON.stringify(items)).not.toContain('Secret');
+  });
+
+  it('Hide all / Show all with the registered keys, then the pinned titles', () => {
+    const onAction = vi.fn();
+    const items = buildTrayMenuTemplate(
+      {
+        ...open,
+        accelerators: { toggleStickies: 'Control+Alt+Command+S' },
+        stickies: { supported: true, visible: true, pinnedCount: 2, items: [{ noteId: 'n1', title: 'Groceries' }, { noteId: 'n2', title: '' }] },
+      },
+      onAction,
+    );
+    expect(labels(items)).toEqual([
+      'Quick note…',
+      'New task…',
+      '---',
+      'Sticky notes',
+      '---',
+      'Open Cadence',
+      'Settings…',
+      '---',
+      'Quit Cadence',
+    ]);
+    const s = sub(items)!;
+    expect(labels(s)).toEqual(['Hide all', '---', 'Groceries', 'Untitled note']);
+    expect(s[0]).toMatchObject({ accelerator: 'Control+Alt+Command+S', registerAccelerator: false });
+    s[0].click?.();
+    s[2].click?.();
+    expect(onAction.mock.calls).toEqual([[TRAY_ACTIONS.TOGGLE_STICKIES, undefined], [TRAY_ACTIONS.FOCUS_STICKY, { itemId: 'n1' }]]);
+    const hidden = sub(buildTrayMenuTemplate({ ...open, stickies: { supported: true, visible: false, pinnedCount: 2, items: [] } }, () => undefined))!;
+    expect(labels(hidden)).toEqual(['Show all']);
+    expect(hidden[0].accelerator).toBeUndefined();
+  });
+
+  it('nothing pinned: a disabled note', () => {
+    const s = sub(buildTrayMenuTemplate({ ...open, stickies: { supported: true, visible: false, pinnedCount: 0, items: [] } }, () => undefined))!;
+    expect(s).toEqual([{ label: 'No notes pinned', enabled: false }]);
   });
 });
 

@@ -26,12 +26,13 @@ describe('keymap defaults', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('global defaults are the approved ones (Today focus off)', () => {
+  it('global defaults are the approved ones (Today focus off, sticky notes ⌃⌥⌘S)', () => {
     expect(km.GLOBAL_SHORTCUTS.map((e) => [e.id, e.defaultAccelerator, e.defaultEnabled])).toEqual([
       ['quickNote', 'Control+Alt+Command+N', true],
       ['newTask', 'Control+Alt+Command+T', true],
       ['toggleCadence', 'Control+Alt+Command+C', true],
       ['todayFocus', 'Control+Alt+Command+F', false],
+      ['toggleStickies', 'Control+Alt+Command+S', true],
     ]);
   });
 

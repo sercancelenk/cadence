@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Note, NoteGroup } from '../../model';
+import type { NotesStickyAction } from './NotesDetailHeader';
 
 export type NotesListContextMenuProps = {
   x: number;
@@ -13,6 +14,8 @@ export type NotesListContextMenuProps = {
   onUnpin: (noteIds: string[]) => void;
   onMoveToGroup: (noteIds: string[], groupId: string | undefined) => void;
   onDelete: (noteIds: string[]) => void;
+  /** "Pin to desktop" / "Unpin from desktop" for a single note (macOS desktop); omit to hide it. */
+  stickyAction?: NotesStickyAction;
 };
 
 export function NotesListContextMenu({
@@ -26,6 +29,7 @@ export function NotesListContextMenu({
   onUnpin,
   onMoveToGroup,
   onDelete,
+  stickyAction,
 }: NotesListContextMenuProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ x, y });
@@ -109,6 +113,18 @@ export function NotesListContextMenu({
       >
         Unpin
       </button>
+      {stickyAction && count === 1 ? (
+        <button
+          type="button"
+          className="notes-context-menu__item"
+          role="menuitem"
+          disabled={stickyAction.disabled}
+          title={stickyAction.tooltip}
+          onClick={() => run(stickyAction.onSelect)}
+        >
+          {stickyAction.label}
+        </button>
+      ) : null}
       {sortedGroups.length > 0 ? (
         <>
           <div className="notes-context-menu__sep" role="separator" />

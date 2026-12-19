@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Note } from '../../model';
-import { NotesDetailHeader } from './NotesDetailHeader';
+import { NotesDetailHeader, type NotesStickyAction } from './NotesDetailHeader';
 
 const TS = '2026-01-01T00:00:00.000Z';
 const note = (over: Partial<Note> = {}): Note => ({
@@ -14,7 +14,7 @@ const note = (over: Partial<Note> = {}): Note => ({
   ...over,
 });
 
-function renderHeader(selected: Note, extra: { archivedViaList?: boolean; onSaveToFile?: () => void } = {}) {
+function renderHeader(selected: Note, extra: { archivedViaList?: boolean; onSaveToFile?: () => void; stickyAction?: NotesStickyAction } = {}) {
   const onToggleArchive = vi.fn();
   render(
     <NotesDetailHeader
@@ -67,5 +67,28 @@ describe('NotesDetailHeader save to file', () => {
     expect(document.querySelector('select')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save to file' }));
     expect(onSaveToFile).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('NotesDetailHeader sticky note control', () => {
+  it('is not shown without a sticky action (web, Windows, Linux)', () => {
+    renderHeader(note());
+    expect(screen.queryByRole('button', { name: 'Pin to desktop' })).toBeNull();
+  });
+
+  it('pins, and is disabled with its reason for a locked note', () => {
+    const onSelect = vi.fn();
+    renderHeader(note(), { stickyAction: { pinned: false, label: 'Pin to desktop', disabled: false, tooltip: 'Show', onSelect } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pin to desktop' }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    cleanup();
+    const blocked = vi.fn();
+    renderHeader(note({ locked: true }), {
+      stickyAction: { pinned: false, label: 'Pin to desktop', disabled: true, tooltip: 'Locked', onSelect: blocked },
+    });
+    const button = screen.getByRole('button', { name: 'Pin to desktop' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(blocked).not.toHaveBeenCalled();
   });
 });

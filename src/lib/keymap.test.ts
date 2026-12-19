@@ -38,6 +38,7 @@ describe('KEYMAP table', () => {
       { id: 'newTask', accelerator: 'Control+Alt+Command+T', enabled: true },
       { id: 'toggleCadence', accelerator: 'Control+Alt+Command+C', enabled: true },
       { id: 'todayFocus', accelerator: 'Control+Alt+Command+F', enabled: false },
+      { id: 'toggleStickies', accelerator: 'Control+Alt+Command+S', enabled: true },
     ]);
   });
 
