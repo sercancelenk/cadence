@@ -469,6 +469,8 @@ describe('PlanningMatrixBoard: rearranging boxes by header drag', () => {
     dragBox('do', centre(SECTIONS.eliminate), { release: false });
     expect(boxGhost()?.textContent).toContain('Do first');
     expect(boxGhost()?.textContent).toContain('Swap with Eliminate');
+    // A header-sized chip: title and hint only, none of the box's cards.
+    expect(boxGhost()?.querySelector('[data-planning-title]')).toBeNull();
     expect(dragOverlay()).toBeNull();
     expect(lifted('do')).toBe(true);
     expect(swapTarget('eliminate')).toBe(true);
@@ -641,5 +643,67 @@ describe('PlanningMatrixBoard: rearranging boxes with the keyboard', () => {
     expect(layoutNote()).toContain('Dropped in place.');
     expect(slots()).toEqual([0, 1, 2, 3, 4]);
     expect(storedSlots('u1')).toBeNull();
+  });
+
+  it('a held Space/Enter (auto-repeat) does not drop the box it just picked up', () => {
+    mount([item('a')], {}, 'u1');
+    const g = grip('Do first');
+    act(() => g.focus());
+    press(g, ' ');
+    fireEvent.keyDown(g, { key: ' ', repeat: true });
+    fireEvent.keyDown(g, { key: 'Enter', repeat: true });
+    expect(g.getAttribute('aria-pressed')).toBe('true');
+    expect(lifted('do')).toBe(true);
+  });
+
+  it('a screen-reader click (detail 0) picks up and drops like Space; a mouse click does nothing', () => {
+    mount([item('a')], {}, 'u1');
+    const g = grip('Do first');
+    act(() => g.focus());
+    fireEvent.click(g, { detail: 1 });
+    expect(g.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(g, { detail: 0 });
+    expect(g.getAttribute('aria-pressed')).toBe('true');
+    expect(layoutNote()).toContain('Picked up Do first box');
+    press(g, 'ArrowRight');
+    fireEvent.click(grip('Do first'), { detail: 0 });
+    expect(slotOf('do')).toBe(1);
+    expect(slotOf('schedule')).toBe(0);
+  });
+
+  it("Space's own synthetic click after the key does not toggle the move a second time", () => {
+    vi.useFakeTimers();
+    try {
+      mount([item('a')], {}, 'u1');
+      const g = grip('Do first');
+      act(() => g.focus());
+      press(g, ' ');
+      fireEvent.keyUp(g, { key: ' ' });
+      fireEvent.click(g, { detail: 0 });
+      expect(g.getAttribute('aria-pressed')).toBe('true');
+      // Once the key is up and handled, the next screen-reader click drops it again.
+      act(() => vi.runAllTimers());
+      fireEvent.click(g, { detail: 0 });
+      expect(g.getAttribute('aria-pressed')).toBe('false');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('scrolls the keyboard-chosen box into view', () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      mount([item('a')], {}, 'u1');
+      const g = grip('Do first');
+      act(() => g.focus());
+      press(g, ' ');
+      press(g, 'ArrowDown');
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(scroll.mock.contexts.at(-1)).toBe(section('delegate'));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 });

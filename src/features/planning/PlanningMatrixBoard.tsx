@@ -16,7 +16,7 @@ import {
   type UniqueIdentifier,
 } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { IcGrip, IcSparkles } from '../../components/icons';
 import type { DelegateOption } from '../../lib/ai/delegates';
@@ -226,13 +226,12 @@ export function PlanningMatrixBoard({
     setLayoutNote(note);
   };
 
-  const onGripKeyDown = (box: PlanningQuadrant, event: KeyboardEvent<HTMLButtonElement>) => {
+  // Picks the box up, or puts it down (on its target, or in place). Space/Enter on the grip,
+  // and a click with detail 0 (screen readers in browse mode send a click, not keys).
+  const toggleKeyboardMove = (box: PlanningQuadrant) => {
     const move = boxMoveRef.current;
     const picked = move?.via === 'keyboard' && move.box === box ? move : null;
-    const key = event.key;
     if (!picked) {
-      if (key !== ' ' && key !== 'Enter') return;
-      event.preventDefault();
       const next: BoxMove = { box, target: null, via: 'keyboard' };
       boxMoveRef.current = next;
       setBoxMove(next);
@@ -242,19 +241,34 @@ export function PlanningMatrixBoard({
       );
       return;
     }
+    const target = picked.target;
+    boxMoveRef.current = null;
+    setBoxMove(null);
+    if (target) swapBoxes(box, target, 'grip');
+    else setLayoutNote(`Dropped in place. ${boxTitle(box)} box stays where it was.`);
+  };
+
+  // Set when Space/Enter toggled the move, so the button's own synthetic click (also detail 0)
+  // does not toggle it a second time. Cleared on the next click or just after keyup.
+  const gripKeyToggled = useRef(false);
+
+  const onGripKeyDown = (box: PlanningQuadrant, event: KeyboardEvent<HTMLButtonElement>) => {
+    const move = boxMoveRef.current;
+    const picked = move?.via === 'keyboard' && move.box === box ? move : null;
+    const key = event.key;
+    if (key === ' ' || key === 'Enter') {
+      event.preventDefault();
+      // A held key auto-repeats: it must not drop the box it just picked up.
+      if (event.repeat) return;
+      gripKeyToggled.current = true;
+      toggleKeyboardMove(box);
+      return;
+    }
+    if (!picked) return;
     if (key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
       endKeyboardMove(`Cancelled. ${boxTitle(box)} box stays where it was.`);
-      return;
-    }
-    if (key === ' ' || key === 'Enter') {
-      event.preventDefault();
-      const target = picked.target;
-      boxMoveRef.current = null;
-      setBoxMove(null);
-      if (target) swapBoxes(box, target, 'grip');
-      else setLayoutNote(`Dropped in place. ${boxTitle(box)} box stays where it was.`);
       return;
     }
     if (!isPlanningArrowKey(key)) return;
@@ -271,11 +285,27 @@ export function PlanningMatrixBoard({
     const moved: BoxMove = { ...picked, target };
     boxMoveRef.current = moved;
     setBoxMove(moved);
+    // The chosen box may be off screen (a tall board, a scrolled page): bring it into view.
+    rootRef.current?.querySelector(`section[data-quadrant="${next}"]`)?.scrollIntoView?.({ block: 'nearest' });
     setLayoutNote(
       target
         ? `Over ${boxTitle(target)}, ${PLANNING_SLOT_NAMES[layout.slots.indexOf(target)]}. Space or Enter swaps.`
         : `Back over its own place. Space or Enter leaves it there.`,
     );
+  };
+
+  const onGripKeyUp = () => {
+    if (gripKeyToggled.current) setTimeout(() => (gripKeyToggled.current = false), 0);
+  };
+
+  const onGripClick = (box: PlanningQuadrant, event: MouseEvent<HTMLButtonElement>) => {
+    // A real pointer click (detail >= 1) does nothing here: the pointer drags the header.
+    if (event.detail !== 0) return;
+    if (gripKeyToggled.current) {
+      gripKeyToggled.current = false;
+      return;
+    }
+    toggleKeyboardMove(box);
   };
 
   // Leaving the grip (Tab, a click elsewhere) puts the box down where it was.
@@ -540,6 +570,8 @@ export function PlanningMatrixBoard({
             title="Drag the header onto another box to swap places (keyboard: Space, arrows, Space)"
             data-drag-handle=""
             onKeyDown={(e) => onGripKeyDown(box, e)}
+            onKeyUp={onGripKeyUp}
+            onClick={(e) => onGripClick(box, e)}
             onBlur={() => onGripBlur(box)}
           >
             <IcGrip size={14} />
@@ -671,13 +703,13 @@ export function PlanningMatrixBoard({
         </div>
         <DragOverlay dropAnimation={lastDragKind === 'box' ? null : { duration: 160, easing: 'ease-out' }}>
           {boxMove?.via === 'pointer' ? (
+            // Header-sized chip, not the whole box: a tall box (Unsorted) would hide the target's outline.
             <div className={`planning-box-ghost planning-quadrant--${boxMove.box}`} aria-hidden="true">
-              <div className="planning-box-ghost__head">
-                <IcGrip size={14} /> {boxTitle(boxMove.box)}
-              </div>
-              <p className="planning-box-ghost__hint small">
-                {boxMove.target ? `Swap with ${boxTitle(boxMove.target)}` : 'Drop on another box to swap places'}
-              </p>
+              <IcGrip size={14} />
+              <span className="planning-box-ghost__title">{boxTitle(boxMove.box)}</span>
+              <span className="planning-box-ghost__hint">
+                {boxMove.target ? `Swap with ${boxTitle(boxMove.target)}` : 'Drop on another box'}
+              </span>
             </div>
           ) : activeItem ? (
             <PlanningTaskCard

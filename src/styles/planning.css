@@ -1357,6 +1357,9 @@ body.planning-resizing * {
  * the box under the pointer (or chosen with the arrows) is outlined as the swap target. */
 .planning-quadrant__head--draggable {
   cursor: grab;
+  /* A header drag must not select its title text (cards do the same). */
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .planning-quadrant__head--draggable button,
@@ -1405,29 +1408,34 @@ body.planning-resizing * {
 }
 
 .planning-box-ghost {
-  height: 100%;
-  box-sizing: border-box;
-  border: 2px dashed var(--plan-q-accent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--plan-q-bg) 70%, transparent);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
-  cursor: grabbing;
-  overflow: hidden;
-}
-
-.planning-box-ghost__head {
-  display: flex;
+  /* Header-sized chip (the overlay wrapper is box-sized but transparent), so the swap
+   * target's outline stays visible under it even when a tall box is dragged. */
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 14px;
-  font-size: 13px;
-  font-weight: 700;
+  max-width: min(100%, 320px);
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 2px dashed var(--plan-q-accent);
+  border-radius: 10px;
   background: var(--plan-q-head);
   color: color-mix(in srgb, var(--plan-q-accent) 78%, var(--text));
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+  cursor: grabbing;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.planning-box-ghost__title {
+  flex: none;
 }
 
 .planning-box-ghost__hint {
-  margin: 0;
-  padding: 8px 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--muted);
 }
