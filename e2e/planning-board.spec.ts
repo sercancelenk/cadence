@@ -256,6 +256,8 @@ test('planning: move and resize boxes on the dashboard grid, keyboard too, kept 
   await page.setViewportSize({ width: 1000, height: 1000 });
   await expect(page.locator('.planning-resize')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Move or resize Do first box', exact: true })).toHaveCount(0);
+  // Stacked boxes ignore the layout: the Layout menu is hidden until the window is wide again.
+  await expect(page.getByRole('button', { name: 'Board layout', exact: true })).toHaveCount(0);
   await expect.poll(async () => (await box(doFirst)).width).toBeGreaterThan((await box(page.locator('.planning-dashboard'))).width - 4);
   await page.setViewportSize({ width: 1600, height: 1000 });
   await expect.poll(async () => Math.abs((await box(delegate)).y - (await box(doFirst)).y)).toBeLessThan(2);

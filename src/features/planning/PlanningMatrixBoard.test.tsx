@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TodoGroup, TodoItem } from '../../model';
@@ -23,7 +24,7 @@ const noopHandlers = {
   onRename: () => {},
 };
 
-function board(hubItems: TodoItem[], onClassifyWithAi?: () => void, aiNeedsSetup = false) {
+function board(hubItems: TodoItem[], onClassifyWithAi?: () => void, aiNeedsSetup = false, focusPanel?: ReactNode) {
   render(
     <MemoryRouter>
     <PlanningMatrixBoard
@@ -36,6 +37,7 @@ function board(hubItems: TodoItem[], onClassifyWithAi?: () => void, aiNeedsSetup
       onRemoveMany={() => {}}
       onClassifyWithAi={onClassifyWithAi}
       aiNeedsSetup={aiNeedsSetup}
+      focusPanel={focusPanel}
     />
     </MemoryRouter>,
   );
@@ -81,6 +83,44 @@ describe('PlanningMatrixBoard AI entry', () => {
     const actions = screen.getByRole('link', { name: /Set up AI/ }).parentElement as HTMLElement;
     expect(actions.className).toBe('planning-matrix__actions');
     expect(within(actions).getByRole('button', { name: 'Board layout' })).toBeTruthy();
+  });
+
+  it('draws every header action with the same action class, so they share height and alignment', () => {
+    board([item('a')], undefined, true);
+    const setUp = screen.getByRole('link', { name: /Set up AI/ });
+    const layout = screen.getByRole('button', { name: 'Board layout' });
+    for (const el of [setUp, layout]) {
+      expect(el.classList.contains('btn')).toBe(true);
+      expect(el.classList.contains('btn--ghost')).toBe(true);
+      expect(el.classList.contains('planning-matrix__action')).toBe(true);
+    }
+    cleanup();
+    board([item('a')], () => {});
+    expect(screen.getByRole('button', { name: /Classify with AI/ }).classList.contains('planning-matrix__action')).toBe(true);
+  });
+});
+
+describe('PlanningMatrixBoard focus panel slot', () => {
+  const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
+
+  it('puts the header first, then the focus panel, then a divider, then the boxes', () => {
+    board([item('a')], undefined, true, <section aria-label="Today focus">focus</section>);
+    const head = document.querySelector('.planning-matrix__head') as HTMLElement;
+    const focus = screen.getByRole('region', { name: 'Today focus' });
+    const divider = document.querySelector('.planning-matrix__divider') as HTMLElement;
+    const boxes = document.querySelector('.planning-dashboard') as HTMLElement;
+    expect(head.compareDocumentPosition(focus) & FOLLOWING).toBeTruthy();
+    expect(focus.compareDocumentPosition(divider) & FOLLOWING).toBeTruthy();
+    expect(divider.compareDocumentPosition(boxes) & FOLLOWING).toBeTruthy();
+    // The Layout menu stays in the header, above the focus panel.
+    expect(head.contains(screen.getByRole('button', { name: 'Board layout' }))).toBe(true);
+    // The divider is decoration only.
+    expect(divider.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('draws no divider without a focus panel', () => {
+    board([item('a')]);
+    expect(document.querySelector('.planning-matrix__divider')).toBeNull();
   });
 });
 

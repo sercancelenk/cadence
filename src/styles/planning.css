@@ -63,11 +63,30 @@
   gap: 20px;
 }
 
+/* Today focus sits a little above the page: a soft two-layer shadow, a faint accent wash at the
+ * top and a hairline highlight on the top edge. Dark surfaces need a deeper shadow to show. No
+ * transition, so nothing to calm down for reduced motion. */
 .planning-focus {
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  --plan-focus-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.28),
+    0 10px 24px -12px rgba(0, 0, 0, 0.55);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
   border-radius: var(--radius);
-  background: var(--panel);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 5%, var(--panel)) 0%,
+    var(--panel) 72%
+  );
   padding: 12px 14px;
+  box-shadow:
+    var(--plan-focus-shadow),
+    inset 0 1px 0 color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+:root[data-theme='light'] .planning-focus {
+  --plan-focus-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 10px 24px -12px rgba(0, 0, 0, 0.16);
 }
 
 .planning-focus__head {
@@ -350,8 +369,39 @@
   margin-left: auto;
 }
 
-.planning-matrix__actions .planning-matrix__ai {
-  margin-top: 0;
+/* Every header action is the same pill: same height, icon and text centred, no stray margins
+ * (the Layout button sits in a menu wrapper, which must not add a line box of its own). */
+.planning-matrix__actions > .planning-card__menu-wrap {
+  display: flex;
+}
+
+.planning-matrix__actions .planning-matrix__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  line-height: 1.25;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.planning-matrix__action svg {
+  flex-shrink: 0;
+}
+
+/* A long, quiet rule between Today focus and the boxes, fading out at both ends. */
+.planning-matrix__divider {
+  width: 100%;
+  height: 1px;
+  margin: 6px 0;
+  border: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--border-strong) 12%,
+    var(--border-strong) 88%,
+    transparent
+  );
 }
 
 .planning-quadrant {
@@ -1023,12 +1073,6 @@
   width: 100%;
 }
 
-.planning-matrix__ai {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-}
 
 /* ---- Board layout: dashboard grid -----------------------------------------
  * Wide windows: 12 columns, 28px row tracks with 12px gaps (a 40px row unit). Every box is
@@ -1150,12 +1194,6 @@
   min-width: 210px;
 }
 
-.planning-matrix__layout-menu {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-}
 
 /* A card menu without room above it inside its scrolling list opens downwards. */
 .planning-card__move-menu.planning-card__menu--down,

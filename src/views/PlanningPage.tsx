@@ -405,13 +405,6 @@ export function PlanningPage() {
       </header>
 
       <div className="planning-page__body">
-        <PlanningFocusStrip
-          items={focusItems}
-          onToggleFocus={toggleFocus}
-          onStatusChange={setItemStatus}
-          onPreview={setPreviewId}
-          onClearFocus={clearTodayFocus}
-        />
         <PlanningMatrixBoard
           hubItems={hubItems}
           groups={todoGroups}
@@ -424,6 +417,15 @@ export function PlanningPage() {
           onClassifyWithAi={aiEnabled ? () => setClassifyOpen(true) : undefined}
           aiNeedsSetup={features.ai && !aiEnabled}
           userId={user?.id ?? ''}
+          focusPanel={
+            <PlanningFocusStrip
+              items={focusItems}
+              onToggleFocus={toggleFocus}
+              onStatusChange={setItemStatus}
+              onPreview={setPreviewId}
+              onClearFocus={clearTodayFocus}
+            />
+          }
         />
       </div>
 
