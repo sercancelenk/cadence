@@ -25,14 +25,22 @@ const MAX_MODEL_TEXT = 6000;
 const MAX_TASK_INDEX = 9999;
 const MAX_REVISION_LENGTH = 100;
 const MAX_REQUEST_ID_LENGTH = 100;
-const TOGGLE_ERRORS = Object.freeze(['stale', 'locked', 'not-found', 'unavailable', 'failed', 'invalid']);
+const TOGGLE_ERRORS = Object.freeze(['stale', 'busy', 'locked', 'not-found', 'unavailable', 'failed', 'invalid']);
+/** Names that reach Object.prototype through a plain object: never used as a map key. */
+const RESERVED_KEYS = Object.freeze(['__proto__', 'constructor', 'prototype']);
 
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 /** @param {unknown} value @returns {value is string} */
 function isValidNoteId(value) {
-  return typeof value === 'string' && value.length > 0 && value.length <= NOTE_ID_MAX_LENGTH && !CONTROL_CHARS.test(value);
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= NOTE_ID_MAX_LENGTH &&
+    !CONTROL_CHARS.test(value) &&
+    !RESERVED_KEYS.includes(value)
+  );
 }
 
 /** @param {unknown} value @returns {value is string} */

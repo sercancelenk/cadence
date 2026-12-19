@@ -3027,8 +3027,9 @@ function buildMenu() {
         {
           label: 'User guide',
           click: () => {
-            const win = BrowserWindow.getFocusedWindow() || mainWindow;
-            if (!win) return;
+            // The main window only: a focused sticky note (or the quick note window) must never load the app.
+            const win = mainWindow;
+            if (!win || win.isDestroyed()) return;
             const url = win.webContents.getURL();
             const base = url.split('#')[0];
             void win.loadURL(`${base}#/guide`);
@@ -3352,6 +3353,8 @@ function cancelAppQuit() {
   persistBridge?.dispose();
   persistBridge = null;
   cancelBackgroundQuitting();
+  // The quit may already have closed the sticky windows: bring back the ones that should be there.
+  stickies.onGateChange(lockGate.getState());
   // finishAppQuit stopped reminders and update checks; the app keeps running, so start them again.
   if (tornDown) {
     reminderSyncStopped = false;

@@ -25,6 +25,7 @@ describe('sticky validation', () => {
     expect(v.isValidNoteId('note-1')).toBe(true);
     expect(v.isValidNoteId('a'.repeat(200))).toBe(true);
     for (const bad of ['', 'a'.repeat(201), 'a\u0000b', 'a\nb', 1, null, undefined, {}]) expect(v.isValidNoteId(bad)).toBe(false);
+    for (const reserved of ['__proto__', 'constructor', 'prototype']) expect(v.isValidNoteId(reserved)).toBe(false);
     expect(v.readNoteIdPayload({ noteId: 'n1' })).toBe('n1');
     expect(v.readNoteIdPayload('n1')).toBe('n1');
     expect(v.readNoteIdPayload({ noteId: 3 })).toBeNull();

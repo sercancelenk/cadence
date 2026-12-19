@@ -117,7 +117,7 @@ function saveStickyPrefs(fsImpl, filePath, raw, prefs) {
       ? /** @type {Record<string, unknown>} */ (raw.stickies)
       : {};
   /** @type {Record<string, unknown>} */
-  const stickies = {};
+  const stickies = Object.create(null);
   const known = normalizeStickyPrefs(raw).entries;
   // Entries this build cannot read (a newer build's, or damaged): kept unchanged.
   for (const noteId of Object.keys(rawStickies)) {

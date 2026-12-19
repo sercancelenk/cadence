@@ -15,7 +15,7 @@ import type { AppData, Note } from '../../model';
 import { collectTaskItems, stickyBodyKind, stickyRevision, STICKY_TASK_INDEX_MAX } from './stickyDisplayModel';
 
 /** Error codes main accepts in `stickies:toggle-result` (electron/stickies/validation.cjs TOGGLE_ERRORS). */
-export type StickyToggleError = 'stale' | 'locked' | 'not-found' | 'unavailable' | 'failed' | 'invalid';
+export type StickyToggleError = 'stale' | 'busy' | 'locked' | 'not-found' | 'unavailable' | 'failed' | 'invalid';
 
 export type StickyToggleOutcome = { ok: true } | { ok: false; error: StickyToggleError };
 

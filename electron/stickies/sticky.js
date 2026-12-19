@@ -18,6 +18,7 @@
   const COLORS = ['yellow', 'pink', 'blue', 'green', 'purple', 'gray'];
   const ERRORS = {
     stale: 'This note changed. Showing the latest.',
+    busy: 'This note is open for editing in Cadence.',
     locked: 'Cadence is locked.',
     unavailable: 'Cadence is not ready yet. Try again.',
     unconfirmed: 'Could not confirm the change. Showing the latest.',

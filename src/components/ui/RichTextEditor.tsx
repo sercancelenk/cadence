@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { SYNC_BEFORE_APPLY } from '../../lib/syncApplyGuard';
 import { registerBeforeFlushHook } from '../../lib/pendingSaveFlush';
+import { registerNoteEditorBusyProbe } from '../../lib/noteEditorBusy';
 import { createPortal } from 'react-dom';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import type { RichTextBodyFormat, RichTextDoc, RichTextPayload } from '../../lib/richText';
@@ -109,6 +110,12 @@ export type RichTextEditorProps = {
   onEditorReady?: (editor: Editor | null) => void;
   /** Accessible name of the editable area, for editors with no visible label. Read once, at mount. */
   ariaLabel?: string;
+  /**
+   * Notes only: the note this editor shows. While set, outside writers can ask whether the editor may still
+   * write its own copy of the body (focused, unsaved typing, or a queued outside value) — see
+   * src/lib/noteEditorBusy.ts.
+   */
+  busyProbeNoteId?: string;
 };
 
 function contentKey(
@@ -250,6 +257,7 @@ export function RichTextEditor({
   onAutoFocusHandled,
   onEditorReady,
   ariaLabel,
+  busyProbeNoteId,
 }: RichTextEditorProps) {
   const [editorNotice, setEditorNotice] = useState<string | null>(null);
   const [imageLightbox, setImageLightbox] = useState<ImageLightboxState | null>(null);
@@ -521,6 +529,16 @@ export function RichTextEditor({
   // the editor stays mounted (so the unmount flush never fires). Runs in the
   // 'editor' phase so locked-note encryption (default phase) sees this content.
   useEffect(() => registerBeforeFlushHook(() => flushPending(), 'editor'), [flushPending]);
+
+  useEffect(() => {
+    if (!busyProbeNoteId) return;
+    return registerNoteEditorBusyProbe(busyProbeNoteId, () => {
+      const ed = editorRef.current;
+      // `isFocused` follows the editor's focus/blur events; `view.hasFocus()` is what the queueing above reads.
+      const focused = !!ed && !ed.isDestroyed && (ed.isFocused || ed.view.hasFocus());
+      return focused || pendingTimer.current !== null || pendingExternalRef.current !== null;
+    });
+  }, [busyProbeNoteId]);
 
   const trackAttachmentId = useCallback((id: string) => {
     attachmentIdsRef.current.add(id);

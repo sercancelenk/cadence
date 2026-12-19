@@ -60,11 +60,11 @@ describe('sticky prefs read', () => {
     expect(entries.n1).toEqual({ x: 1, y: 3, w: 180, h: 140, displayId: null, color: 'yellow', onTop: false, accountId: 'u1' });
   });
 
-  it('the entries map has no prototype, so a note id like __proto__ is just a key', () => {
+  it('the entries map has no prototype, and __proto__ / constructor are never taken as note ids', () => {
     const raw = JSON.parse(`{"stickies": {"__proto__": ${JSON.stringify(good)}, "constructor": ${JSON.stringify(good)}}}`);
     const { entries } = p.normalizeStickyPrefs(raw);
     expect(Object.getPrototypeOf(entries)).toBeNull();
-    expect(Object.keys(entries).sort()).toEqual(['__proto__', 'constructor']);
+    expect(Object.keys(entries)).toEqual([]);
     expect(({} as Record<string, unknown>).color).toBeUndefined();
   });
 });
@@ -103,5 +103,24 @@ describe('sticky prefs write', () => {
     expect(r).toMatchObject({ ok: false });
     expect(fs.readFileSync(file, 'utf8')).toBe(before);
     expect(fs.existsSync(`${file}.tmp`)).toBe(false);
+  });
+});
+
+describe('sticky prefs and object keys', () => {
+  it('never takes __proto__, constructor or prototype as a note id, and keeps the file intact', () => {
+    fs.writeFileSync(
+      file,
+      `{"version":1,"visible":true,"stickies":{"__proto__":${JSON.stringify(good)},"constructor":${JSON.stringify(good)},"n1":${JSON.stringify(good)}}}`,
+    );
+    const { prefs, raw } = p.loadStickyPrefs(fs, file);
+    expect(Object.keys(prefs.entries)).toEqual(['n1']);
+    expect(Object.getPrototypeOf(prefs.entries)).toBeNull();
+    const saved = p.saveStickyPrefs(fs, file, raw, prefs);
+    expect(saved.ok).toBe(true);
+    // Nothing reached Object.prototype, and the unknown keys are written back as they were.
+    expect(({} as Record<string, unknown>).x).toBeUndefined();
+    const onDisk = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(Object.keys(onDisk.stickies).sort()).toEqual(['__proto__', 'constructor', 'n1']);
+    expect(Object.getOwnPropertyDescriptor(onDisk.stickies, '__proto__')?.value).toEqual(good);
   });
 });

@@ -108,6 +108,11 @@ function createStickiesController(deps) {
   /** @type {Map<string, { model: StickyDisplayModel; revision: string | number }>} */
   const cache = new Map();
   let contentListening = false;
+  /**
+   * The account the content cache and waiting ticks belong to (last seen on a gate change or a content push);
+   * `undefined` until one is seen. Neither ever carries over to another account.
+   */
+  let lastAccount = /** @type {string | null | undefined} */ (undefined);
   /** @type {((event: unknown, display: DisplayLike) => void) | null} */
   let displayRemovedListener = null;
 
@@ -321,6 +326,9 @@ function createStickiesController(deps) {
     /** @type {StickyWindowRecord} */
     const rec = { noteId, win, ready: false, userHidden: false, saveTimer: null };
     windows.set(noteId, rec);
+    // Kept out of the app's Window menu (macOS). An instance property, not a constructor option
+    // (electron.d.ts BrowserWindow.excludedFromShownWindowsMenu).
+    win.excludedFromShownWindowsMenu = true;
     applyOnTop(win, entry.onTop);
     try {
       // Y5: every Space, not over full-screen apps. skipTransformProcessType keeps the Dock as it is (the
@@ -415,9 +423,20 @@ function createStickiesController(deps) {
     deps.relay.failAll('locked');
   }
 
+  /** Another account than the last one seen (or none): its content is dropped and its waiting ticks fail. */
+  function noteAccount() {
+    const owner = account();
+    if (lastAccount !== undefined && owner !== lastAccount) {
+      cache.clear();
+      deps.relay.failAll('account-changed');
+    }
+    lastAccount = owner;
+  }
+
   /** @param {{ contentAllowed: boolean }} state */
   function onGateChange(state) {
     if (!supported) return;
+    noteAccount();
     if (!state.contentAllowed) {
       lockDown();
       return;
@@ -452,6 +471,7 @@ function createStickiesController(deps) {
     if (!supported || !gateOpen()) return;
     const checked = validateContentPush(payload);
     if (!checked || !isPinned(checked.noteId)) return;
+    noteAccount();
     cache.set(checked.noteId, { model: checked.model, revision: checked.revision });
     refreshWindow(checked.noteId);
   }

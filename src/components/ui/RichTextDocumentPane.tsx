@@ -33,6 +33,8 @@ export type RichTextDocumentPaneProps = {
   onAiAction?: (actionId: string, text: string, target: AiEditorTarget) => void;
   /** Opt-in hover "Copy content" button (whole document, html + plain). Notes and Utilities → Document. */
   copyContent?: boolean;
+  /** Notes only: passed to the editor (RichTextEditor `busyProbeNoteId`). */
+  busyProbeNoteId?: string;
 };
 
 const EDITABLE_CHROME_HINT =
@@ -61,6 +63,7 @@ export function RichTextDocumentPane({
   aiEnabled,
   onAiAction,
   copyContent = false,
+  busyProbeNoteId,
 }: RichTextDocumentPaneProps) {
   const [toolbarMountEl, setToolbarMountEl] = useState<HTMLElement | null>(null);
   const [liveEditor, setLiveEditor] = useState<Editor | null>(null);
@@ -130,6 +133,7 @@ export function RichTextDocumentPane({
           aiEnabled={aiEnabled}
           onAiAction={onAiAction}
           onEditorReady={copyContent ? setLiveEditor : undefined}
+          busyProbeNoteId={busyProbeNoteId}
         />
       </div>
       {copyContent ? (

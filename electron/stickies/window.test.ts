@@ -417,6 +417,49 @@ describe('lock (Y3)', () => {
   });
 });
 
+describe('account change, cancelled quit', () => {
+  it('another account on the gate empties the content cache and fails waiting ticks as account-changed', async () => {
+    const a = pinAndShow('n1');
+    emit('stickies:listening', MAIN, { kind: 'toggle', listening: false });
+    const answer = invoke('sticky:toggle-task', a.webContents, { noteId: 'n1', taskIndex: 0, checked: true, baseRevision: 'r1' }) as Promise<unknown>;
+    gate = { allowed: true, uid: 'user-b' };
+    c.onGateChange({ contentAllowed: true });
+    await expect(answer).resolves.toEqual({ ok: false, error: 'account-changed' });
+    expect(relaySend).not.toHaveBeenCalled();
+    // Back to the first account with no lock in between: nothing of the old content is shown again.
+    gate = { allowed: true, uid: 'user-a' };
+    c.onGateChange({ contentAllowed: true });
+    expect(c.menuState().items).toEqual([]);
+    expect(FakeBrowserWindow.all.filter((w) => !w.destroyed && w.visible)).toHaveLength(0);
+  });
+
+  it('the same account on the gate keeps the content', () => {
+    pinAndShow('n1');
+    c.onGateChange({ contentAllowed: true });
+    expect(c.menuState().items).toEqual([{ noteId: 'n1', title: 'Title n1' }]);
+  });
+
+  it('stickies closed by a quit that was then cancelled come back on the gate state', () => {
+    const a = pinAndShow('n1');
+    quitting = true;
+    a.close();
+    expect(a.destroyed).toBe(true);
+    quitting = false;
+    // main.cjs cancelAppQuit: stickies.onGateChange(lockGate.getState())
+    c.onGateChange({ contentAllowed: true });
+    const again = FakeBrowserWindow.all.at(-1)!;
+    expect(again).not.toBe(a);
+    emit('sticky:ready', again.webContents);
+    expect(again.visible).toBe(true);
+    expect((again.webContents.last('sticky:content') as { noteId: string }).noteId).toBe('n1');
+  });
+
+  it('sticky windows stay out of the Window menu', () => {
+    const a = pinAndShow('n1');
+    expect((a as unknown as { excludedFromShownWindowsMenu?: boolean }).excludedFromShownWindowsMenu).toBe(true);
+  });
+});
+
 describe('show / hide all (Y7) and the menu', () => {
   it('toggle hides and shows every sticky and remembers it; locked answers "locked"', () => {
     const a = pinAndShow('n1');

@@ -15,7 +15,9 @@ import {
   parseStickyToggleRequest,
   stickyToggleRequestId,
   type StickyToggleError,
+  type StickyToggleOutcome,
 } from './stickyToggleTask';
+import { isNoteEditorBusy } from '../../lib/noteEditorBusy';
 import {
   forgetPinnedLocally,
   getStickiesState,
@@ -176,8 +178,8 @@ export function useStickiesContentSync(active: boolean): { pushNow: (noteIds: re
 
 /**
  * Answers task ticks from sticky windows (relayed by main) while `active`. Each request gets exactly one
- * `stickiesToggleResult`. A refused tick (`stale`, a note changed since the sticky drew it) gets fresh
- * content pushed, so the sticky shows the note as it is.
+ * `stickiesToggleResult`. A refused tick (`stale`, a note changed since the sticky drew it; `busy`, the note
+ * is open for editing in the main window) gets fresh content pushed, so the sticky shows the note as it is.
  */
 export function useStickiesToggleBridge(active: boolean, pushNow: (noteIds: readonly string[]) => void): void {
   const { getLatestSnapshot, isPersistBlocked, patchNote } = useAppDataActions();
@@ -203,7 +205,14 @@ export function useStickiesToggleBridge(active: boolean, pushNow: (noteIds: read
         reply(request.requestId, false, 'unavailable');
         return;
       }
-      let outcome;
+      let outcome: StickyToggleOutcome;
+      if (isNoteEditorBusy(request.noteId)) {
+        // The note is open in the editor with focus or unsaved typing: the editor would save its own copy
+        // over the tick (richTextExternalSync `drop-stale`). Refuse rather than report a tick that is undone.
+        reply(request.requestId, false, 'busy');
+        s.pushNow([request.noteId]);
+        return;
+      }
       try {
         outcome = applyStickyToggle(request, {
           getLatestSnapshot: s.getLatestSnapshot,
