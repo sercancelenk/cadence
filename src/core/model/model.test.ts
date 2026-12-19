@@ -1664,22 +1664,26 @@ describe('normalizeData — exhaustive parse/load/migration', () => {
     const raw = {
       ...baseV3(),
       todoItems: [
-        { id: 'q1', groupId: 'g1', title: 'Captured', status: 'todo', done: false, quickCaptureId: 'cap-t', createdAt: TS, updatedAt: TS },
+        { id: 'q1', groupId: 'g1', title: 'Captured', status: 'todo', done: false, quickCaptureId: 'capture-cap-t', createdAt: TS, updatedAt: TS },
         { id: 'q2', groupId: 'g1', title: 'Odd', status: 'todo', done: false, quickCaptureId: 42, createdAt: TS, updatedAt: TS },
         { id: 'q3', groupId: 'g1', title: 'Plain', status: 'todo', done: false, createdAt: TS, updatedAt: TS },
+        { id: 'q4', groupId: 'g1', title: 'Malformed', status: 'todo', done: false, quickCaptureId: 'x'.repeat(5000), createdAt: TS, updatedAt: TS },
       ],
       notes: [
-        { id: 'qn1', title: 'Captured', body: 'b', locked: false, quickCaptureId: 'cap-n', createdAt: TS, updatedAt: TS },
+        { id: 'qn1', title: 'Captured', body: 'b', locked: false, quickCaptureId: 'capture-cap-n', createdAt: TS, updatedAt: TS },
         { id: 'qn2', title: 'Plain', body: 'b', locked: false, createdAt: TS, updatedAt: TS },
       ],
     };
     const norm = normalizeData(raw);
-    expect(norm.todoItems.find((t) => t.id === 'q1')?.quickCaptureId).toBe('cap-t');
+    expect(norm.todoItems.find((t) => t.id === 'q1')?.quickCaptureId).toBe('capture-cap-t');
     expect(norm.todoItems.find((t) => t.id === 'q2')?.quickCaptureId).toBeUndefined();
-    expect(norm.notes.find((n) => n.id === 'qn1')?.quickCaptureId).toBe('cap-n');
+    // A marker that is not the shape main writes is dropped; the item itself is kept unchanged.
+    expect(norm.todoItems.find((t) => t.id === 'q4')?.quickCaptureId).toBeUndefined();
+    expect(norm.todoItems.find((t) => t.id === 'q4')?.title).toBe('Malformed');
+    expect(norm.notes.find((n) => n.id === 'qn1')?.quickCaptureId).toBe('capture-cap-n');
     const reloaded = normalizeData(JSON.parse(appDataToPersistJson(norm)));
-    expect(reloaded.todoItems.find((t) => t.id === 'q1')?.quickCaptureId).toBe('cap-t');
-    expect(reloaded.notes.find((n) => n.id === 'qn1')?.quickCaptureId).toBe('cap-n');
+    expect(reloaded.todoItems.find((t) => t.id === 'q1')?.quickCaptureId).toBe('capture-cap-t');
+    expect(reloaded.notes.find((n) => n.id === 'qn1')?.quickCaptureId).toBe('capture-cap-n');
     // Rows without the marker are written without the key.
     const persisted = JSON.parse(appDataToPersistJson(norm)) as { todoItems: object[]; notes: object[] };
     expect(persisted.todoItems.filter((t) => 'quickCaptureId' in t)).toHaveLength(1);

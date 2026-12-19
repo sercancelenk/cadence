@@ -105,6 +105,7 @@ let relaySubmit: ReturnType<typeof vi.fn>;
 let onQuitResume: ReturnType<typeof vi.fn>;
 let onQuitCancelled: ReturnType<typeof vi.fn>;
 let quitting: boolean;
+let allowed: boolean;
 let controller: Controller;
 let win: FakeBrowserWindow;
 
@@ -131,8 +132,9 @@ beforeEach(() => {
   onQuitResume = vi.fn();
   onQuitCancelled = vi.fn();
   quitting = false;
+  allowed = true;
   controller = loadController({
-    gate: { contentAllowed: () => true },
+    gate: { contentAllowed: () => allowed },
     relay: { submit: relaySubmit },
     ensureMainRenderer: vi.fn(),
     isQuitting: () => quitting,
@@ -240,6 +242,59 @@ describe('quick capture quit gate', () => {
     win.close();
     expect(win.destroyed).toBe(false);
     expect(win.webContents.sent).not.toContain('quick-capture:close-requested');
+  });
+
+  it('a save refused before sending (locked) cancels the held quit, and a later save does not quit the app', async () => {
+    setText(true);
+    expect(controller.holdQuit()).toBe(true);
+    allowed = false;
+    await expect(submit()).resolves.toEqual({ ok: false, error: 'locked' });
+    expect(relaySubmit).not.toHaveBeenCalled();
+    expect(onQuitCancelled).toHaveBeenCalledTimes(1);
+    expect(controller.isQuitHeld()).toBe(false);
+    allowed = true;
+    await expect(submit()).resolves.toEqual({ ok: true });
+    await flushImmediates();
+    expect(onQuitResume).not.toHaveBeenCalled();
+  });
+
+  it('an invalid payload while the quit is held cancels the quit', async () => {
+    setText(true);
+    controller.holdQuit();
+    const r = (await ipc.handlers.get('quick-capture:submit')!(own(), { mode: 'bogus', text: 'x', captureId: 'capture-0001' })) as {
+      ok: boolean;
+    };
+    expect(r.ok).toBe(false);
+    expect(onQuitCancelled).toHaveBeenCalledTimes(1);
+    expect(controller.isQuitHeld()).toBe(false);
+  });
+
+  it('a relay that throws is reported as unavailable and cancels the held quit', async () => {
+    relaySubmit.mockRejectedValueOnce(new Error('boom'));
+    setText(true);
+    controller.holdQuit();
+    await expect(submit()).resolves.toEqual({ ok: false, error: 'unavailable' });
+    expect(onQuitCancelled).toHaveBeenCalledTimes(1);
+    expect(controller.hasUnsavedText()).toBe(true);
+  });
+
+  it('an unresponsive page releases a held quit and never holds the next one', () => {
+    setText(true);
+    expect(controller.holdQuit()).toBe(true);
+    win.webContents.emit('unresponsive');
+    expect(onQuitCancelled).toHaveBeenCalledTimes(1);
+    expect(controller.isQuitHeld()).toBe(false);
+    expect(controller.holdQuit()).toBe(false);
+    win.webContents.emit('responsive');
+    expect(controller.holdQuit()).toBe(true);
+  });
+
+  it('a page that goes away releases a held quit', () => {
+    setText(true);
+    controller.holdQuit();
+    win.webContents.emit('render-process-gone');
+    expect(onQuitCancelled).toHaveBeenCalledTimes(1);
+    expect(controller.isQuitHeld()).toBe(false);
   });
 
   it('a crashed page never holds the quit', () => {

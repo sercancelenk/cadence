@@ -1055,8 +1055,10 @@ function parseTodoStatus(raw: unknown, done: boolean): TodoStatus {
 }
 
 /** A quick capture id is kept only as a non-empty string; it is a dedupe marker, never user content. */
+const QUICK_CAPTURE_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 function parseQuickCaptureId(value: unknown): string | undefined {
-  return typeof value === 'string' && value ? value : undefined;
+  // Same shape main accepts (electron/quickCapture/validation.cjs); only such ids are ever written.
+  return typeof value === 'string' && QUICK_CAPTURE_ID_RE.test(value) ? value : undefined;
 }
 
 function parseOptionalBoolean(value: unknown): boolean | undefined {

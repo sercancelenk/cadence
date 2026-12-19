@@ -35,7 +35,7 @@ export function parseQuickCaptureRequest(raw: unknown): QuickCaptureCreateReques
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.requestId !== 'string' || !r.requestId || r.requestId.length > 200) return null;
-  if (typeof r.captureId !== 'string' || !r.captureId || r.captureId.length > 200) return null;
+  if (typeof r.captureId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(r.captureId)) return null;
   if (r.mode !== 'note' && r.mode !== 'task') return null;
   if (typeof r.text !== 'string' || r.text.length > QUICK_CAPTURE_TEXT_MAX) return null;
   return { requestId: r.requestId, captureId: r.captureId, mode: r.mode, text: r.text };

@@ -62,6 +62,9 @@ function createQuickCaptureController(deps) {
     deps.onQuitResume?.();
   }
 
+  /** The quick window's page stopped responding: it cannot answer a quit question. */
+  let pageUnresponsive = false;
+
   function cancelHeldQuit() {
     if (!quitHeld) return;
     quitHeld = false;
@@ -115,6 +118,19 @@ function createQuickCaptureController(deps) {
       } catch {
         /* the page is gone; nothing to ask */
       }
+    });
+    // A page that crashed or hangs cannot answer a held quit; never keep the app from quitting for it.
+    pageUnresponsive = false;
+    const releaseHeldQuit = () => {
+      if (win === own) cancelHeldQuit();
+    };
+    own.webContents.on('render-process-gone', releaseHeldQuit);
+    own.webContents.on('unresponsive', () => {
+      if (win === own) pageUnresponsive = true;
+      releaseHeldQuit();
+    });
+    own.webContents.on('responsive', () => {
+      if (win === own) pageUnresponsive = false;
     });
     own.on('closed', () => {
       if (win !== own) return;
@@ -180,7 +196,7 @@ function createQuickCaptureController(deps) {
       return false;
     }
     const contents = win.webContents;
-    if (!contents || contents.isDestroyed() || contents.isCrashed()) {
+    if (!contents || contents.isDestroyed() || contents.isCrashed() || pageUnresponsive) {
       quitHeld = false;
       return false;
     }
@@ -203,14 +219,20 @@ function createQuickCaptureController(deps) {
   async function handleSubmit(event, payload) {
     if (!isOwnSender(event.sender)) return { ok: false, error: 'invalid' };
     const checked = validateQuickCaptureInput(payload);
-    if (!checked.ok) return { ok: false, error: checked.error };
-    if (!deps.gate.contentAllowed()) return { ok: false, error: 'locked' };
+    const refused = !checked.ok ? checked.error : deps.gate.contentAllowed() ? null : 'locked';
+    if (refused) {
+      // The page closes its quit question on any error, so a held quit must end here too.
+      cancelHeldQuit();
+      return { ok: false, error: refused };
+    }
     const own = win;
     deps.ensureMainRenderer();
     inFlight += 1;
     let outcome;
     try {
       outcome = await deps.relay.submit(checked.mode, checked.text, checked.captureId);
+    } catch {
+      outcome = { ok: false, error: 'unavailable' };
     } finally {
       if (win === own) inFlight = Math.max(0, inFlight - 1);
     }

@@ -156,6 +156,7 @@
   function failed(code) {
     quitEl.hidden = true;
     showError(code);
+    textarea.focus();
   }
 
   for (const button of modeButtons) {

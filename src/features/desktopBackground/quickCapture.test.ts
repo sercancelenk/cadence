@@ -64,20 +64,20 @@ function harness(start: AppData = workspace(), opts: { blocked?: boolean; stored
 
 describe('parseQuickCaptureRequest', () => {
   it('accepts a well-formed request and rejects anything else', () => {
-    expect(parseQuickCaptureRequest({ requestId: 'r1', captureId: 'c1', mode: 'note', text: 'hi' })).toEqual({
+    expect(parseQuickCaptureRequest({ requestId: 'r1', captureId: 'capture-c1', mode: 'note', text: 'hi' })).toEqual({
       requestId: 'r1',
-      captureId: 'c1',
+      captureId: 'capture-c1',
       mode: 'note',
       text: 'hi',
     });
-    expect(parseQuickCaptureRequest({ requestId: 'r1', captureId: 'c1', mode: 'event', text: 'hi' })).toBeNull();
-    expect(parseQuickCaptureRequest({ requestId: '', captureId: 'c1', mode: 'note', text: 'hi' })).toBeNull();
+    expect(parseQuickCaptureRequest({ requestId: 'r1', captureId: 'capture-c1', mode: 'event', text: 'hi' })).toBeNull();
+    expect(parseQuickCaptureRequest({ requestId: '', captureId: 'capture-c1', mode: 'note', text: 'hi' })).toBeNull();
     expect(parseQuickCaptureRequest({ requestId: 'r1', mode: 'note', text: 'hi' })).toBeNull();
-    expect(parseQuickCaptureRequest({ requestId: 'r1', captureId: 'c1', mode: 'task', text: 7 })).toBeNull();
+    expect(parseQuickCaptureRequest({ requestId: 'r1', captureId: 'capture-c1', mode: 'task', text: 7 })).toBeNull();
     expect(
       parseQuickCaptureRequest({
         requestId: 'r1',
-        captureId: 'c1',
+        captureId: 'capture-c1',
         mode: 'task',
         text: 'x'.repeat(QUICK_CAPTURE_TEXT_MAX + 1),
       }),
@@ -95,8 +95,8 @@ describe('createCaptureLedger', () => {
   it('creates a capture id once: a repeat after success answers ok without creating', async () => {
     const ledger = createCaptureLedger();
     const create = vi.fn(async () => ({ ok: true as const }));
-    await expect(ledger.run('c1', create)).resolves.toEqual({ ok: true });
-    await expect(ledger.run('c1', create)).resolves.toEqual({ ok: true });
+    await expect(ledger.run('capture-c1', create)).resolves.toEqual({ ok: true });
+    await expect(ledger.run('capture-c1', create)).resolves.toEqual({ ok: true });
     expect(create).toHaveBeenCalledTimes(1);
   });
 
@@ -104,8 +104,8 @@ describe('createCaptureLedger', () => {
     const ledger = createCaptureLedger();
     let finish: (v: { ok: true }) => void = () => undefined;
     const create = vi.fn(() => new Promise<{ ok: true }>((resolve) => (finish = resolve)));
-    const first = ledger.run('c1', create);
-    const second = ledger.run('c1', create);
+    const first = ledger.run('capture-c1', create);
+    const second = ledger.run('capture-c1', create);
     finish({ ok: true });
     await expect(first).resolves.toEqual({ ok: true });
     await expect(second).resolves.toEqual({ ok: true });
@@ -115,9 +115,9 @@ describe('createCaptureLedger', () => {
   it('forgets a failed attempt so the retry creates, and keeps ids apart', async () => {
     const ledger = createCaptureLedger();
     const failing = vi.fn(async () => ({ ok: false as const, error: 'not-writable' as const }));
-    await expect(ledger.run('c1', failing)).resolves.toEqual({ ok: false, error: 'not-writable' });
+    await expect(ledger.run('capture-c1', failing)).resolves.toEqual({ ok: false, error: 'not-writable' });
     const create = vi.fn(async () => ({ ok: true as const }));
-    await ledger.run('c1', create);
+    await ledger.run('capture-c1', create);
     await ledger.run('c2', create);
     expect(create).toHaveBeenCalledTimes(2);
   });
@@ -194,7 +194,7 @@ describe('applyQuickCapture', () => {
   it('adds one new note and leaves every existing note and task as it was', () => {
     const before = workspace();
     const h = harness(before);
-    expect(applyQuickCapture({ mode: 'note', text: 'Idea\nmore', captureId: 'cap-1' }, h.deps)).toEqual({ ok: true });
+    expect(applyQuickCapture({ mode: 'note', text: 'Idea\nmore', captureId: 'capture-cap-1' }, h.deps)).toEqual({ ok: true });
     const after = h.get();
     expect(after.notes).toHaveLength(2);
     expect(after.notes.find((n) => n.id === 'n-old')).toEqual(before.notes[0]);
@@ -205,7 +205,7 @@ describe('applyQuickCapture', () => {
       locked: false,
       pinned: false,
       bodyFormat: 'prosemirror',
-      quickCaptureId: 'cap-1',
+      quickCaptureId: 'capture-cap-1',
     });
     expect(created.bodyPlainText).toContain('more');
   });
@@ -213,7 +213,7 @@ describe('applyQuickCapture', () => {
   it('adds one new task to the Quick add list and leaves the rest as it was', () => {
     const before = workspace();
     const h = harness(before, { stored: 'g-work' });
-    expect(applyQuickCapture({ mode: 'task', text: 'Book flights\nfor May', captureId: 'cap-1' }, h.deps)).toEqual({ ok: true });
+    expect(applyQuickCapture({ mode: 'task', text: 'Book flights\nfor May', captureId: 'capture-cap-1' }, h.deps)).toEqual({ ok: true });
     const after = h.get();
     expect(after.notes).toEqual(before.notes);
     expect(after.todoItems.find((t) => t.id === 't-old')).toEqual(before.todoItems[0]);
@@ -223,7 +223,7 @@ describe('applyQuickCapture', () => {
       title: 'Book flights',
       status: 'todo',
       done: false,
-      quickCaptureId: 'cap-1',
+      quickCaptureId: 'capture-cap-1',
     });
     expect(created.bodyPlainText).toContain('for May');
   });
@@ -231,16 +231,16 @@ describe('applyQuickCapture', () => {
   it('creates nothing when the workspace is write-protected', () => {
     const before = workspace();
     const h = harness(before, { blocked: true });
-    expect(applyQuickCapture({ mode: 'note', text: 'x', captureId: 'cap-1' }, h.deps)).toEqual({ ok: false, error: 'not-writable' });
-    expect(applyQuickCapture({ mode: 'task', text: 'x', captureId: 'cap-1' }, h.deps)).toEqual({ ok: false, error: 'not-writable' });
+    expect(applyQuickCapture({ mode: 'note', text: 'x', captureId: 'capture-cap-1' }, h.deps)).toEqual({ ok: false, error: 'not-writable' });
+    expect(applyQuickCapture({ mode: 'task', text: 'x', captureId: 'capture-cap-1' }, h.deps)).toEqual({ ok: false, error: 'not-writable' });
     expect(h.get()).toBe(before);
   });
 
   it('refuses blank text and a workspace with no list', () => {
     const before = { ...workspace(), todoGroups: [] };
     const h = harness(before);
-    expect(applyQuickCapture({ mode: 'note', text: '   ', captureId: 'cap-1' }, h.deps)).toEqual({ ok: false, error: 'empty' });
-    expect(applyQuickCapture({ mode: 'task', text: 'Task', captureId: 'cap-1' }, h.deps)).toEqual({ ok: false, error: 'no-list' });
+    expect(applyQuickCapture({ mode: 'note', text: '   ', captureId: 'capture-cap-1' }, h.deps)).toEqual({ ok: false, error: 'empty' });
+    expect(applyQuickCapture({ mode: 'task', text: 'Task', captureId: 'capture-cap-1' }, h.deps)).toEqual({ ok: false, error: 'no-list' });
     expect(h.get()).toBe(before);
   });
 });
@@ -254,18 +254,18 @@ describe('quick capture retry across a main window reload', () => {
   async function retryAfterReload(saved: AppData, mode: 'note' | 'task') {
     const h = harness(saved, { stored: 'g-work' });
     const ledger = createCaptureLedger(); // the reloaded document's ledger: empty
-    const outcome = await ledger.run('cap-1', async () =>
-      applyQuickCapture({ mode, text: 'Idea\nmore', captureId: 'cap-1' }, h.deps),
+    const outcome = await ledger.run('capture-cap-1', async () =>
+      applyQuickCapture({ mode, text: 'Idea\nmore', captureId: 'capture-cap-1' }, h.deps),
     );
     return { outcome, after: h.get() };
   }
 
   it('answers ok and creates nothing when the note the first attempt created was saved', async () => {
     const first = harness(workspace());
-    expect(applyQuickCapture({ mode: 'note', text: 'Idea\nmore', captureId: 'cap-1' }, first.deps)).toEqual({ ok: true });
+    expect(applyQuickCapture({ mode: 'note', text: 'Idea\nmore', captureId: 'capture-cap-1' }, first.deps)).toEqual({ ok: true });
     // What the reloaded document loads from disk: the saved workspace, through the real parser.
     const saved = normalizeData(JSON.parse(JSON.stringify(first.get())));
-    expect(saved.notes.filter((n) => n.quickCaptureId === 'cap-1')).toHaveLength(1);
+    expect(saved.notes.filter((n) => n.quickCaptureId === 'capture-cap-1')).toHaveLength(1);
     const { outcome, after } = await retryAfterReload(saved, 'note');
     expect(outcome).toEqual({ ok: true });
     expect(after).toBe(saved);
@@ -273,12 +273,12 @@ describe('quick capture retry across a main window reload', () => {
 
   it('answers ok and creates nothing when the task the first attempt created was saved', async () => {
     const first = harness(workspace(), { stored: 'g-work' });
-    expect(applyQuickCapture({ mode: 'task', text: 'Idea\nmore', captureId: 'cap-1' }, first.deps)).toEqual({ ok: true });
+    expect(applyQuickCapture({ mode: 'task', text: 'Idea\nmore', captureId: 'capture-cap-1' }, first.deps)).toEqual({ ok: true });
     const saved = normalizeData(JSON.parse(JSON.stringify(first.get())));
     const { outcome, after } = await retryAfterReload(saved, 'task');
     expect(outcome).toEqual({ ok: true });
     expect(after).toBe(saved);
-    expect(after.todoItems.filter((t) => t.quickCaptureId === 'cap-1')).toHaveLength(1);
+    expect(after.todoItems.filter((t) => t.quickCaptureId === 'capture-cap-1')).toHaveLength(1);
   });
 
   it('creates it when the reload lost the unsaved item (no marker on disk), so nothing is swallowed', async () => {
@@ -287,24 +287,24 @@ describe('quick capture retry across a main window reload', () => {
       const { outcome, after } = await retryAfterReload(saved, mode);
       expect(outcome).toEqual({ ok: true });
       const created = mode === 'note'
-        ? after.notes.filter((n) => n.quickCaptureId === 'cap-1')
-        : after.todoItems.filter((t) => t.quickCaptureId === 'cap-1');
+        ? after.notes.filter((n) => n.quickCaptureId === 'capture-cap-1')
+        : after.todoItems.filter((t) => t.quickCaptureId === 'capture-cap-1');
       expect(created).toHaveLength(1);
     }
   });
 
   it('a different capture is not taken for one already created', () => {
     const first = harness(workspace());
-    applyQuickCapture({ mode: 'note', text: 'One', captureId: 'cap-1' }, first.deps);
-    expect(applyQuickCapture({ mode: 'note', text: 'One', captureId: 'cap-2' }, first.deps)).toEqual({ ok: true });
+    applyQuickCapture({ mode: 'note', text: 'One', captureId: 'capture-cap-1' }, first.deps);
+    expect(applyQuickCapture({ mode: 'note', text: 'One', captureId: 'capture-cap-2' }, first.deps)).toEqual({ ok: true });
     expect(first.get().notes.filter((n) => n.quickCaptureId)).toHaveLength(2);
   });
 
   it('a write-protected workspace still refuses, even when the marker is there', () => {
     const first = harness(workspace());
-    applyQuickCapture({ mode: 'note', text: 'One', captureId: 'cap-1' }, first.deps);
+    applyQuickCapture({ mode: 'note', text: 'One', captureId: 'capture-cap-1' }, first.deps);
     const blocked = harness(first.get(), { blocked: true });
-    expect(applyQuickCapture({ mode: 'note', text: 'One', captureId: 'cap-1' }, blocked.deps)).toEqual({
+    expect(applyQuickCapture({ mode: 'note', text: 'One', captureId: 'capture-cap-1' }, blocked.deps)).toEqual({
       ok: false,
       error: 'not-writable',
     });
@@ -313,8 +313,8 @@ describe('quick capture retry across a main window reload', () => {
   it('workspaceHasQuickCapture ignores an empty id and items without a marker', () => {
     const d = workspace();
     expect(workspaceHasQuickCapture(d, '')).toBe(false);
-    expect(workspaceHasQuickCapture(d, 'cap-1')).toBe(false);
-    expect(workspaceHasQuickCapture({ notes: d.notes }, 'cap-1')).toBe(false);
+    expect(workspaceHasQuickCapture(d, 'capture-cap-1')).toBe(false);
+    expect(workspaceHasQuickCapture({ notes: d.notes }, 'capture-cap-1')).toBe(false);
   });
 });
 
