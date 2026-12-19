@@ -173,7 +173,7 @@ export function PlanningFocusStrip({
   return (
     <section className="planning-focus" aria-label="Today focus">
       <div className="planning-focus__head">
-        <h2 className="planning-focus__title">Today focus</h2>
+        <h3 className="planning-focus__title">Today focus</h3>
         <span className="planning-focus__count muted small" title={FOCUS_HELP}>
           {items.length}/{PLANNING_FOCUS_MAX} pinned
         </span>
