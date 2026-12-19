@@ -77,8 +77,9 @@ describe('Planning board: How to guide', () => {
     fireEvent.click(button);
 
     const dialog = screen.getByRole('dialog', { name: 'How the Eisenhower matrix works' });
+    // The dialog title is an h2, so the quadrant titles come right under it as h3.
     for (const name of ['Do first', 'Schedule', 'Delegate', 'Eliminate']) {
-      expect(within(dialog).getByRole('heading', { name })).toBeTruthy();
+      expect(within(dialog).getByRole('heading', { name, level: 3 })).toBeTruthy();
     }
     expect(within(dialog).getByText('Important and urgent')).toBeTruthy();
     expect(within(dialog).getByText('Unsorted')).toBeTruthy();
@@ -87,6 +88,28 @@ describe('Planning board: How to guide', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+
+  it('claims Undo only for card moves and removals, and box arranging only for wide windows', () => {
+    mount();
+    fireEvent.click(howTo());
+    const tips = within(screen.getByRole('dialog'))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent ?? '');
+
+    // Moving or resizing a box works only above 1100px, where the boxes sit on the grid.
+    const arrange = tips.filter((t) => /resize/.test(t));
+    expect(arrange).toHaveLength(1);
+    expect(arrange[0]).toMatch(/^On wide windows, drag a box by its header/);
+
+    // The card tip claims Undo only for moving a card to another box, Remove and Clear (marking a
+    // card done or cancelled also takes it out of Planning, with no Undo). Classify with AI offers
+    // its own Undo, so only the card tip is checked here. Box moves and Layout changes have none.
+    const cardUndo = tips.filter((t) => /card to the wrong box/.test(t));
+    expect(cardUndo).toHaveLength(1);
+    expect(cardUndo[0]).toMatch(/Moved a card to the wrong box, or pressed Remove or Clear by mistake\? Press Undo/);
+    expect(cardUndo[0]).not.toMatch(/removed one from Planning/);
+    expect(cardUndo[0]).toMatch(/Moving or resizing a box and the Layout menu have no Undo/);
   });
 
   it('closes from its Got it button', () => {

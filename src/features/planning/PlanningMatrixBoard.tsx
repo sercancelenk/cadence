@@ -730,7 +730,9 @@ export function PlanningMatrixBoard({
               <IcSparkles size={16} /> Set up AI
             </Link>
           ) : null}
-          {/* Stacked (narrow) boxes ignore the saved layout, so its menu would change nothing there. */}
+          {/* Stacked (narrow) boxes keep only the saved layout's reading order (top to bottom, then left to
+              right), not its columns or sizes, so a preset would not show the arrangement it names: the menu
+              is hidden until the window is wide again. The saved layout itself is kept. */}
           {narrow ? null : (
             <PlanningLayoutMenu
               current={currentPreset}
