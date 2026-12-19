@@ -543,8 +543,10 @@ interface CadenceApi {
       externalFileDirtyState?: (dirty: boolean) => void;
       /** Returns the unsubscribe function. Answer every check with `externalFileQuitAnswer`. */
       onExternalFileQuitCheck?: (cb: (request: ExternalFileQuitCheck) => void) => () => void;
-      /** Returns the unsubscribe function. Main stopped waiting for the check `requestId` (no answer in time). */
+      /** Returns the unsubscribe function. Main stopped waiting for the check `requestId` (not shown in time). */
       onExternalFileQuitCancelled?: (cb: (event: { requestId: string }) => void) => () => void;
+      /** The check `requestId` is on screen: main then waits for the user's answer with no time limit. */
+      externalFileQuitShown?: (event: { requestId: string }) => void;
       externalFileQuitAnswer?: (answer: { requestId: string; proceed: boolean }) => void;
       userDataPath: () => Promise<string>;
       attachmentWrite?: (payload: {

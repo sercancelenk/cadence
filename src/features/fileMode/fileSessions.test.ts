@@ -11,6 +11,7 @@ import {
   releaseFileSessionIfClean,
   reloadFileSessionFromDisk,
   saveFileSession,
+  saveFileSessionAfterRunning,
   saveFileSessionAs,
   setFileSessionText,
   setFileSessionsAccount,
@@ -251,5 +252,119 @@ describe('account isolation', () => {
     expect(await pending).toEqual({ ok: false, error: 'unknown-file' });
     setFileSessionsAccount('acct-1');
     expect(getFileSession('f1')).toBeUndefined();
+  });
+});
+
+/** A promise the test settles by hand, to hold main's answer while the page or the dialog acts. */
+function deferred<T>() {
+  let resolve: (v: T) => void = () => {};
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+describe('a page that left before its read or save settled', () => {
+  it('a read that lands after the page left is not kept: the next visit reads the disk again', async () => {
+    const read = deferred<unknown>();
+    api.openExternalFile
+      .mockImplementationOnce(() => read.promise)
+      .mockImplementation(async () => ({ ok: true, file: doc({ text: 'newer on disk\n', hash: 'h2' }) }));
+    const first = loadFileSession('f1');
+    releaseFileSessionIfClean('f1'); // the page unmounted before main answered
+    read.resolve({ ok: true, file: doc({ text: 'old\n', hash: 'h1' }) });
+    await first;
+    expect(getFileSession('f1')).toBeUndefined();
+    await loadFileSession('f1');
+    expect(api.openExternalFile).toHaveBeenCalledTimes(2);
+    expect(getFileSession('f1')?.text).toBe('newer on disk\n');
+  });
+
+  it('a page that comes back before the read lands keeps the session', async () => {
+    const read = deferred<unknown>();
+    api.openExternalFile.mockImplementationOnce(() => read.promise);
+    const first = loadFileSession('f1');
+    releaseFileSessionIfClean('f1');
+    const second = loadFileSession('f1'); // the page mounted again
+    read.resolve({ ok: true, file: doc() });
+    await Promise.all([first, second]);
+    expect(getFileSession('f1')?.text).toBe('hello\n');
+  });
+
+  it('a save that lands after the page left drops the then clean session', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    const saving = saveFileSession('f1');
+    releaseFileSessionIfClean('f1'); // skipped while saving
+    expect(getFileSession('f1')?.saving).toBe(true);
+    write.resolve({ ok: true, hash: 'h1' });
+    expect(await saving).toBe('saved');
+    expect(getFileSession('f1')).toBeUndefined();
+  });
+
+  it('never drops unsaved text: a failed save, or typing during the save, keeps the session', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    api.saveExternalFile.mockResolvedValueOnce({ ok: false, error: 'write-failed' });
+    const failing = saveFileSession('f1');
+    releaseFileSessionIfClean('f1');
+    expect(await failing).toBe('error');
+    expect(getFileSession('f1')?.text).toBe('mine');
+
+    await loadFileSession('f1'); // back on the page
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    const saving = saveFileSession('f1');
+    setFileSessionText('f1', 'mine, more');
+    releaseFileSessionIfClean('f1');
+    write.resolve({ ok: true, hash: 'h1' });
+    expect(await saving).toBe('saved');
+    expect(getFileSession('f1')?.text).toBe('mine, more');
+    expect(isSessionDirty(getFileSession('f1')!)).toBe(true);
+  });
+});
+
+describe('save at quit / sign-out while a save is already running', () => {
+  it('waits for the running save and reports its real result', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    const pageSave = saveFileSession('f1');
+    const dialogSave = saveFileSessionAfterRunning('f1');
+    write.resolve({ ok: true, hash: 'h1' });
+    expect(await pageSave).toBe('saved');
+    expect(await dialogSave).toBe('skipped'); // nothing left to write
+    expect(dirtyFileSessions()).toEqual([]);
+    expect(api.saveExternalFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('then saves text typed after the running save started', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise).mockResolvedValueOnce({ ok: true, hash: 'h2' });
+    void saveFileSession('f1');
+    setFileSessionText('f1', 'mine, more');
+    const dialogSave = saveFileSessionAfterRunning('f1');
+    write.resolve({ ok: true, hash: 'h1' });
+    expect(await dialogSave).toBe('saved');
+    expect(api.saveExternalFile).toHaveBeenLastCalledWith({ id: 'f1', text: 'mine, more', baseHash: 'h1' });
+    expect(dirtyFileSessions()).toEqual([]);
+  });
+
+  it('a running save that fails is reported, and the text stays', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    void saveFileSession('f1');
+    const dialogSave = saveFileSessionAfterRunning('f1');
+    write.resolve({ ok: false, error: 'changed-on-disk' });
+    expect(await dialogSave).toBe('conflict');
+    expect(getFileSession('f1')?.text).toBe('mine');
+    expect(api.saveExternalFile).toHaveBeenCalledTimes(1);
   });
 });

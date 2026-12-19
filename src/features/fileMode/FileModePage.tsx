@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAppDataActions } from '../../providers/AppDataContext';
 import { AppModal } from '../../components/ui/AppModal';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
@@ -35,6 +35,17 @@ import { FileModePreview } from './FileModePreview';
 
 const FileDiffView = lazy(() => import('./FileDiffView'));
 
+/**
+ * Whether "back" stays inside the app. React Router's HashRouter / BrowserRouter keep the entry's index in
+ * `history.state.idx` (0 = the app's first entry, where going back does nothing); without it, fall back to
+ * the history length.
+ */
+function canGoBack(): boolean {
+  const state: unknown = window.history.state;
+  const idx = typeof state === 'object' && state !== null && 'idx' in state ? state.idx : undefined;
+  return typeof idx === 'number' ? idx > 0 : window.history.length > 1;
+}
+
 type LoadState = { status: 'loading' } | { status: 'ready' } | { status: 'error'; error: string };
 
 /**
@@ -45,6 +56,7 @@ type LoadState = { status: 'loading' } | { status: 'ready' } | { status: 'error'
 export function FileModePage() {
   const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
   const { confirm } = useConfirm();
   const { addNote, patchNote, getLatestSnapshot } = useAppDataActions();
@@ -61,6 +73,8 @@ export function FileModePage() {
   const [showBackups, setShowBackups] = useState(false);
   /** Set while this page itself removes the session (save-as, "Don't save") and is about to leave. */
   const leavingRef = useRef(false);
+  /** Close went back from this location (key) while showing this file; null when not leaving by Close. */
+  const closedFromRef = useRef<{ key: string; id: string } | null>(null);
 
   useEffect(() => {
     if (!isExternalFileId(id)) {
@@ -198,10 +212,23 @@ export function FileModePage() {
     }
   }, [confirm, id, toast]);
 
+  // Close went back but landed on this same file again (an older history entry of it; the page stays
+  // mounted): leave File mode for good instead of showing the file, or "Opening file…" after Don't save.
+  useEffect(() => {
+    const from = closedFromRef.current;
+    if (!from || from.key === location.key) return;
+    closedFromRef.current = null;
+    if (from.id === id) navigate(PATH_NOTES, { replace: true });
+  }, [location.key, id, navigate]);
+
   const leave = useCallback(() => {
-    if (window.history.length > 1) navigate(-1);
-    else navigate(PATH_NOTES);
-  }, [navigate]);
+    if (!canGoBack()) {
+      navigate(PATH_NOTES);
+      return;
+    }
+    closedFromRef.current = { key: location.key, id };
+    navigate(-1);
+  }, [navigate, location.key, id]);
 
   const onClose = useCallback(() => {
     const s = getFileSession(id);

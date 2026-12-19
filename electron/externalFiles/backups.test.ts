@@ -23,6 +23,8 @@ let root: string;
 let clock: number;
 let key: Buffer | null;
 let previous: Buffer[];
+/** The account is encrypted (has an encSalt): main answers this from accounts.json. */
+let encrypted: boolean;
 const ACCOUNT = 'acct-1';
 const FILE = '/Users/me/Documents/notes.md';
 
@@ -32,6 +34,7 @@ function store(fsImpl: typeof fs = fs) {
     rootDir: () => root,
     getKey: () => key,
     getPreviousKeys: () => previous,
+    requiresSeal: () => encrypted,
     now: () => clock,
   });
 }
@@ -41,6 +44,7 @@ beforeEach(() => {
   clock = 1_766_000_000_000;
   key = crypto.randomBytes(32);
   previous = [];
+  encrypted = true;
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -69,8 +73,9 @@ describe('external file backups', () => {
     expect(s.readBackup(ACCOUNT, FILE, r.backupId).bytes!.toString()).toBe('v1');
   });
 
-  it('no key in hand: plain bytes, file 0600 and folders 0700', () => {
+  it('an account that is not encrypted (no key exists): plain bytes, file 0600 and folders 0700', () => {
     key = null;
+    encrypted = false;
     const s = store();
     const r = s.writeBackup(ACCOUNT, FILE, Buffer.from('plain'), 'original');
     expect(r).toMatchObject({ ok: true, sealed: false });
@@ -80,18 +85,47 @@ describe('external file backups', () => {
     expect(s.readBackup(ACCOUNT, FILE, r.backupId).bytes!.toString()).toBe('plain');
   });
 
-  it('keeps the newest 5 and nothing older than 30 days, never the newest', () => {
+  it('an encrypted account with no key in memory: no backup is written (B1 then stops the save)', () => {
+    key = null;
+    const s = store();
+    expect(s.writeBackup(ACCOUNT, FILE, Buffer.from('secret text'), 'original')).toEqual({ ok: false, error: 'no-key' });
+    expect(s.writeBackup(ACCOUNT, FILE, Buffer.from('secret text'), 'recovered')).toEqual({ ok: false, error: 'no-key' });
+    expect(fs.existsSync(path.join(root, ACCOUNT))).toBe(false);
+    expect(s.listBackups(ACCOUNT, FILE)).toEqual([]);
+  });
+
+  it('fails closed: no answer, or a throwing one, about encryption means no plain backup', () => {
+    key = null;
+    const bare = createBackupStore({ fs, rootDir: () => root, getKey: () => null, getPreviousKeys: () => [], now: () => clock });
+    expect(bare.writeBackup(ACCOUNT, FILE, Buffer.from('x'), 'original')).toEqual({ ok: false, error: 'no-key' });
+    const throwing = createBackupStore({
+      fs,
+      rootDir: () => root,
+      getKey: () => null,
+      getPreviousKeys: () => [],
+      requiresSeal: () => {
+        throw new Error('accounts.json unreadable');
+      },
+      now: () => clock,
+    });
+    expect(throwing.writeBackup(ACCOUNT, FILE, Buffer.from('x'), 'original')).toEqual({ ok: false, error: 'no-key' });
+    expect(fs.existsSync(path.join(root, ACCOUNT))).toBe(false);
+  });
+
+  it('keeps the first original plus the newest 5, nothing else older than 30 days, never the newest', () => {
     const s = store();
     const ids: string[] = [];
     for (let i = 0; i < 7; i += 1) {
       clock += 1000;
       ids.push(s.writeBackup(ACCOUNT, FILE, Buffer.from(`v${i}`), 'original').backupId!);
     }
-    expect(s.listBackups(ACCOUNT, FILE).map((b) => b.backupId)).toEqual(ids.slice(2).reverse());
-    // 31 days later one more: the older ones are past 30 days, but the newest is always kept.
+    // The 6th and 7th saves pushed out v1, never v0 (the file before Cadence first changed it).
+    expect(s.listBackups(ACCOUNT, FILE).map((b) => b.backupId)).toEqual([...ids.slice(2).reverse(), ids[0]]);
+    expect(s.readBackup(ACCOUNT, FILE, ids[0]).bytes!.toString()).toBe('v0');
+    // 31 days later one more: the others are past 30 days; the newest and the first original stay.
     clock += BACKUP_MAX_AGE_MS + 24 * 3600 * 1000;
     const last = s.writeBackup(ACCOUNT, FILE, Buffer.from('new'), 'original').backupId!;
-    expect(s.listBackups(ACCOUNT, FILE).map((b) => b.backupId)).toEqual([last]);
+    expect(s.listBackups(ACCOUNT, FILE).map((b) => b.backupId)).toEqual([last, ids[0]]);
   });
 
   it('original and recovered backups each keep their own newest 5 (one kind never pushes out the other)', () => {
@@ -108,11 +142,12 @@ describe('external file backups', () => {
     }
     const list = s.listBackups(ACCOUNT, FILE);
     expect(list.filter((b) => b.kind === 'original').map((b) => b.backupId)).toEqual([...originals].reverse());
+    // Only 'original' keeps its oldest: the oldest recovered copy is pruned like any other.
     expect(list.filter((b) => b.kind === 'recovered').map((b) => b.backupId)).toEqual(recovered.slice(2).reverse());
-    // An old original stays as its kind's newest even when the recovered ones are newer and past it.
+    // Past 30 days, the originals keep their newest and their oldest, even when the recovered ones are newer.
     clock += BACKUP_MAX_AGE_MS + 1000;
     s.writeBackup(ACCOUNT, FILE, Buffer.from('r-late'), 'recovered');
-    expect(s.listBackups(ACCOUNT, FILE).filter((b) => b.kind === 'original').map((b) => b.backupId)).toEqual([originals[4]]);
+    expect(s.listBackups(ACCOUNT, FILE).filter((b) => b.kind === 'original').map((b) => b.backupId)).toEqual([originals[4], originals[0]]);
   });
 
   it('never prunes when the new backup could not be written (B4 spirit), and says so', () => {

@@ -165,7 +165,15 @@ export function onExternalFileQuitCheck(cb: (request: ExternalFileQuitCheck) => 
   return () => off?.();
 }
 
-/** Main stopped waiting for the check `requestId` (no answer in time): the dialog goes, nothing changes. */
+/**
+ * The question `requestId` is on screen. Main's time limit only covers a renderer that never shows it;
+ * after this, main waits for the user's answer for as long as it takes.
+ */
+export function acknowledgeExternalFileQuitCheck(requestId: string): void {
+  window.cadence?.externalFileQuitShown?.({ requestId });
+}
+
+/** Main stopped waiting for the check `requestId` (it was not shown in time): the dialog goes, nothing changes. */
 export function onExternalFileQuitCancelled(cb: (requestId: string) => void): () => void {
   const off = window.cadence?.onExternalFileQuitCancelled?.((event) => {
     if (isRecord(event) && typeof event.requestId === 'string') cb(event.requestId);

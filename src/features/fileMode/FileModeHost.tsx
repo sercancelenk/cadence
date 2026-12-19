@@ -26,6 +26,8 @@ export function FileModeHost() {
   const location = useLocation();
   const live = useRef(navigate);
   live.current = navigate;
+  const herePath = useRef(location.pathname);
+  herePath.current = location.pathname;
   useSyncExternalStore(subscribeFileSessions, fileSessionsVersion);
   /** Files that arrived while another one was being opened (several files dropped on the Dock icon). */
   const [waiting, setWaiting] = useState<OpenedFile[]>([]);
@@ -43,7 +45,9 @@ export function FileModeHost() {
       setTimeout(() => {
         inBatch = false;
       }, 0);
-      live.current(fileModePath(file.id));
+      const target = fileModePath(file.id);
+      // Already showing: a second history entry for the same file would make Close land on it again.
+      if (herePath.current !== target) live.current(target);
     });
   }, []);
 

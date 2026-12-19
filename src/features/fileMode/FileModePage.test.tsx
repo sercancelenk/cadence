@@ -81,6 +81,17 @@ function mount(path = '/file/f1') {
   );
 }
 
+function mountAt(entries: string[], index: number) {
+  return render(
+    <MemoryRouter initialEntries={entries} initialIndex={index}>
+      <Routes>
+        <Route path="/file/:id" element={<FileModePage />} />
+        <Route path="*" element={<Where />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 const editor = () => screen.getByRole('textbox', { name: /Text of/ }) as HTMLTextAreaElement;
 
 beforeEach(() => {
@@ -340,5 +351,66 @@ describe('FileModePage', () => {
     api.openExternalFile.mockResolvedValue({ ok: false, error: 'not-found' });
     mount('/file/zz');
     expect((await screen.findByRole('alert')).textContent).toMatch(/no longer there/);
+  });
+});
+
+describe('Close always leaves the file page', () => {
+  // Electron's window history has more than one entry once the app navigated.
+  beforeEach(() => window.history.pushState({}, ''));
+  afterEach(() => window.history.replaceState(null, ''));
+
+  it('Don’t save, when the entry before is the same file: leaves, never stuck on "Opening file…"', async () => {
+    mountAt(['/notes', '/file/f1', '/file/f1'], 2);
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.change(editor(), { target: { value: 'mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Don’t save' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/notes');
+    expect(getFileSession('f1')).toBeUndefined();
+    expect(api.openExternalFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('a clean file, when the entry before is the same file: leaves', async () => {
+    mountAt(['/notes', '/file/f1', '/file/f1'], 2);
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/notes');
+  });
+
+  it('goes back to where the user was when that is another page', async () => {
+    mountAt(['/notes', '/todos', '/file/f1'], 2);
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/todos');
+  });
+
+  it('at the app’s first history entry (nothing to go back to) it goes to Notes', async () => {
+    window.history.replaceState({ idx: 0 }, '');
+    mountAt(['/todos', '/file/f1'], 1);
+    await screen.findByRole('heading', { name: 'notes.md' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/notes');
+  });
+});
+
+describe('leaving before the file was read', () => {
+  it('the next visit reads the disk again instead of showing an old read', async () => {
+    let answer: (v: unknown) => void = () => {};
+    api.openExternalFile
+      .mockImplementationOnce(
+        () =>
+          new Promise((r) => {
+            answer = r;
+          }),
+      )
+      .mockResolvedValue({ ok: true, file: doc({ text: 'newer\n', hash: 'h2' }) });
+    const first = mount();
+    first.unmount();
+    await act(async () => {
+      answer({ ok: true, file: doc({ text: 'old\n', hash: 'h1' }) });
+    });
+    mount();
+    await waitFor(() => expect(editor().value).toBe('newer\n'));
+    expect(api.openExternalFile).toHaveBeenCalledTimes(2);
   });
 });

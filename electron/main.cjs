@@ -581,6 +581,12 @@ const externalFileBackups = createBackupStore({
   rootDir: () => path.join(app.getPath('userData'), EXTERNAL_FILE_BACKUPS_DIRNAME),
   getKey: (uid) => dataKeys.get(uid) || null,
   getPreviousKeys: (uid) => previousKeysFor(uid),
+  // An encrypted account (encSalt) can be signed in with no key in memory (account:session, no data file
+  // yet): its backups must then not be written in plain bytes. No account record counts as encrypted.
+  requiresSeal: (uid) => {
+    const account = readAccounts().users.find((x) => x.id === uid);
+    return !account || (typeof account.encSalt === 'string' && !!account.encSalt);
+  },
 });
 
 const externalFiles = createExternalFilesController({

@@ -22,10 +22,13 @@
  * - close: `guardWindowClose(win)` holds a close that would destroy the main window (not one the background
  *   mode turned into a hide), and closes it on proceed.
  * The renderer may also report a yes/no "has unsaved text" (`externalFile:dirty-state`); once it has, main
- * asks only when that is yes. A check with no answer in ANSWER_TIMEOUT_MS is treated as "stay" (the quit or
- * close is cancelled, nothing is lost), never as "proceed"; main then sends `externalFile:quit-cancelled`
- * { requestId } so the renderer takes its dialog down without changing anything. Each check carries
- * `locked` (content not allowed now): the renderer cannot save then and offers Don't save / Cancel only.
+ * asks only when that is yes. When the renderer shows the dialog it says so (`externalFile:quit-shown`
+ * { requestId }); from then on main waits for the user's answer with no time limit. A check not shown within
+ * SHOW_TIMEOUT_MS is treated as "stay" (the quit or close is cancelled, nothing is lost), never as "proceed";
+ * main then sends `externalFile:quit-cancelled` { requestId } so the renderer takes its dialog down without
+ * changing anything. A renderer that goes away while asked (crash, reload, window destroyed) also means
+ * "stay". Each check carries `locked` (content not allowed now): the renderer cannot save then and offers
+ * Don't save / Cancel only.
  *
  * Recent files: memory only this phase (cleared on quit). Nothing in the workspace changes.
  */
@@ -39,7 +42,8 @@ const { readExternalFile, encodeForSave, saveOverExistingFile, saveAsFile } = re
 const MAX_QUEUED_PATHS = 20;
 const MAX_RECENT = 10;
 const MAX_PATH_LENGTH = 4096;
-const ANSWER_TIMEOUT_MS = 30_000;
+/** How long a renderer has to show the question; after it is shown there is no limit. */
+const SHOW_TIMEOUT_MS = 30_000;
 
 /**
  * @typedef {import('./fileOps.cjs').FileFormat} FileFormat
@@ -143,10 +147,23 @@ function createExternalFilesController(deps) {
   let dirty = null;
   /** Live `onExternalFileQuitCheck` subscriptions in the main renderer (reported by the preload). */
   let listening = false;
-  /** @type {{ requestId: string; reason: 'quit' | 'close'; onAnswer: (proceed: boolean) => void; timer: ReturnType<typeof setTimeout> } | null} */
+  /**
+   * The open question. `timer` runs until the renderer shows it (then null); `stopWatching` removes the
+   * listeners that end it when the renderer goes away.
+   * @type {{
+   *   requestId: string;
+   *   reason: 'quit' | 'close';
+   *   onAnswer: (proceed: boolean) => void;
+   *   timer: ReturnType<typeof setTimeout> | null;
+   *   stopWatching: () => void;
+   * } | null}
+   */
   let check = null;
-  /** A close that the renderer allowed goes through once without asking again. */
-  /** @type {WeakSet<object>} */
+  /**
+   * A close the renderer allowed: single use, consumed by the next close attempt of that window whether that
+   * close goes through or something else blocks it, so later closes are asked again.
+   * @type {WeakSet<object>}
+   */
   const closeAllowed = new WeakSet();
 
   function mainContents() {
@@ -264,7 +281,8 @@ function createExternalFilesController(deps) {
     if (!check) return;
     const current = check;
     check = null;
-    clearTimeout(current.timer);
+    if (current.timer) clearTimeout(current.timer);
+    current.stopWatching();
     current.onAnswer(proceed);
   }
 
@@ -283,9 +301,10 @@ function createExternalFilesController(deps) {
     const wc = mainContents();
     if (!wc) return false;
     const requestId = newId();
+    // Only for a renderer that never shows the question: once shown (`quit-shown`) this timer is cleared.
     const timer = setTimeout(() => {
       if (check && check.requestId === requestId) {
-        console.warn('[cadence] file mode: no answer to the unsaved-changes check; staying open');
+        console.warn('[cadence] file mode: the unsaved-changes check was not shown; staying open');
         endCheck(false);
         // The question is no longer open: the renderer takes its dialog down and changes nothing.
         const live = mainContents();
@@ -297,9 +316,20 @@ function createExternalFilesController(deps) {
           }
         }
       }
-    }, ANSWER_TIMEOUT_MS);
+    }, SHOW_TIMEOUT_MS);
     if (typeof timer.unref === 'function') timer.unref();
-    check = { requestId, reason, onAnswer, timer };
+    // With no time limit after the question is shown, a renderer that dies must still end it as "stay"
+    // (a reload or a closed window also end it through onMainRendererReset).
+    const onGone = () => {
+      if (check && check.requestId === requestId) endCheck(false);
+    };
+    wc.once('render-process-gone', onGone);
+    wc.once('destroyed', onGone);
+    const stopWatching = () => {
+      wc.removeListener('render-process-gone', onGone);
+      wc.removeListener('destroyed', onGone);
+    };
+    check = { requestId, reason, onAnswer, timer, stopWatching };
     deps.showMainWindow();
     try {
       // `locked`: the renderer cannot save now (main refuses while content is not allowed), so it offers
@@ -308,6 +338,7 @@ function createExternalFilesController(deps) {
     } catch {
       check = null;
       clearTimeout(timer);
+      stopWatching();
       return false;
     }
     return true;
@@ -617,6 +648,14 @@ function createExternalFilesController(deps) {
     ipcMain.on('externalFile:quit-listening', (event, value) => {
       if (deps.isMainWindowSender(event.sender)) listening = value === true;
     });
+    // The renderer shows the question: from now on wait for the user, however long they take.
+    ipcMain.on('externalFile:quit-shown', (event, payload) => {
+      if (!deps.isMainWindowSender(event.sender) || !check || !payload || typeof payload !== 'object') return;
+      const p = /** @type {Record<string, unknown>} */ (payload);
+      if (p.requestId !== check.requestId || !check.timer) return;
+      clearTimeout(check.timer);
+      check.timer = null;
+    });
     ipcMain.on('externalFile:quit-answer', (event, payload) => {
       if (!deps.isMainWindowSender(event.sender) || !check || !payload || typeof payload !== 'object') return;
       const p = /** @type {Record<string, unknown>} */ (payload);
@@ -673,8 +712,9 @@ function createExternalFilesController(deps) {
    */
   function guardWindowClose(win, isQuitting) {
     win.on('close', (event) => {
-      if (event.defaultPrevented || isQuitting()) return;
-      if (closeAllowed.has(win)) return;
+      // Consumed by this attempt even when another handler blocks it, so the next close asks again.
+      const allowed = closeAllowed.delete(win);
+      if (event.defaultPrevented || isQuitting() || allowed) return;
       if (check) {
         event.preventDefault();
         deps.showMainWindow();

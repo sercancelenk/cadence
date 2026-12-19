@@ -42,6 +42,14 @@ export type FileSession = {
 };
 
 const sessions = new Map<string, FileSession>();
+/** The save running for a session (at most one), so a later caller can wait for its real result. */
+const savesInFlight = new Map<string, Promise<SaveSessionOutcome>>();
+/**
+ * Sessions whose page went away while their read or save was still running, or while they held unsaved
+ * text. Once that settles and the session is clean, it is dropped, so the next visit reads the disk again
+ * instead of showing text that may be stale. A session with unsaved text is never dropped by this.
+ */
+const releaseWhenClean = new Set<string>();
 const listeners = new Set<() => void>();
 let version = 0;
 /** The signed-in account (set by the signed-in shell); null before sign-in. */
@@ -64,6 +72,20 @@ function patch(id: string, change: Partial<FileSession>): FileSession | undefine
   sessions.set(id, next);
   emit();
   return next;
+}
+
+/** A read or save of `id` settled: drop the session if its page has gone and nothing in it is unsaved. */
+function releaseIfPageGone(id: string): void {
+  if (!releaseWhenClean.has(id)) return;
+  const s = sessions.get(id);
+  if (!s) {
+    releaseWhenClean.delete(id);
+    return;
+  }
+  if (isSessionDirty(s) || s.saving) return;
+  releaseWhenClean.delete(id);
+  sessions.delete(id);
+  emit();
 }
 
 /** The signed-in shell reports its account; sessions of any other account are hidden from then on. */
@@ -137,6 +159,8 @@ export type LoadOutcome = { ok: true } | { ok: false; error: string };
 export async function loadFileSession(id: string): Promise<LoadOutcome> {
   const accountId = activeAccountId;
   if (accountId === null) return { ok: false, error: 'locked' };
+  // A page shows this file (again): it is no longer one to drop when it settles.
+  releaseWhenClean.delete(id);
   const existing = sessions.get(id);
   // Another account's session is never shown or replaced (main does not serve that file to this account).
   if (existing) return existing.accountId === accountId ? { ok: true } : { ok: false, error: 'unknown-file' };
@@ -146,6 +170,8 @@ export async function loadFileSession(id: string): Promise<LoadOutcome> {
   if (activeAccountId !== accountId) return { ok: false, error: 'unknown-file' };
   // A second load that raced this one keeps whichever session landed first (it may already hold edits).
   if (!sessions.has(id)) put(sessionFromFile(res.file, accountId));
+  // The page left while main was reading: a fresh, clean session is not kept for a later visit.
+  releaseIfPageGone(id);
   return { ok: true };
 }
 
@@ -161,12 +187,22 @@ export type SaveSessionOutcome = 'saved' | 'conflict' | 'error' | 'skipped';
  * ⌘S. Sends the text as it is now; typing during the write stays unsaved (the session compares its
  * text with what was written). On any failure the text stays exactly as it is and stays unsaved.
  */
-export async function saveFileSession(id: string): Promise<SaveSessionOutcome> {
+export function saveFileSession(id: string): Promise<SaveSessionOutcome> {
   const s = visible(sessions.get(id));
-  if (!s || s.file.readOnly || s.saving) return 'skipped';
-  if (!isSessionDirty(s)) return 'skipped';
+  if (!s || s.file.readOnly || s.saving) return Promise.resolve('skipped');
+  if (!isSessionDirty(s)) return Promise.resolve('skipped');
   const textToWrite = s.text;
   patch(id, { saving: true, error: null });
+  const run: Promise<SaveSessionOutcome> = writeSession(id, s, textToWrite).finally(() => {
+    // Gone before the promise resolves, so a caller waiting on it sees the session free again.
+    if (savesInFlight.get(id) === run) savesInFlight.delete(id);
+    releaseIfPageGone(id);
+  });
+  savesInFlight.set(id, run);
+  return run;
+}
+
+async function writeSession(id: string, s: FileSession, textToWrite: string): Promise<SaveSessionOutcome> {
   const res = await saveExternalFile(id, textToWrite, s.baseHash);
   if (!sessions.has(id)) return 'skipped';
   if (res.ok) {
@@ -189,6 +225,18 @@ export async function saveFileSession(id: string): Promise<SaveSessionOutcome> {
   return 'error';
 }
 
+/**
+ * Save at quit, window close or sign-out. A save already running is waited for and its real result counts
+ * (a failure is reported, never hidden as "skipped"); text typed after it started is then saved as well.
+ */
+export async function saveFileSessionAfterRunning(id: string): Promise<SaveSessionOutcome> {
+  for (let running = savesInFlight.get(id); running; running = savesInFlight.get(id)) {
+    const outcome = await running;
+    if (outcome !== 'saved') return outcome;
+  }
+  return saveFileSession(id);
+}
+
 export type ConflictActionOutcome =
   | { ok: true; id: string }
   | { ok: false; canceled: boolean; error: string };
@@ -204,6 +252,7 @@ export async function reloadFileSessionFromDisk(id: string): Promise<ConflictAct
   if (!res.ok) return res;
   if (!res.file || res.file.id !== id) return { ok: false, canceled: false, error: 'bad-answer' };
   put(sessionFromFile(res.file, s.accountId));
+  releaseIfPageGone(id);
   return { ok: true, id };
 }
 
@@ -228,6 +277,7 @@ export async function saveFileSessionAs(id: string): Promise<ConflictActionOutco
       emit();
     }
   }
+  releaseIfPageGone(id);
   return { ok: true, id: next.id };
 }
 
@@ -239,10 +289,17 @@ export async function readDiskText(id: string): Promise<{ ok: true; text: string
   return { ok: true, text: res.diskText };
 }
 
-/** Leaving File mode: a session without unsaved text is dropped (the next visit reads the disk again). */
+/**
+ * Leaving File mode: a session without unsaved text is dropped (the next visit reads the disk again). One
+ * still being read or saved, or holding unsaved text, is dropped later, once it settles clean.
+ */
 export function releaseFileSessionIfClean(id: string): void {
   const s = sessions.get(id);
-  if (!s || isSessionDirty(s) || s.saving) return;
+  if (!s || isSessionDirty(s) || s.saving) {
+    releaseWhenClean.add(id);
+    return;
+  }
+  releaseWhenClean.delete(id);
   sessions.delete(id);
   emit();
 }
@@ -250,7 +307,10 @@ export function releaseFileSessionIfClean(id: string): void {
 /** "Don't save" at quit / close: the user chose to drop these edits. */
 export function discardFileSessions(ids: readonly string[]): void {
   let changed = false;
-  for (const id of ids) changed = sessions.delete(id) || changed;
+  for (const id of ids) {
+    releaseWhenClean.delete(id);
+    changed = sessions.delete(id) || changed;
+  }
   if (changed) emit();
 }
 
@@ -261,13 +321,18 @@ export function discardFileSessions(ids: readonly string[]): void {
 export function releaseCleanSessionsOf(accountId: string): void {
   let changed = false;
   for (const s of [...sessions.values()]) {
-    if (s.accountId === accountId && !isSessionDirty(s) && !s.saving) changed = sessions.delete(s.id) || changed;
+    if (s.accountId !== accountId || isSessionDirty(s)) continue;
+    // A save still running is dropped once it lands clean.
+    if (s.saving) releaseWhenClean.add(s.id);
+    else changed = sessions.delete(s.id) || changed;
   }
   if (changed) emit();
 }
 
 export function __resetFileSessionsForTests(accountId: string | null = null): void {
   sessions.clear();
+  savesInFlight.clear();
+  releaseWhenClean.clear();
   listeners.clear();
   version = 0;
   activeAccountId = accountId;

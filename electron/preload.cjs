@@ -349,7 +349,12 @@ const api = {
       if (externalFileQuitSubscribers === 0) ipcRenderer.send('externalFile:quit-listening', false);
     };
   },
-  /** Main stopped waiting for an answer (no answer in time): take the dialog down, change nothing. */
+  /** The question is on screen: main stops its time limit and waits for the user's answer. */
+  externalFileQuitShown: (event) =>
+    ipcRenderer.send('externalFile:quit-shown', {
+      requestId: event && typeof event.requestId === 'string' ? event.requestId : '',
+    }),
+  /** Main stopped waiting (the question was not shown in time): take the dialog down, change nothing. */
   onExternalFileQuitCancelled: (cb) => {
     const listener = (_evt, payload) => {
       if (!payload || typeof payload.requestId !== 'string') return;

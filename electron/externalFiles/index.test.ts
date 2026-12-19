@@ -491,4 +491,110 @@ describe('quit and close', () => {
     ipc.send('externalFile:quit-answer', main(), { requestId: lastCheck()!.requestId, proceed: false });
     expect(await pending).toBe(false);
   });
+
+  it('the close permission is single use: a close blocked after it was given is asked again next time', () => {
+    let hide = false;
+    // The background handler (attached first) may turn the allowed close into a hide.
+    win.on('close', (event: { preventDefault: () => void }) => {
+      if (hide) event.preventDefault();
+    });
+    ctl.guardWindowClose(win, () => false);
+    listen();
+    expect(win.tryClose()).toBe(false);
+    const first = lastCheck()!;
+    hide = true;
+    ipc.send('externalFile:quit-answer', main(), { requestId: first.requestId, proceed: true });
+    expect(win.closeCalls).toBe(1);
+    expect(win.destroyed).toBe(false);
+    hide = false;
+    // A later real close is asked again, not waved through.
+    expect(win.tryClose()).toBe(false);
+    expect(lastCheck()!.requestId).not.toBe(first.requestId);
+    expect(win.destroyed).toBe(false);
+  });
+
+  it('the close permission is consumed even when the page itself then keeps the window (beforeunload)', () => {
+    ctl.guardWindowClose(win, () => false);
+    listen();
+    // Our handler lets the allowed close through; the page's beforeunload keeps the window afterwards.
+    const original = win.tryClose.bind(win);
+    win.close = () => {
+      win.closeCalls += 1;
+      original();
+      win.destroyed = false;
+    };
+    expect(win.tryClose()).toBe(false);
+    ipc.send('externalFile:quit-answer', main(), { requestId: lastCheck()!.requestId, proceed: true });
+    expect(win.closeCalls).toBe(1);
+    const before = lastCheck()!.requestId;
+    expect(win.tryClose()).toBe(false);
+    expect(lastCheck()!.requestId).not.toBe(before);
+  });
+});
+
+describe('quit / close question: shown, then no time limit', () => {
+  const listen = () => ipc.send('externalFile:quit-listening', main(), true);
+  const lastCheck = () => {
+    const sent = win.webContents.sent.filter((s) => s[0] === 'externalFile:quit-check');
+    return sent[sent.length - 1]?.[1] as { requestId: string } | undefined;
+  };
+  const cancelledSent = () => win.webContents.sent.filter((s) => s[0] === 'externalFile:quit-cancelled');
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('once shown, main waits for the user past the time limit; the answer still decides', () => {
+    listen();
+    expect(ctl.holdQuit()).toBe(true);
+    const req = lastCheck()!;
+    ipc.send('externalFile:quit-shown', main(), { requestId: req.requestId });
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(deps.onQuitCancelled).not.toHaveBeenCalled();
+    expect(cancelledSent()).toEqual([]);
+    // Still the same open question.
+    expect(ctl.holdQuit()).toBe(true);
+    ipc.send('externalFile:quit-answer', main(), { requestId: req.requestId, proceed: true });
+    expect(deps.onQuitResume).toHaveBeenCalledTimes(1);
+  });
+
+  it('a "shown" from another sender or for another id does not stop the limit', () => {
+    listen();
+    ctl.holdQuit();
+    const req = lastCheck()!;
+    ipc.send('externalFile:quit-shown', new FakeContents(), { requestId: req.requestId });
+    ipc.send('externalFile:quit-shown', main(), { requestId: 'other' });
+    ipc.send('externalFile:quit-shown', main(), null);
+    vi.advanceTimersByTime(31_000);
+    expect(deps.onQuitCancelled).toHaveBeenCalledTimes(1);
+    expect(deps.onQuitResume).not.toHaveBeenCalled();
+    expect(cancelledSent()).toEqual([['externalFile:quit-cancelled', { requestId: req.requestId }]]);
+  });
+
+  it('a renderer that dies after showing the question means "stay", never "go ahead"', () => {
+    listen();
+    ctl.holdQuit();
+    ipc.send('externalFile:quit-shown', main(), { requestId: lastCheck()!.requestId });
+    win.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+    expect(deps.onQuitCancelled).toHaveBeenCalledTimes(1);
+    expect(deps.onQuitResume).not.toHaveBeenCalled();
+  });
+
+  it('a window closed while asked ends a close question as "stay"; the listeners go with the question', () => {
+    ctl.guardWindowClose(win, () => false);
+    listen();
+    expect(win.tryClose()).toBe(false);
+    ipc.send('externalFile:quit-shown', main(), { requestId: lastCheck()!.requestId });
+    win.webContents.emit('destroyed');
+    expect(win.closeCalls).toBe(0);
+    expect(win.webContents.listenerCount('render-process-gone')).toBe(0);
+    expect(win.webContents.listenerCount('destroyed')).toBe(0);
+  });
+
+  it('an answered question leaves no crash listeners behind', () => {
+    listen();
+    ctl.holdQuit();
+    ipc.send('externalFile:quit-answer', main(), { requestId: lastCheck()!.requestId, proceed: false });
+    expect(win.webContents.listenerCount('render-process-gone')).toBe(0);
+    expect(win.webContents.listenerCount('destroyed')).toBe(0);
+  });
 });

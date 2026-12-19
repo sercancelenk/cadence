@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExternalFileDoc, ExternalFileQuitCheck } from '../../vite-env';
 
@@ -22,6 +22,7 @@ import {
   dirtyFileSessions,
   getFileSession,
   loadFileSession,
+  saveFileSession,
   setFileSessionText,
   setFileSessionsAccount,
 } from './fileSessions';
@@ -43,6 +44,7 @@ const api = {
   openExternalFile: vi.fn(async ({ id }: { id: string }) => ({ ok: true, file: doc(id) })),
   saveExternalFile: vi.fn(),
   externalFileQuitAnswer: vi.fn(),
+  externalFileQuitShown: vi.fn(),
   onExternalFileQuitCheck: vi.fn((cb: (r: ExternalFileQuitCheck) => void) => {
     quitListener = cb;
     return () => {
@@ -68,6 +70,7 @@ beforeEach(() => {
   acct.user = { id: 'acct-1', email: 'a@example.test' };
   api.saveExternalFile.mockReset();
   api.externalFileQuitAnswer.mockReset();
+  api.externalFileQuitShown.mockReset();
   (window as unknown as { cadence: typeof api }).cadence = api;
 });
 afterEach(() => {
@@ -159,6 +162,65 @@ describe('FileModeQuitGuard', () => {
   });
 });
 
+describe('a save the page started is still running', () => {
+  function heldSave() {
+    let resolve: (v: unknown) => void = () => {};
+    api.saveExternalFile.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        }),
+    );
+    return (v: unknown) => resolve(v);
+  }
+
+  it('Save waits for it and lets quit go on when it succeeds', async () => {
+    await dirty('a');
+    const finishPageSave = heldSave();
+    void saveFileSession('a'); // ⌘S on the page, still writing
+    render(<FileModeQuitGuard />);
+    ask();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await act(async () => {
+      finishPageSave({ ok: true, hash: 'new' });
+    });
+    await waitFor(() => expect(api.externalFileQuitAnswer).toHaveBeenCalledWith({ requestId: 'q1', proceed: true }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.saveExternalFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('text typed after that save started is saved too', async () => {
+    await dirty('a');
+    const finishPageSave = heldSave();
+    void saveFileSession('a');
+    setFileSessionText('a', 'edited, more');
+    api.saveExternalFile.mockResolvedValueOnce({ ok: true, hash: 'newer' });
+    render(<FileModeQuitGuard />);
+    ask();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await act(async () => {
+      finishPageSave({ ok: true, hash: 'new' });
+    });
+    await waitFor(() => expect(api.externalFileQuitAnswer).toHaveBeenCalledWith({ requestId: 'q1', proceed: true }));
+    expect(api.saveExternalFile).toHaveBeenLastCalledWith({ id: 'a', text: 'edited, more', baseHash: 'new' });
+  });
+
+  it('its failure is reported and quit waits', async () => {
+    await dirty('a');
+    const finishPageSave = heldSave();
+    void saveFileSession('a');
+    render(<FileModeQuitGuard />);
+    ask();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await act(async () => {
+      finishPageSave({ ok: false, error: 'write-failed' });
+    });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/could not be saved/);
+    expect(api.externalFileQuitAnswer).not.toHaveBeenCalled();
+    expect(getFileSession('a')?.text).toBe('edited');
+  });
+});
+
 describe('locked, timed out', () => {
   it('while Cadence is locked: no Save, says to unlock; Don’t save and Cancel still work', async () => {
     await dirty('a');
@@ -170,6 +232,23 @@ describe('locked, timed out', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(api.externalFileQuitAnswer).toHaveBeenCalledWith({ requestId: 'q1', proceed: false });
     expect(getFileSession('a')?.text).toBe('edited');
+  });
+
+  it('tells main once the question is on screen (main then waits for the user with no time limit)', async () => {
+    await dirty('a');
+    render(<FileModeQuitGuard />);
+    ask('q1');
+    await screen.findByRole('dialog');
+    expect(api.externalFileQuitShown).toHaveBeenCalledWith({ requestId: 'q1' });
+    ask('q2', 'close');
+    await waitFor(() => expect(api.externalFileQuitShown).toHaveBeenLastCalledWith({ requestId: 'q2' }));
+    expect(api.externalFileQuitShown).toHaveBeenCalledTimes(2);
+  });
+
+  it('a check answered at once (nothing unsaved) is never reported as shown', () => {
+    render(<FileModeQuitGuard />);
+    ask('q1');
+    expect(api.externalFileQuitShown).not.toHaveBeenCalled();
   });
 
   it('main stopped waiting: the dialog goes away with no answer and nothing changes', async () => {
@@ -333,6 +412,35 @@ describe('FileModeHost', () => {
     const link = screen.getByRole('link', { name: 'a.md' });
     expect(link.getAttribute('href')).toBe('/file/a');
     expect(screen.getByRole('status').textContent).toMatch(/Unsaved changes:/);
+  });
+
+  it('a file opened again while its page shows adds no history entry (Back leaves it)', async () => {
+    function Where() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <div data-testid="where">{useLocation().pathname}</div>
+          <button type="button" onClick={() => navigate(-1)}>
+            Back
+          </button>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/todos']}>
+        <FileModeHost />
+        <Where />
+      </MemoryRouter>,
+    );
+    act(() => openedListener!({ id: 'abc' }));
+    // A later hand-over is its own batch.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    act(() => openedListener!({ id: 'abc' }));
+    expect(screen.getByTestId('where').textContent).toBe('/file/abc');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByTestId('where').textContent).toBe('/todos');
   });
 
   it('opens the first of several files handed over together and lists the others', () => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { registerSignOutGuard } from '../../providers/AccountContext';
 import {
+  acknowledgeExternalFileQuitCheck,
   answerExternalFileQuitCheck,
   onExternalFileQuitCancelled,
   onExternalFileQuitCheck,
@@ -11,7 +12,7 @@ import {
   dirtyFileSessions,
   dirtyFileSessionsOf,
   releaseCleanSessionsOf,
-  saveFileSession,
+  saveFileSessionAfterRunning,
   subscribeFileSessions,
   type FileSession,
 } from './fileSessions';
@@ -114,7 +115,15 @@ export function FileModeQuitGuard() {
     return off;
   }, [finishSignOut]);
 
-  // Main gave up waiting (no answer in time) and kept the app open: take the dialog down, change nothing.
+  // The question is on screen: main stops its "renderer does not answer" timer and waits for the user,
+  // however long they take to decide.
+  const shownRequestId = pending?.requestId ?? null;
+  useEffect(() => {
+    if (shownRequestId !== null) acknowledgeExternalFileQuitCheck(shownRequestId);
+  }, [shownRequestId]);
+
+  // Main gave up waiting (the question was not shown in time) and kept the app open: take the dialog
+  // down, change nothing.
   useEffect(
     () =>
       onExternalFileQuitCancelled((requestId) => {
@@ -159,11 +168,14 @@ export function FileModeQuitGuard() {
     [],
   );
 
-  /** Saves every unsaved file `list` returns; the error text when any stays unsaved, else null. */
+  /**
+   * Saves every unsaved file `list` returns; the error text when any stays unsaved, else null. A save the
+   * page started earlier is waited for, so its real result decides.
+   */
   const saveAll = useCallback(async (list: () => FileSession[]) => {
     let conflict = false;
     for (const s of list()) {
-      if ((await saveFileSession(s.id)) === 'conflict') conflict = true;
+      if ((await saveFileSessionAfterRunning(s.id)) === 'conflict') conflict = true;
     }
     if (list().length === 0) return null;
     return conflict

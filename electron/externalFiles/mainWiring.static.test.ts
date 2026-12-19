@@ -64,6 +64,15 @@ describe('file mode wiring in main.cjs', () => {
   });
 });
 
+describe('file mode quit question channels (preload <-> main)', () => {
+  const preload = readFileSync(join(__dirname, '..', 'preload.cjs'), 'utf8');
+  const controller = readFileSync(join(__dirname, 'index.cjs'), 'utf8');
+  it.each(['externalFile:quit-answer', 'externalFile:quit-shown'])('%s is sent by the preload and handled by main', (channel) => {
+    expect(preload).toContain(`ipcRenderer.send('${channel}'`);
+    expect(controller).toContain(`ipcMain.on('${channel}'`);
+  });
+});
+
 describe('Finder associations (macOS)', () => {
   const expected = [
     { ext: ['md', 'markdown'], name: 'Markdown document', role: 'Editor', rank: 'Alternate' },

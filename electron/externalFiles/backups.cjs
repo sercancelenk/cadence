@@ -7,13 +7,15 @@
  * Layout: <root>/<accountId>/<sha1(realPath)>/<createdAtMs>-<kind>-<random>.<sealed|plain>.bak
  * - sealed: the file's bytes in a binary envelope under the account's data key (persistence/dataEnvelope.cjs),
  *   read back with the current key and then each earlier key (B2: `previousKeys`).
- * - plain: an account with no data key in hand. The bytes are the user's own file as it was on disk; the
- *   file gets 0600 and its folders 0700.
+ * - plain: only for an account that is not encrypted (no `encSalt`, deps.requiresSeal false). The bytes are
+ *   the user's own file as it was on disk; the file gets 0600 and its folders 0700. An encrypted account
+ *   with no key in memory gets no backup at all ('no-key'), so B1 stops the save instead of leaving the
+ *   file's text on disk unsealed.
  * The directory name is a hash, so the folder does not spell the file's path.
  *
- * Retention: per file and per kind (original / recovered), newest 5, none older than 30 days, never the
- * newest one of a kind. Pruning runs only after a backup was written and verified, and only touches names
- * this module writes.
+ * Retention: per file and per kind (original / recovered), newest 5, none older than 30 days. Never pruned:
+ * the newest one of each kind, and the oldest 'original' (the file as it was before Cadence first changed
+ * it). Pruning runs only after a backup was written and verified, and only touches names this module writes.
  */
 
 const crypto = require('crypto');
@@ -44,14 +46,26 @@ function fileKeyFor(realPath) {
  *   rootDir: () => string;
  *   getKey: (accountId: string) => Buffer | null;
  *   getPreviousKeys: (accountId: string) => Buffer[];
+ *   requiresSeal?: (accountId: string) => boolean;
  *   now?: () => number;
  *   randomHex?: () => string;
- * }} deps rootDir: userData/external-file-backups.
+ * }} deps rootDir: userData/external-file-backups. requiresSeal: the account is encrypted, so its backups
+ *   must be sealed; missing or throwing counts as true (fail closed: no plain copy unless the caller says so).
  */
 function createBackupStore(deps) {
   const fs = deps.fs;
   const now = deps.now ?? (() => Date.now());
   const randomHex = deps.randomHex ?? (() => crypto.randomBytes(4).toString('hex'));
+
+  /** @param {string} accountId */
+  function mustSeal(accountId) {
+    if (typeof deps.requiresSeal !== 'function') return true;
+    try {
+      return deps.requiresSeal(accountId) !== false;
+    } catch {
+      return true;
+    }
+  }
 
   /** @param {string} accountId @param {string} realPath */
   function dirFor(accountId, realPath) {
@@ -97,7 +111,8 @@ function createBackupStore(deps) {
   }
 
   /**
-   * Writes one backup and reads it back. Nothing is pruned unless this succeeded.
+   * Writes one backup and reads it back. Nothing is pruned unless this succeeded. An encrypted account with
+   * no key in memory gets 'no-key' and nothing is written.
    * @param {string} accountId
    * @param {string} realPath the file the bytes belong to
    * @param {Buffer} bytes
@@ -110,6 +125,7 @@ function createBackupStore(deps) {
     if (kind !== 'original' && kind !== 'recovered') return { ok: false, error: 'invalid' };
     const key = deps.getKey(accountId);
     const sealed = !!key;
+    if (!sealed && mustSeal(accountId)) return { ok: false, error: 'no-key' };
     const name = `${now()}-${kind}-${randomHex()}.${sealed ? 'sealed' : 'plain'}.bak`;
     if (!BACKUP_NAME_RE.test(name)) return { ok: false, error: 'invalid' };
     const finalPath = path.join(dir, name);
@@ -164,20 +180,23 @@ function createBackupStore(deps) {
    * Per kind ('original' and 'recovered' each have their own BACKUP_KEEP_COUNT slots, so many reloads from
    * disk never push out the backups of the file's own earlier versions, and the other way round): keep the
    * newest BACKUP_KEEP_COUNT and drop anything older than BACKUP_MAX_AGE_MS; the one just written
-   * (`keepName`) and the newest entry of each kind always stay. Errors are swallowed: a backup that stays is
-   * never a loss.
+   * (`keepName`) and the newest entry of each kind always stay. The oldest 'original' stays too, outside the
+   * count and the age limit: it is the file as it was before Cadence first changed it, the one copy no
+   * later save can give back. Errors are swallowed: a backup that stays is never a loss.
    * @param {string} dir @param {string} keepName
    */
   function prune(dir, keepName) {
     const entries = entriesIn(dir);
     const cutoff = now() - BACKUP_MAX_AGE_MS;
+    // entriesIn is newest first, so the last 'original' is the oldest one.
+    const oldestOriginal = entries.filter((e) => e.kind === 'original').pop()?.backupId;
     /** @type {Record<BackupKind, number>} */
     const seen = { original: 0, recovered: 0 };
     let removed = 0;
     for (const entry of entries) {
       const index = seen[entry.kind];
       seen[entry.kind] = index + 1;
-      if (index === 0 || entry.backupId === keepName) continue;
+      if (index === 0 || entry.backupId === keepName || entry.backupId === oldestOriginal) continue;
       if (index < BACKUP_KEEP_COUNT && entry.createdAt >= cutoff) continue;
       try {
         fs.unlinkSync(path.join(dir, entry.backupId));
