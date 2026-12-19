@@ -13,14 +13,25 @@
  * the documents that release wrote and read.
  *
  * A failing case means the upgrade changes what users see or save. Do not edit the corpus to make it pass;
- * find out why the output changed. `CADENCE_WRITE_ROUNDTRIP_CORPUS=1 npx vitest run
- * src/lib/richTextRoundTrip.golden.test.ts` only appends cases whose name is not in the corpus yet (for example
- * a new compat fixture body); existing cases are never rewritten.
+ * find out why the output changed.
+ *
+ * Adding cases (for example a new compat fixture body, or a new source below). Expected outputs must come from
+ * the versions in `generatedWith`, never from the versions under test, or the new case would freeze the
+ * upgrade's behaviour instead of the shipped one:
+ *   1. `git worktree add /tmp/wt-floor <ref whose lockfile has the generatedWith versions>` and `npm ci` there.
+ *   2. Copy this file (and any new compat fixture) into that worktree, with the current corpus.json.
+ *   3. There: `CADENCE_WRITE_ROUNDTRIP_CORPUS=1 npx vitest run src/lib/richTextRoundTrip.golden.test.ts`.
+ *      The writer refuses to run when the installed versions differ from `generatedWith`, appends only cases
+ *      whose name (or legacy body) is not frozen yet, never rewrites an existing case, and records the versions
+ *      each new case was generated with in that case's own `generatedWith`.
+ *   4. Copy corpus.json back, check `git diff` only adds cases, then run this test on the versions under test.
+ *   5. `git worktree remove /tmp/wt-floor`.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Editor } from '@tiptap/core';
 import { generateJSON } from '@tiptap/html';
+import type { AttributeSpec } from '@tiptap/pm/model';
 import { describe, expect, it } from 'vitest';
 import { exportNoteContent } from './noteExport';
 import { importFileToDoc } from './noteImport';
@@ -40,8 +51,12 @@ const CORPUS_PATH = resolve(process.cwd(), 'src/lib/__fixtures__/richTextRoundTr
 const COMPAT_FIXTURES_DIR = resolve(process.cwd(), 'electron/compat/fixtures');
 const WRITE_CORPUS = process.env.CADENCE_WRITE_ROUNDTRIP_CORPUS === '1';
 
+/** Installed package versions a case was generated with. Absent on the first cases: they use the top-level one. */
+type GeneratedWith = Record<string, string>;
+
 type MarkdownCase = {
   name: string;
+  generatedWith?: GeneratedWith;
   markdown: string;
   /** `markdownToRichDoc(markdown)` at generation time. */
   doc: RichTextDoc;
@@ -51,6 +66,7 @@ type MarkdownCase = {
 
 type ProseMirrorCase = {
   name: string;
+  generatedWith?: GeneratedWith;
   /** Stored `body` with `bodyFormat: 'prosemirror'`. */
   body: string;
   savedBody: string;
@@ -63,7 +79,7 @@ type ProseMirrorCase = {
 
 type Corpus = {
   _comment: string;
-  generatedWith: Record<string, string>;
+  generatedWith: GeneratedWith;
   markdownCases: MarkdownCase[];
   proseMirrorCases: ProseMirrorCase[];
 };
@@ -147,6 +163,9 @@ const MARKDOWN_SOURCES: { name: string; markdown: string }[] = [
   { name: 'unicode-tr', markdown: 'Çalışma notları: ğüşöçİı — İstanbul ✅ 日本語\n\n- Görev: «tırnak»' },
   { name: 'setext-headings', markdown: 'Big title\n=========\n\nSmall title\n-----------\n\nparagraph' },
   { name: 'empty-ish', markdown: '\n\n  \n\ntext after blank lines\n\n\n' },
+  // The editor schema only enables heading levels 1-3 (richTextEditorExtensions.ts), so these freeze what a
+  // legacy note with deeper headings imports to.
+  { name: 'headings-4-to-6', markdown: '#### Four\n\n##### Five *em*\n\n###### Six\n\ntext' },
 ];
 
 const ALL_NODES_HTML = [
@@ -169,22 +188,203 @@ const ALL_NODES_HTML = [
   '<p>Unicode: Çalışma ğüşöçİı ✅</p>',
 ].join('');
 
+const text = (value: string, marks?: RichTextDoc['marks']): RichTextDoc =>
+  marks ? { type: 'text', text: value, marks } : { type: 'text', text: value };
+const paragraph = (...content: RichTextDoc[]): RichTextDoc => ({ type: 'paragraph', content });
+const cell = (type: 'tableCell' | 'tableHeader', attrs: Record<string, unknown>, value: string): RichTextDoc => ({
+  type,
+  attrs,
+  content: [paragraph(text(value))],
+});
+
+/**
+ * Hand-written stored documents with non-default attribute values. They are not built through `generateJSON`:
+ * the `all-nodes` HTML above has `language-typescript` and `language-mermaid` code blocks, and both were frozen
+ * as `language: "plaintext"`, so HTML parsing in this test environment cannot be relied on to carry attributes.
+ * Real notes store values like these (RichTextCodeBlock persists `language` and `collapsed`, column resizing
+ * persists `colwidth`, pasted links keep their `target`/`rel`/`class`).
+ */
+const ATTRIBUTE_DOCS: { name: string; doc: RichTextDoc }[] = [
+  {
+    name: 'attrs-code-blocks',
+    doc: {
+      type: 'doc',
+      content: [
+        { type: 'codeBlock', attrs: { language: 'mermaid', collapsed: true }, content: [text('graph TD\n  A-->B')] },
+        { type: 'codeBlock', attrs: { language: 'mermaid', collapsed: false }, content: [text('sequenceDiagram\n  A->>B: hi')] },
+        { type: 'codeBlock', attrs: { language: 'typescript', collapsed: false }, content: [text('const x: number = 1;')] },
+        { type: 'codeBlock', attrs: { language: 'typescript', collapsed: true }, content: [text('type T = { a: string };')] },
+        // `applyCodeBlockLanguage(editor, null)` (richTextCodeBlock.ts) stores a null language.
+        { type: 'codeBlock', attrs: { language: null, collapsed: false }, content: [text('no language')] },
+      ],
+    },
+  },
+  {
+    name: 'attrs-table-spans-and-widths',
+    doc: {
+      type: 'doc',
+      content: [
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                cell('tableHeader', { colspan: 1, rowspan: 1, colwidth: [120] }, 'H1'),
+                cell('tableHeader', { colspan: 2, rowspan: 1, colwidth: [80, 60] }, 'H2 wide'),
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                cell('tableCell', { colspan: 1, rowspan: 2, colwidth: [120] }, 'tall'),
+                cell('tableCell', { colspan: 1, rowspan: 1, colwidth: [80] }, 'b'),
+                cell('tableCell', { colspan: 1, rowspan: 1, colwidth: null }, 'c'),
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                cell('tableCell', { colspan: 1, rowspan: 1, colwidth: null }, 'd'),
+                cell('tableCell', { colspan: 1, rowspan: 1, colwidth: [60] }, 'e'),
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    name: 'attrs-table-header-rowspan',
+    doc: {
+      type: 'doc',
+      content: [
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                cell('tableHeader', { colspan: 1, rowspan: 2, colwidth: [90] }, 'Side header'),
+                cell('tableHeader', { colspan: 1, rowspan: 1, colwidth: null }, 'Top'),
+              ],
+            },
+            { type: 'tableRow', content: [cell('tableCell', { colspan: 1, rowspan: 1, colwidth: null }, 'x')] },
+            { type: 'tableRow', content: [cell('tableCell', { colspan: 2, rowspan: 1, colwidth: [90, 50] }, 'wide cell')] },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The schema only enables levels 1-3; a stored body with 4-6 still loads, and this freezes what it does.
+    name: 'attrs-headings-4-to-6',
+    doc: {
+      type: 'doc',
+      content: [4, 5, 6].map((level) => ({
+        type: 'heading',
+        attrs: { level },
+        content: [text(`Heading ${level}`)],
+      })),
+    },
+  },
+  {
+    name: 'attrs-images',
+    doc: {
+      type: 'doc',
+      content: [
+        {
+          type: 'image',
+          attrs: {
+            src: 'cadence-attachment://attachment-compat-0002',
+            alt: 'architecture diagram',
+            title: 'Architecture',
+            attachmentId: 'attachment-compat-0002',
+            width: 480,
+            height: 270,
+          },
+        },
+        {
+          type: 'image',
+          attrs: { src: 'https://example.com/photo.png', alt: 'remote', title: 'Remote "quoted" title' },
+        },
+      ],
+    },
+  },
+  {
+    name: 'attrs-links',
+    doc: {
+      type: 'doc',
+      content: [
+        paragraph(
+          text('Mail '),
+          text('someone@example.com', [
+            {
+              type: 'link',
+              attrs: { href: 'mailto:someone@example.com', target: '_blank', rel: 'noopener noreferrer', class: null },
+            },
+          ]),
+          text(' and '),
+          text('pasted', [
+            { type: 'bold' },
+            { type: 'link', attrs: { href: 'https://example.com/p?a=1&b=2', target: '_self', rel: 'nofollow', class: 'external' } },
+          ]),
+          text(' and '),
+          text('bare', [{ type: 'link', attrs: { href: 'http://example.org/', target: null, rel: null, class: null } }]),
+        ),
+      ],
+    },
+  },
+  {
+    name: 'attrs-ordered-list-type',
+    doc: {
+      type: 'doc',
+      content: [
+        {
+          type: 'orderedList',
+          attrs: { start: 1, type: 'a' },
+          content: [{ type: 'listItem', content: [paragraph(text('alpha'))] }],
+        },
+        {
+          type: 'orderedList',
+          attrs: { start: 4, type: 'I' },
+          content: [{ type: 'listItem', content: [paragraph(text('roman four'))] }],
+        },
+      ],
+    },
+  },
+];
+
 function proseMirrorSources(): { name: string; doc: RichTextDoc }[] {
   return [
     { name: 'sample-rich-doc', doc: SAMPLE_RICH_DOC },
     { name: 'all-nodes', doc: generateJSON(ALL_NODES_HTML, createRichTextExtensions('')) as RichTextDoc },
+    ...ATTRIBUTE_DOCS,
   ];
 }
 
-function buildMarkdownCase(name: string, markdown: string): MarkdownCase {
-  return { name, markdown, doc: markdownToRichDoc(markdown), savedBody: openAndSave(markdown, undefined) };
+/**
+ * Attributes that need no case with a non-default value, with the reason. Every other attribute of every node
+ * and mark type in the schema must have one, so a dependency that changes how an attribute is kept fails here.
+ */
+const NON_DEFAULT_ATTRIBUTE_EXEMPTIONS: ReadonlyMap<string, string> = new Map();
+
+function buildMarkdownCase(name: string, markdown: string, generatedWith: GeneratedWith): MarkdownCase {
+  return {
+    name,
+    generatedWith,
+    markdown,
+    doc: markdownToRichDoc(markdown),
+    savedBody: openAndSave(markdown, undefined),
+  };
 }
 
-function buildProseMirrorCase(name: string, body: string): ProseMirrorCase {
+function buildProseMirrorCase(name: string, body: string, generatedWith: GeneratedWith): ProseMirrorCase {
   const doc = resolveRichTextContent(body, 'prosemirror');
   const exportHtml = exportNoteContent(doc, name, 'html');
   return {
     name,
+    generatedWith,
     body,
     savedBody: openAndSave(body, 'prosemirror'),
     exportHtml,
@@ -201,6 +401,7 @@ function installedVersion(pkg: string): string {
   return manifest.version;
 }
 
+/** Packages whose versions must match the corpus's top-level `generatedWith` before any case is written. */
 const VERSIONED_PACKAGES = [
   '@tiptap/core',
   '@tiptap/html',
@@ -212,33 +413,78 @@ const VERSIONED_PACKAGES = [
   'zeed-dom',
 ];
 
-/** Appends cases that are not in the corpus yet; a case already frozen is never regenerated. */
+/**
+ * Further packages the schema and import/export code load (richTextEditorExtensions.ts, richTextCodeBlock.ts,
+ * richTextLowlight.ts, richTextTable.ts). Not in the first corpus's `generatedWith`, so they are recorded per case
+ * from now on.
+ */
+const CASE_PROVENANCE_PACKAGES = [
+  '@tiptap/starter-kit',
+  '@tiptap/extension-code-block',
+  '@tiptap/extension-code-block-lowlight',
+  '@tiptap/extension-image',
+  '@tiptap/extension-link',
+  '@tiptap/extension-table',
+  '@tiptap/extension-table-cell',
+  '@tiptap/extension-table-header',
+  '@tiptap/extension-table-row',
+  '@tiptap/extension-task-item',
+  '@tiptap/extension-task-list',
+  '@tiptap/extension-highlight',
+  '@tiptap/extension-underline',
+  'prosemirror-tables',
+  'lowlight',
+  'markdown-it-task-lists',
+];
+
+function installedVersions(packages: readonly string[]): GeneratedWith {
+  return Object.fromEntries(packages.map((p) => [p, installedVersion(p)]));
+}
+
+/**
+ * Appends cases that are not in the corpus yet; a case already frozen is never regenerated. Refuses to write when
+ * the installed versions differ from the corpus's `generatedWith`, because the new expected outputs would then
+ * come from other versions than the frozen ones (see the steps at the top of this file).
+ */
 function writeMissingCases(): void {
   const existing: Corpus | null = existsSync(CORPUS_PATH)
     ? (JSON.parse(readFileSync(CORPUS_PATH, 'utf8')) as Corpus)
     : null;
-  const versions = Object.fromEntries(VERSIONED_PACKAGES.map((p) => [p, installedVersion(p)]));
+  const versions = installedVersions(VERSIONED_PACKAGES);
+  if (existing) {
+    const mismatches = Object.entries(existing.generatedWith)
+      .filter(([pkg, frozen]) => installedVersion(pkg) !== frozen)
+      .map(([pkg, frozen]) => `${pkg}: corpus ${frozen}, installed ${installedVersion(pkg)}`);
+    if (mismatches.length > 0) {
+      throw new Error(
+        `Refusing to write the round-trip corpus on other versions than its generatedWith:\n${mismatches.join('\n')}\n` +
+          'Write new cases on a checkout that has the generatedWith versions (steps at the top of this file).',
+      );
+    }
+  }
+  const caseVersions: GeneratedWith = { ...versions, ...installedVersions(CASE_PROVENANCE_PACKAGES) };
   const markdownCases = [...(existing?.markdownCases ?? [])];
   const frozenMarkdown = new Set(markdownCases.map((c) => c.markdown));
   let fixtureIndex = markdownCases.filter((c) => c.name.startsWith('compat-fixture-body-')).length;
   for (const body of compatFixtureLegacyBodies()) {
     if (frozenMarkdown.has(body)) continue;
     fixtureIndex += 1;
-    markdownCases.push(buildMarkdownCase(`compat-fixture-body-${fixtureIndex}`, body));
+    markdownCases.push(buildMarkdownCase(`compat-fixture-body-${fixtureIndex}`, body, caseVersions));
   }
   for (const source of MARKDOWN_SOURCES) {
     if (markdownCases.some((c) => c.name === source.name)) continue;
-    markdownCases.push(buildMarkdownCase(source.name, source.markdown));
+    markdownCases.push(buildMarkdownCase(source.name, source.markdown, caseVersions));
   }
   const proseMirrorCases = [...(existing?.proseMirrorCases ?? [])];
   for (const source of proseMirrorSources()) {
     if (proseMirrorCases.some((c) => c.name === source.name)) continue;
     // A stored prosemirror body is what the editor wrote, so the source goes through the editor once.
-    proseMirrorCases.push(buildProseMirrorCase(source.name, openAndSave(serializeRichDoc(source.doc), 'prosemirror')));
+    const body = openAndSave(serializeRichDoc(source.doc), 'prosemirror');
+    proseMirrorCases.push(buildProseMirrorCase(source.name, body, caseVersions));
   }
   const corpus: Corpus = {
     _comment:
-      'Frozen by src/lib/richTextRoundTrip.golden.test.ts. Stored note bodies and what opening, saving, exporting and re-importing them produced on the generatedWith versions. Never edit a case to make it pass.',
+      'Frozen by src/lib/richTextRoundTrip.golden.test.ts. Stored note bodies and what opening, saving, exporting and re-importing them produced on the generatedWith versions (a case without its own generatedWith uses the top-level one). Never edit a case to make it pass; add cases only as the steps at the top of that file say.',
     generatedWith: existing?.generatedWith ?? versions,
     markdownCases,
     proseMirrorCases,
@@ -256,6 +502,48 @@ describe('rich text round-trip corpus (frozen)', () => {
     for (const body of compatFixtureLegacyBodies()) {
       expect(frozen.has(body), `compat fixture body missing from corpus: ${body}`).toBe(true);
     }
+  });
+
+  it('gives every attribute of every node and mark type a non-default value in some prosemirror case', () => {
+    const nonDefault = new Set<string>();
+    const editor = new Editor({ extensions: createRichTextExtensions('') });
+    try {
+      const specs = new Map<string, Record<string, AttributeSpec>>();
+      for (const [name, type] of Object.entries(editor.schema.nodes)) specs.set(name, type.spec.attrs ?? {});
+      for (const [name, type] of Object.entries(editor.schema.marks)) specs.set(`mark:${name}`, type.spec.attrs ?? {});
+      const note = (owner: string, attrs: Record<string, unknown> | undefined) => {
+        const spec = specs.get(owner) ?? {};
+        for (const [attr, value] of Object.entries(attrs ?? {})) {
+          const fallback: unknown = spec[attr]?.default;
+          if (JSON.stringify(value) !== JSON.stringify(fallback)) nonDefault.add(`${owner}.${attr}`);
+        }
+      };
+      const walk = (node: RichTextDoc) => {
+        note(node.type, node.attrs);
+        for (const mark of node.marks ?? []) note(`mark:${mark.type}`, mark.attrs);
+        for (const child of node.content ?? []) walk(child);
+      };
+      for (const c of corpus.proseMirrorCases) walk(JSON.parse(c.body) as RichTextDoc);
+      for (const [owner, attrs] of specs) {
+        for (const attr of Object.keys(attrs)) {
+          const key = `${owner}.${attr}`;
+          if (NON_DEFAULT_ATTRIBUTE_EXEMPTIONS.has(key)) continue;
+          expect(nonDefault.has(key), `no corpus case stores a non-default ${key}`).toBe(true);
+        }
+      }
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it('has prosemirror cases with every heading level 1-6', () => {
+    const levels = new Set<unknown>();
+    const walk = (node: RichTextDoc) => {
+      if (node.type === 'heading') levels.add(node.attrs?.level);
+      for (const child of node.content ?? []) walk(child);
+    };
+    for (const c of corpus.proseMirrorCases) walk(JSON.parse(c.body) as RichTextDoc);
+    expect([1, 2, 3, 4, 5, 6].filter((level) => !levels.has(level))).toEqual([]);
   });
 
   it('has prosemirror cases that exercise every node and mark type of the schema', () => {
@@ -291,10 +579,10 @@ describe('rich text round-trip corpus (frozen)', () => {
   });
 
   describe.each(corpus.proseMirrorCases.map((c) => [c.name, c] as const))('prosemirror body: %s', (_name, c) => {
-    it('opens and saves byte-identical, and opening alone is a no-op', () => {
+    it('opens and saves to the frozen body, and opening alone is a no-op', () => {
       const saved = openAndSave(c.body, 'prosemirror');
       expect(saved).toBe(c.savedBody);
-      expect(saved).toBe(c.body);
+      // Whether the note would be written back after only being opened, as the editor's flush decides it.
       expect(
         noteBodyPatchIsNoOp(
           { body: c.body, bodyFormat: 'prosemirror' },

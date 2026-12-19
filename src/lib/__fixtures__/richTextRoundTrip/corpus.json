@@ -1,5 +1,5 @@
 {
-  "_comment": "Frozen by src/lib/richTextRoundTrip.golden.test.ts. Stored note bodies and what opening, saving, exporting and re-importing them produced on the generatedWith versions. Never edit a case to make it pass.",
+  "_comment": "Frozen by src/lib/richTextRoundTrip.golden.test.ts. Stored note bodies and what opening, saving, exporting and re-importing them produced on the generatedWith versions (a case without its own generatedWith uses the top-level one). Never edit a case to make it pass; add cases only as the steps at the top of that file say.",
   "generatedWith": {
     "@tiptap/core": "2.27.2",
     "@tiptap/html": "2.27.2",
@@ -1581,6 +1581,87 @@
         ]
       },
       "savedBody": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"text after blank lines\"}]}]}"
+    },
+    {
+      "name": "headings-4-to-6",
+      "generatedWith": {
+        "@tiptap/core": "2.27.2",
+        "@tiptap/html": "2.27.2",
+        "@tiptap/pm": "2.27.2",
+        "prosemirror-model": "1.25.7",
+        "prosemirror-view": "1.41.8",
+        "markdown-it": "14.2.0",
+        "linkify-it": "5.0.1",
+        "zeed-dom": "0.15.1",
+        "@tiptap/starter-kit": "2.27.2",
+        "@tiptap/extension-code-block": "2.11.5",
+        "@tiptap/extension-code-block-lowlight": "2.11.5",
+        "@tiptap/extension-image": "2.27.2",
+        "@tiptap/extension-link": "2.27.2",
+        "@tiptap/extension-table": "2.27.2",
+        "@tiptap/extension-table-cell": "2.27.2",
+        "@tiptap/extension-table-header": "2.27.2",
+        "@tiptap/extension-table-row": "2.27.2",
+        "@tiptap/extension-task-item": "2.27.2",
+        "@tiptap/extension-task-list": "2.27.2",
+        "@tiptap/extension-highlight": "2.27.2",
+        "@tiptap/extension-underline": "2.27.2",
+        "prosemirror-tables": "1.8.5",
+        "lowlight": "3.3.0",
+        "markdown-it-task-lists": "2.1.1"
+      },
+      "markdown": "#### Four\n\n##### Five *em*\n\n###### Six\n\ntext",
+      "doc": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Four"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Five "
+              },
+              {
+                "type": "text",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ],
+                "text": "em"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Six"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "text"
+              }
+            ]
+          }
+        ]
+      },
+      "savedBody": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Four\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Five \"},{\"type\":\"text\",\"marks\":[{\"type\":\"italic\"}],\"text\":\"em\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Six\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"text\"}]}]}"
     }
   ],
   "proseMirrorCases": [
@@ -2244,6 +2325,858 @@
               {
                 "type": "text",
                 "text": "Unicode: Çalışma ğüşöçİı ✅"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "attrs-code-blocks",
+      "generatedWith": {
+        "@tiptap/core": "2.27.2",
+        "@tiptap/html": "2.27.2",
+        "@tiptap/pm": "2.27.2",
+        "prosemirror-model": "1.25.7",
+        "prosemirror-view": "1.41.8",
+        "markdown-it": "14.2.0",
+        "linkify-it": "5.0.1",
+        "zeed-dom": "0.15.1",
+        "@tiptap/starter-kit": "2.27.2",
+        "@tiptap/extension-code-block": "2.11.5",
+        "@tiptap/extension-code-block-lowlight": "2.11.5",
+        "@tiptap/extension-image": "2.27.2",
+        "@tiptap/extension-link": "2.27.2",
+        "@tiptap/extension-table": "2.27.2",
+        "@tiptap/extension-table-cell": "2.27.2",
+        "@tiptap/extension-table-header": "2.27.2",
+        "@tiptap/extension-table-row": "2.27.2",
+        "@tiptap/extension-task-item": "2.27.2",
+        "@tiptap/extension-task-list": "2.27.2",
+        "@tiptap/extension-highlight": "2.27.2",
+        "@tiptap/extension-underline": "2.27.2",
+        "prosemirror-tables": "1.8.5",
+        "lowlight": "3.3.0",
+        "markdown-it-task-lists": "2.1.1"
+      },
+      "body": "{\"type\":\"doc\",\"content\":[{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"mermaid\",\"collapsed\":true},\"content\":[{\"type\":\"text\",\"text\":\"graph TD\\n  A-->B\"}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"mermaid\",\"collapsed\":false},\"content\":[{\"type\":\"text\",\"text\":\"sequenceDiagram\\n  A->>B: hi\"}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"typescript\",\"collapsed\":false},\"content\":[{\"type\":\"text\",\"text\":\"const x: number = 1;\"}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"typescript\",\"collapsed\":true},\"content\":[{\"type\":\"text\",\"text\":\"type T = { a: string };\"}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":null,\"collapsed\":false},\"content\":[{\"type\":\"text\",\"text\":\"no language\"}]}]}",
+      "savedBody": "{\"type\":\"doc\",\"content\":[{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"mermaid\",\"collapsed\":true},\"content\":[{\"type\":\"text\",\"text\":\"graph TD\\n  A-->B\"}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"mermaid\",\"collapsed\":false},\"content\":[{\"type\":\"text\",\"text\":\"sequenceDiagram\\n  A->>B: hi\"}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"typescript\",\"collapsed\":false},\"content\":[{\"type\":\"text\",\"text\":\"const x: number = 1;\"}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"typescript\",\"collapsed\":true},\"content\":[{\"type\":\"text\",\"text\":\"type T = { a: string };\"}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":null,\"collapsed\":false},\"content\":[{\"type\":\"text\",\"text\":\"no language\"}]}]}",
+      "exportHtml": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n<title>attrs-code-blocks</title></head>\n<body><h1>attrs-code-blocks</h1>\n<pre class=\"rich-editor-codeblock__native\" data-collapsed=\"true\"><code class=\"language-mermaid\">graph TD\n  A--&gt;B</code></pre><pre class=\"rich-editor-codeblock__native\"><code class=\"language-mermaid\">sequenceDiagram\n  A-&gt;&gt;B: hi</code></pre><pre class=\"rich-editor-codeblock__native\"><code class=\"language-typescript\">const x: number = 1;</code></pre><pre class=\"rich-editor-codeblock__native\" data-collapsed=\"true\"><code class=\"language-typescript\">type T = { a: string };</code></pre><pre class=\"rich-editor-codeblock__native\"><code>no language</code></pre>\n</body></html>\n",
+      "exportMarkdown": "# attrs-code-blocks\n\n```mermaid\ngraph TD\n  A-->B\n```\n\n```mermaid\nsequenceDiagram\n  A->>B: hi\n```\n\n```typescript\nconst x: number = 1;\n```\n\n```typescript\ntype T = { a: string };\n```\n\n```\nno language\n```\n",
+      "exportText": "attrs-code-blocks\n\ngraph TD\n  A-->B\nsequenceDiagram\n  A->>B: hi\nconst x: number = 1;\ntype T = { a: string };\nno language\n",
+      "reimportedDoc": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "attrs-code-blocks"
+              }
+            ]
+          },
+          {
+            "type": "codeBlock",
+            "attrs": {
+              "language": "plaintext",
+              "collapsed": true
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "graph TD\n  A-->B"
+              }
+            ]
+          },
+          {
+            "type": "codeBlock",
+            "attrs": {
+              "language": "plaintext",
+              "collapsed": false
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "sequenceDiagram\n  A->>B: hi"
+              }
+            ]
+          },
+          {
+            "type": "codeBlock",
+            "attrs": {
+              "language": "plaintext",
+              "collapsed": false
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "const x: number = 1;"
+              }
+            ]
+          },
+          {
+            "type": "codeBlock",
+            "attrs": {
+              "language": "plaintext",
+              "collapsed": true
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "type T = { a: string };"
+              }
+            ]
+          },
+          {
+            "type": "codeBlock",
+            "attrs": {
+              "language": "plaintext",
+              "collapsed": false
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "no language"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "attrs-table-spans-and-widths",
+      "generatedWith": {
+        "@tiptap/core": "2.27.2",
+        "@tiptap/html": "2.27.2",
+        "@tiptap/pm": "2.27.2",
+        "prosemirror-model": "1.25.7",
+        "prosemirror-view": "1.41.8",
+        "markdown-it": "14.2.0",
+        "linkify-it": "5.0.1",
+        "zeed-dom": "0.15.1",
+        "@tiptap/starter-kit": "2.27.2",
+        "@tiptap/extension-code-block": "2.11.5",
+        "@tiptap/extension-code-block-lowlight": "2.11.5",
+        "@tiptap/extension-image": "2.27.2",
+        "@tiptap/extension-link": "2.27.2",
+        "@tiptap/extension-table": "2.27.2",
+        "@tiptap/extension-table-cell": "2.27.2",
+        "@tiptap/extension-table-header": "2.27.2",
+        "@tiptap/extension-table-row": "2.27.2",
+        "@tiptap/extension-task-item": "2.27.2",
+        "@tiptap/extension-task-list": "2.27.2",
+        "@tiptap/extension-highlight": "2.27.2",
+        "@tiptap/extension-underline": "2.27.2",
+        "prosemirror-tables": "1.8.5",
+        "lowlight": "3.3.0",
+        "markdown-it-task-lists": "2.1.1"
+      },
+      "body": "{\"type\":\"doc\",\"content\":[{\"type\":\"table\",\"content\":[{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableHeader\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":[120]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"H1\"}]}]},{\"type\":\"tableHeader\",\"attrs\":{\"colspan\":2,\"rowspan\":1,\"colwidth\":[80,60]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"H2 wide\"}]}]}]},{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":2,\"colwidth\":[120]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"tall\"}]}]},{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":[80]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"b\"}]}]},{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":null},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"c\"}]}]}]},{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":null},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"d\"}]}]},{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":[60]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"e\"}]}]}]}]}]}",
+      "savedBody": "{\"type\":\"doc\",\"content\":[{\"type\":\"table\",\"content\":[{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableHeader\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":[120]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"H1\"}]}]},{\"type\":\"tableHeader\",\"attrs\":{\"colspan\":2,\"rowspan\":1,\"colwidth\":[80,60]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"H2 wide\"}]}]}]},{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":2,\"colwidth\":[120]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"tall\"}]}]},{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":[80]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"b\"}]}]},{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":null},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"c\"}]}]}]},{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":null},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"d\"}]}]},{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":[60]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"e\"}]}]}]}]}]}",
+      "exportHtml": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n<title>attrs-table-spans-and-widths</title></head>\n<body><h1>attrs-table-spans-and-widths</h1>\n<table class=\"rich-editor-table\"><colgroup><col><col><col></colgroup><tbody><tr><th colspan=\"1\" rowspan=\"1\" colwidth=\"120\"><p>H1</p></th><th colspan=\"2\" rowspan=\"1\" colwidth=\"80,60\"><p>H2 wide</p></th></tr><tr><td colspan=\"1\" rowspan=\"2\" colwidth=\"120\"><p>tall</p></td><td colspan=\"1\" rowspan=\"1\" colwidth=\"80\"><p>b</p></td><td colspan=\"1\" rowspan=\"1\"><p>c</p></td></tr><tr><td colspan=\"1\" rowspan=\"1\"><p>d</p></td><td colspan=\"1\" rowspan=\"1\" colwidth=\"60\"><p>e</p></td></tr></tbody></table>\n</body></html>\n",
+      "exportMarkdown": "# attrs-table-spans-and-widths\n\n| H1 | H2 wide |  |\n| --- | --- | --- |\n| tall | b | c |\n| d | e |  |\n",
+      "exportText": "attrs-table-spans-and-widths\n\nH1\tH2 wide\ntall\tb\tc\nd\te\n",
+      "reimportedDoc": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "attrs-table-spans-and-widths"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "attrs": {
+                      "colspan": 1,
+                      "rowspan": 1,
+                      "colwidth": [
+                        120
+                      ]
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "H1"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "attrs": {
+                      "colspan": 2,
+                      "rowspan": 1,
+                      "colwidth": [
+                        80,
+                        60
+                      ]
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "H2 wide"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "colspan": 1,
+                      "rowspan": 2,
+                      "colwidth": [
+                        120
+                      ]
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "tall"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "colspan": 1,
+                      "rowspan": 1,
+                      "colwidth": [
+                        80
+                      ]
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "b"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "colspan": 1,
+                      "rowspan": 1,
+                      "colwidth": null
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "c"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "colspan": 1,
+                      "rowspan": 1,
+                      "colwidth": null
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "d"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "colspan": 1,
+                      "rowspan": 1,
+                      "colwidth": [
+                        60
+                      ]
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "e"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "attrs-table-header-rowspan",
+      "generatedWith": {
+        "@tiptap/core": "2.27.2",
+        "@tiptap/html": "2.27.2",
+        "@tiptap/pm": "2.27.2",
+        "prosemirror-model": "1.25.7",
+        "prosemirror-view": "1.41.8",
+        "markdown-it": "14.2.0",
+        "linkify-it": "5.0.1",
+        "zeed-dom": "0.15.1",
+        "@tiptap/starter-kit": "2.27.2",
+        "@tiptap/extension-code-block": "2.11.5",
+        "@tiptap/extension-code-block-lowlight": "2.11.5",
+        "@tiptap/extension-image": "2.27.2",
+        "@tiptap/extension-link": "2.27.2",
+        "@tiptap/extension-table": "2.27.2",
+        "@tiptap/extension-table-cell": "2.27.2",
+        "@tiptap/extension-table-header": "2.27.2",
+        "@tiptap/extension-table-row": "2.27.2",
+        "@tiptap/extension-task-item": "2.27.2",
+        "@tiptap/extension-task-list": "2.27.2",
+        "@tiptap/extension-highlight": "2.27.2",
+        "@tiptap/extension-underline": "2.27.2",
+        "prosemirror-tables": "1.8.5",
+        "lowlight": "3.3.0",
+        "markdown-it-task-lists": "2.1.1"
+      },
+      "body": "{\"type\":\"doc\",\"content\":[{\"type\":\"table\",\"content\":[{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableHeader\",\"attrs\":{\"colspan\":1,\"rowspan\":2,\"colwidth\":[90]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Side header\"}]}]},{\"type\":\"tableHeader\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":null},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Top\"}]}]}]},{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":null},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\"}]}]}]},{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableCell\",\"attrs\":{\"colspan\":2,\"rowspan\":1,\"colwidth\":[90,50]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"wide cell\"}]}]}]}]}]}",
+      "savedBody": "{\"type\":\"doc\",\"content\":[{\"type\":\"table\",\"content\":[{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableHeader\",\"attrs\":{\"colspan\":1,\"rowspan\":2,\"colwidth\":[90]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Side header\"}]}]},{\"type\":\"tableHeader\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":null},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Top\"}]}]}]},{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableCell\",\"attrs\":{\"colspan\":1,\"rowspan\":1,\"colwidth\":null},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\"}]}]}]},{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableCell\",\"attrs\":{\"colspan\":2,\"rowspan\":1,\"colwidth\":[90,50]},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"wide cell\"}]}]}]}]}]}",
+      "exportHtml": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n<title>attrs-table-header-rowspan</title></head>\n<body><h1>attrs-table-header-rowspan</h1>\n<table class=\"rich-editor-table\"><colgroup><col><col></colgroup><tbody><tr><th colspan=\"1\" rowspan=\"2\" colwidth=\"90\"><p>Side header</p></th><th colspan=\"1\" rowspan=\"1\"><p>Top</p></th></tr><tr><td colspan=\"1\" rowspan=\"1\"><p>x</p></td></tr><tr><td colspan=\"2\" rowspan=\"1\" colwidth=\"90,50\"><p>wide cell</p></td></tr></tbody></table>\n</body></html>\n",
+      "exportMarkdown": "# attrs-table-header-rowspan\n\n| Side header | Top |\n| --- | --- |\n| x |  |\n| wide cell |  |\n",
+      "exportText": "attrs-table-header-rowspan\n\nSide header\tTop\nx\nwide cell\n",
+      "reimportedDoc": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "attrs-table-header-rowspan"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "attrs": {
+                      "colspan": 1,
+                      "rowspan": 2,
+                      "colwidth": [
+                        90
+                      ]
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "Side header"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "attrs": {
+                      "colspan": 1,
+                      "rowspan": 1,
+                      "colwidth": null
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "Top"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "colspan": 1,
+                      "rowspan": 1,
+                      "colwidth": null
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "x"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "colspan": 2,
+                      "rowspan": 1,
+                      "colwidth": [
+                        90,
+                        50
+                      ]
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "wide cell"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "attrs-headings-4-to-6",
+      "generatedWith": {
+        "@tiptap/core": "2.27.2",
+        "@tiptap/html": "2.27.2",
+        "@tiptap/pm": "2.27.2",
+        "prosemirror-model": "1.25.7",
+        "prosemirror-view": "1.41.8",
+        "markdown-it": "14.2.0",
+        "linkify-it": "5.0.1",
+        "zeed-dom": "0.15.1",
+        "@tiptap/starter-kit": "2.27.2",
+        "@tiptap/extension-code-block": "2.11.5",
+        "@tiptap/extension-code-block-lowlight": "2.11.5",
+        "@tiptap/extension-image": "2.27.2",
+        "@tiptap/extension-link": "2.27.2",
+        "@tiptap/extension-table": "2.27.2",
+        "@tiptap/extension-table-cell": "2.27.2",
+        "@tiptap/extension-table-header": "2.27.2",
+        "@tiptap/extension-table-row": "2.27.2",
+        "@tiptap/extension-task-item": "2.27.2",
+        "@tiptap/extension-task-list": "2.27.2",
+        "@tiptap/extension-highlight": "2.27.2",
+        "@tiptap/extension-underline": "2.27.2",
+        "prosemirror-tables": "1.8.5",
+        "lowlight": "3.3.0",
+        "markdown-it-task-lists": "2.1.1"
+      },
+      "body": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":4},\"content\":[{\"type\":\"text\",\"text\":\"Heading 4\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":5},\"content\":[{\"type\":\"text\",\"text\":\"Heading 5\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":6},\"content\":[{\"type\":\"text\",\"text\":\"Heading 6\"}]}]}",
+      "savedBody": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":4},\"content\":[{\"type\":\"text\",\"text\":\"Heading 4\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":5},\"content\":[{\"type\":\"text\",\"text\":\"Heading 5\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":6},\"content\":[{\"type\":\"text\",\"text\":\"Heading 6\"}]}]}",
+      "exportHtml": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n<title>attrs-headings-4-to-6</title></head>\n<body><h1>attrs-headings-4-to-6</h1>\n<h1>Heading 4</h1><h1>Heading 5</h1><h1>Heading 6</h1>\n</body></html>\n",
+      "exportMarkdown": "# attrs-headings-4-to-6\n\n#### Heading 4\n\n##### Heading 5\n\n###### Heading 6\n",
+      "exportText": "attrs-headings-4-to-6\n\nHeading 4\nHeading 5\nHeading 6\n",
+      "reimportedDoc": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "attrs-headings-4-to-6"
+              }
+            ]
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Heading 4"
+              }
+            ]
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Heading 5"
+              }
+            ]
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Heading 6"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "attrs-images",
+      "generatedWith": {
+        "@tiptap/core": "2.27.2",
+        "@tiptap/html": "2.27.2",
+        "@tiptap/pm": "2.27.2",
+        "prosemirror-model": "1.25.7",
+        "prosemirror-view": "1.41.8",
+        "markdown-it": "14.2.0",
+        "linkify-it": "5.0.1",
+        "zeed-dom": "0.15.1",
+        "@tiptap/starter-kit": "2.27.2",
+        "@tiptap/extension-code-block": "2.11.5",
+        "@tiptap/extension-code-block-lowlight": "2.11.5",
+        "@tiptap/extension-image": "2.27.2",
+        "@tiptap/extension-link": "2.27.2",
+        "@tiptap/extension-table": "2.27.2",
+        "@tiptap/extension-table-cell": "2.27.2",
+        "@tiptap/extension-table-header": "2.27.2",
+        "@tiptap/extension-table-row": "2.27.2",
+        "@tiptap/extension-task-item": "2.27.2",
+        "@tiptap/extension-task-list": "2.27.2",
+        "@tiptap/extension-highlight": "2.27.2",
+        "@tiptap/extension-underline": "2.27.2",
+        "prosemirror-tables": "1.8.5",
+        "lowlight": "3.3.0",
+        "markdown-it-task-lists": "2.1.1"
+      },
+      "body": "{\"type\":\"doc\",\"content\":[{\"type\":\"image\",\"attrs\":{\"src\":\"cadence-attachment://attachment-compat-0002\",\"alt\":\"architecture diagram\",\"title\":\"Architecture\",\"attachmentId\":\"attachment-compat-0002\",\"width\":480,\"height\":270}},{\"type\":\"image\",\"attrs\":{\"src\":\"https://example.com/photo.png\",\"alt\":\"remote\",\"title\":\"Remote \\\"quoted\\\" title\",\"attachmentId\":null,\"width\":null,\"height\":null}}]}",
+      "savedBody": "{\"type\":\"doc\",\"content\":[{\"type\":\"image\",\"attrs\":{\"src\":\"cadence-attachment://attachment-compat-0002\",\"alt\":\"architecture diagram\",\"title\":\"Architecture\",\"attachmentId\":\"attachment-compat-0002\",\"width\":480,\"height\":270}},{\"type\":\"image\",\"attrs\":{\"src\":\"https://example.com/photo.png\",\"alt\":\"remote\",\"title\":\"Remote \\\"quoted\\\" title\",\"attachmentId\":null,\"width\":null,\"height\":null}}]}",
+      "exportHtml": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n<title>attrs-images</title></head>\n<body><h1>attrs-images</h1>\n<p>[image: architecture diagram]</p><p>[image: remote]</p>\n</body></html>\n",
+      "exportMarkdown": "# attrs-images\n\n[image: architecture diagram]\n\n[image: remote]\n",
+      "exportText": "attrs-images\n\n[image: architecture diagram]\n[image: remote]\n",
+      "reimportedDoc": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "attrs-images"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "[image: architecture diagram]"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "[image: remote]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "attrs-links",
+      "generatedWith": {
+        "@tiptap/core": "2.27.2",
+        "@tiptap/html": "2.27.2",
+        "@tiptap/pm": "2.27.2",
+        "prosemirror-model": "1.25.7",
+        "prosemirror-view": "1.41.8",
+        "markdown-it": "14.2.0",
+        "linkify-it": "5.0.1",
+        "zeed-dom": "0.15.1",
+        "@tiptap/starter-kit": "2.27.2",
+        "@tiptap/extension-code-block": "2.11.5",
+        "@tiptap/extension-code-block-lowlight": "2.11.5",
+        "@tiptap/extension-image": "2.27.2",
+        "@tiptap/extension-link": "2.27.2",
+        "@tiptap/extension-table": "2.27.2",
+        "@tiptap/extension-table-cell": "2.27.2",
+        "@tiptap/extension-table-header": "2.27.2",
+        "@tiptap/extension-table-row": "2.27.2",
+        "@tiptap/extension-task-item": "2.27.2",
+        "@tiptap/extension-task-list": "2.27.2",
+        "@tiptap/extension-highlight": "2.27.2",
+        "@tiptap/extension-underline": "2.27.2",
+        "prosemirror-tables": "1.8.5",
+        "lowlight": "3.3.0",
+        "markdown-it-task-lists": "2.1.1"
+      },
+      "body": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Mail \"},{\"type\":\"text\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"mailto:someone@example.com\",\"target\":\"_blank\",\"rel\":\"noopener noreferrer\",\"class\":null}}],\"text\":\"someone@example.com\"},{\"type\":\"text\",\"text\":\" and \"},{\"type\":\"text\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/p?a=1&b=2\",\"target\":\"_self\",\"rel\":\"nofollow\",\"class\":\"external\"}},{\"type\":\"bold\"}],\"text\":\"pasted\"},{\"type\":\"text\",\"text\":\" and \"},{\"type\":\"text\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"http://example.org/\",\"target\":null,\"rel\":null,\"class\":null}}],\"text\":\"bare\"}]}]}",
+      "savedBody": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Mail \"},{\"type\":\"text\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"mailto:someone@example.com\",\"target\":\"_blank\",\"rel\":\"noopener noreferrer\",\"class\":null}}],\"text\":\"someone@example.com\"},{\"type\":\"text\",\"text\":\" and \"},{\"type\":\"text\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/p?a=1&b=2\",\"target\":\"_self\",\"rel\":\"nofollow\",\"class\":\"external\"}},{\"type\":\"bold\"}],\"text\":\"pasted\"},{\"type\":\"text\",\"text\":\" and \"},{\"type\":\"text\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"http://example.org/\",\"target\":null,\"rel\":null,\"class\":null}}],\"text\":\"bare\"}]}]}",
+      "exportHtml": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n<title>attrs-links</title></head>\n<body><h1>attrs-links</h1>\n<p>Mail <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"mailto:someone@example.com\">someone@example.com</a> and <a target=\"_self\" rel=\"nofollow\" class=\"external\" href=\"https://example.com/p?a=1&amp;b=2\"><strong>pasted</strong></a> and <a href=\"http://example.org/\">bare</a></p>\n</body></html>\n",
+      "exportMarkdown": "# attrs-links\n\nMail [someone@example.com](mailto:someone@example.com) and [**pasted**](https://example.com/p?a=1&b=2) and [bare](http://example.org/)\n",
+      "exportText": "attrs-links\n\nMail someone@example.com and pasted and bare\n",
+      "reimportedDoc": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "attrs-links"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Mail "
+              },
+              {
+                "type": "text",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "mailto:someone@example.com",
+                      "target": "_blank",
+                      "rel": "noopener noreferrer",
+                      "class": null
+                    }
+                  }
+                ],
+                "text": "someone@example.com"
+              },
+              {
+                "type": "text",
+                "text": " and "
+              },
+              {
+                "type": "text",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "https://example.com/p?a=1&b=2",
+                      "target": "_self",
+                      "rel": "nofollow",
+                      "class": "external"
+                    }
+                  },
+                  {
+                    "type": "bold"
+                  }
+                ],
+                "text": "pasted"
+              },
+              {
+                "type": "text",
+                "text": " and "
+              },
+              {
+                "type": "text",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "http://example.org/",
+                      "target": "_blank",
+                      "rel": "noopener noreferrer",
+                      "class": null
+                    }
+                  }
+                ],
+                "text": "bare"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "attrs-ordered-list-type",
+      "generatedWith": {
+        "@tiptap/core": "2.27.2",
+        "@tiptap/html": "2.27.2",
+        "@tiptap/pm": "2.27.2",
+        "prosemirror-model": "1.25.7",
+        "prosemirror-view": "1.41.8",
+        "markdown-it": "14.2.0",
+        "linkify-it": "5.0.1",
+        "zeed-dom": "0.15.1",
+        "@tiptap/starter-kit": "2.27.2",
+        "@tiptap/extension-code-block": "2.11.5",
+        "@tiptap/extension-code-block-lowlight": "2.11.5",
+        "@tiptap/extension-image": "2.27.2",
+        "@tiptap/extension-link": "2.27.2",
+        "@tiptap/extension-table": "2.27.2",
+        "@tiptap/extension-table-cell": "2.27.2",
+        "@tiptap/extension-table-header": "2.27.2",
+        "@tiptap/extension-table-row": "2.27.2",
+        "@tiptap/extension-task-item": "2.27.2",
+        "@tiptap/extension-task-list": "2.27.2",
+        "@tiptap/extension-highlight": "2.27.2",
+        "@tiptap/extension-underline": "2.27.2",
+        "prosemirror-tables": "1.8.5",
+        "lowlight": "3.3.0",
+        "markdown-it-task-lists": "2.1.1"
+      },
+      "body": "{\"type\":\"doc\",\"content\":[{\"type\":\"orderedList\",\"attrs\":{\"start\":1,\"type\":\"a\"},\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"alpha\"}]}]}]},{\"type\":\"orderedList\",\"attrs\":{\"start\":4,\"type\":\"I\"},\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"roman four\"}]}]}]}]}",
+      "savedBody": "{\"type\":\"doc\",\"content\":[{\"type\":\"orderedList\",\"attrs\":{\"start\":1,\"type\":\"a\"},\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"alpha\"}]}]}]},{\"type\":\"orderedList\",\"attrs\":{\"start\":4,\"type\":\"I\"},\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"roman four\"}]}]}]}]}",
+      "exportHtml": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n<title>attrs-ordered-list-type</title></head>\n<body><h1>attrs-ordered-list-type</h1>\n<ol type=\"a\"><li><p>alpha</p></li></ol><ol start=\"4\" type=\"I\"><li><p>roman four</p></li></ol>\n</body></html>\n",
+      "exportMarkdown": "# attrs-ordered-list-type\n\n1. alpha\n\n1. roman four\n",
+      "exportText": "attrs-ordered-list-type\n\n1. alpha\n1. roman four\n",
+      "reimportedDoc": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "attrs-ordered-list-type"
+              }
+            ]
+          },
+          {
+            "type": "orderedList",
+            "attrs": {
+              "start": 1,
+              "type": "a"
+            },
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "alpha"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "orderedList",
+            "attrs": {
+              "start": 4,
+              "type": "I"
+            },
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "roman four"
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           }
