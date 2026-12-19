@@ -142,11 +142,38 @@ export function compactPlanningBoxes(boxes: PlanningBoxes, first?: PlanningQuadr
 
 /**
  * Puts `box` at `rect` (clamped to the grid and the minimum size) and lets the other boxes
- * make room: the ones it lands on move down, then everything is compacted.
+ * make room, then compacts the board. The placed box wins: every box it lands on leaves,
+ * whether that box starts above or below it (react-grid-layout's collision handling).
+ *
+ * - A box it lands on goes just above it when it fits there whole (row 0 or lower, over no
+ *   other box). This is what lets a box be dragged down past the one below it: that box
+ *   moves up into the room the dragged box left.
+ * - Otherwise it is pushed down below the placed box, and any box that then overlaps a box
+ *   already settled is pushed below that one, top to bottom, so nothing ends up overlapping.
+ *
+ * Plain compaction (sorting by row) would instead keep a box that starts higher where it is
+ * and send the placed box under it, even when it was dropped over most of that box.
  */
 export function placePlanningBox(layout: PlanningBoardLayout, box: PlanningQuadrant, rect: PlanningBoxRect): PlanningBoardLayout {
   const boxes = copyBoxes(layout.boxes);
-  boxes[box] = clampPlanningRect(rect);
+  const placed = clampPlanningRect(rect);
+  boxes[box] = placed;
+  const others = PLANNING_BOXES.filter((q) => q !== box).sort(
+    (a, b) => boxes[a].y - boxes[b].y || boxes[a].x - boxes[b].x || PLANNING_BOXES.indexOf(a) - PLANNING_BOXES.indexOf(b),
+  );
+  const settled: PlanningBoxRect[] = [placed];
+  for (const q of others) {
+    const r = { ...boxes[q] };
+    if (overlaps(r, placed)) {
+      const above = { ...r, y: placed.y - r.h };
+      if (above.y >= 0 && !PLANNING_BOXES.some((o) => o !== q && overlaps(boxes[o], above))) r.y = above.y;
+    }
+    for (let hit = settled.find((p) => overlaps(p, r)); hit; hit = settled.find((p) => overlaps(p, r))) {
+      r.y = hit.y + hit.h;
+    }
+    boxes[q] = r;
+    settled.push(r);
+  }
   return { v: PLANNING_BOARD_LAYOUT_VERSION, boxes: compactPlanningBoxes(boxes, box) };
 }
 
@@ -201,7 +228,8 @@ export type PlanningStepKey = 'left' | 'right' | 'up' | 'down';
  * - Move left/right: one column.
  * - Move up/down: the next row that changes the board (a box that only floats back to where
  *   it was would make the key look dead).
- * - Resize (`resize`): one column wider or narrower, one row taller or shorter.
+ * - Resize (`resize`): one column wider or narrower, one row taller or shorter (no height
+ *   steps for a box in `folded`: it is drawn header-high).
  *
  * Null when the box cannot go that way (edge of the grid, minimum or maximum size).
  */
@@ -212,8 +240,12 @@ export function planningKeyboardStep(
   target: PlanningBoxRect,
   key: PlanningStepKey,
   resize: boolean,
+  folded: readonly PlanningQuadrant[] = [],
 ): { target: PlanningBoxRect; layout: PlanningBoardLayout } | null {
+  const isFolded = folded.includes(box);
   if (resize) {
+    // A folded box is drawn header-high whatever its height: a height step would show nothing.
+    if (isFolded && (key === 'up' || key === 'down')) return null;
     const w = key === 'right' ? target.w + 1 : key === 'left' ? target.w - 1 : target.w;
     const h = key === 'down' ? target.h + 1 : key === 'up' ? target.h - 1 : target.h;
     const next = {
@@ -232,10 +264,12 @@ export function planningKeyboardStep(
   }
   const step = key === 'down' ? 1 : -1;
   const limit = planningBoardBottom(current.boxes) + 1;
+  // Compared as drawn: with a folded box, a change of the stored layout may show nothing.
+  const drawn = planningViewBoxes(current.boxes, folded);
   for (let y = target.y + step; y >= 0 && y <= limit; y += step) {
     const next = { ...target, y };
     const layout = placePlanningBox(start, box, next);
-    if (!samePlanningBoxes(layout.boxes, current.boxes)) return { target: next, layout };
+    if (!samePlanningBoxes(planningViewBoxes(layout.boxes, folded), drawn)) return { target: next, layout };
   }
   return null;
 }

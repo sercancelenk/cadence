@@ -526,6 +526,46 @@ describe('PlanningMatrixBoard: moving boxes by their header', () => {
     expect(storedBoxes('u1')).toBeNull();
   });
 
+  it('dropped over the lower part of a box that starts higher, it takes that place and the box goes down', () => {
+    mount([item('a')], {}, 'u1');
+    // 8 columns right, 4 rows down: over Unsorted (rows 1-18 of columns 9-12).
+    dragBy(header('do'), { x: 40, y: 20 }, { x: 800, y: 160 });
+    expect(storedBoxes('u1')?.do).toEqual({ x: 8, y: 0, w: 4, h: 9 });
+    expect(storedBoxes('u1')?.unsorted).toEqual({ x: 8, y: 9, w: 4, h: 18 });
+    expect(placement('do')).toEqual(['9 / span 4', '1 / span 9']);
+    expect(placement('unsorted')).toEqual(['9 / span 4', '10 / span 18']);
+  });
+
+  it('a card drag with Eliminate folded moves no box, and the folded Eliminate takes the card', () => {
+    // Delegate sits under Eliminate: unfolding Eliminate would push it down mid-drag.
+    const boxes: PlanningBoxes = {
+      do: { x: 0, y: 0, w: 4, h: 9 },
+      schedule: { x: 4, y: 0, w: 4, h: 9 },
+      eliminate: { x: 0, y: 9, w: 4, h: 9 },
+      delegate: { x: 0, y: 18, w: 4, h: 9 },
+      unsorted: { x: 8, y: 0, w: 4, h: 18 },
+    };
+    localStorage.setItem(planningBoardLayoutKey('u1'), JSON.stringify({ v: 2, boxes }));
+    localStorage.setItem('cadence.planning.eliminateCollapsed', '1');
+    const { onPlace } = mount([item('a')], {}, 'u1');
+    const all = (['do', 'schedule', 'delegate', 'eliminate', 'unsorted'] as const).map(placement);
+    expect(placement('delegate')).toEqual(['1 / span 4', '12 / span 9']);
+
+    const source = screen.getByRole('button', { name: 'Drag "a" to reorder or move' });
+    const from = centre(layoutOf(source));
+    const to = centre(SECTIONS.eliminate);
+    pointer('pointerdown', source, from.x, from.y);
+    pointer('pointermove', document, from.x + 8, from.y + 8);
+    for (let i = 1; i <= 8; i++) pointer('pointermove', document, from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8);
+    expect(dragOverlay()).not.toBeNull();
+    expect((['do', 'schedule', 'delegate', 'eliminate', 'unsorted'] as const).map(placement)).toEqual(all);
+    pointer('pointerup', document, to.x, to.y);
+
+    expect(onPlace).toHaveBeenCalledWith(idOf('a'), 'eliminate', 0);
+    expect((['do', 'schedule', 'delegate', 'eliminate', 'unsorted'] as const).map(placement)).toEqual(all);
+    expect(screen.getByRole('button', { name: 'Expand Eliminate' })).toBeTruthy();
+  });
+
   it('a drop back on its own cell stores nothing and says so', () => {
     mount([item('a')], {}, 'u1');
     dragBy(header('do'), { x: 40, y: 20 }, { x: 30, y: 10 });

@@ -218,8 +218,9 @@ export function PlanningMatrixBoard({
       return next;
     });
   }, []);
-  // A folded Eliminate opens while a card is dragged, so it can take the card.
-  const eliminateFolded = eliminateCollapsed && activeId === null;
+  // A folded Eliminate stays folded while a card is dragged: its header takes the card, and
+  // unfolding it would re-flow the board and move the boxes under it mid-drag.
+  const eliminateFolded = eliminateCollapsed;
 
   // ---- Box layout (places and sizes; a device-only UI preference) -----------
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -254,11 +255,19 @@ export function PlanningMatrixBoard({
 
   // Stacked boxes cannot be moved or resized: a narrow window ends whatever was going on.
   useEffect(() => {
-    if (narrow && boxOpRef.current) {
+    const op = boxOpRef.current;
+    if (narrow && op) {
       boxOpRef.current = null;
       setBoxOpState(null);
+      setLayoutNote(`Cancelled. ${boxTitle(op.box)} box stays where it was: the window is too narrow to arrange boxes.`);
     }
-  }, [narrow]);
+  }, [narrow, boxTitle]);
+
+  /** A box as the keyboard notes say it: where it is drawn (a folded box is header-high). */
+  const describeBox = (boxes: PlanningBoxes, box: PlanningQuadrant) => {
+    const r = viewOf(boxes)[box];
+    return folded.includes(box) ? `column ${r.x + 1}, row ${r.y + 1}, ${r.w} columns wide, folded` : describeRect(r);
+  };
 
   /** Stores `next` (if it differs) and says what happened. */
   const commitLayout = (next: PlanningBoardLayout, note: string, unchanged: string) => {
@@ -282,7 +291,7 @@ export function PlanningMatrixBoard({
       if (commit(op.preview)) {
         // The new reading order can move the box in the DOM: focus goes back to its grip.
         focusAfterMove.current = planningBoxGripLabel(boxTitle(box));
-        setLayoutNote(`${boxTitle(box)} box placed: ${describeRect(op.preview.boxes[box])}.`);
+        setLayoutNote(`${boxTitle(box)} box placed: ${describeBox(op.preview.boxes, box)}.`);
       } else {
         setLayoutNote(`Dropped in place. ${boxTitle(box)} box stays where it was.`);
       }
@@ -292,7 +301,7 @@ export function PlanningMatrixBoard({
     const rect = layout.boxes[box];
     setBoxOp({ box, via: 'keyboard', kind: 'move', edge: null, start: layout, preview: layout, origin: rect, target: rect });
     setLayoutNote(
-      `Picked up ${boxTitle(box)} box: ${describeRect(rect)}. ` +
+      `Picked up ${boxTitle(box)} box: ${describeBox(layout.boxes, box)}. ` +
         'Arrow keys move it, Shift and the arrow keys resize it, Space or Enter puts it down, Escape cancels.',
     );
   };
@@ -323,14 +332,18 @@ export function PlanningMatrixBoard({
     if (!isPlanningArrowKey(key)) return;
     event.preventDefault();
     const resize = event.shiftKey;
-    const step = planningKeyboardStep(picked.start, picked.preview, box, picked.target, planningStepOfKey(key), resize);
+    if (resize && folded.includes(box) && (key === 'ArrowUp' || key === 'ArrowDown')) {
+      setLayoutNote(`${boxTitle(box)} box is folded: expand it to change its height.`);
+      return;
+    }
+    const step = planningKeyboardStep(picked.start, picked.preview, box, picked.target, planningStepOfKey(key), resize, folded);
     if (!step) {
       const limit = key === 'ArrowLeft' ? 'narrower' : key === 'ArrowRight' ? 'wider' : key === 'ArrowUp' ? 'shorter' : 'taller';
       setLayoutNote(resize ? `${boxTitle(box)} box cannot get any ${limit}.` : `${boxTitle(box)} box cannot move further that way.`);
       return;
     }
     setBoxOp({ ...picked, target: step.target, preview: step.layout });
-    setLayoutNote(`${boxTitle(box)}: ${describeRect(step.layout.boxes[box])}.`);
+    setLayoutNote(`${boxTitle(box)}: ${describeBox(step.layout.boxes, box)}.`);
   };
 
   // The picked-up box may move off screen (a tall board, a scrolled page): keep it in view.
@@ -639,11 +652,11 @@ export function PlanningMatrixBoard({
       focusIds,
       handlers: boardHandlers,
       dropActive: activeId !== null && overQuadrant === box,
-      className: 'planning-dashboard__box',
       style: placementStyle(rect),
       rearrange: rearrangeOn
         ? {
-            lifted: active && boxOp?.kind === 'move',
+            // Lifted: following the pointer. A keyboard pick-up shows the resizing outline only.
+            lifted: active && boxOp?.via === 'pointer' && boxOp.kind === 'move',
             resizing: active && (boxOp?.kind === 'resize' || boxOp?.via === 'keyboard'),
             handles: !isFolded,
             grip: (

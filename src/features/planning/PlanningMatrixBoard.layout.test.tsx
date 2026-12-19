@@ -136,6 +136,8 @@ describe('Planning board layout: keyboard', () => {
     expect(g.getAttribute('aria-pressed')).toBe('true');
     expect(layoutNote()).toContain('Picked up Do first box: column 1, row 1, 4 columns wide, 9 rows tall.');
     expect(section('do').classList.contains('planning-quadrant--resizing')).toBe(true);
+    // Lifted is the pointer's look (a box following the pointer), not the keyboard's.
+    expect(section('do').classList.contains('planning-quadrant--lifted')).toBe(false);
 
     press(g, 'ArrowRight');
     expect(placement('do')).toEqual(['2 / span 4', '1 / span 9']);
@@ -202,6 +204,23 @@ describe('Planning board layout: keyboard', () => {
     press(g, 'Enter');
     expect(layoutNote()).toContain('Dropped in place.');
     expect(storedBoxes()).toBeNull();
+  });
+
+  it('a folded box: Shift+Up/Down say it is folded and change nothing; notes give the drawn size', () => {
+    localStorage.setItem('cadence.planning.eliminateCollapsed', '1');
+    mount();
+    const g = pickUp('Eliminate');
+    expect(layoutNote()).toContain('Picked up Eliminate box: column 5, row 10, 4 columns wide, folded.');
+    press(g, 'ArrowDown', true);
+    expect(layoutNote()).toBe('Eliminate box is folded: expand it to change its height.');
+    expect(placement('eliminate')).toEqual(['5 / span 4', '10 / span 2']);
+    press(g, 'ArrowUp', true);
+    expect(layoutNote()).toBe('Eliminate box is folded: expand it to change its height.');
+    press(g, 'ArrowRight', true);
+    expect(layoutNote()).toBe('Eliminate: column 5, row 10, 5 columns wide, folded.');
+    expect(placement('eliminate')).toEqual(['5 / span 5', '10 / span 2']);
+    press(g, 'Enter');
+    expect(storedBoxes()?.eliminate).toEqual({ x: 4, y: 9, w: 5, h: 9 });
   });
 
   it('a held Space/Enter (auto-repeat) does not drop the box it just picked up', () => {
@@ -339,6 +358,7 @@ describe('Planning board layout: narrow windows', () => {
     const g = pickUp('Do first');
     press(g, 'ArrowRight');
     setNarrow(true);
+    expect(layoutNote()).toBe('Cancelled. Do first box stays where it was: the window is too narrow to arrange boxes.');
     setNarrow(false);
     expect(placement('do')).toEqual(['1 / span 4', '1 / span 9']);
     expect(storedBoxes()).toBeNull();

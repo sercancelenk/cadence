@@ -105,11 +105,27 @@ describe('moving a box', () => {
     expectValid(l.boxes);
   });
 
-  it('moving down only changes the order once the box passes the top of the one below', () => {
-    expect(samePlanningBoxes(movePlanningBox(classic, 'do', 0, 9).boxes, classic.boxes)).toBe(true);
-    const below = movePlanningBox(classic, 'do', 0, 10);
+  it('moving down only changes the order once the box reaches the top of the one below', () => {
+    expect(samePlanningBoxes(movePlanningBox(classic, 'do', 0, 8).boxes, classic.boxes)).toBe(true);
+    // Delegate fits above the dropped box (in the hole Do first left), so it goes there.
+    const below = movePlanningBox(classic, 'do', 0, 9);
     expect(below.boxes.delegate.y).toBe(0);
     expect(below.boxes.do.y).toBe(9);
+    expectValid(below.boxes);
+  });
+
+  it('a box dropped over the lower part of a box that starts higher takes its place; that box is pushed down', () => {
+    // Do first dropped at column 9, row 5: over Unsorted (rows 1-18), which cannot fit above it.
+    const next = movePlanningBox(classic, 'do', 8, 4);
+    expect(next.boxes.do).toEqual({ x: 8, y: 0, w: 4, h: 9 });
+    expect(next.boxes.unsorted).toEqual({ x: 8, y: 9, w: 4, h: 18 });
+    expect(next.boxes.delegate).toEqual({ x: 0, y: 0, w: 4, h: 9 });
+    expectValid(next.boxes);
+    // The same from below: Delegate dropped over the lower half of Do first goes above it.
+    const up = movePlanningBox(classic, 'delegate', 0, 6);
+    expect(up.boxes.delegate.y).toBe(0);
+    expect(up.boxes.do.y).toBe(9);
+    expectValid(up.boxes);
   });
 
   it('a box floats up to the first free row: nothing is left hanging', () => {
@@ -237,6 +253,24 @@ describe('keyboard steps', () => {
     expect(step(classic, min, 'up', true)).toBeNull();
     const edge = planningKeyboardStep(classic, classic, 'unsorted', classic.boxes.unsorted, 'right', true);
     expect(edge).toBeNull();
+  });
+
+  it('a folded box: no height steps (it is drawn header-high), width steps still work', () => {
+    const elim = classic.boxes.eliminate;
+    const folded = ['eliminate'] as const;
+    expect(planningKeyboardStep(classic, classic, 'eliminate', elim, 'down', true, folded)).toBeNull();
+    expect(planningKeyboardStep(classic, classic, 'eliminate', elim, 'up', true, folded)).toBeNull();
+    expect(planningKeyboardStep(classic, classic, 'eliminate', elim, 'left', true, folded)?.layout.boxes.eliminate.w).toBe(3);
+    // Unfolded, the same key changes the height.
+    expect(planningKeyboardStep(classic, classic, 'eliminate', elim, 'down', true)?.layout.boxes.eliminate.h).toBe(10);
+  });
+
+  it('up and down compare what is drawn: a folded box skips rows that change nothing on screen', () => {
+    // Folded Do first (drawn 2 rows) goes down: the first step that changes the drawn board.
+    const down = planningKeyboardStep(classic, classic, 'do', classic.boxes.do, 'down', false, ['do']);
+    expect(down).not.toBeNull();
+    const drawn = (b: PlanningBoxes) => planningViewBoxes(b, ['do']);
+    expect(samePlanningBoxes(drawn(down!.layout.boxes), drawn(classic.boxes))).toBe(false);
   });
 });
 
