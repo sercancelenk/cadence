@@ -9,6 +9,7 @@ export type SettingsCategoryId =
   | 'data'
   | 'integrations'
   | 'background'
+  | 'shortcuts'
   | 'about';
 
 export type SettingsCategoryDef = {
@@ -74,6 +75,13 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDef[] = [
     description: 'Menu bar icon, running in the background, and opening at login.',
     hashes: ['background'],
     keywords: ['tray', 'menu bar', 'dock', 'login', 'startup', 'background', 'close', 'quit', 'focus'],
+  },
+  {
+    id: 'shortcuts',
+    label: 'Keyboard shortcuts',
+    description: 'Cadence’s shortcuts, including the ones that work from any app.',
+    hashes: ['shortcuts'],
+    keywords: ['shortcut', 'keyboard', 'keymap', 'hotkey', 'keys', 'global', 'accelerator'],
   },
   {
     id: 'about',

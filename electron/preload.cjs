@@ -188,6 +188,25 @@ const api = {
   setQuickCaptureNotesEncrypted: (encrypted) => ipcRenderer.send('quick-capture:notesEncrypted', encrypted === true),
   getBackgroundSettings: () => ipcRenderer.invoke('background:get'),
   setBackgroundSettings: (partial) => ipcRenderer.invoke('background:set', partial),
+  // Keyboard shortcuts (electron/shortcuts/). get/set/reset answer
+  // { platform, entries: [{ id, accelerator, enabled, status }] }; set/reset add `ok` (and `error`).
+  getShortcuts: () => ipcRenderer.invoke('shortcuts:get'),
+  setShortcut: (patch) => ipcRenderer.invoke('shortcuts:set', patch),
+  resetShortcuts: () => ipcRenderer.invoke('shortcuts:reset'),
+  /** App menu commands ({ id }, e.g. newNote, goPlanning, showShortcuts). Returns an unsubscribe function. */
+  onAppCommand: (cb) => {
+    const listener = (_evt, payload) => {
+      const id = payload && typeof payload.id === 'string' ? payload.id : null;
+      if (!id) return;
+      try {
+        cb({ id });
+      } catch (err) {
+        console.error('[cadence] app command handler threw', err);
+      }
+    };
+    ipcRenderer.on('app:command', listener);
+    return () => ipcRenderer.removeListener('app:command', listener);
+  },
   // Window frame facts for the renderer: on macOS the title bar is hidden and the traffic lights sit in
   // the app's top bar, except in native fullscreen where they are gone.
   windowChrome: {

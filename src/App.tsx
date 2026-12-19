@@ -18,6 +18,8 @@ import { useAppDeepLink } from './hooks/useAppDeepLink';
 import { FeaturesProvider } from './lib/features';
 import { BreakReminderCard } from './features/breakReminder/BreakReminderCard';
 import { DesktopBackgroundBridge } from './features/desktopBackground/DesktopBackgroundBridge';
+import { ShortcutsCheatSheetHost } from './features/shortcuts/ShortcutsCheatSheet';
+import { useAppCommands } from './features/shortcuts/useAppCommands';
 import { shellFallbackRoutes } from './views/NotFoundPage';
 import './app.css';
 
@@ -233,6 +235,7 @@ function Boot() {
 
 function AppRoutes() {
   useAppDeepLink();
+  useAppCommands();
   useElectronReminderBridge();
   usePwaReminderBridge();
   useReminderWatcher();
@@ -242,6 +245,7 @@ function AppRoutes() {
       <AiLauncher />
       <WelcomeTour />
       <BreakReminderCard />
+      <ShortcutsCheatSheetHost />
       <Suspense fallback={<BootLoading label="Loading…" />}>
         <Routes>
           <Route element={<Layout />}>

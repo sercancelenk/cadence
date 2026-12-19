@@ -3,12 +3,20 @@ import { describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 
-type MenuItem = { label?: string; type?: 'separator'; enabled?: boolean; click?: () => void };
+type MenuItem = {
+  label?: string;
+  type?: 'separator';
+  enabled?: boolean;
+  click?: () => void;
+  accelerator?: string;
+  registerAccelerator?: boolean;
+};
 type State = {
   signedIn: boolean;
   contentAllowed: boolean;
   showFocusInMenu: boolean;
   focusItems: { id: string; title: string; done: boolean }[];
+  accelerators?: { quickNote?: string; newTask?: string; toggleCadence?: string };
 };
 type Handler = (action: string, payload?: { itemId: string }) => void;
 const { TRAY_ACTIONS, buildTrayMenuTemplate, buildLinuxTrayMenuTemplate } = require('./trayMenu.cjs') as {
@@ -114,6 +122,44 @@ describe('buildTrayMenuTemplate', () => {
       TRAY_ACTIONS.OPEN_SETTINGS,
       TRAY_ACTIONS.QUIT,
     ]);
+  });
+});
+
+describe('buildTrayMenuTemplate shortcut keys', () => {
+  const accelerators = {
+    quickNote: 'Control+Alt+Command+N',
+    newTask: 'Control+Alt+Command+T',
+    toggleCadence: 'Control+Alt+Command+C',
+  };
+  const keysOf = (items: MenuItem[]) =>
+    Object.fromEntries(items.filter((i) => i.accelerator).map((i) => [i.label, [i.accelerator, i.registerAccelerator]]));
+
+  it('shows registered global shortcuts beside their items, display only', () => {
+    const items = buildTrayMenuTemplate(
+      { signedIn: true, contentAllowed: true, showFocusInMenu: false, focusItems: [], accelerators },
+      () => undefined,
+    );
+    expect(keysOf(items)).toEqual({
+      'Quick note…': ['Control+Alt+Command+N', false],
+      'New task…': ['Control+Alt+Command+T', false],
+      'Open Cadence': ['Control+Alt+Command+C', false],
+    });
+  });
+
+  it('locked menu shows only the Open Cadence keys', () => {
+    const items = buildTrayMenuTemplate(
+      { signedIn: true, contentAllowed: false, showFocusInMenu: false, focusItems: [], accelerators },
+      () => undefined,
+    );
+    expect(keysOf(items)).toEqual({ 'Open Cadence': ['Control+Alt+Command+C', false] });
+  });
+
+  it('no keys when none are registered', () => {
+    const items = buildTrayMenuTemplate(
+      { signedIn: true, contentAllowed: true, showFocusInMenu: false, focusItems: [], accelerators: { quickNote: undefined } },
+      () => undefined,
+    );
+    expect(keysOf(items)).toEqual({});
   });
 });
 

@@ -42,6 +42,7 @@ const {
   safeStorage,
   powerMonitor,
   utilityProcess,
+  globalShortcut,
 } = require('electron');
 
 const crypto = require('crypto');
@@ -75,6 +76,7 @@ const {
   shouldStartHidden,
   applyInitialDock,
   attachWindowCloseHandler,
+  hideWindowToBackground,
   markQuitting,
   isQuittingNow: isBackgroundQuitting,
   cancelQuitting: cancelBackgroundQuitting,
@@ -93,6 +95,10 @@ const { createLockGate } = require('./lockGate.cjs');
 const { createCaptureRelay } = require('./quickCapture/relay.cjs');
 const { validateQuickCaptureResult } = require('./quickCapture/validation.cjs');
 const { createQuickCaptureController } = require('./quickCapture/window.cjs');
+const { createShortcutsController } = require('./shortcuts/index.cjs');
+const { SHORTCUTS_FILENAME } = require('./shortcuts/prefs.cjs');
+const { runGlobalShortcutAction, dispatchAppCommand } = require('./shortcuts/actions.cjs');
+const { buildAppCommandMenuItems } = require('./shortcuts/menuItems.cjs');
 const { parseCadenceDeepLink, deepLinkToRendererPath } = require('./reminder/deepLink.cjs');
 const { getBuildAppId } = require('./buildAppId.cjs');
 const { windowChromeOptions } = require('./windowChrome.cjs');
@@ -467,6 +473,8 @@ function isMainWindowSender(sender) {
 /** In "menu bar only" mode the Dock icon comes back first; the window is shown once it is there. */
 function showMainWindow() {
   revealDockThen(() => {
+    // The Open/hide shortcut may have hidden the app (app.hide()); unhide it before showing a window.
+    if (process.platform === 'darwin' && typeof app.show === 'function') app.show();
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
@@ -527,6 +535,11 @@ function getTrayMenuState() {
     contentAllowed: state.contentAllowed,
     showFocusInMenu: getBackgroundPrefs().showFocusInMenu,
     focusItems: state.contentAllowed ? trayFocusSummary.get() : [],
+    accelerators: {
+      quickNote: shortcuts.registeredGlobalAccelerator('quickNote'),
+      newTask: shortcuts.registeredGlobalAccelerator('newTask'),
+      toggleCadence: shortcuts.registeredGlobalAccelerator('toggleCadence'),
+    },
   };
 }
 
@@ -561,6 +574,71 @@ function handleTrayAction(action, payload) {
   }
 }
 
+// ---------- Keyboard shortcuts ------------------------------------------------------
+//
+// Global shortcuts (macOS) and the app menu's accelerators (electron/shortcuts/). Overrides live in
+// userData/shortcuts.json, a settings file read before unlock; no workspace data.
+
+function isMainWindowFrontmost() {
+  return (
+    !!mainWindow &&
+    !mainWindow.isDestroyed() &&
+    mainWindow.isVisible() &&
+    !mainWindow.isMinimized() &&
+    mainWindow.isFocused()
+  );
+}
+
+/** A pressed global shortcut. Quick note / task take the same path as the menu bar items. */
+function handleGlobalShortcut(id) {
+  runGlobalShortcutAction(id, {
+    contentAllowed: () => lockGate.contentAllowed(),
+    openQuickCapture: (kind) => handleTrayAction(kind === 'task' ? TRAY_ACTIONS.NEW_TASK : TRAY_ACTIONS.QUICK_NOTE),
+    showMainWindow,
+    hideMainWindow: () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      const main = mainWindow;
+      hideWindowToBackground(main, () =>
+        BrowserWindow.getAllWindows().some((w) => w !== main && !w.isDestroyed() && w.isVisible()),
+      );
+    },
+    isMainWindowFrontmost,
+    openPath: (routePath) => openPathInMainWindow(routePath),
+  });
+}
+
+/**
+ * An app menu item: the main window comes forward and its renderer gets `app:command` { id }. With no main
+ * window the command is not kept: a new window starts at sign-in or the lock screen, where it would be
+ * ignored anyway.
+ */
+function sendAppCommand(id) {
+  dispatchAppCommand(id, {
+    contentAllowed: () => lockGate.contentAllowed(),
+    showMainWindow,
+    send: (commandId) => {
+      if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return;
+      const wc = mainWindow.webContents;
+      const deliver = () => {
+        if (!wc.isDestroyed()) wc.send('app:command', { id: commandId });
+      };
+      if (wc.isLoading()) wc.once('did-finish-load', deliver);
+      else deliver();
+    },
+  });
+}
+
+const shortcuts = createShortcutsController({
+  platform: process.platform,
+  fs,
+  filePath: () => path.join(app.getPath('userData'), SHORTCUTS_FILENAME),
+  getGlobalShortcut: () => globalShortcut,
+  onGlobalAction: handleGlobalShortcut,
+  onAppBindingsChanged: () => buildMenu(),
+  // shortcuts:set / shortcuts:reset change settings only while the app is signed in and unlocked.
+  contentAllowed: () => lockGate.contentAllowed(),
+});
+
 /** Same quit path the Linux tray always used: before-quit still asks the renderer to flush. */
 function requestQuitFromBackground() {
   markQuitting();
@@ -579,6 +657,8 @@ function deliverDeepLinkPath(path) {
     revealDockThen(() => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       try {
+        // Unhide the app if the Open/hide shortcut hid it (app.hide()).
+        if (process.platform === 'darwin' && typeof app.show === 'function') app.show();
         if (mainWindow.isMinimized()) mainWindow.restore();
         mainWindow.show();
         mainWindow.focus();
@@ -2782,6 +2862,9 @@ function createWindow(options = {}) {
 function buildMenu() {
   const isMac = process.platform === 'darwin';
   const appName = app.name || 'Cadence';
+  // App shortcuts (electron/shortcuts/menuItems.cjs): accelerators follow the user's bindings; the menu is
+  // rebuilt when they change.
+  const commands = buildAppCommandMenuItems((id) => shortcuts.appAccelerator(id), sendAppCommand);
 
   const template = [
     ...(isMac
@@ -2802,6 +2885,8 @@ function buildMenu() {
                 },
               },
               { type: 'separator' },
+              commands.settings,
+              { type: 'separator' },
               { role: 'services' },
               { type: 'separator' },
               { role: 'hide', label: `Hide ${appName}` },
@@ -2816,6 +2901,9 @@ function buildMenu() {
     {
       label: 'File',
       submenu: [
+        ...commands.file,
+        { type: 'separator' },
+        ...(isMac ? [] : [commands.settings, { type: 'separator' }]),
         isMac ? { role: 'close', label: 'Close Window' } : { role: 'quit' },
       ],
     },
@@ -2844,6 +2932,8 @@ function buildMenu() {
     {
       label: 'View',
       submenu: [
+        ...commands.view,
+        { type: 'separator' },
         { role: 'reload' },
         { role: 'forceReload' },
         ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }]),
@@ -2873,6 +2963,7 @@ function buildMenu() {
     {
       role: 'help',
       submenu: [
+        ...commands.help,
         {
           label: 'User guide',
           click: () => {
@@ -5515,6 +5606,21 @@ ipcMain.on('quick-capture:result', (event, result) => {
 quickCapture.registerIpc(ipcMain);
 
 ipcMain.handle('background:get', () => getBackgroundSettings());
+
+// ---------- IPC: keyboard shortcuts ---------------------------------------------
+
+ipcMain.handle('shortcuts:get', (event) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', ...shortcuts.getState() };
+  return shortcuts.getState();
+});
+ipcMain.handle('shortcuts:set', (event, patch) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', ...shortcuts.getState() };
+  return shortcuts.set(patch);
+});
+ipcMain.handle('shortcuts:reset', (event) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', ...shortcuts.getState() };
+  return shortcuts.reset();
+});
 ipcMain.handle('background:set', (event, partial) => {
   if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', ...getBackgroundSettings() };
   return setBackgroundSettingsV2(partial || {});
@@ -6653,6 +6759,8 @@ app.whenReady().then(() => {
     getMenuState: getTrayMenuState,
     isMainWindowVisible: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible(),
   });
+  // Global shortcuts work before unlock; each action checks the lock gate when pressed (shortcuts/actions.cjs).
+  shortcuts.start();
   const startHidden = shouldStartHidden();
   applyInitialDock(!startHidden);
   createWindow({ startHidden });
@@ -6688,6 +6796,11 @@ app.whenReady().then(() => {
     if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()) return;
     showMainWindow();
   });
+});
+
+// Electron's globalShortcut example unregisters every shortcut on `will-quit`.
+app.on('will-quit', () => {
+  shortcuts.stop();
 });
 
 app.on('window-all-closed', () => {

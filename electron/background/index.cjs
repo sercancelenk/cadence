@@ -276,6 +276,36 @@ function attachWindowCloseHandler(win) {
   });
 }
 
+/**
+ * The "Open/hide Cadence" shortcut hides the main window the way closing it does in the background: the
+ * window (and its renderer) stays, and in "menu bar only" mode the Dock icon goes too.
+ *
+ * macOS: hiding a window alone leaves Cadence the active app with no window, so keystrokes go nowhere. When no
+ * other Cadence window is visible (quick capture), `app.hide()` hides the app as ⌘H does and macOS gives focus
+ * back to the app used before. With quick capture visible the app stays active, so that window keeps focus.
+ * @param {import('electron').BrowserWindow} win
+ * @param {() => boolean} [isOtherWindowVisible] whether another Cadence window is visible; when missing, or when
+ *   it throws, it counts as visible (the app is not hidden)
+ */
+function hideWindowToBackground(win, isOtherWindowVisible) {
+  win.hide();
+  if (hidesDockWithoutWindow()) hideDock();
+  if (!IS_MAC || typeof app.hide !== 'function') return;
+  let otherVisible = true;
+  try {
+    otherVisible = typeof isOtherWindowVisible !== 'function' || isOtherWindowVisible() !== false;
+  } catch (err) {
+    console.warn('[cadence] window visibility check failed', err);
+    otherVisible = true;
+  }
+  if (otherVisible) return;
+  try {
+    app.hide();
+  } catch (err) {
+    console.warn('[cadence] app.hide failed', err);
+  }
+}
+
 function markQuitting() {
   isQuitting = true;
 }
@@ -397,6 +427,7 @@ module.exports = {
   shouldStartHidden,
   applyInitialDock,
   attachWindowCloseHandler,
+  hideWindowToBackground,
   markQuitting,
   isQuittingNow,
   cancelQuitting,

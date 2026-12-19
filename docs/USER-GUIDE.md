@@ -231,17 +231,51 @@ Cadence can suggest a short break after a long stretch of work. It is **off** un
 
 ## Keyboard shortcuts
 
+Press **⌘/** (Ctrl+/ on Windows and Linux), choose **Help → Keyboard Shortcuts**, or pick *Keyboard shortcuts* in the command palette (⌘K) to see every shortcut in one card. On Windows and Linux, read ⌘ as Ctrl.
+
+**Anywhere (macOS desktop app, while Cadence runs in the background).** These work from any app, also with the Cadence window closed.
+
 | Shortcut | Action |
 |----------|--------|
-| ⌘K / Ctrl+K | Command palette (includes *Open user guide*) |
-| ⌘B / Ctrl+B | Bold (in rich-text editors) |
-| ⌘I / Ctrl+I | Italic |
-| ⌘K (in editor) | Insert link |
-| ⌘S / Ctrl+S | Save now (every page) |
-| ⇧⌘S / Ctrl+Shift+S | Save the open note or Tools tab as a file |
-| ⇧⌘X / Ctrl+Shift+X | Strikethrough (in rich-text editors) |
+| ⌃⌥⌘N | Quick note |
+| ⌃⌥⌘T | New task |
+| ⌃⌥⌘C | Show Cadence, or hide it when it is already in front |
+| ⌃⌥⌘F | Open Today focus on the Planning page (off until you switch it on) |
 
-Native macOS menus expose additional shortcuts when running the desktop build, including **Help → User guide**.
+While Cadence is locked with a PIN, Quick note, New task and Today focus bring up the Cadence window instead, so nothing is shown or created until you unlock.
+
+**App (desktop app menus).**
+
+| Shortcut | Action |
+|----------|--------|
+| ⌘N | New note |
+| ⇧⌘N | New task |
+| ⌘1 / ⌘2 / ⌘3 / ⌘4 | Go to To-dos / Agenda / Planning / Notes |
+| ⌘, | Settings |
+| ⌘/ | Keyboard shortcuts |
+| ⌘K | Command palette (includes *Open user guide*) |
+| ⌘S | Save now (every page) |
+| ⇧⌘S | Save the open note or Tools tab as a file |
+
+**Editor (rich-text notes).**
+
+| Shortcut | Action |
+|----------|--------|
+| ⌘F | Find and replace |
+| ⌘B | Bold |
+| ⌘I | Italic |
+| ⇧⌘X | Strikethrough |
+
+To add a link, select text and use **Link** in the formatting bar that appears above the selection.
+
+**Planning (on a focused card).**
+
+| Shortcut | Action |
+|----------|--------|
+| 1–4 | Move the card to that box |
+| 0 | Move the card to Unsorted |
+
+**Changing shortcuts.** In the desktop app, open **Settings → Keyboard shortcuts**. Click a shortcut and press the keys you want; Esc cancels and Backspace puts the default back. A shortcut must use ⌘ or ⌃ (Ctrl); an App shortcut may also be a function key on its own (such as F5). Keys the system needs (such as ⌘Q, ⌘Tab or ⌘Space), keys of the standard menus (such as ⌘C or ⌘Z) and keys another Cadence shortcut already uses are refused. Each background shortcut has its own **On** switch, and **Reset all** puts every shortcut back. If another app already uses a background shortcut, its row says *In use by another app*; choose different keys. The command palette, save, editor and Planning keys are fixed for now. Your shortcuts are a setting of this computer: they are not part of your workspace, backups or sync.
 
 ---
 
