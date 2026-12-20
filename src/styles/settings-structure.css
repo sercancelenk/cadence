@@ -369,6 +369,17 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+/* aria-disabled is not :disabled, so the shared .btn / .btn--ghost hover and press rules still match.
+   The strongest of them is (0,5,0) (`:root[data-theme='light'] .btn--ghost:hover:not(:disabled)` in
+   tokens.css, `:root:not([data-theme='light']) .btn--ghost:hover:not(:disabled)` in polish.css) and both
+   files load after this one, so these selectors are (0,6,0). Values are the resting .btn--ghost look;
+   outline is left alone so the focus ring stays. */
+:root .btn.btn--ghost.sidebar-settings__reset[aria-disabled='true']:hover,
+:root .btn.btn--ghost.sidebar-settings__reset[aria-disabled='true']:active {
+  background: transparent;
+  border-color: transparent;
+  transform: none;
+}
 
 .appearance-settings-panel {
   padding: 16px 18px 18px;

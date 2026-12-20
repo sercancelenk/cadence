@@ -31,6 +31,7 @@ import type { ExternalFileQuitCheck } from '../../vite-env';
 import { FileModeHost, fileIdFromPath } from './FileModeHost';
 import { FileModePage } from './FileModePage';
 import { FileModeQuitGuard } from './FileModeQuitGuard';
+import { routeSaveShortcut } from './fileModeSaveRoute';
 import { __resetFileSessionsForTests, dirtyFileSessions, endFileSession, getFileSession, waitingFiles } from './fileSessions';
 
 function doc(id: string, over: Partial<ExternalFileDoc> = {}): ExternalFileDoc {
@@ -676,6 +677,65 @@ describe('review round 2 flows', () => {
       for (const l of [...h.aborted]) l();
     });
     expect((screen.getByRole('button', { name: 'Load the disk version' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('⌘S and the Save button write nothing while a sign-out is under way, and save again once it fails', async () => {
+    render(<App entries={['/todos', '/file/f1']} guard />);
+    await openAndEdit();
+    api.saveExternalFile.mockResolvedValue({ ok: true, hash: 'h1' });
+    let answer: Promise<SignOutAnswer> | null = null;
+    act(() => {
+      answer = [...h.guards][0]('acct-1');
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Don’t save' }));
+    await act(async () => {
+      await answer;
+    });
+    // File mode said yes ("Don't save"); the account logout is still running.
+    await act(async () => {
+      expect(routeSaveShortcut()).toBe(true);
+    });
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(api.saveExternalFile).not.toHaveBeenCalled();
+    expect(h.toast.showInfo).not.toHaveBeenCalled();
+    expect(h.toast.showError).not.toHaveBeenCalled();
+    // The logout failed: ⌘S saves again.
+    await act(async () => {
+      for (const l of [...h.aborted]) l();
+    });
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+    await act(async () => {
+      routeSaveShortcut();
+    });
+    await waitFor(() => expect(api.saveExternalFile).toHaveBeenCalledTimes(1));
+  });
+
+  it('the error banner actions that write are off while a sign-out is under way', async () => {
+    render(<App entries={['/todos', '/file/f1']} guard />);
+    await openAndEdit();
+    api.saveExternalFile.mockResolvedValueOnce({ ok: false, error: 'write-failed' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect((retry as HTMLButtonElement).disabled).toBe(false);
+    let answer: Promise<SignOutAnswer> | null = null;
+    act(() => {
+      answer = [...h.guards][0]('acct-1');
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Don’t save' }));
+    await act(async () => {
+      await answer;
+    });
+    // File mode said yes; the account logout is still running.
+    expect((screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Save as a new file…' }) as HTMLButtonElement).disabled).toBe(true);
+    // The logout failed.
+    await act(async () => {
+      for (const l of [...h.aborted]) l();
+    });
+    expect((screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Save as a new file…' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('the page stays quiet while a sign-out is under way and acts again once it fails', async () => {

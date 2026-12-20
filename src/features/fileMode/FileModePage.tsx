@@ -168,6 +168,10 @@ export function FileModePage() {
   }, [sessionGone, signingOut, id]);
 
   const save = useCallback(async () => {
+    // The user already answered the sign-out question for this text ("Don't save" included): ⌘S, Save and
+    // "Try again" write nothing until the sign-out ends or fails. Read live, not from the render.
+    // The quit guard's own Save does not come through here.
+    if (signOutInProgress()) return;
     const s = getFileSession(id);
     if (!s) return;
     if (s.file.readOnly) {
@@ -401,7 +405,7 @@ export function FileModePage() {
               type="button"
               className="btn btn--primary btn--small"
               onClick={() => void save()}
-              disabled={!dirty || session.saving}
+              disabled={!dirty || session.saving || signingOut}
               title="Save (⌘S)"
             >
               Save
@@ -466,7 +470,7 @@ export function FileModePage() {
             <strong>Not saved.</strong> {fileErrorText(session.error)} Your text is still here.
           </p>
           <div className="file-mode__banner-actions">
-            <button type="button" className="btn btn--secondary btn--small" disabled={acting || session.saving} onClick={() => void save()}>
+            <button type="button" className="btn btn--secondary btn--small" disabled={acting || session.saving || signingOut} onClick={() => void save()}>
               Try again
             </button>
             <button type="button" className="btn btn--secondary btn--small" disabled={acting || signingOut} onClick={() => void onSaveAs()}>
