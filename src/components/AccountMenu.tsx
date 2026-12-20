@@ -4,7 +4,8 @@ import { PATH_SETTINGS } from '../lib/routes';
 import { useAppIdentity } from '../hooks/useAppIdentity';
 import { IcLock, IcLogOut, IcUser } from './icons';
 import { useToast } from './ui/Toast';
-import { useAccount } from '../AccountContext';
+import { isSignOutSealError } from '../lib/pendingSaveFlush';
+import { logoutInProgress, useAccount } from '../AccountContext';
 import { useSession } from '../AuthContext';
 import { useAppDataActions, useAppDataSelector } from '../AppDataContext';
 
@@ -57,6 +58,8 @@ export function AccountMenu() {
 
   const signOut = async () => {
     close();
+    // One sign-out at a time: the running one answers (navigation or its error toast) for both clicks.
+    if (logoutInProgress()) return;
     // CRITICAL data-loss guard: there may be a debounced save
     // pending for the CURRENT user. If we logout first, the
     // session is cleared, and the in-flight save either
@@ -73,12 +76,16 @@ export function AccountMenu() {
     try {
       // `logout` flushes again and rejects when that write fails;
       // then the session stays open so the unsaved edits are kept.
-      await logout();
+      // false: the user chose Cancel on unsaved File mode text, so stay signed in where they are.
+      if (!(await logout())) return;
     } catch (err) {
       console.error('[cadence] sign out did not complete', err);
       toast.showError(
         'Not signed out',
-        'Your latest changes could not be saved, so you are still signed in. Fix the save problem or try again.',
+        // The sign-out seal says what to do (a note that could not be saved, a save that took too long).
+        isSignOutSealError(err)
+          ? err.message
+          : 'Your latest changes could not be saved, so you are still signed in. Fix the save problem or try again.',
       );
       return;
     }

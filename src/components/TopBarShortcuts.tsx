@@ -5,9 +5,10 @@ import { useAppDataSelector } from '../AppDataContext';
 import { hasUsableConnection } from '../lib/ai/connections';
 import { openAiTool, type AiToolId } from '../lib/ai/launcher';
 import { useFeatures } from '../lib/features';
-import { PATH_SETTINGS } from '../lib/routes';
+import { PATH_SETTINGS, PATH_UTILITIES_TOOLS } from '../lib/routes';
 import { useMobileWeb } from '../lib/runtime';
 import { destinationForPath, visibleDestinations } from './sidebarDestinations';
+import { useSidebarItems } from './useSidebarItems';
 
 type AiTool = { tool: AiToolId; label: string; icon: ReactNode };
 
@@ -140,7 +141,7 @@ function AiMenu({ connected }: { connected: boolean }) {
  * links, the same navigation as a sidebar row) and the AI menu. Which ones show follows the feature flags
  * and the lite mobile-web layout, exactly as the sidebar rows they replace did.
  */
-export function TopBarShortcuts() {
+export function TopBarShortcuts({ userId = '' }: { userId?: string }) {
   const { pathname } = useLocation();
   const mobileWeb = useMobileWeb();
   const { features } = useFeatures();
@@ -149,9 +150,17 @@ export function TopBarShortcuts() {
     () => visibleDestinations({ mobileWeb, gamesEnabled: features.games, placement: 'topbar' }),
     [mobileWeb, features.games],
   );
-  // Time and ER diagram are reached from the Utilities page, so that button stays current on them too.
+  // A tool page under the Utilities hub (Time and ER diagram by default, Sketch when the user hides its
+  // row) is reached from the Utilities page, so that button stays current on it while the sidebar has
+  // no row of its own for it. With a row, the row is the current place and the button is not.
+  const sidebarItems = useSidebarItems(userId);
   const current = destinationForPath(pathname);
-  const isCurrent = (id: string, matches: boolean) => matches || (id === 'others' && current?.placement === 'page');
+  const onToolWithoutRow =
+    current !== undefined &&
+    current.placement !== 'topbar' &&
+    current.to.startsWith(`${PATH_UTILITIES_TOOLS}/`) &&
+    !sidebarItems.some((d) => d.id === current.id);
+  const isCurrent = (id: string, matches: boolean) => matches || (id === 'others' && onToolWithoutRow);
 
   return (
     <div className="topbar__shortcuts" role="group" aria-label="Shortcuts">

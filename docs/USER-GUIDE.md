@@ -9,7 +9,7 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 ## Quick start
 
 1. **Create an account** on first launch (desktop) or sign in on the web app. Your password encrypts the workspace file on disk.
-2. **Use the sidebar** for the places you use every day: Home, Agenda, Planning, To-dos, Notes, Sketch, Document, JSON / YAML and Teams. The page you are on is the filled row. The buttons at the right of the top bar open the rest: **Utilities** (time, ER diagram, encode, hash, text and code generation), **Analytics**, **Games** (when it is switched on) and the **AI** menu (when AI is switched on). Account, theme, Archive and Settings are in the sidebar footer. On a narrower window the sidebar shrinks to icons; hover an icon for its name.
+2. **Use the sidebar** for the places you use every day: Home, Agenda, Planning, To-dos, Notes, Sketch, Document, JSON / YAML and Teams. The page you are on is the filled row. The buttons at the right of the top bar open the rest: **Utilities** (time, ER diagram, encode, hash, text and code generation), **Analytics**, **Games** (when it is switched on) and the **AI** menu (when AI is switched on). Account, theme, Archive and Settings are in the sidebar footer. On a narrower window the sidebar shrinks to icons; hover an icon for its name. You choose which places the sidebar lists in **Settings → Sidebar** (see [Customizing the sidebar](#customizing-the-sidebar)).
 3. Press **⌘K** (Mac) or **Ctrl+K** (Windows/Linux) anywhere to open the command palette — search titles and bodies across notes, tasks, and team items.
 4. **Settings → Data & backup → Backup & recovery** is your safety net: export, import, and (on desktop) restore automatic snapshots.
 5. **Recovery codes** (optional but recommended on desktop): generate them in **Settings → Account & security → Recovery codes** so you can reset your account password on this device without losing data.
@@ -35,6 +35,29 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 - **Lock** sensitive notes with a workspace passphrase (PBKDF2 → AES-256-GCM).
 - **Version history** (desktop): open the clock icon on a note to browse and restore earlier revisions.
 - **Sticky notes** (macOS desktop app): **Pin to desktop** (the sticky-note icon in the note header, or right-click a note in the list) shows the note as a small window on your desktop, on every Space. A sticky shows the note read-only; you can tick its task boxes, and double-click or **Open in Cadence** opens the note here. Up to 8 notes can be pinned; locked notes can't be. Where a sticky sits, its size and color are remembered on this Mac only and are not part of your workspace. While Cadence is locked, every sticky is hidden and emptied. A note that was last saved in the older markdown format shows its task boxes read-only until you edit it once in Cadence. **⌘H** (Hide Cadence) and **Hide Others** also hide the sticky notes.
+
+### Open files from Finder (File mode, desktop app)
+
+Double-click a `.md`, `.markdown` or `.txt` file and choose Cadence (**Open With → Cadence**), drag it onto the Cadence icon, or use **File → Open File…** (**⌘O**). The file opens in **File mode**: you edit the file itself, as plain text, next to a live preview for Markdown (**Preview** turns it off). Nothing goes into your workspace.
+
+- **Save with ⌘S** (or **Save**). Cadence never saves the file on its own. The dot next to the name means unsaved changes. Line endings, byte order mark and encoding stay as they were.
+- Before it writes, Cadence keeps a copy of the file's previous version in its own data folder (the last 5 per file, and always the first one: the file as it was before Cadence first changed it). If that copy can't be made, the file is not saved.
+- These copies exist only while the file is open. They are deleted when you close the file, close the Cadence window, sign out, another account signs in, or you quit Cadence; anything left by a crash is deleted the next time Cadence starts. If the window reloads or its page crashes, the copies stay until you close that file again, sign out or quit.
+- One exception: if a save stopped part way (or Cadence quit in the middle of one) and the file may not be what you had, its copies are kept, even after later saves, until you discard them. Open the same file again with the same account: Cadence says a save was interrupted, and **Backups** has the version from before; **Discard recovery copy** lets them go.
+- **Backups** (top bar) lists these copies with their time: *the file before a save*, and *your text* kept when you loaded the disk version (the file's versions: the last 5 and the first; your text: every copy, until you close the file). After **Save mine as a new file…** the copies from the original file stay listed. Pick one to read it; **Copy** puts its text on the clipboard and **Save as new file…** writes it to a new file. The open file is not changed.
+- If the file **changed on disk** since you opened it (another app saved it), Cadence does not overwrite it. Choose **Save mine as a new file…**, **Show differences**, or **Load the disk version** (your text goes to **Backups** first, where it stays until you close this file, close the window, sign out or quit Cadence).
+- Saving replaces the file with a new copy. The permission bits are kept, and on macOS also Finder tags, other extended attributes and access control lists (ACLs); if those can't be copied, the file is still saved, without them. The owner and the creation date may not be kept. When the folder doesn't allow a new file, Cadence writes into the file itself instead, and if that stops part way it puts the previous version back at once (and tells you if it couldn't: the previous version is then in **Backups**).
+- Cadence checks the file right before it writes, but if another app saves the same file in that very instant, its change can be overwritten. The version Cadence replaced is in **Backups**.
+- Some files open **read-only**, with the reason shown: a file you can't write, a file with more than one name on disk (hard link), a file that mixes line endings, or text Cadence can't write back exactly.
+- **Import as note** makes a new note from what is on screen. The file is not changed.
+- File mode is temporary: a file is open only while its page is showing. Leaving it in any way (**Close**, another page, **Back**, opening another file) closes it; when it has unsaved changes, Cadence first asks **Save / Don't save / Cancel**. **Cancel**, or a save that doesn't go through, takes you back to the file with your text (a file you had just opened instead waits under **Also opened**). Quitting Cadence, closing the window and **signing out** ask the same; if the sign-out then doesn't go through, nothing you let go is deleted and your files stay open as they were. While Cadence is locked you can't save: unlock first, or choose **Don't save** / **Cancel**.
+- After **Load the disk version**, your earlier text is only in **Backups**, and it is deleted when the file closes. So leaving the file, quitting, closing the window or signing out asks about it first, even when nothing is unsaved: **Open Backups** (you stay on the file), **Delete it and close**, or **Cancel**. When there are unsaved changes too, **Save / Don't save / Cancel** comes first; **Don't save** does not delete the earlier text, its own question follows.
+- If a save of a file with an interrupted save also does not finish, the notice on the file says so, and **Discard recovery copy** stays off until a save of that file goes through.
+- When you open several files at once, the first one opens and the others wait under **Also opened** (bottom right); click one to open it.
+- **Back**, or a link, to a file you already closed takes you to the page you were on before, with a short notice: open the file again from Finder.
+- Files you open belong to the account that opened them; another account signed in on this Mac never sees them.
+- While Cadence is locked, a file you open waits until you unlock; it is not read before.
+- The Markdown preview loads nothing from the internet or your disk: pictures show only when they are embedded in the file (`data:` images); otherwise their description is shown.
 
 ### Tools: Document and JSON / YAML
 
@@ -230,6 +253,14 @@ Sudoku: fill the grid so every row, column and box holds each digit once. Choose
 
 Cadence can suggest a short break after a long stretch of work. It is **off** until you switch it on, in **Settings → Appearance** or on the Games page, where you also choose 45, 60 or 90 minutes. It counts only time you are actively typing or clicking in a visible window; a pause of five minutes or more starts the count again. A small card then appears in the bottom-right corner with **Play a game**, **Not now** and **Turn off reminders**. It waits until you have stopped typing for about ten seconds, never appears over a dialog or on the Games pages, never takes keyboard focus, shows at most three times a day and disappears by itself after 30 seconds (Escape closes it when focus is inside it). There is no sound and no system notification. The choice is saved per account on this device only, and it is not part of your workspace, backups or sync. Where Games is off, the reminder and its controls are not there.
 
+## Customizing the sidebar
+
+Open **Settings → Sidebar** to choose which places the left sidebar lists. **Home**, **Planning**, **To-dos** and **Notes** are always there and cannot be removed. **Agenda**, **Sketch**, **Document**, **JSON / YAML** and **Teams** are shown until you switch them off; **Time** and **ER diagram** are not shown until you switch them on. The sidebar changes as soon as you flip a switch, and **Reset to default** puts the original list back. The order stays fixed.
+
+Hiding a place only removes its row: the page still opens everywhere else it did before (the command palette's *Go to* commands, its keyboard shortcut if it has one, the quick-access strip in the top bar, the Utilities page for the tools, and links), and the breadcrumb still names it. When Sketch's row is hidden, its page highlights the **Utilities** button instead; when you add Time or ER diagram, their own row is highlighted rather than Utilities. Hiding **Teams** also hides the team links under it; a team's own pages keep their links. The toolbar at the bottom of the sidebar (account, theme, Archive, Settings) and the top-bar buttons (Utilities, Analytics, Games, AI) are not part of this choice. In the web app on a phone, the menu always lists every place.
+
+The choice is saved per account on this device only; it is not part of your workspace, backups or sync.
+
 ## Keyboard shortcuts
 
 Press **⌘/** (Ctrl+/ on Windows and Linux), choose **Help → Keyboard Shortcuts**, or pick *Keyboard shortcuts* in the command palette (⌘K) to see every shortcut in one card. On Windows and Linux, read ⌘ as Ctrl.
@@ -252,11 +283,12 @@ While Cadence is locked with a PIN, Quick note, New task, Today focus and sticky
 |----------|--------|
 | ⌘N | New note |
 | ⇧⌘N | New task |
+| ⌘O | Open a file in File mode |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 | Go to To-dos / Agenda / Planning / Notes |
 | ⌘, | Settings |
 | ⌘/ | Keyboard shortcuts |
 | ⌘K | Command palette (includes *Open user guide*) |
-| ⌘S | Save now (every page) |
+| ⌘S | Save now (every page); in File mode, save the file |
 | ⇧⌘S | Save the open note or Tools tab as a file |
 
 **Editor (rich-text notes).**

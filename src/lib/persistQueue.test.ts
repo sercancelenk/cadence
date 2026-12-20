@@ -130,4 +130,22 @@ describe('createPersistQueue', () => {
       writeGeneration: 12,
     });
   });
+
+  it('idle() is false from enqueue until the job finished, even when the write fails', async () => {
+    let release!: () => void;
+    const q = createPersistQueue(async (fail: boolean) => {
+      await new Promise<void>((r) => {
+        release = r;
+      });
+      if (fail) throw new Error('boom');
+      return { ok: true as const };
+    });
+    expect(q.idle()).toBe(true);
+    const p = q.enqueue(true);
+    expect(q.idle()).toBe(false);
+    await Promise.resolve();
+    release();
+    await expect(p).rejects.toThrow('boom');
+    expect(q.idle()).toBe(true);
+  });
 });

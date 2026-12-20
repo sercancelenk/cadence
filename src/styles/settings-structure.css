@@ -292,6 +292,95 @@
   }
 }
 
+/* Sidebar rows — which places the left sidebar lists (Settings → Sidebar) */
+.sidebar-settings-panel {
+  padding: 16px 18px 18px;
+}
+.sidebar-settings-panel > .muted:first-child {
+  margin: 0;
+}
+.sidebar-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 14px;
+}
+.sidebar-settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sidebar-settings__heading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+.sidebar-settings__hint {
+  margin: 0;
+  line-height: 1.35;
+}
+.sidebar-settings__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sidebar-settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.sidebar-settings__row:last-child {
+  border-bottom: none;
+}
+.sidebar-settings__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+.sidebar-settings__ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+}
+.sidebar-settings__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sidebar-settings__switch--fixed {
+  color: var(--muted);
+  cursor: default;
+}
+.sidebar-settings__reset[aria-disabled='true'] {
+  /* Same look as .btn:disabled, but the button keeps keyboard focus. */
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* aria-disabled is not :disabled, so the shared .btn / .btn--ghost hover and press rules still match.
+   The strongest of them is (0,5,0) (`:root[data-theme='light'] .btn--ghost:hover:not(:disabled)` in
+   tokens.css, `:root:not([data-theme='light']) .btn--ghost:hover:not(:disabled)` in polish.css) and both
+   files load after this one, so these selectors are (0,6,0). Values are the resting .btn--ghost look;
+   outline is left alone so the focus ring stays. */
+:root .btn.btn--ghost.sidebar-settings__reset[aria-disabled='true']:hover,
+:root .btn.btn--ghost.sidebar-settings__reset[aria-disabled='true']:active {
+  background: transparent;
+  border-color: transparent;
+  transform: none;
+}
+
 .appearance-settings-panel {
   padding: 16px 18px 18px;
 }

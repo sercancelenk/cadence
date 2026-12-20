@@ -89,6 +89,8 @@
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",
     "react-router-dom": "^6.30.6",
+    "rehype-raw": "^7.0.0",
+    "rehype-sanitize": "^6.0.0",
     "remark-gfm": "^4.0.1",
     "tippy.js": "^6.3.7",
     "yaml": "^2.9.0"
@@ -170,6 +172,23 @@
           "schemes": [
             "cadence"
           ]
+        }
+      ],
+      "fileAssociations": [
+        {
+          "ext": [
+            "md",
+            "markdown"
+          ],
+          "name": "Markdown document",
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "ext": "txt",
+          "name": "Plain text document",
+          "role": "Editor",
+          "rank": "Alternate"
         }
       ],
       "extraFiles": [

@@ -6,6 +6,7 @@ import { useAccount } from '../AccountContext';
 import { PasswordChangedNextSteps } from '../components/auth/PasswordChangedNextSteps';
 import { PasswordChangeProgress } from '../components/auth/PasswordChangeProgress';
 import { rewrapNotesRecovery } from '../lib/notesRecovery';
+import { trackUserOperation } from '../lib/pendingSaveFlush';
 import { useAppData } from '../AppDataContext';
 
 const MAX_AVATAR_BYTES = 1_500_000; // ~1.5 MB safety limit before downscale.
@@ -124,14 +125,17 @@ export function ProfilePage() {
       return;
     }
     setAvatarBusy(true);
-    try {
-      const url = await fileToAvatarDataUrl(f);
-      updateUserProfile({ avatarDataUrl: url });
-    } catch (e) {
-      setAvatarError(e instanceof Error ? e.message : 'Could not load that image.');
-    } finally {
-      setAvatarBusy(false);
-    }
+    // The picture reaches the workspace only after it is read: a sign-out waits for it.
+    await trackUserOperation(async () => {
+      try {
+        const url = await fileToAvatarDataUrl(f);
+        updateUserProfile({ avatarDataUrl: url });
+      } catch (e) {
+        setAvatarError(e instanceof Error ? e.message : 'Could not load that image.');
+      } finally {
+        setAvatarBusy(false);
+      }
+    });
   };
 
   const apply = async () => {
@@ -225,9 +229,15 @@ export function ProfilePage() {
       if (data.notesLock?.recovery) {
         // The password is already changed: whatever happens here must not hide that.
         try {
-          const moved = await rewrapNotesRecovery(data.notesLock, oldPassword, newPassword, user?.id ?? '');
-          if (moved.rewrapped && moved.lock) setNotesLock(moved.lock);
-          else setPwNotesRecoveryNeedsRenewal(true);
+          // The re-wrapped envelope reaches the workspace after the crypto: a sign-out waits for it.
+          const notesLock = data.notesLock;
+          const rewrapped = await trackUserOperation(async () => {
+            const moved = await rewrapNotesRecovery(notesLock, oldPassword, newPassword, user?.id ?? '');
+            if (!moved.rewrapped || !moved.lock) return false;
+            setNotesLock(moved.lock);
+            return true;
+          });
+          if (!rewrapped) setPwNotesRecoveryNeedsRenewal(true);
         } catch {
           setPwNotesRecoveryNeedsRenewal(true);
         }

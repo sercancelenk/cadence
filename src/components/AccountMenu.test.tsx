@@ -12,12 +12,13 @@ vi.mock('../lib/appProfileLabel', () => ({
   resolveAppProfileLabel: () => ({ label: 'Personal', badgeLabel: 'Personal', managed: features.managed, preset: 'personal' }),
 }));
 
-const account = vi.hoisted(() => ({ logout: vi.fn<() => Promise<void>>() }));
+const account = vi.hoisted(() => ({ logout: vi.fn<() => Promise<boolean>>(), running: false }));
 const flush = vi.hoisted(() => ({ flushPendingSave: vi.fn<() => Promise<void>>() }));
 const session = vi.hoisted(() => ({ pinEnabled: false, lockSession: vi.fn() }));
 
 vi.mock('../AccountContext', () => ({
   useAccount: () => ({ user: { id: 'u1', email: 'a@example.test' }, logout: account.logout }),
+  logoutInProgress: () => account.running,
 }));
 const toasts = vi.hoisted(() => ({ showError: vi.fn() }));
 vi.mock('./ui/Toast', () => ({ useToast: () => ({ showError: toasts.showError }) }));
@@ -60,6 +61,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   account.logout.mockReset();
+  account.running = false;
   flush.flushPendingSave.mockReset();
   toasts.showError.mockReset();
   session.pinEnabled = false;
@@ -204,6 +206,19 @@ describe('AccountMenu sign out', () => {
     }
   });
 
+  it('a seal failure shows its own words (what to do about the note) in the toast', async () => {
+    const { SignOutSealError } = await import('../lib/pendingSaveFlush');
+    flush.flushPendingSave.mockResolvedValue(undefined);
+    account.logout.mockRejectedValue(new SignOutSealError('A note could not be saved, so you were not signed out.'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderMenu();
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
+    await waitFor(() =>
+      expect(toasts.showError).toHaveBeenCalledWith('Not signed out', 'A note could not be saved, so you were not signed out.'),
+    );
+  });
+
   it('flushes the pending save before logging out, then navigates to login', async () => {
     const order: string[] = [];
     flush.flushPendingSave.mockImplementation(async () => {
@@ -211,11 +226,36 @@ describe('AccountMenu sign out', () => {
     });
     account.logout.mockImplementation(async () => {
       order.push('logout');
+      return true;
     });
     renderMenu();
     openMenu();
     fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
     expect(await screen.findByText('login page')).toBeTruthy();
     expect(order).toEqual(['flush', 'logout']);
+  });
+
+  it('stays signed in and does not navigate when sign-out was cancelled (unsaved File mode text)', async () => {
+    flush.flushPendingSave.mockResolvedValue(undefined);
+    account.logout.mockResolvedValue(false);
+    renderMenu();
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
+    await waitFor(() => expect(account.logout).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('login page')).toBeNull();
+  });
+
+  it('a second Sign out while a sign-out runs does nothing: no flush, no second logout, no toast', async () => {
+    account.running = true;
+    renderMenu();
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(flush.flushPendingSave).not.toHaveBeenCalled();
+    expect(account.logout).not.toHaveBeenCalled();
+    expect(toasts.showError).not.toHaveBeenCalled();
+    expect(screen.queryByText('login page')).toBeNull();
+    // The menu closed as on any click.
+    expect(screen.queryByRole('button', { name: /Sign out/ })).toBeNull();
   });
 });

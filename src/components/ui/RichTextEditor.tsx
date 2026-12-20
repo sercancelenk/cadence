@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { SYNC_BEFORE_APPLY } from '../../lib/syncApplyGuard';
-import { registerBeforeFlushHook } from '../../lib/pendingSaveFlush';
+import { registerBeforeFlushHook, trackUserOperation } from '../../lib/pendingSaveFlush';
 import { registerNoteEditorBusyProbe } from '../../lib/noteEditorBusy';
 import { createPortal } from 'react-dom';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
@@ -544,7 +544,9 @@ export function RichTextEditor({
     attachmentIdsRef.current.add(id);
   }, []);
 
-  const insertImageFromFile = useCallback(async (file: Blob | File, alt?: string) => {
+  // Paste, drop and the image button all land here. The image reaches the workspace only after it is
+  // stored (and then through the editor debounce), so a sign-out waits for this to finish.
+  const insertImageFromFile = useCallback((file: Blob | File, alt?: string) => trackUserOperation(async () => {
     const scope = attachmentScopeRef.current;
     const ed = editorRef.current;
     if (!scope) {
@@ -587,7 +589,7 @@ export function RichTextEditor({
         err instanceof Error ? err.message : 'Could not attach image.',
       );
     }
-  }, [trackAttachmentId]);
+  }), [trackAttachmentId]);
 
   insertImageRef.current = insertImageFromFile;
 

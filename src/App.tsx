@@ -22,6 +22,8 @@ import { StickiesBridge } from './features/stickies/StickiesBridge';
 import { ShortcutsCheatSheetHost } from './features/shortcuts/ShortcutsCheatSheet';
 import { useAppCommands } from './features/shortcuts/useAppCommands';
 import { shellFallbackRoutes } from './views/NotFoundPage';
+import { FileModeHost } from './features/fileMode/FileModeHost';
+import { FileModeQuitGuard } from './features/fileMode/FileModeQuitGuard';
 import './app.css';
 
 // Each route lives in its own JS chunk. The Markdown editor and `react-markdown`
@@ -53,6 +55,9 @@ const Game2048Page = lazy(() => import('./features/games').then((m) => ({ defaul
 const PathwayPage = lazy(() => import('./features/games').then((m) => ({ default: m.PathwayPage })));
 const SudokuPage = lazy(() => import('./features/games').then((m) => ({ default: m.SudokuPage })));
 const NotesPage = lazy(() => import('./views/NotesPage').then((m) => ({ default: m.NotesPage })));
+const FileModePage = lazy(() =>
+  import('./features/fileMode/FileModePage').then((m) => ({ default: m.FileModePage })),
+);
 const UtilitiesDocumentPage = lazy(() =>
   import('./views/UtilitiesDocumentPage').then((m) => ({ default: m.UtilitiesDocumentPage })),
 );
@@ -205,6 +210,9 @@ export default function App() {
           {/* FeaturesProvider must wrap AccountProvider — login/register routes
               also consult the feature flags (e.g. to hide "Sign up" if a strict
               shared-device policy is in place). */}
+          {/* Outside the signed-in shell and the lock gate: quit / window close must get an answer
+              about unsaved File mode text on the lock screen and after sign-out too. */}
+          <FileModeQuitGuard />
           <FeaturesProvider>
             <AccountProvider>
               <Suspense fallback={<BootLoading label="Loading…" />}>
@@ -249,6 +257,7 @@ function AppRoutes() {
       <WelcomeTour />
       <BreakReminderCard />
       <ShortcutsCheatSheetHost />
+      <FileModeHost />
       <Suspense fallback={<BootLoading label="Loading…" />}>
         <Routes>
           <Route element={<Layout />}>
@@ -265,6 +274,7 @@ function AppRoutes() {
             <Route path="agenda" element={<AgendaPage />} />
             <Route path="planning" element={<PlanningPage />} />
             <Route path="notes" element={<NotesPage />} />
+            <Route path="file/:id" element={<FileModePage />} />
             <Route path="utilities/document" element={<UtilitiesDocumentPage />} />
             <Route path="utilities/structured" element={<UtilitiesStructuredPage />} />
             <Route path="utilities/tools" element={<UtilitiesToolsLayout />}>

@@ -79,8 +79,11 @@ function createShortcutsController(deps) {
 
   /**
    * Accelerator and on/off of every customizable entry, with whether it may be used.
-   * An entry is invalid when its accelerator breaks the rules, or when a custom accelerator equals a built-in
-   * shortcut or another entry's (the custom one loses; defaults never collide, see keymapDefaults.test.ts).
+   * An entry is invalid when its accelerator breaks the rules, when a custom accelerator equals a built-in
+   * shortcut or another custom one (both lose), or when it is a default that a valid custom binding of another
+   * entry already uses: the user's own binding wins and the default is left unbound. That last case comes from
+   * files saved before the default existed (Cmd+O for openFile); `set()` still refuses a new binding that
+   * collides with any entry. Defaults never collide with each other, see keymapDefaults.test.ts.
    * @param {import('./prefs.cjs').ShortcutOverrides} from
    */
   function computeBindings(from) {
@@ -105,7 +108,11 @@ function createShortcutsController(deps) {
         row.valid = false;
         continue;
       }
-      if (rows.some((other) => other !== row && other.normalized === row.normalized)) row.valid = false;
+      if (rows.some((other) => other !== row && other.custom && other.normalized === row.normalized)) row.valid = false;
+    }
+    for (const row of rows) {
+      if (!row.valid || row.custom) continue;
+      if (rows.some((other) => other.custom && other.valid && other.normalized === row.normalized)) row.valid = false;
     }
     return rows;
   }

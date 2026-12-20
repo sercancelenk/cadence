@@ -1,0 +1,72 @@
+/* File mode › Backups dialog and the preview's image placeholder. */
+
+.file-mode-backups__layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 320px;
+}
+
+.file-mode-backups__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  max-height: 60vh;
+}
+
+.file-mode-backups__item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.file-mode-backups__item[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+.file-mode-backups__kind {
+  font-size: 12px;
+}
+
+.file-mode-backups__view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.file-mode-backups__view-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.file-mode-backups__text {
+  flex: 1;
+  min-height: 280px;
+}
+
+.file-mode-backups__error {
+  color: var(--danger, inherit);
+}
+
+.file-mode__image-placeholder {
+  display: inline-block;
+  padding: 0 4px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  font-size: 0.9em;
+  opacity: 0.8;
+}

@@ -1,4 +1,5 @@
 import type { Note } from '../../model';
+import { trackUserOperation } from '../../lib/pendingSaveFlush';
 import { documentTabFile, type ToolFilePayload } from '../../lib/toolFileExport';
 import type { RichTextBodyFields } from '../../lib/richTextBody';
 import { richPayloadFromDoc } from '../../lib/richText';
@@ -130,7 +131,7 @@ export type ImportNoteDeps = {
 
 export type ImportNoteOutcome = 'imported' | 'canceled' | 'error';
 
-function createNoteFromText(
+export function createNoteFromText(
   name: string,
   ext: string,
   text: string,
@@ -182,6 +183,9 @@ export async function importDroppedFile(
     deps.notify.error('File too large', 'Notes can be imported from files up to 5 MB.');
     return 'error';
   }
-  const text = (await file.text()).replace(/\r\n?/g, '\n');
-  return createNoteFromText(file.name, ext, text, deps);
+  // The note is created only after the file is read: a sign-out waits for it.
+  return trackUserOperation(async () => {
+    const text = (await file.text()).replace(/\r\n?/g, '\n');
+    return createNoteFromText(file.name, ext, text, deps);
+  });
 }

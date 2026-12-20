@@ -17,7 +17,7 @@ function buildAppCommandMenuItems(acceleratorFor, onCommand) {
     return { label, ...(accelerator ? { accelerator } : {}), click: () => onCommand(id) };
   };
   return {
-    file: [item('newNote', 'New Note'), item('newTaskInApp', 'New Task')],
+    file: [item('newNote', 'New Note'), item('newTaskInApp', 'New Task'), item('openFile', 'Open File…')],
     view: [
       item('goTodos', 'Go to To-dos'),
       item('goAgenda', 'Go to Agenda'),

@@ -19,7 +19,7 @@ import type { NoteRevisionCapture } from './useNotesEditor';
 import { FORCE_RESET_PHRASE, MIN_NOTES_PASSPHRASE_LENGTH, type PendingIntent } from './noteLockTypes';
 import { prepareForRemoteApply } from '../../lib/syncApplyGuard';
 import { notesRecoveryRenewalStep } from '../../lib/notesRecovery';
-import { runBeforeFlushHooks } from '../../lib/pendingSaveFlush';
+import { runBeforeFlushHooks, trackUserOperation } from '../../lib/pendingSaveFlush';
 import { patchNoteLockState } from '../../core/actions';
 import { PLACEHOLDER_TITLE } from './notePreferences';
 
@@ -90,8 +90,10 @@ export function useNotesLock({
   const [addRecoveryAccountPw, setAddRecoveryAccountPw] = useState('');
   const [addRecoveryErr, setAddRecoveryErr] = useState<string | null>(null);
 
+  // Lock / unlock / remove locking: the workspace changes only after the encrypt or decrypt, so a
+  // sign-out waits for these (`trackUserOperation`), as for the dialog submits below.
   const performAction = useCallback(
-    async (intent: PendingIntent, key: CryptoKey, targetNote: Note | null) => {
+    (intent: PendingIntent, key: CryptoKey, targetNote: Note | null) => trackUserOperation(async () => {
       switch (intent) {
         case 'view': {
           if (targetNote?.locked && targetNote.cipher) {
@@ -280,7 +282,7 @@ export function useNotesLock({
           }
         }
       }
-    },
+    }),
     [data.notes, decrypted, replaceNote, setNotesLock, unlock, update, setDecrypted, getLatestBodyFields, captureRevision],
   );
 
@@ -343,7 +345,7 @@ export function useNotesLock({
     })();
   };
 
-  const submitSetup = async () => {
+  const submitSetup = () => trackUserOperation(async () => {
     setSetupErr(null);
     const a = setupPw1;
     const b = setupPw2;
@@ -388,9 +390,9 @@ export function useNotesLock({
     } finally {
       setBusy(false);
     }
-  };
+  });
 
-  const submitRecover = async () => {
+  const submitRecover = () => trackUserOperation(async () => {
     setRecoverErr(null);
     if (!data.notesLock?.recovery) {
       setRecoverErr('There is no recovery envelope on this workspace.');
@@ -446,9 +448,9 @@ export function useNotesLock({
     } finally {
       setBusy(false);
     }
-  };
+  });
 
-  const submitAddRecovery = async () => {
+  const submitAddRecovery = () => trackUserOperation(async () => {
     setAddRecoveryErr(null);
     if (!data.notesLock) {
       setAddRecoveryErr('There is no Notes passphrase to recover.');
@@ -478,7 +480,7 @@ export function useNotesLock({
     } finally {
       setBusy(false);
     }
-  };
+  });
 
   const forceReset = useCallback(() => {
     update((d) => {
@@ -497,7 +499,7 @@ export function useNotesLock({
     setUnlockPw('');
   }, [update, setNotesLock, unlock]);
 
-  const submitUnlock = async () => {
+  const submitUnlock = () => trackUserOperation(async () => {
     setUnlockErr(null);
     const pw = unlockPw;
     if (!pw) return;
@@ -522,7 +524,7 @@ export function useNotesLock({
     } finally {
       setBusy(false);
     }
-  };
+  });
 
   const openDisableLocking = () => {
     setDisableErr(null);

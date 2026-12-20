@@ -25,5 +25,7 @@ export const PATH_PROFILE = '/profile';
 export const PATH_SETTINGS = '/settings';
 export const PATH_GUIDE = '/guide';
 export const PATH_ARCHIVE = '/archive';
+/** File mode: `/file/<id>`, a file opened from Finder (main's opaque id, never a path). */
+export const PATH_FILE = '/file';
 export const PATH_LOGIN = '/login';
 export const PATH_REGISTER = '/register';

@@ -23,6 +23,7 @@ describe('app menu items for app shortcuts', () => {
     expect(all.map((i) => [i.label, i.accelerator])).toEqual([
       ['New Note', 'CommandOrControl+N'],
       ['New Task', 'CommandOrControl+Shift+N'],
+      ['Open File…', 'CommandOrControl+O'],
       ['Go to To-dos', 'CommandOrControl+1'],
       ['Go to Agenda', 'CommandOrControl+2'],
       ['Go to Planning', 'CommandOrControl+3'],

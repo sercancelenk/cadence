@@ -32,6 +32,46 @@ function subscribeSticky(kind, channel, cb) {
   };
 }
 
+/** File mode (electron/externalFiles/): callbacks of `onExternalFileOpened`, served by one pull at a time. */
+const externalFileOpenedSubscribers = new Set();
+let externalFilePulling = false;
+let externalFilePullAgain = false;
+
+/** Takes the files main registered (Finder, argv, Open dialog) and hands each id to every subscriber. */
+async function pullExternalFiles() {
+  if (externalFilePulling) {
+    externalFilePullAgain = true;
+    return;
+  }
+  externalFilePulling = true;
+  try {
+    do {
+      externalFilePullAgain = false;
+      if (externalFileOpenedSubscribers.size === 0) return;
+      const res = await ipcRenderer.invoke('externalFile:takePending');
+      const files = res && Array.isArray(res.files) ? res.files : [];
+      for (const file of files) {
+        if (!file || typeof file.id !== 'string') continue;
+        for (const cb of externalFileOpenedSubscribers) {
+          try {
+            cb({ id: file.id, name: file.name, dirLabel: file.dirLabel });
+          } catch (err) {
+            console.error('[cadence] file mode open handler threw', err);
+          }
+        }
+      }
+    } while (externalFilePullAgain);
+  } catch (err) {
+    console.error('[cadence] file mode: could not take opened files', err);
+  } finally {
+    externalFilePulling = false;
+  }
+}
+ipcRenderer.on('externalFile:pending', () => {
+  void pullExternalFiles();
+});
+let externalFileQuitSubscribers = 0;
+
 // Surface the IPC bridge under the new name (`cadence`). We also expose
 // the legacy `leeadman` alias so any code path we miss during the rename
 // keeps working — TypeScript users should prefer `window.cadence`.
@@ -260,6 +300,82 @@ const api = {
     ipcRenderer.on('app:command', listener);
     return () => ipcRenderer.removeListener('app:command', listener);
   },
+  // File mode (electron/externalFiles/). Every call names a file only by the id main gave out; no path.
+  openExternalFile: (payload) => ipcRenderer.invoke('externalFile:read', payload),
+  saveExternalFile: (payload) => ipcRenderer.invoke('externalFile:save', payload),
+  /** choice: 'reload-from-disk' | 'save-as' | 'disk-text'. */
+  externalFileConflictChoice: (payload) => ipcRenderer.invoke('externalFile:conflict-choice', payload),
+  importExternalFile: (payload) => ipcRenderer.invoke('externalFile:import', payload),
+  showExternalFileInFolder: (payload) => ipcRenderer.invoke('externalFile:showInFolder', payload),
+  /** Native Open dialog (main picks the path); resolves { ok, id, name, dirLabel } or { ok: false, canceled }. */
+  openExternalFileDialog: () => ipcRenderer.invoke('externalFile:openDialog'),
+  /** Files opened this session, newest first: { ok, files: [{ id, name, dirLabel }] }. Memory only in main. */
+  externalFileRecent: () => ipcRenderer.invoke('externalFile:recent'),
+  /** Backups main took before writing the file: { ok, backups: [{ backupId, createdAt, kind }] }. */
+  listExternalFileBackups: (payload) => ipcRenderer.invoke('externalFile:listBackups', payload),
+  /** One backup's text: { ok, backupId, createdAt, kind, text }. */
+  readExternalFileBackup: (payload) => ipcRenderer.invoke('externalFile:readBackup', payload),
+  /** Writes one backup's bytes to a new file main asks for (native save dialog): { ok, name } | { ok: false, canceled }. */
+  saveExternalFileBackupAs: (payload) => ipcRenderer.invoke('externalFile:saveBackupAs', payload),
+  /** The file's session ended: main forgets the id and deletes its backups. { id } -> { ok } | { ok: false, error }. */
+  closeExternalFile: (payload) => ipcRenderer.invoke('externalFile:close', payload),
+  /** Discards the recovery of an interrupted save (the marker only; no backup is deleted). { id } -> { ok } | { ok: false, error }. */
+  dismissExternalFileRecovery: (payload) => ipcRenderer.invoke('externalFile:dismissRecovery', payload),
+  /** Yes/no only: whether a file-mode editor holds unsaved text. Once sent, main asks before quit only on yes. */
+  externalFileDirtyState: (dirty) => ipcRenderer.send('externalFile:dirty-state', dirty === true),
+  /** A file was opened for this window; also called at once for files that arrived before subscribing. */
+  onExternalFileOpened: (cb) => {
+    externalFileOpenedSubscribers.add(cb);
+    void pullExternalFiles();
+    return () => {
+      externalFileOpenedSubscribers.delete(cb);
+    };
+  },
+  /** Main asks before quitting or closing the window; answer every request with `externalFileQuitAnswer`. */
+  onExternalFileQuitCheck: (cb) => {
+    const listener = (_evt, payload) => {
+      if (!payload || typeof payload.requestId !== 'string') return;
+      try {
+        cb({ requestId: payload.requestId, reason: payload.reason === 'close' ? 'close' : 'quit', locked: payload.locked === true });
+      } catch (err) {
+        console.error('[cadence] file mode quit check handler threw', err);
+      }
+    };
+    ipcRenderer.on('externalFile:quit-check', listener);
+    externalFileQuitSubscribers += 1;
+    ipcRenderer.send('externalFile:quit-listening', true);
+    let subscribed = true;
+    return () => {
+      if (!subscribed) return;
+      subscribed = false;
+      ipcRenderer.removeListener('externalFile:quit-check', listener);
+      externalFileQuitSubscribers -= 1;
+      if (externalFileQuitSubscribers === 0) ipcRenderer.send('externalFile:quit-listening', false);
+    };
+  },
+  /** The question is on screen: main stops its time limit and waits for the user's answer. */
+  externalFileQuitShown: (event) =>
+    ipcRenderer.send('externalFile:quit-shown', {
+      requestId: event && typeof event.requestId === 'string' ? event.requestId : '',
+    }),
+  /** Main stopped waiting (the question was not shown in time): take the dialog down, change nothing. */
+  onExternalFileQuitCancelled: (cb) => {
+    const listener = (_evt, payload) => {
+      if (!payload || typeof payload.requestId !== 'string') return;
+      try {
+        cb({ requestId: payload.requestId });
+      } catch (err) {
+        console.error('[cadence] file mode quit cancel handler threw', err);
+      }
+    };
+    ipcRenderer.on('externalFile:quit-cancelled', listener);
+    return () => ipcRenderer.removeListener('externalFile:quit-cancelled', listener);
+  },
+  externalFileQuitAnswer: (answer) =>
+    ipcRenderer.send('externalFile:quit-answer', {
+      requestId: answer && typeof answer.requestId === 'string' ? answer.requestId : '',
+      proceed: !!answer && answer.proceed === true,
+    }),
   // Window frame facts for the renderer: on macOS the title bar is hidden and the traffic lights sit in
   // the app's top bar, except in native fullscreen where they are gone.
   windowChrome: {

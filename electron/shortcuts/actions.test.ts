@@ -80,7 +80,7 @@ describe('global shortcut actions and the lock', () => {
 describe('dispatchAppCommand', () => {
   it('lists the app commands', () => {
     expect(APP_COMMAND_IDS).toEqual([
-      'newNote', 'newTaskInApp', 'goTodos', 'goAgenda', 'goPlanning', 'goNotes', 'openSettings', 'showShortcuts',
+      'newNote', 'newTaskInApp', 'openFile', 'goTodos', 'goAgenda', 'goPlanning', 'goNotes', 'openSettings', 'showShortcuts',
     ]);
   });
 

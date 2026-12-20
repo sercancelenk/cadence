@@ -110,14 +110,13 @@ describe('registration (macOS)', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe('{oops');
   });
 
-  it('an invalid or colliding override in the file → invalid, not registered', () => {
+  it('an invalid override, or one on a built-in shortcut, in the file → invalid, not registered', () => {
     fs.writeFileSync(
       file,
       JSON.stringify({
         version: 1,
         overrides: {
           quickNote: { accelerator: 'Alt+N' },
-          newTask: { accelerator: 'Control+Alt+Command+C' },
           goNotes: { accelerator: 'CommandOrControl+K' },
         },
       }),
@@ -126,11 +125,37 @@ describe('registration (macOS)', () => {
     c.start();
     const s = c.getState();
     expect(byId(s, 'quickNote').status).toBe('invalid');
-    expect(byId(s, 'newTask').status).toBe('invalid');
     expect(byId(s, 'toggleCadence').status).toBe('registered');
     expect(byId(s, 'goNotes').status).toBe('invalid');
     expect(c.appAccelerator('goNotes')).toBeUndefined();
     expect(gs.register).not.toHaveBeenCalledWith('Alt+N', expect.anything());
+  });
+
+  it("a custom binding in the file wins over another entry's default; that default is left unbound", () => {
+    fs.writeFileSync(file, JSON.stringify({ version: 1, overrides: { newTask: { accelerator: 'Control+Alt+Command+C' } } }));
+    const c = make();
+    c.start();
+    const s = c.getState();
+    expect(byId(s, 'newTask')).toMatchObject({ accelerator: 'Control+Alt+Command+C', status: 'registered' });
+    expect(byId(s, 'toggleCadence').status).toBe('invalid');
+    gs.press('Control+Alt+Command+C');
+    expect(onGlobalAction).toHaveBeenCalledWith('newTask');
+    expect(onGlobalAction).not.toHaveBeenCalledWith('toggleCadence');
+  });
+
+  it('two custom bindings on the same accelerator both lose; the default that also has it keeps it', () => {
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        version: 1,
+        overrides: { goTodos: { accelerator: 'CommandOrControl+O' }, goNotes: { accelerator: 'CommandOrControl+O' } },
+      }),
+    );
+    const c = make();
+    c.start();
+    expect(c.appAccelerator('goTodos')).toBeUndefined();
+    expect(c.appAccelerator('goNotes')).toBeUndefined();
+    expect(c.appAccelerator('openFile')).toBe('CommandOrControl+O');
   });
 
   it('stop() unregisters everything (will-quit)', () => {
@@ -301,5 +326,42 @@ describe('set', () => {
     expect(byId(r, 'quickNote')).toMatchObject({ accelerator: 'Control+Alt+Command+N', status: 'registered' });
     expect(byId(r, 'todayFocus').status).toBe('off');
     expect(onDisk()).toEqual({ version: 1, other: 1, overrides: { futureId: { accelerator: 'Command+9' } } });
+  });
+});
+
+describe('a prefs file from a release before File > Open File (Cmd+O)', () => {
+  // Written by an earlier release, where Cmd+O was free and the user gave it to Notes.
+  const EARLIER_RELEASE_FILE = JSON.stringify({ version: 1, overrides: { goNotes: { accelerator: 'CommandOrControl+O' } } });
+
+  it("keeps the user's Cmd+O; Open File gets no accelerator; loading does not rewrite the file", () => {
+    fs.writeFileSync(file, EARLIER_RELEASE_FILE);
+    const c = make();
+    c.start();
+    const s = c.getState();
+    expect(byId(s, 'goNotes')).toMatchObject({ accelerator: 'CommandOrControl+O', status: 'registered' });
+    expect(c.appAccelerator('goNotes')).toBe('CommandOrControl+O');
+    expect(byId(s, 'openFile')).toMatchObject({ accelerator: 'CommandOrControl+O', status: 'invalid' });
+    expect(c.appAccelerator('openFile')).toBeUndefined();
+    expect(fs.readFileSync(file, 'utf8')).toBe(EARLIER_RELEASE_FILE);
+  });
+
+  it('set() still refuses a new binding on Cmd+O, and Open File can take another key', () => {
+    fs.writeFileSync(file, EARLIER_RELEASE_FILE);
+    const c = make();
+    c.start();
+    expect(c.set({ id: 'newNote', accelerator: 'CommandOrControl+O' })).toMatchObject({ ok: false, error: 'duplicate' });
+    expect(c.set({ id: 'openFile', accelerator: 'CommandOrControl+O' })).toMatchObject({ ok: false, error: 'duplicate' });
+    expect(c.set({ id: 'openFile', accelerator: 'CommandOrControl+Shift+O' })).toMatchObject({ ok: true });
+    expect(c.appAccelerator('openFile')).toBe('CommandOrControl+Shift+O');
+    expect(c.appAccelerator('goNotes')).toBe('CommandOrControl+O');
+  });
+
+  it("resetting the user's binding gives Cmd+O back to Open File", () => {
+    fs.writeFileSync(file, EARLIER_RELEASE_FILE);
+    const c = make();
+    c.start();
+    expect(c.set({ id: 'goNotes', accelerator: null })).toMatchObject({ ok: true });
+    expect(c.appAccelerator('goNotes')).toBe('CommandOrControl+4');
+    expect(c.appAccelerator('openFile')).toBe('CommandOrControl+O');
   });
 });

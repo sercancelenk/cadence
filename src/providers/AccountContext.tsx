@@ -7,7 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { flushPendingSaveGlobal } from '../lib/pendingSaveFlush';
+import { flushSync } from 'react-dom';
+import { flushPendingSaveGlobal, sealWorkspaceForSignOut, unsealWorkspace } from '../lib/pendingSaveFlush';
+import { blockInputForSignOut, releaseInputBlockForSignOut } from '../lib/signOutInputBlock';
 import { STORAGE_PREFIX } from '../lib/appBranding';
 import { primeRichTextAttachmentUserId, clearRichTextAttachmentUserIdCache } from '../lib/richTextAttachmentUser';
 import { pbkdf2HashPassword, pbkdf2VerifyPassword } from '../lib/passwordPbkdf2';
@@ -49,7 +51,8 @@ type Ctx = {
     displayName: string;
     migrateLegacy?: boolean;
   }) => Promise<{ ok: boolean; error?: string; warn?: string; recoveryCodes?: string[] }>;
-  logout: () => Promise<void>;
+  /** Resolves false when the user cancelled (unsaved File mode text), true once signed out. */
+  logout: () => Promise<boolean>;
   changePassword: (opts: {
     oldPassword: string;
     newPassword: string;
@@ -71,6 +74,70 @@ type Ctx = {
 };
 
 const AccountCtx = createContext<Ctx | null>(null);
+
+/**
+ * Asked before sign-out with the signed-in account's id. `false` keeps the session (the user chose Cancel,
+ * or text that lives outside the workspace, like a file open in File mode, could not be saved).
+ */
+/**
+ * A guard's answer: no, yes, or yes with what to do once the account is signed out. `onSignedOut` runs only
+ * after the sign-out itself succeeded, so a sign-out that fails later changes nothing the guard guards.
+ */
+export type SignOutAnswer = boolean | { onSignedOut: () => void };
+export type SignOutGuard = (accountId: string) => Promise<SignOutAnswer>;
+
+const signOutGuards = new Set<SignOutGuard>();
+
+/** Registers a sign-out question; returns the unregister function. */
+export function registerSignOutGuard(guard: SignOutGuard): () => void {
+  signOutGuards.add(guard);
+  return () => {
+    signOutGuards.delete(guard);
+  };
+}
+
+/** Called when a sign-out the guards let through did not happen after all (a guard refused, or a step threw). */
+const signOutAbortedListeners = new Set<() => void>();
+
+/**
+ * A guard that already acted for the sign-out (File mode ends its files) hears here that the account is
+ * still signed in, so it can stop waiting for the shell to go. Returns the unregister function.
+ */
+export function registerSignOutAbortedListener(listener: () => void): () => void {
+  signOutAbortedListeners.add(listener);
+  return () => {
+    signOutAbortedListeners.delete(listener);
+  };
+}
+
+/**
+ * The logout that is running, from before the guards are asked until it returned or threw; null otherwise.
+ * Single-flight: a second `logout()` meanwhile gets this same run (guards asked once, one flush, one IPC).
+ */
+let runningLogout: Promise<boolean> | null = null;
+
+/**
+ * A logout is running. File mode keeps its sign-out hold while this is true even when the shell mounts again
+ * (lock, unlock): only the logout's own end (signed out, or `signOutAborted`) may lift it.
+ */
+export function logoutInProgress(): boolean {
+  return runningLogout !== null;
+}
+
+function signOutAborted(): void {
+  for (const listener of [...signOutAbortedListeners]) listener();
+}
+
+/** null when a guard says no; else what the guards do once the sign-out happened. */
+async function signOutAllowed(accountId: string): Promise<(() => void)[] | null> {
+  const afterwards: (() => void)[] = [];
+  for (const guard of [...signOutGuards]) {
+    const answer = await guard(accountId);
+    if (answer === false) return null;
+    if (answer !== true) afterwards.push(answer.onSignedOut);
+  }
+  return afterwards;
+}
 
 const DEV_ACCOUNTS_KEY = `${STORAGE_PREFIX}-browser-accounts`;
 const DEV_SESSION_KEY = `${STORAGE_PREFIX}-browser-session`;
@@ -288,17 +355,80 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const logout = useCallback(async () => {
-    await flushPendingSaveGlobal();
-    if (window.cadence?.accountLogout) {
-      await window.cadence.accountLogout();
-    } else {
-      writeDevSession(null);
+  /** The body of `logout`; `logout` runs it at most once at a time (`logoutInProgress`). */
+  const logoutSteps = useCallback(async (): Promise<boolean> => {
+    // Unsaved text outside the workspace (File mode) is asked about first: Save / Don't save / Cancel.
+    // Cancel keeps the session exactly as it is.
+    let afterwards: (() => void)[] | null;
+    try {
+      afterwards = user ? await signOutAllowed(user.id) : [];
+    } catch (err) {
+      // A guard failed instead of answering: an earlier yes (and its hold) must not outlive this sign-out.
+      signOutAborted();
+      throw err;
     }
-    setUser(null);
-    clearRichTextAttachmentUserIdCache();
-    clearPendingRecoveryEnvelope();
-  }, []);
+    if (afterwards === null) {
+      signOutAborted();
+      return false;
+    }
+    try {
+      // From here no input may reach the app until the sign-out ends or fails: the workspace is about to be
+      // written for the last time and sealed, so anything typed later could not be saved. Inside the `try`:
+      // whatever fails from here on, the guards still hear that the sign-out did not happen.
+      blockInputForSignOut();
+      // Writes until nothing is left unsaved, then refuses further edits, so the session ends holding
+      // every edit (a single flush could miss one made while its write was in flight).
+      await sealWorkspaceForSignOut();
+      if (window.cadence?.accountLogout) {
+        await window.cadence.accountLogout();
+      } else {
+        writeDevSession(null);
+      }
+    } catch (err) {
+      // Still signed in: edits work again, then tell the guards and fail exactly as before.
+      try {
+        unsealWorkspace();
+        releaseInputBlockForSignOut();
+      } finally {
+        signOutAborted();
+      }
+      throw err;
+    }
+    // Signed out: now the guards' answers take effect (File mode ends its files, drops what was let go).
+    for (const step of afterwards) {
+      try {
+        step();
+      } catch {
+        // The account is signed out already; the shell must still go.
+        console.warn('[cadence] logout: a sign-out step failed');
+      }
+    }
+    // Commit now so the signed-in shell (its editors included) is gone before input comes back.
+    // The session has ended whatever the render does: the account's caches go in any case.
+    try {
+      flushSync(() => setUser(null));
+    } finally {
+      releaseInputBlockForSignOut();
+      clearRichTextAttachmentUserIdCache();
+      clearPendingRecoveryEnvelope();
+    }
+    return true;
+  }, [user]);
+
+  const logout = useCallback((): Promise<boolean> => {
+    // A second sign-out while one runs (a second click during File mode's hold) must not ask the guards
+    // again: its Save would write text the user already answered "Don't save" for.
+    if (runningLogout) return runningLogout;
+    // The steps start one microtask later, so the first guard already sees `logoutInProgress()`; `finally`
+    // runs after `runningLogout = run` below on every exit, so the run can never stay set.
+    const run = Promise.resolve()
+      .then(logoutSteps)
+      .finally(() => {
+        if (runningLogout === run) runningLogout = null;
+      });
+    runningLogout = run;
+    return run;
+  }, [logoutSteps]);
 
   const changePassword = useCallback(
     async ({ oldPassword, newPassword }: { oldPassword: string; newPassword: string }) => {

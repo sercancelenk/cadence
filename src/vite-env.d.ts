@@ -310,6 +310,82 @@ export type ShortcutPatch = { id: string; accelerator?: string | null; enabled?:
 
 export type ShortcutsSetResult = (ShortcutsState & { ok?: true }) | { ok: false; error: string };
 
+/**
+ * File mode (phase 3): a .md / .markdown / .txt file opened from Finder, edited in place. Main keeps the
+ * path; the renderer only ever holds the opaque `id` and never sends a path.
+ */
+export type ExternalFileEol = 'lf' | 'crlf' | 'mixed' | 'none';
+export type ExternalFileEncoding = 'utf8' | 'utf16le';
+
+export type ExternalFileDoc = {
+  id: string;
+  /** File name shown in the top bar ("notes.md"). */
+  name: string;
+  /** Folder label for the top bar (not a path the renderer may send back). */
+  dirLabel: string;
+  /** Decoded text with line endings normalised to "\n"; main writes the original `eol` / `bom` back. */
+  text: string;
+  eol: ExternalFileEol;
+  bom: boolean;
+  encoding: ExternalFileEncoding;
+  readOnly: boolean;
+  /** Set with `readOnly` (e.g. 'hard-link', 'not-writable', 'immutable', 'mixed-eol', 'not-utf8', 'too-large'). */
+  readOnlyReason?: string;
+  /** sha256 of the bytes read; sent back as `baseHash` so main refuses to overwrite a file changed on disk. */
+  hash: string;
+  /**
+   * An earlier save of this file was cut short; the copy from before it is kept in Backups until the user
+   * discards it (`dismissExternalFileRecovery`). Missing = false (older main).
+   */
+  interruptedSave?: boolean;
+  /** A save in this session also did not finish since: main refuses to discard the copies until a save verifies. */
+  damagedSince?: boolean;
+};
+
+export type ExternalFileOpenResult = { ok: boolean; file?: ExternalFileDoc; error?: string };
+
+/** `error: 'changed-on-disk'` means nothing was written. */
+export type ExternalFileSaveResult = {
+  ok: boolean;
+  hash?: string;
+  error?: string;
+  /** After a write, on success and on failure: whether the file's interrupted-save state holds now. */
+  interruptedSave?: boolean;
+  damagedSince?: boolean;
+};
+
+export type ExternalFileConflictChoice = 'reload-from-disk' | 'save-as' | 'disk-text';
+
+export type ExternalFileConflictResult = {
+  ok: boolean;
+  canceled?: boolean;
+  error?: string;
+  /** reload-from-disk: the disk version; save-as: the newly written file. */
+  file?: ExternalFileDoc;
+  /** reload-from-disk: the backup that keeps the editor's text (deleted when the file closes). */
+  recoveredBackupId?: string;
+  /** disk-text: what the file holds on disk now (normalised like `ExternalFileDoc.text`). */
+  diskText?: string;
+};
+
+export type ExternalFileImportResult = { ok: boolean; name?: string; ext?: string; text?: string; error?: string };
+
+/** Main → main renderer: before quit / window close, may it go on with files that have unsaved edits? */
+export type ExternalFileQuitCheck = {
+  requestId: string;
+  reason?: 'quit' | 'close';
+  /** Cadence is locked: main refuses saves now, so the dialog offers Don't save / Cancel only. */
+  locked?: boolean;
+};
+
+export type ExternalFileBackupKind = 'original' | 'recovered';
+
+/** Answer to `closeExternalFile`: main forgot the file (and deleted its backups), or why not. */
+export type ExternalFileCloseResult = { ok: true } | { ok: false; error: string };
+
+/** Answer to `dismissExternalFileRecovery`: main dropped the copy kept from an interrupted save, or why not. */
+export type ExternalFileDismissRecoveryResult = { ok: true } | { ok: false; error: string };
+
 /** Main → main window: an app menu item (File › New Note, View › Go to Planning, …) was chosen. */
 export type AppCommandEvent = { id: string };
 
@@ -453,6 +529,51 @@ interface CadenceApi {
       stickiesToggleResult?: (result: StickyToggleTaskResult) => void;
       /** Returns the unsubscribe function. */
       onAppCommand?: (cb: (event: AppCommandEvent) => void) => () => void;
+      /** File mode: read the file main registered under `id` (from Finder, argv or the Open dialog). */
+      openExternalFile?: (payload: { id: string }) => Promise<ExternalFileOpenResult>;
+      /** File mode: write `text` (backup first, refused when the file changed since `baseHash`). */
+      saveExternalFile?: (payload: { id: string; text: string; baseHash: string }) => Promise<ExternalFileSaveResult>;
+      /** File mode: answer to "this file changed on disk". `text` is the editor's text (kept as a backup). */
+      externalFileConflictChoice?: (payload: {
+        id: string;
+        choice: ExternalFileConflictChoice;
+        text?: string;
+      }) => Promise<ExternalFileConflictResult>;
+      /** File mode: the file's text for "Import as note" (the file is not touched). */
+      importExternalFile?: (payload: { id: string }) => Promise<ExternalFileImportResult>;
+      showExternalFileInFolder?: (payload: { id: string }) => Promise<{ ok: boolean; error?: string }>;
+      /** File mode: the file's session ended (page left, nothing unsaved); main forgets it and deletes its backups. */
+      closeExternalFile?: (payload: { id: string }) => Promise<ExternalFileCloseResult>;
+      /** File mode: "Discard recovery copy" after an interrupted save (IPC `externalFile:dismissRecovery`). */
+      dismissExternalFileRecovery?: (payload: { id: string }) => Promise<ExternalFileDismissRecoveryResult>;
+      /** Returns the unsubscribe function. Main registered a file under `id`; open it in File mode. */
+      onExternalFileOpened?: (cb: (event: { id: string; name?: string; dirLabel?: string }) => void) => () => void;
+      /** Native Open dialog in main (main picks the path). */
+      openExternalFileDialog?: () => Promise<{ ok: boolean; id?: string; name?: string; dirLabel?: string; canceled?: boolean; error?: string }>;
+      /** Files opened this session, newest first (main memory only). */
+      externalFileRecent?: () => Promise<{ ok: boolean; files?: Array<{ id: string; name: string; dirLabel: string }> }>;
+      /** File mode: backups main took (createdAt in ms; original = the file before a save, recovered = editor text). */
+      listExternalFileBackups?: (payload: {
+        id: string;
+      }) => Promise<{ ok: boolean; backups?: Array<{ backupId: string; createdAt: number; kind: string }>; error?: string }>;
+      readExternalFileBackup?: (payload: {
+        id: string;
+        backupId: string;
+      }) => Promise<{ ok: boolean; backupId?: string; createdAt?: number; kind?: string; text?: string; error?: string }>;
+      /** File mode: write one backup's bytes to a new file chosen in main's save dialog. */
+      saveExternalFileBackupAs?: (payload: {
+        id: string;
+        backupId: string;
+      }) => Promise<{ ok: boolean; name?: string; canceled?: boolean; error?: string }>;
+      /** Yes/no only: whether any File mode editor holds unsaved text (main asks before quit only on yes). */
+      externalFileDirtyState?: (dirty: boolean) => void;
+      /** Returns the unsubscribe function. Answer every check with `externalFileQuitAnswer`. */
+      onExternalFileQuitCheck?: (cb: (request: ExternalFileQuitCheck) => void) => () => void;
+      /** Returns the unsubscribe function. Main stopped waiting for the check `requestId` (not shown in time). */
+      onExternalFileQuitCancelled?: (cb: (event: { requestId: string }) => void) => () => void;
+      /** The check `requestId` is on screen: main then waits for the user's answer with no time limit. */
+      externalFileQuitShown?: (event: { requestId: string }) => void;
+      externalFileQuitAnswer?: (answer: { requestId: string; proceed: boolean }) => void;
       userDataPath: () => Promise<string>;
       attachmentWrite?: (payload: {
         attachmentId: string;

@@ -106,6 +106,30 @@ describe('TopBarShortcuts links', () => {
     expect(screen.getByRole('link', { name: 'Utilities' }).getAttribute('aria-current')).toBeNull();
   });
 
+  it('follows the user’s sidebar rows: Utilities is current on a tool page only while it has no row', () => {
+    localStorage.setItem('cadence.sidebar.items.v1:u1', JSON.stringify({ sketch: false, time: true }));
+    const at = (path: string) => {
+      cleanup();
+      render(
+        <MemoryRouter initialEntries={[path]}>
+          <TopBarShortcuts userId="u1" />
+        </MemoryRouter>,
+      );
+      return screen.getByRole('link', { name: 'Utilities' }).getAttribute('aria-current');
+    };
+    try {
+      // Sketch's row is hidden: its page is reached from the Utilities hub, so the button is current.
+      expect(at('/utilities/tools/sketch')).toBe('page');
+      // Time has a row now: the row is the current place, not the button.
+      expect(at('/utilities/tools/time')).toBeNull();
+      expect(at('/utilities/tools/erd')).toBe('page');
+      // Pages outside the hub never make it current, row or not.
+      expect(at('/agenda')).toBeNull();
+    } finally {
+      localStorage.clear();
+    }
+  });
+
   it('has no Games button when the feature is off', () => {
     gamesOn = false;
     mount();

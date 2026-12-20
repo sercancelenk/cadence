@@ -9,6 +9,7 @@ import { teamLeader, teamMe, teamPeople as teamPeopleRoute, teamBase, teamSkipLe
 import { NavToggleButton } from './NavToggleButton';
 import { AppSidebarFooter } from './AppSidebarFooter';
 import { visibleDestinations, type SidebarDestination, type SidebarTone } from './sidebarDestinations';
+import { useSidebarItems } from './useSidebarItems';
 
 const linkCls = ({ isActive }: { isActive: boolean }) => `app-sidebar__link${isActive ? ' app-sidebar__link--active' : ''}`;
 
@@ -42,22 +43,27 @@ type Props = {
    * destination the desktop sidebar and top-bar buttons offer (Games only with its flag on).
    */
   allDestinations?: boolean;
+  /** The signed-in user, whose sidebar choices (Settings → Sidebar) pick the rows; empty means the defaults. */
+  userId?: string;
 };
 
 /**
  * `memo` because the sidebar sits next to the editor in the app shell: without
  * it, every parent render re-runs the badge scans over every note and todo.
- * Its props are a boolean and a callback the shell keeps stable, so the comparison is always cheap.
+ * Its props are booleans, a string and a callback the shell keeps stable, so the comparison is always cheap.
  */
-export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav, allDestinations = false }: Props) {
+export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav, allDestinations = false, userId = '' }: Props) {
   const { features } = useFeatures();
   const gamesEnabled = features.games;
+  // The rows the user keeps (Settings → Sidebar). The phone drawer ignores that choice: it stands in
+  // for the top-bar buttons too, so it always lists every place.
+  const chosenItems = useSidebarItems(userId);
   const destinations = useMemo(
     () =>
       allDestinations
         ? visibleDestinations({ mobileWeb: false, gamesEnabled }).filter((d) => d.placement !== 'page')
-        : visibleDestinations({ mobileWeb: false, gamesEnabled: false, placement: 'sidebar' }),
-    [allDestinations, gamesEnabled],
+        : chosenItems,
+    [allDestinations, gamesEnabled, chosenItems],
   );
   const m = useMatch({ path: '/teams/:teamId/*', end: false });
   const teamId = m?.params.teamId;
@@ -164,8 +170,8 @@ export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav, all
       </div>
 
       <nav className="app-sidebar__nav" aria-label="Workspace">
-        {/* A short flat list of the places used every day. Utilities, Analytics, Games and AI are buttons in
-            the top bar; Profile, Archive and Settings live in the footer. */}
+        {/* A short flat list of the places used every day (the user picks which, Settings → Sidebar). Utilities,
+            Analytics, Games and AI are buttons in the top bar; Profile, Archive and Settings live in the footer. */}
         {destinations.map((dest) => (
           <div key={dest.id} className="app-sidebar__item">
             <DestItem dest={dest} collapsed={collapsed} {...extrasFor(dest.id)} />
