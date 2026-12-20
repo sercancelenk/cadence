@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAccount } from '../../providers/AccountContext';
+import { logoutInProgress, useAccount } from '../../providers/AccountContext';
 import { useToast } from '../../components/ui/Toast';
 import { isExternalFileId, onExternalFileOpened } from './externalFileBridge';
 import { fileErrorText } from './fileModeText';
@@ -25,6 +25,7 @@ import {
   setLastNonFilePath,
   setShownFileId,
   shownFileId,
+  signOutInProgress,
   subscribeFileSessions,
   waitingFiles,
 } from './fileSessions';
@@ -71,8 +72,12 @@ export function FileModeHost() {
   useLayoutEffect(() => {
     if (accountId) setFileSessionsAccount(accountId);
   }, [accountId]);
-  // The shell is back (sign-in, unlock): file pages handle ended files normally again.
-  useLayoutEffect(() => clearSignOutHold(), []);
+  // The shell is back (sign-in, unlock): file pages handle ended files normally again. Not while a logout
+  // still runs (a lock and unlock in the middle of it): the user answered for this text, and that logout
+  // lifts the hold itself if it fails (`signOutAborted`), or the shell goes if it succeeds.
+  useLayoutEffect(() => {
+    if (!logoutInProgress()) clearSignOutHold();
+  }, []);
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
@@ -127,7 +132,11 @@ export function FileModeHost() {
 
   // Only a left file can hold unsaved text (or a recovered copy) without its page: that is exactly the
   // question still open. Unsaved text is asked about first, its recovered copy after that.
-  const asking = guardQuestionOpen() ? null : (fileSessionsNeedingAnswer().find((s) => s.id !== hereFileId) ?? null);
+  // Not during a sign-out either: the user answered for this text already; if the sign-out fails, it comes.
+  const asking =
+    guardQuestionOpen() || signOutInProgress()
+      ? null
+      : (fileSessionsNeedingAnswer().find((s) => s.id !== hereFileId) ?? null);
   const opened = waitingFiles().filter((f) => f.id !== hereFileId);
 
   const backToFile = (id: string) => {
@@ -143,6 +152,8 @@ export function FileModeHost() {
   };
 
   const onSave = async (id: string) => {
+    // The question is not shown during a sign-out; should it still be answered then, it writes nothing.
+    if (signOutInProgress()) return;
     setSaving(true);
     try {
       await saveFileSessionAfterRunning(id);
@@ -183,6 +194,7 @@ export function FileModeHost() {
           busy={saving || asking.saving || asking.acting}
           onSave={() => void onSave(asking.id)}
           onDiscard={() => {
+            if (signOutInProgress()) return;
             // A recovered copy is not deleted with the text: its own question comes next.
             dropUnsavedText([asking.id]);
             void leaveFileSession(asking.id);

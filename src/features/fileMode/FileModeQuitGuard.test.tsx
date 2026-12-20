@@ -22,6 +22,7 @@ vi.mock('../../providers/AccountContext', () => ({
     acct.aborted.add(l);
     return () => acct.aborted.delete(l);
   },
+  logoutInProgress: () => false,
 }));
 
 import { FileModeQuitGuard } from './FileModeQuitGuard';

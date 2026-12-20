@@ -29,7 +29,10 @@ import {
   setShownFileId,
   holdForSignOut,
   clearSignOutHold,
-  sessionTextsOf,
+  answeredSessionsOf,
+  fileWorkRunningOf,
+  fileWorkSettledOf,
+  isReloadingFromDisk,
 } from './fileSessions';
 import {
   closeExternalFile,
@@ -513,12 +516,12 @@ describe('File mode is temporary: leaving the page ends the session', () => {
     expect(api.closeExternalFile.mock.calls).toEqual([[{ id: 'a-clean' }]]);
 
     // Changed after the answer (the user answered for other text): not let go.
-    endFileSessionsOf('acct-1', { letGo: new Map([['a-dirty', 'what was answered for']]) });
+    endFileSessionsOf('acct-1', { letGo: new Map([['a-dirty', { text: 'what was answered for', baseText: 'base' }]]) });
     await flush();
     expect(getFileSession('a-dirty')?.text).toBe('mine');
     expect(api.closeExternalFile.mock.calls).toEqual([[{ id: 'a-clean' }]]);
 
-    endFileSessionsOf('acct-1', { letGo: sessionTextsOf('acct-1') });
+    endFileSessionsOf('acct-1', { letGo: answeredSessionsOf('acct-1') });
     await flush();
     expect(getFileSession('a-dirty')).toBeUndefined();
     expect(api.closeExternalFile.mock.calls).toEqual([[{ id: 'a-clean' }], [{ id: 'a-dirty' }]]);
@@ -832,3 +835,103 @@ describe('interrupted save follows main', () => {
     expect(parseExternalFileDoc({ ...doc(), damagedSince: 1 })?.damagedSince).toBe(false);
   });
 });
+
+describe('sign-out: work still running, and the answer snapshot', () => {
+  it('a save under a clean session that lands only after the sign-out ended the sessions: kept with its text (M3)', async () => {
+    await loadFileSession('c');
+    setFileSessionText('c', 'T0');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    const save = saveFileSession('c');
+    // Typed back to the text on disk while T0 is written: clean, still saving.
+    setFileSessionText('c', 'hello\n');
+    endFileSessionsOf('acct-1', { letGo: answeredSessionsOf('acct-1') });
+    write.resolve({ ok: true, hash: 'h1' });
+    await save;
+    await flush();
+    expect(getFileSession('c')?.text).toBe('hello\n');
+    expect(getFileSession('c')?.baseText).toBe('T0');
+    expect(api.closeExternalFile).not.toHaveBeenCalledWith({ id: 'c' });
+  });
+
+  it('an answered entry with the same text on another base is not taken as answered: kept, not discarded', async () => {
+    await loadFileSession('a');
+    setFileSessionText('a', 'mine');
+    endFileSessionsOf('acct-1', { letGo: new Map([['a', { text: 'mine', baseText: 'an older base' }]]) });
+    await flush();
+    expect(getFileSession('a')?.text).toBe('mine');
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+    endFileSessionsOf('acct-1', { letGo: answeredSessionsOf('acct-1', new Set(['a'])) });
+    await flush();
+    expect(getFileSession('a')).toBeUndefined();
+    expect(api.closeExternalFile).toHaveBeenCalledWith({ id: 'a' });
+  });
+
+  it('fileWorkSettledOf waits for a read, a save and an action of that account only', async () => {
+    const read = deferred<unknown>();
+    api.openExternalFile.mockImplementationOnce(() => read.promise);
+    const load = loadFileSession('r');
+    expect(fileWorkRunningOf('acct-1')).toBe(true);
+    let settled = false;
+    const waiting = fileWorkSettledOf('acct-1').then(() => {
+      settled = true;
+    });
+    await flush();
+    expect(settled).toBe(false);
+    read.resolve({ ok: true, file: doc({ id: 'r' }) });
+    await load;
+    // A save that starts before the first wait ended is waited for too.
+    setFileSessionText('r', 'mine');
+    const write = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => write.promise);
+    const save = saveFileSession('r');
+    await flush();
+    expect(settled).toBe(false);
+    write.resolve({ ok: true, hash: 'h1' });
+    await save;
+    setFileSessionText('r', 'mine again');
+    const choice = deferred<unknown>();
+    api.externalFileConflictChoice.mockImplementationOnce(() => choice.promise);
+    const reload = reloadFileSessionFromDisk('r');
+    await flush();
+    expect(settled).toBe(false);
+    choice.resolve({ ok: true, file: doc({ id: 'r', text: 'disk' }), recoveredBackupId: 'b1' });
+    await reload;
+    await waiting;
+    expect(settled).toBe(true);
+    expect(fileWorkRunningOf('acct-1')).toBe(false);
+    // Another account's running save is not this account's work.
+    setFileSessionsAccount('acct-2');
+    await loadFileSession('x');
+    setFileSessionText('x', 'other');
+    const other = deferred<unknown>();
+    api.saveExternalFile.mockImplementationOnce(() => other.promise);
+    const otherSave = saveFileSession('x');
+    expect(fileWorkRunningOf('acct-2')).toBe(true);
+    expect(fileWorkRunningOf('acct-1')).toBe(false);
+    other.resolve({ ok: true, hash: 'h2' });
+    await otherSave;
+  });
+
+  it('typing while "Load the disk version" runs is refused, so the kept copy holds everything typed', async () => {
+    await loadFileSession('f1');
+    setFileSessionText('f1', 'mine');
+    const choice = deferred<unknown>();
+    api.externalFileConflictChoice.mockImplementationOnce(() => choice.promise);
+    const reload = reloadFileSessionFromDisk('f1');
+    expect(isReloadingFromDisk('f1')).toBe(true);
+    setFileSessionText('f1', 'mine, typed on');
+    expect(getFileSession('f1')?.text).toBe('mine');
+    choice.resolve({ ok: true, file: doc({ id: 'f1', text: 'disk' }), recoveredBackupId: 'b1' });
+    await reload;
+    // Main kept exactly the text the editor had: nothing typed was left out of it.
+    expect(api.externalFileConflictChoice).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'f1', choice: 'reload-from-disk', text: 'mine' }),
+    );
+    expect(getFileSession('f1')?.text).toBe('disk');
+    expect(isReloadingFromDisk('f1')).toBe(false);
+    setFileSessionText('f1', 'disk, typed after');
+    expect(getFileSession('f1')?.text).toBe('disk, typed after');
+  });
+});
+

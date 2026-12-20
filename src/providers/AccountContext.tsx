@@ -108,6 +108,20 @@ export function registerSignOutAbortedListener(listener: () => void): () => void
   };
 }
 
+/**
+ * The logout that is running, from before the guards are asked until it returned or threw; null otherwise.
+ * Single-flight: a second `logout()` meanwhile gets this same run (guards asked once, one flush, one IPC).
+ */
+let runningLogout: Promise<boolean> | null = null;
+
+/**
+ * A logout is running. File mode keeps its sign-out hold while this is true even when the shell mounts again
+ * (lock, unlock): only the logout's own end (signed out, or `signOutAborted`) may lift it.
+ */
+export function logoutInProgress(): boolean {
+  return runningLogout !== null;
+}
+
 function signOutAborted(): void {
   for (const listener of [...signOutAbortedListeners]) listener();
 }
@@ -339,7 +353,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const logout = useCallback(async () => {
+  /** The body of `logout`; `logout` runs it at most once at a time (`logoutInProgress`). */
+  const logoutSteps = useCallback(async (): Promise<boolean> => {
     // Unsaved text outside the workspace (File mode) is asked about first: Save / Don't save / Cancel.
     // Cancel keeps the session exactly as it is.
     let afterwards: (() => void)[] | null;
@@ -380,6 +395,21 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     clearPendingRecoveryEnvelope();
     return true;
   }, [user]);
+
+  const logout = useCallback((): Promise<boolean> => {
+    // A second sign-out while one runs (a second click during File mode's hold) must not ask the guards
+    // again: its Save would write text the user already answered "Don't save" for.
+    if (runningLogout) return runningLogout;
+    // The steps start one microtask later, so the first guard already sees `logoutInProgress()`; `finally`
+    // runs after `runningLogout = run` below on every exit, so the run can never stay set.
+    const run = Promise.resolve()
+      .then(logoutSteps)
+      .finally(() => {
+        if (runningLogout === run) runningLogout = null;
+      });
+    runningLogout = run;
+    return run;
+  }, [logoutSteps]);
 
   const changePassword = useCallback(
     async ({ oldPassword, newPassword }: { oldPassword: string; newPassword: string }) => {

@@ -4,7 +4,7 @@ import { PATH_SETTINGS } from '../lib/routes';
 import { useAppIdentity } from '../hooks/useAppIdentity';
 import { IcLock, IcLogOut, IcUser } from './icons';
 import { useToast } from './ui/Toast';
-import { useAccount } from '../AccountContext';
+import { logoutInProgress, useAccount } from '../AccountContext';
 import { useSession } from '../AuthContext';
 import { useAppDataActions, useAppDataSelector } from '../AppDataContext';
 
@@ -57,6 +57,8 @@ export function AccountMenu() {
 
   const signOut = async () => {
     close();
+    // One sign-out at a time: the running one answers (navigation or its error toast) for both clicks.
+    if (logoutInProgress()) return;
     // CRITICAL data-loss guard: there may be a debounced save
     // pending for the CURRENT user. If we logout first, the
     // session is cleared, and the in-flight save either

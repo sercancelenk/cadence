@@ -57,6 +57,11 @@ const savesInFlight = new Map<string, Promise<SaveSessionOutcome>>();
 const loadsInFlight = new Map<string, Promise<LoadOutcome>>();
 /** The conflict action running for a session (at most one), waited for like reads and saves. */
 const actionsInFlight = new Map<string, Promise<ConflictActionOutcome>>();
+/**
+ * Sessions whose "Load the disk version" runs: main keeps the text the editor had when it started, and the
+ * session then takes the disk text, so nothing typed meanwhile would be kept anywhere. Typing waits.
+ */
+const reloadsInFlight = new Set<string>();
 /** Files main was told to forget: a page or link that still names one does not ask main again. */
 const endedIds = new Set<string>();
 /**
@@ -249,7 +254,8 @@ async function readIntoSession(id: string, accountId: string): Promise<LoadOutco
 export function setFileSessionText(id: string, text: string): void {
   const s = visible(sessions.get(id));
   // During a sign-out the text stays what the user answered for (endFileSessionsOf compares against it).
-  if (!s || s.file.readOnly || signOutHold || s.text === text) return;
+  // While "Load the disk version" runs it stays what main keeps as the copy.
+  if (!s || s.file.readOnly || signOutHold || reloadsInFlight.has(id) || s.text === text) return;
   patch(id, { text });
 }
 
@@ -338,19 +344,31 @@ export function reloadFileSessionFromDisk(id: string): Promise<ConflictActionOut
   const s = visible(sessions.get(id));
   // A sign-out is under way: the editor text must stay what the user answered for.
   if (!s || s.acting || signOutHold) return Promise.resolve(s ? { ok: false, canceled: false, error: 'busy' } : NOT_OPEN);
+  // Before trackAction's change notice, so the page is read-only from its first render with `acting`.
+  reloadsInFlight.add(id);
   return trackAction(id, async () => {
-    const res = await externalFileConflictChoice(id, 'reload-from-disk', s.text);
-    if (!res.ok) return res;
-    if (!res.file || res.file.id !== id) return { ok: false, canceled: false, error: 'bad-answer' };
-    // The session ended while main answered ("Don't save"): main forgets the file, no copy comes back.
-    const current = sessions.get(id);
-    if (!current) return NOT_OPEN;
-    const next = sessionFromFile(res.file, s.accountId);
-    // The editor's text now lives only in that backup: leaving asks before main deletes it.
-    next.recoveredBackupId = res.recoveredBackupId ?? current.recoveredBackupId;
-    put(next);
-    return { ok: true, id };
+    try {
+      const res = await externalFileConflictChoice(id, 'reload-from-disk', s.text);
+      if (!res.ok) return res;
+      if (!res.file || res.file.id !== id) return { ok: false, canceled: false, error: 'bad-answer' };
+      // The session ended while main answered ("Don't save"): main forgets the file, no copy comes back.
+      const current = sessions.get(id);
+      if (!current) return NOT_OPEN;
+      const next = sessionFromFile(res.file, s.accountId);
+      // The editor's text now lives only in that backup: leaving asks before main deletes it.
+      next.recoveredBackupId = res.recoveredBackupId ?? current.recoveredBackupId;
+      put(next);
+      return { ok: true, id };
+    } finally {
+      // Before trackAction clears `acting` and tells the page: editable again in the same render.
+      reloadsInFlight.delete(id);
+    }
   });
+}
+
+/** "Load the disk version" of `id` runs: the editor is read-only until main answered. */
+export function isReloadingFromDisk(id: string): boolean {
+  return reloadsInFlight.has(id);
 }
 
 /**
@@ -518,20 +536,67 @@ export async function leaveFileSession(id: string): Promise<LeaveOutcome> {
   return 'ended';
 }
 
-/** Each session of `accountId` with its text now: what a sign-out answer covers. */
-export function sessionTextsOf(accountId: string): ReadonlyMap<string, string> {
-  const texts = new Map<string, string>();
-  for (const s of sessions.values()) if (s.accountId === accountId) texts.set(s.id, s.text);
-  return texts;
+/** The read, save and conflict action running for `accountId`'s files (a read with no session yet: the active account's). */
+function runningWorkOf(accountId: string): Promise<unknown>[] {
+  const ids = new Set<string>();
+  for (const s of sessions.values()) if (s.accountId === accountId) ids.add(s.id);
+  if (activeAccountId === accountId) for (const id of loadsInFlight.keys()) if (!sessions.has(id)) ids.add(id);
+  const running: Promise<unknown>[] = [];
+  for (const id of ids) {
+    for (const p of [loadsInFlight.get(id), savesInFlight.get(id), actionsInFlight.get(id)]) if (p) running.push(p);
+  }
+  return running;
+}
+
+/** A read, save or conflict action of `accountId`'s files is running (the same bookkeeping leaving waits on). */
+export function fileWorkRunningOf(accountId: string): boolean {
+  return runningWorkOf(accountId).length > 0;
+}
+
+/**
+ * Settles once nothing of `accountId`'s files runs; work that starts while it waits is waited for too. No
+ * time limit: work that never settles keeps the caller waiting (main answers every file request).
+ */
+export async function fileWorkSettledOf(accountId: string): Promise<void> {
+  for (let running = runningWorkOf(accountId); running.length > 0; running = runningWorkOf(accountId)) {
+    await Promise.allSettled(running);
+  }
+}
+
+/** One session as the user answered for it: its text, and the saved text it was unsaved against. */
+export type AnsweredSession = { readonly text: string; readonly baseText: string };
+export type SignOutAnswerSnapshot = ReadonlyMap<string, AnsweredSession>;
+
+/**
+ * What a sign-out answer covers, taken when the user answers: only the sessions of `accountId` the question
+ * was about (unsaved text or a kept copy; with `asked`, only those it listed). A clean session is not in it; it ends on sign-out anyway
+ * (`leaveFileSession`), with nothing to lose.
+ */
+export function answeredSessionsOf(accountId: string, asked?: ReadonlySet<string>): SignOutAnswerSnapshot {
+  const answered = new Map<string, AnsweredSession>();
+  for (const s of fileSessionsNeedingAnswerOf(accountId)) {
+    if (asked && !asked.has(s.id)) continue;
+    answered.set(s.id, { text: s.text, baseText: s.baseText });
+  }
+  return answered;
+}
+
+/**
+ * `s` is still exactly what the user answered for: the same text on the same saved base. A save that lands
+ * after the answer moves the base, so text that matches by chance is not taken as answered.
+ */
+export function isAnsweredSession(s: FileSession, answered: SignOutAnswerSnapshot): boolean {
+  const a = answered.get(s.id);
+  return a !== undefined && a.text === s.text && a.baseText === s.baseText;
 }
 
 /**
  * Sign-out of `accountId` happened: no file page of it shows any more, so all its sessions end and main
- * forgets them. `letGo` is what the user let go when answering (`sessionTextsOf` at that moment): such a
- * session ends with its unsaved text and kept copy. Any other session, or one typed in since, is ended only
- * if nothing in it needs an answer, else kept rather than dropped without one.
+ * forgets them. `letGo` is what the user let go when answering (`answeredSessionsOf` at that moment): such a
+ * session, unchanged since (`isAnsweredSession`), ends with its unsaved text and kept copy. Any other session
+ * is ended only if nothing in it needs an answer, else kept rather than dropped without one.
  */
-export function endFileSessionsOf(accountId: string, opts: { letGo?: ReadonlyMap<string, string> } = {}): void {
+export function endFileSessionsOf(accountId: string, opts: { letGo?: SignOutAnswerSnapshot } = {}): void {
   shownId = null;
   signOutHold = true;
   // Main forgets the account's files on sign-out; the list and the way back go with them.
@@ -542,7 +607,7 @@ export function endFileSessionsOf(accountId: string, opts: { letGo?: ReadonlyMap
   }
   for (const s of [...sessions.values()]) {
     if (s.accountId !== accountId) continue;
-    if (opts.letGo?.get(s.id) === s.text) endFileSession(s.id, { discard: true });
+    if (opts.letGo && isAnsweredSession(s, opts.letGo)) endFileSession(s.id, { discard: true });
     else void leaveFileSession(s.id);
   }
   // A read still running for the account lands after its page went: end it once it settles.
@@ -649,6 +714,7 @@ export function takeOpenBackupsRequest(id: string): boolean {
 
 export function __resetFileSessionsForTests(accountId: string | null = null): void {
   sessions.clear();
+  reloadsInFlight.clear();
   savesInFlight.clear();
   loadsInFlight.clear();
   actionsInFlight.clear();

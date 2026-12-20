@@ -12,12 +12,13 @@ vi.mock('../lib/appProfileLabel', () => ({
   resolveAppProfileLabel: () => ({ label: 'Personal', badgeLabel: 'Personal', managed: features.managed, preset: 'personal' }),
 }));
 
-const account = vi.hoisted(() => ({ logout: vi.fn<() => Promise<boolean>>() }));
+const account = vi.hoisted(() => ({ logout: vi.fn<() => Promise<boolean>>(), running: false }));
 const flush = vi.hoisted(() => ({ flushPendingSave: vi.fn<() => Promise<void>>() }));
 const session = vi.hoisted(() => ({ pinEnabled: false, lockSession: vi.fn() }));
 
 vi.mock('../AccountContext', () => ({
   useAccount: () => ({ user: { id: 'u1', email: 'a@example.test' }, logout: account.logout }),
+  logoutInProgress: () => account.running,
 }));
 const toasts = vi.hoisted(() => ({ showError: vi.fn() }));
 vi.mock('./ui/Toast', () => ({ useToast: () => ({ showError: toasts.showError }) }));
@@ -60,6 +61,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   account.logout.mockReset();
+  account.running = false;
   flush.flushPendingSave.mockReset();
   toasts.showError.mockReset();
   session.pinEnabled = false;
@@ -228,5 +230,19 @@ describe('AccountMenu sign out', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
     await waitFor(() => expect(account.logout).toHaveBeenCalledTimes(1));
     expect(screen.queryByText('login page')).toBeNull();
+  });
+
+  it('a second Sign out while a sign-out runs does nothing: no flush, no second logout, no toast', async () => {
+    account.running = true;
+    renderMenu();
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(flush.flushPendingSave).not.toHaveBeenCalled();
+    expect(account.logout).not.toHaveBeenCalled();
+    expect(toasts.showError).not.toHaveBeenCalled();
+    expect(screen.queryByText('login page')).toBeNull();
+    // The menu closed as on any click.
+    expect(screen.queryByRole('button', { name: /Sign out/ })).toBeNull();
   });
 });

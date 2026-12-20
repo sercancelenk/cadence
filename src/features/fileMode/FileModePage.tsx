@@ -29,6 +29,7 @@ import {
   saveFileSession,
   saveFileSessionAs,
   sessionNeedsAnswer,
+  isReloadingFromDisk,
   signOutInProgress,
   takeOpenBackupsRequest,
   setFileSessionText,
@@ -310,6 +311,8 @@ export function FileModePage() {
   }, [confirm, id, toast]);
 
   const onClose = useCallback(() => {
+    // The user answered the sign-out question for this text: no second question, nothing to save or drop.
+    if (signOutInProgress()) return;
     const s = getFileSession(id);
     if (s && isSessionDirty(s)) setClosing('unsaved');
     else if (s && sessionNeedsAnswer(s)) setClosing('recovered');
@@ -397,7 +400,7 @@ export function FileModePage() {
               Preview
             </button>
           ) : null}
-          <button type="button" className="btn btn--ghost btn--small" onClick={onClose}>
+          <button type="button" className="btn btn--ghost btn--small" onClick={onClose} disabled={signingOut}>
             Close
           </button>
           {!file.readOnly ? (
@@ -491,7 +494,8 @@ export function FileModePage() {
           aria-label={`Text of ${file.name}`}
           value={session.text}
           // Signing out: the text stays what the user answered for; editing works again if it fails.
-          readOnly={file.readOnly || signingOut}
+          // "Load the disk version" running: main keeps the text as it was then, so typing waits for it.
+          readOnly={file.readOnly || signingOut || isReloadingFromDisk(id)}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
@@ -528,6 +532,8 @@ export function FileModePage() {
           busy={session.saving}
           error={session.conflict ? fileErrorText('changed-on-disk') : session.error ? fileErrorText(session.error) : null}
           onSave={() => {
+            // Open from before the sign-out was answered: that answer stands, nothing is written.
+            if (signOutInProgress()) return;
             void saveFileSession(id).then((outcome) => {
               const latest = getFileSession(id);
               if (!stillShowing(id) || outcome !== 'saved' || !latest || isSessionDirty(latest)) return;
@@ -541,6 +547,7 @@ export function FileModePage() {
             });
           }}
           onDiscard={() => {
+            if (signOutInProgress()) return;
             dropUnsavedText([id]);
             if (getFileSession(id)) {
               // A recovered copy stays until it is answered for.

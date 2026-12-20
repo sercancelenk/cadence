@@ -27,7 +27,14 @@
 
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AccountProvider, registerSignOutAbortedListener, registerSignOutGuard, useAccount } from './AccountContext';
+import {
+  AccountProvider,
+  logoutInProgress,
+  registerSignOutAbortedListener,
+  registerSignOutGuard,
+  useAccount,
+} from './AccountContext';
+import { registerFlushPendingSave, unregisterFlushPendingSave } from '../lib/pendingSaveFlush';
 import { STORAGE_PREFIX } from '../lib/appBranding';
 
 type SessionResp = {
@@ -385,6 +392,236 @@ describe('AccountContext / sign-out guard (unsaved text outside the workspace)',
       });
       expect(aborted).toHaveBeenCalledTimes(1);
       expect(step).not.toHaveBeenCalled();
+      expect(cadence.accountLogout).not.toHaveBeenCalled();
+      expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app');
+    } finally {
+      offs.forEach((off) => off());
+    }
+  });
+});
+
+describe('logout: "a logout is running" (File mode keeps its sign-out hold through a lock/unlock)', () => {
+  async function renderSignedIn() {
+    const cadence = setupCadence({ session: { user: { id: 'u1', email: 'ok@cadence.app' } } });
+    let api: ReturnType<typeof useAccount> | null = null;
+    function Probe() {
+      api = useAccount();
+      return <div data-testid="user">{api.user ? api.user.email : ''}</div>;
+    }
+    render(
+      <AccountProvider>
+        <Probe />
+      </AccountProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app'));
+    return { cadence, logout: () => api!.logout() };
+  }
+
+  it('is on from the guards to the end, and off after a successful logout', async () => {
+    const seen: boolean[] = [];
+    const offs = [
+      registerSignOutGuard(async () => {
+        seen.push(logoutInProgress());
+        return { onSignedOut: () => seen.push(logoutInProgress()) };
+      }),
+    ];
+    try {
+      const { cadence, logout } = await renderSignedIn();
+      cadence.accountLogout.mockImplementation(async () => {
+        seen.push(logoutInProgress());
+        return { ok: true };
+      });
+      expect(logoutInProgress()).toBe(false);
+      await act(async () => {
+        expect(await logout()).toBe(true);
+      });
+      expect(seen).toEqual([true, true, true]);
+      expect(logoutInProgress()).toBe(false);
+    } finally {
+      offs.forEach((off) => off());
+    }
+  });
+
+  it('is off after a guard says no', async () => {
+    const offs = [registerSignOutGuard(async () => false)];
+    try {
+      const { logout } = await renderSignedIn();
+      await act(async () => {
+        expect(await logout()).toBe(false);
+      });
+      expect(logoutInProgress()).toBe(false);
+    } finally {
+      offs.forEach((off) => off());
+    }
+  });
+
+  it('is off after a guard throws', async () => {
+    const offs = [
+      registerSignOutGuard(async () => {
+        throw new Error('guard broke');
+      }),
+    ];
+    try {
+      const { logout } = await renderSignedIn();
+      await act(async () => {
+        await expect(logout()).rejects.toThrow('guard broke');
+      });
+      expect(logoutInProgress()).toBe(false);
+    } finally {
+      offs.forEach((off) => off());
+    }
+  });
+
+  it('is off after the flush throws, and after the account logout throws', async () => {
+    const { cadence, logout } = await renderSignedIn();
+    registerFlushPendingSave(async () => {
+      throw new Error('flush failed');
+    });
+    try {
+      await act(async () => {
+        await expect(logout()).rejects.toThrow('flush failed');
+      });
+      expect(logoutInProgress()).toBe(false);
+    } finally {
+      unregisterFlushPendingSave();
+    }
+    cadence.accountLogout.mockRejectedValueOnce(new Error('ipc down'));
+    await act(async () => {
+      await expect(logout()).rejects.toThrow('ipc down');
+    });
+    expect(logoutInProgress()).toBe(false);
+    expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app');
+  });
+
+  it('is off after a sign-out step throws (the account is signed out all the same)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const offs = [
+      registerSignOutGuard(async () => ({
+        onSignedOut: () => {
+          throw new Error('step failed');
+        },
+      })),
+    ];
+    try {
+      const { logout } = await renderSignedIn();
+      await act(async () => {
+        expect(await logout()).toBe(true);
+      });
+      expect(logoutInProgress()).toBe(false);
+      expect(screen.getByTestId('user').textContent).toBe('');
+    } finally {
+      offs.forEach((off) => off());
+      warn.mockRestore();
+    }
+  });
+
+  it('a second logout while one runs gets that run: guards asked once, one account logout, the same result', async () => {
+    const guard = vi.fn(async () => true);
+    const offs = [registerSignOutGuard(guard)];
+    try {
+      const { cadence, logout } = await renderSignedIn();
+      let finish: () => void = () => {};
+      cadence.accountLogout.mockImplementationOnce(
+        () =>
+          new Promise((r) => {
+            finish = () => r({ ok: true });
+          }),
+      );
+      let first: Promise<boolean> | null = null;
+      act(() => {
+        first = logout();
+      });
+      await waitFor(() => expect(cadence.accountLogout).toHaveBeenCalledTimes(1));
+      let second: Promise<boolean> | null = null;
+      act(() => {
+        second = logout();
+      });
+      expect(second).toBe(first);
+      await act(async () => {
+        finish();
+        expect(await second!).toBe(true);
+      });
+      expect(guard).toHaveBeenCalledTimes(1);
+      expect(cadence.accountLogout).toHaveBeenCalledTimes(1);
+      expect(logoutInProgress()).toBe(false);
+      expect(screen.getByTestId('user').textContent).toBe('');
+    } finally {
+      offs.forEach((off) => off());
+    }
+  });
+
+  it('a second logout while a failing one runs gets the same error; the aborted-listeners hear it once', async () => {
+    const guard = vi.fn(async () => true);
+    const aborted = vi.fn();
+    const offs = [registerSignOutGuard(guard), registerSignOutAbortedListener(aborted)];
+    try {
+      const { cadence, logout } = await renderSignedIn();
+      let fail: () => void = () => {};
+      cadence.accountLogout.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            fail = () => reject(new Error('ipc down'));
+          }),
+      );
+      let first: Promise<boolean> | null = null;
+      let second: Promise<boolean> | null = null;
+      act(() => {
+        first = logout();
+      });
+      await waitFor(() => expect(cadence.accountLogout).toHaveBeenCalledTimes(1));
+      act(() => {
+        second = logout();
+      });
+      await act(async () => {
+        fail();
+        await expect(first!).rejects.toThrow('ipc down');
+        await expect(second!).rejects.toThrow('ipc down');
+      });
+      expect(guard).toHaveBeenCalledTimes(1);
+      expect(cadence.accountLogout).toHaveBeenCalledTimes(1);
+      expect(aborted).toHaveBeenCalledTimes(1);
+      expect(logoutInProgress()).toBe(false);
+      expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app');
+    } finally {
+      offs.forEach((off) => off());
+    }
+  });
+
+  it('after a run ended, the next logout is a fresh run that asks the guards again', async () => {
+    let answer = false;
+    const guard = vi.fn(async () => answer);
+    const offs = [registerSignOutGuard(guard)];
+    try {
+      const { cadence, logout } = await renderSignedIn();
+      await act(async () => {
+        expect(await logout()).toBe(false);
+      });
+      expect(logoutInProgress()).toBe(false);
+      answer = true;
+      await act(async () => {
+        expect(await logout()).toBe(true);
+      });
+      expect(guard).toHaveBeenCalledTimes(2);
+      expect(cadence.accountLogout).toHaveBeenCalledTimes(1);
+      expect(logoutInProgress()).toBe(false);
+    } finally {
+      offs.forEach((off) => off());
+    }
+  });
+
+  it('an aborted-listener that throws: logout rejects with its error (as on 9ba64bd), the run is released', async () => {
+    const offs = [
+      registerSignOutGuard(async () => false),
+      registerSignOutAbortedListener(() => {
+        throw new Error('listener broke');
+      }),
+    ];
+    try {
+      const { cadence, logout } = await renderSignedIn();
+      await act(async () => {
+        await expect(logout()).rejects.toThrow('listener broke');
+      });
+      expect(logoutInProgress()).toBe(false);
       expect(cadence.accountLogout).not.toHaveBeenCalled();
       expect(screen.getByTestId('user').textContent).toBe('ok@cadence.app');
     } finally {

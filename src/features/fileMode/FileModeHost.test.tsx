@@ -9,6 +9,8 @@ const h = vi.hoisted(() => ({
   confirm: { impl: async (): Promise<boolean> => true },
   guards: new Set<(accountId: string) => Promise<SignOutAnswer>>(),
   aborted: new Set<() => void>(),
+  /** What AccountContext.logoutInProgress answers. */
+  logoutRunning: false,
 }));
 vi.mock('../../components/ui/Toast', () => ({ useToast: () => h.toast }));
 vi.mock('../../components/ui/ConfirmProvider', () => ({ useConfirm: () => ({ confirm: () => h.confirm.impl() }) }));
@@ -25,6 +27,7 @@ vi.mock('../../providers/AccountContext', () => ({
     h.aborted.add(l);
     return () => h.aborted.delete(l);
   },
+  logoutInProgress: () => h.logoutRunning,
 }));
 
 import type { ExternalFileQuitCheck } from '../../vite-env';
@@ -32,7 +35,15 @@ import { FileModeHost, fileIdFromPath } from './FileModeHost';
 import { FileModePage } from './FileModePage';
 import { FileModeQuitGuard } from './FileModeQuitGuard';
 import { routeSaveShortcut } from './fileModeSaveRoute';
-import { __resetFileSessionsForTests, dirtyFileSessions, endFileSession, getFileSession, waitingFiles } from './fileSessions';
+import {
+  __resetFileSessionsForTests,
+  dirtyFileSessions,
+  endFileSession,
+  getFileSession,
+  holdForSignOut,
+  signOutInProgress,
+  waitingFiles,
+} from './fileSessions';
 
 function doc(id: string, over: Partial<ExternalFileDoc> = {}): ExternalFileDoc {
   return { id, name: `${id}.md`, dirLabel: 'Docs', text: 'base', eol: 'lf', bom: false, encoding: 'utf8', readOnly: false, hash: `h-${id}`, ...over };
@@ -140,6 +151,7 @@ beforeEach(() => {
   }
   for (const fn of Object.values(h.toast)) fn.mockReset();
   h.confirm.impl = async () => true;
+  h.logoutRunning = false;
   api.openExternalFile.mockImplementation(async ({ id }: { id: string }) => ({ ok: true, file: doc(id) }));
   api.closeExternalFile.mockResolvedValue({ ok: true });
   (window as unknown as { cadence: typeof api }).cadence = api;
@@ -758,5 +770,152 @@ describe('review round 2 flows', () => {
     });
     expect(await screen.findByRole('heading', { name: 'f1.md' })).toBeTruthy();
     expect(api.openExternalFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** The lock screen unmounts the signed-in shell (FileModeHost and the page); the quit guard stays (App level). */
+function LockableApp({ locked }: { locked: boolean }) {
+  return (
+    <MemoryRouter initialEntries={['/todos', '/file/f1']} initialIndex={1}>
+      <FileModeQuitGuard />
+      {locked ? (
+        <div>Locked</div>
+      ) : (
+        <>
+          <FileModeHost />
+          <Nav />
+          <Routes>
+            <Route path="/file/:id" element={<FileModePage />} />
+            <Route path="*" element={<Elsewhere />} />
+          </Routes>
+        </>
+      )}
+    </MemoryRouter>
+  );
+}
+
+/** The sign-out question for f1 is answered "Don't save"; the account logout is still running. */
+async function answerSignOutDontSave() {
+  h.logoutRunning = true;
+  let answer: Promise<SignOutAnswer> | null = null;
+  act(() => {
+    answer = [...h.guards][0]('acct-1');
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'Don’t save' }));
+  await act(async () => {
+    await answer;
+  });
+  expect(signOutInProgress()).toBe(true);
+}
+
+describe('the sign-out hold and the lock screen (QA Q5)', () => {
+  it('lock and unlock while the logout runs keep the hold: ⌘S writes nothing; the logout fails: ⌘S saves', async () => {
+    const view = render(<LockableApp locked={false} />);
+    await openAndEdit();
+    api.saveExternalFile.mockResolvedValue({ ok: true, hash: 'h1' });
+    await answerSignOutDontSave();
+    view.rerender(<LockableApp locked />);
+    view.rerender(<LockableApp locked={false} />);
+    await waitFor(() => expect(editor().value).toBe('mine'));
+    expect(signOutInProgress()).toBe(true);
+    expect(editor().readOnly).toBe(true);
+    await act(async () => {
+      routeSaveShortcut();
+    });
+    await settle();
+    expect(api.saveExternalFile).not.toHaveBeenCalled();
+    // The logout failed.
+    h.logoutRunning = false;
+    await act(async () => {
+      for (const l of [...h.aborted]) l();
+    });
+    expect(signOutInProgress()).toBe(false);
+    expect(editor().readOnly).toBe(false);
+    await act(async () => {
+      routeSaveShortcut();
+    });
+    await waitFor(() => expect(api.saveExternalFile).toHaveBeenCalledTimes(1));
+  });
+
+  it('a logout that succeeded while locked: the next shell mount lifts the hold', async () => {
+    const view = render(<LockableApp locked={false} />);
+    await screen.findByRole('heading', { name: 'f1.md' });
+    h.logoutRunning = true;
+    const steps: (() => void)[] = [];
+    await act(async () => {
+      for (const g of [...h.guards]) {
+        const answer = await g('acct-1');
+        if (answer !== true && answer !== false) steps.push(answer.onSignedOut);
+      }
+    });
+    expect(signOutInProgress()).toBe(true);
+    view.rerender(<LockableApp locked />);
+    // The account logout succeeded; its steps ran; no logout is running any more.
+    act(() => steps.forEach((step) => step()));
+    h.logoutRunning = false;
+    expect(signOutInProgress()).toBe(true);
+    // The next sign-in mounts the shell.
+    view.rerender(<LockableApp locked={false} />);
+    expect(signOutInProgress()).toBe(false);
+  });
+});
+
+describe('Close and leaving during the sign-out hold (QA Q6)', () => {
+  it('Close is disabled and opens nothing; after the sign-out failed it asks again', async () => {
+    render(<App entries={['/todos', '/file/f1']} guard />);
+    await openAndEdit();
+    api.saveExternalFile.mockResolvedValue({ ok: true, hash: 'h1' });
+    await answerSignOutDontSave();
+    const close = screen.getByRole('button', { name: 'Close' }) as HTMLButtonElement;
+    expect(close.disabled).toBe(true);
+    fireEvent.click(close);
+    await settle();
+    expect(screen.queryByText('Save changes to f1.md?')).toBeNull();
+    expect(api.saveExternalFile).not.toHaveBeenCalled();
+    // The logout failed.
+    h.logoutRunning = false;
+    await act(async () => {
+      for (const l of [...h.aborted]) l();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(await screen.findByText('Save changes to f1.md?')).toBeTruthy();
+  });
+
+  it('a Close dialog already open when the hold starts: Save and Don’t save do nothing', async () => {
+    render(<App entries={['/todos', '/file/f1']} />);
+    await openAndEdit();
+    api.saveExternalFile.mockResolvedValue({ ok: true, hash: 'h1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const dialog = await screen.findByRole('dialog');
+    act(() => holdForSignOut());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(api.saveExternalFile).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Don’t save' }));
+    await settle();
+    expect(getFileSession('f1')?.text).toBe('mine');
+    expect(api.closeExternalFile).not.toHaveBeenCalled();
+    // Still on the file page, the dialog still open (only Cancel closes it).
+    expect(screen.queryByTestId('where')).toBeNull();
+    expect(screen.getByText('Save changes to f1.md?')).toBeTruthy();
+  });
+
+  it('leaving the file page during the hold: the leave question waits until the sign-out failed', async () => {
+    render(<App entries={['/todos', '/file/f1']} guard />);
+    await openAndEdit();
+    api.saveExternalFile.mockResolvedValue({ ok: true, hash: 'h1' });
+    await answerSignOutDontSave();
+    fireEvent.click(screen.getByRole('button', { name: 'Sidebar Notes' }));
+    await settle();
+    expect(where()).toBe('/notes');
+    expect(screen.queryByText('Save changes to f1.md?')).toBeNull();
+    expect(api.saveExternalFile).not.toHaveBeenCalled();
+    expect(getFileSession('f1')?.text).toBe('mine');
+    // The logout failed: the left file's question comes now.
+    h.logoutRunning = false;
+    await act(async () => {
+      for (const l of [...h.aborted]) l();
+    });
+    expect(await screen.findByText('Save changes to f1.md?')).toBeTruthy();
   });
 });
