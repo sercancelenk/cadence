@@ -118,6 +118,25 @@ export default defineConfig({
           // and keeps each chunk under Vite's 500 kB advisory limit.
           if (!id.includes('node_modules')) return undefined;
           if (id.includes('react-router')) return 'vendor-router';
+          // The HTML parser behind the File mode preview (rehype-raw + sanitiser). Only File mode loads it,
+          // so it stays out of vendor-markdown, which the User Guide and the note editor load too. Must come
+          // before the markdown rule: several of these names also match `hast-` / `vfile`.
+          if (
+            id.includes('/parse5/') ||
+            id.includes('/rehype-raw/') ||
+            id.includes('/rehype-sanitize/') ||
+            id.includes('/hast-util-raw/') ||
+            id.includes('/hast-util-sanitize/') ||
+            id.includes('/hast-util-from-parse5/') ||
+            id.includes('/hast-util-to-parse5/') ||
+            id.includes('/hastscript/') ||
+            id.includes('/hast-util-parse-selector/') ||
+            id.includes('/html-void-elements/') ||
+            id.includes('/web-namespaces/') ||
+            id.includes('/vfile-location/')
+          ) {
+            return 'vendor-html-parse';
+          }
           if (
             id.includes('react-markdown') ||
             id.includes('remark-') ||
