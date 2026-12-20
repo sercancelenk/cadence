@@ -105,7 +105,10 @@ describe('runSyncCycle (first-time / no record)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: (d) => applied.push(d),
+      applyRemote: (d) => {
+        applied.push(d);
+        return true;
+      },
     });
 
     expect(action).toBe('baseline-pulled');
@@ -127,7 +130,7 @@ describe('runSyncCycle (first-time / no record)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
 
     expect(action).toBe('corrupt-remote');
@@ -148,7 +151,10 @@ describe('runSyncCycle (first-time / no record)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: (d) => applied.push(d),
+      applyRemote: (d) => {
+        applied.push(d);
+        return true;
+      },
     });
 
     expect(action).toBe('baseline-seeded');
@@ -169,7 +175,7 @@ describe('runSyncCycle (first-time / no record)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
 
     expect(action).toBe('pull-error');
@@ -188,7 +194,10 @@ describe('runSyncCycle (first-time / no record)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: (d) => applied.push(d),
+      applyRemote: (d) => {
+        applied.push(d);
+        return true;
+      },
     });
 
     expect(action).toBe('corrupt-remote');
@@ -210,7 +219,7 @@ describe('runSyncCycle (steady state — record exists)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
 
     expect(action).toBe('pushed');
@@ -233,7 +242,7 @@ describe('runSyncCycle (steady state — record exists)', () => {
       notes: [{ id: 'n1', title: 'L', body: '', locked: true, cipher: { ivB64: 'iv', cipherB64: 'ct' }, lockedBodySignature: SECRET }],
     } as unknown as AppData;
 
-    const action = await runSyncCycle({ backend: fake.backend, localData: local, applyRemote: () => {} });
+    const action = await runSyncCycle({ backend: fake.backend, localData: local, applyRemote: () => true });
 
     expect(action).toBe('pushed');
     expect(JSON.stringify(pushed)).not.toContain(SECRET);
@@ -256,7 +265,7 @@ describe('runSyncCycle (steady state — record exists)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: local,
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
 
     expect(action).toBe('not-modified');
@@ -277,7 +286,10 @@ describe('runSyncCycle (steady state — record exists)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: local,
-      applyRemote: (d) => applied.push(d),
+      applyRemote: (d) => {
+        applied.push(d);
+        return true;
+      },
     });
 
     expect(action).toBe('pulled');
@@ -295,7 +307,7 @@ describe('runSyncCycle (steady state — record exists)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
 
     expect(action).toBe('push-error');
@@ -315,7 +327,7 @@ describe('runSyncCycle (steady state — record exists)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
 
     expect(action).toBe('push-error');
@@ -336,7 +348,10 @@ describe('runSyncCycle (steady state — record exists)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: local,
-      applyRemote: (d) => applied.push(d),
+      applyRemote: (d) => {
+        applied.push(d);
+        return true;
+      },
     });
 
     expect(action).toBe('corrupt-remote');
@@ -364,7 +379,7 @@ describe('runSyncCycle (steady state — record exists)', () => {
       flushLocal: async () => {
         current = makeData('local-edited');
       },
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
 
     expect(action).toBe('pushed');
@@ -394,7 +409,10 @@ describe('runSyncCycle (steady state — record exists)', () => {
       backend: fake.backend,
       localData: local,
       getLocalData: () => current,
-      applyRemote: (d) => applied.push(d),
+      applyRemote: (d) => {
+        applied.push(d);
+        return true;
+      },
     });
 
     expect(action).toBe('local-changed-during-pull');
@@ -420,7 +438,7 @@ describe('runSyncCycle (additional branches)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
 
     expect(action).toBe('push-error');
@@ -442,7 +460,7 @@ describe('runSyncCycle (additional branches)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: local,
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
 
     expect(action).toBe('pull-error');
@@ -464,7 +482,10 @@ describe('runSyncCycle (additional branches)', () => {
       flushLocal: async () => {
         current = makeData('local-edited');
       },
-      applyRemote: (d) => applied.push(d),
+      applyRemote: (d) => {
+        applied.push(d);
+        return true;
+      },
     });
 
     expect(action).toBe('local-changed-during-pull');
@@ -499,7 +520,10 @@ describe('runSyncCycle (additional branches)', () => {
       localData: local,
       getLocalData: () => current,
       flushLocal: async () => {},
-      applyRemote: (d) => applied.push(d),
+      applyRemote: (d) => {
+        applied.push(d);
+        return true;
+      },
     });
 
     expect(action).toBe('local-changed-during-pull');
@@ -532,7 +556,10 @@ describe('runSyncCycle (additional branches)', () => {
       backend: fake.backend,
       localData: local,
       getLocalData: () => local,
-      applyRemote: (d) => applied.push(d),
+      applyRemote: (d) => {
+        applied.push(d);
+        return true;
+      },
     });
 
     expect(action).toBe('empty-remote-skipped');
@@ -567,7 +594,10 @@ describe('runSyncCycle (additional branches)', () => {
         backend: fake.backend,
         localData: local,
         getLocalData: () => local,
-        applyRemote: (d) => applied.push(d),
+        applyRemote: (d) => {
+          applied.push(d);
+          return true;
+        },
       });
       unsubscribe();
       return { action, applied, events, fake };
@@ -637,8 +667,8 @@ describe('runSyncCycle (additional branches)', () => {
     };
 
     const { events, unsubscribe } = captureEvents();
-    const a1 = await runSyncCycle({ backend: driveBackend, localData: local, applyRemote: () => {}, userId: 'u1' });
-    const a2 = await runSyncCycle({ backend: driveBackend, localData: local, applyRemote: () => {}, userId: 'u1' });
+    const a1 = await runSyncCycle({ backend: driveBackend, localData: local, applyRemote: () => true, userId: 'u1' });
+    const a2 = await runSyncCycle({ backend: driveBackend, localData: local, applyRemote: () => true, userId: 'u1' });
 
     expect(a1).toBe('pushed');
     expect(a2).toBe('pushed');
@@ -663,7 +693,7 @@ describe('runSyncCycle (additional branches)', () => {
     };
 
     const { events, unsubscribe } = captureEvents();
-    await runSyncCycle({ backend: driveBackend, localData: makeData('local'), applyRemote: () => {}, userId: 'u1' });
+    await runSyncCycle({ backend: driveBackend, localData: makeData('local'), applyRemote: () => true, userId: 'u1' });
     expect(events.some((e) => e.code === 'attachments-not-synced')).toBe(false);
     unsubscribe();
   });
@@ -678,7 +708,7 @@ describe('runSyncCycle (additional branches)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
 
     expect(action).toBe('not-modified');
@@ -693,7 +723,7 @@ describe('runSyncCycle (additional branches)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
     expect(action).toBe('baseline-seeded');
     expect(fake.calls.map((c) => c.method)).toEqual(['pull', 'push']);
@@ -708,7 +738,7 @@ describe('runSyncCycle (additional branches)', () => {
     const action = await runSyncCycle({
       backend: fake.backend,
       localData: makeData('local'),
-      applyRemote: () => {},
+      applyRemote: () => true,
     });
     expect(action).toBe('not-modified');
     expect(fake.calls).toEqual([{ method: 'pull', etag: 'rev-1' }]);
@@ -743,7 +773,10 @@ describe('runSyncCycle (a block that appears after the flush)', () => {
           blocked = true;
         },
         isBlocked: () => blocked,
-        applyRemote: (d) => applied.push(d),
+        applyRemote: (d) => {
+          applied.push(d);
+          return true;
+        },
       }),
     ).rejects.toThrow(/not being saved/);
 
@@ -766,7 +799,7 @@ describe('runSyncCycle (a block that appears after the flush)', () => {
           blocked = true;
         },
         isBlocked: () => blocked,
-        applyRemote: () => {},
+        applyRemote: () => true,
       }),
     ).rejects.toThrow(/not being saved/);
 
@@ -785,7 +818,7 @@ describe('runSyncCycle (a block that appears after the flush)', () => {
           blocked = true;
         },
         isBlocked: () => blocked,
-        applyRemote: () => {},
+        applyRemote: () => true,
       }),
     ).rejects.toThrow(/not being saved/);
 
@@ -802,8 +835,89 @@ describe('runSyncCycle (a block that appears after the flush)', () => {
       backend: fake.backend,
       localData: local,
       isBlocked: () => false,
-      applyRemote: (d) => applied.push(d),
+      applyRemote: (d) => {
+        applied.push(d);
+        return true;
+      },
     });
     expect(applied).toHaveLength(1);
+  });
+});
+
+describe('runSyncCycle (a remote copy that was not applied, T028 D4)', () => {
+  const recordFor = async (local: AppData) => {
+    const { computeLocalEtag } = await import('./syncFingerprint');
+    return {
+      etag: 'rev-1',
+      localFingerprint: await computeLocalEtag(local),
+      lastSyncedAt: '2026-05-19T00:00:00.000Z',
+    };
+  };
+  it('a refused apply keeps the record, and the next cycle does not push the unchanged local copy over the remote', async () => {
+    const local = makeData('local');
+    let remote = makeData('other-device-edit');
+    const fake = makeFakeBackend(await recordFor(local), {
+      pull: (priorEtag) =>
+        priorEtag === 'rev-2' ? { kind: 'not-modified' } : { kind: 'ok', data: remote, etag: 'rev-2' },
+      push: (data) => {
+        remote = data;
+        return { kind: 'ok', etag: 'rev-3' };
+      },
+    });
+    const recordBefore = fake.record;
+    let accept = false;
+    const applied: AppData[] = [];
+    const applyRemote = (d: AppData) => {
+      if (!accept) return false;
+      applied.push(d);
+      return true;
+    };
+
+    // Sealed for a sign-out: the apply is refused and the local flush resolves quietly.
+    const first = await runSyncCycle({ backend: fake.backend, localData: local, flushLocal: async () => {}, applyRemote });
+    expect(first).toBe('apply-skipped');
+    expect(fake.record).toBe(recordBefore);
+
+    // Next session: the same local copy, the workspace accepts again.
+    accept = true;
+    const second = await runSyncCycle({ backend: fake.backend, localData: local, flushLocal: async () => {}, applyRemote });
+    expect(second).toBe('pulled');
+    expect(fake.calls.some((c) => c.method === 'push')).toBe(false);
+    expect(remote.teams[0]?.id).toBe('other-device-edit');
+    expect(applied).toHaveLength(1);
+  });
+
+  it('a refused first-time (baseline) apply sets no record', async () => {
+    const fake = makeFakeBackend(null, { pull: { kind: 'ok', data: makeData('remote'), etag: 'rev-1' } });
+    const action = await runSyncCycle({ backend: fake.backend, localData: makeData('local'), applyRemote: () => false });
+    expect(action).toBe('apply-skipped');
+    expect(fake.record).toBeNull();
+  });
+
+  it('the record is set only after the applied copy is confirmed on disk; a failed confirm keeps the record', async () => {
+    const local = makeData('local');
+    const fake = makeFakeBackend(await recordFor(local), {
+      pull: { kind: 'ok', data: makeData('remote'), etag: 'rev-2' },
+    });
+    const recordBefore = fake.record;
+    let applied = false;
+    let flushes = 0;
+    await expect(
+      runSyncCycle({
+        backend: fake.backend,
+        localData: local,
+        getLocalData: () => (applied ? makeData('remote') : local),
+        flushLocal: async () => {
+          flushes += 1;
+          if (applied) throw new Error('write failed');
+        },
+        applyRemote: () => {
+          applied = true;
+          return true;
+        },
+      }),
+    ).rejects.toThrow('write failed');
+    expect(flushes).toBe(3);
+    expect(fake.record).toBe(recordBefore);
   });
 });

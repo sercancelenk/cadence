@@ -4,6 +4,7 @@ import { PATH_SETTINGS } from '../lib/routes';
 import { useAppIdentity } from '../hooks/useAppIdentity';
 import { IcLock, IcLogOut, IcUser } from './icons';
 import { useToast } from './ui/Toast';
+import { isSignOutSealError } from '../lib/pendingSaveFlush';
 import { logoutInProgress, useAccount } from '../AccountContext';
 import { useSession } from '../AuthContext';
 import { useAppDataActions, useAppDataSelector } from '../AppDataContext';
@@ -81,7 +82,10 @@ export function AccountMenu() {
       console.error('[cadence] sign out did not complete', err);
       toast.showError(
         'Not signed out',
-        'Your latest changes could not be saved, so you are still signed in. Fix the save problem or try again.',
+        // The sign-out seal says what to do (a note that could not be saved, a save that took too long).
+        isSignOutSealError(err)
+          ? err.message
+          : 'Your latest changes could not be saved, so you are still signed in. Fix the save problem or try again.',
       );
       return;
     }

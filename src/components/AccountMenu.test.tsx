@@ -206,6 +206,19 @@ describe('AccountMenu sign out', () => {
     }
   });
 
+  it('a seal failure shows its own words (what to do about the note) in the toast', async () => {
+    const { SignOutSealError } = await import('../lib/pendingSaveFlush');
+    flush.flushPendingSave.mockResolvedValue(undefined);
+    account.logout.mockRejectedValue(new SignOutSealError('A note could not be saved, so you were not signed out.'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderMenu();
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
+    await waitFor(() =>
+      expect(toasts.showError).toHaveBeenCalledWith('Not signed out', 'A note could not be saved, so you were not signed out.'),
+    );
+  });
+
   it('flushes the pending save before logging out, then navigates to login', async () => {
     const order: string[] = [];
     flush.flushPendingSave.mockImplementation(async () => {

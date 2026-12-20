@@ -592,14 +592,35 @@ describe('save as', () => {
 
 describe('metadata of the saved file', () => {
   const xattr = (args: string[]) => childProcess.execFileSync('/usr/bin/xattr', args, { encoding: 'utf8' });
+  const onMac = process.platform === 'darwin';
+  // Under load `ls -le` sometimes cannot resolve the entry's user name and prints the user's GeneratedUID
+  // instead (for `nobody`: FFFFEEEE-DDDD-CCCC-BBBB-AAAAFFFFFFFE). The ACL itself is intact, so both forms
+  // are mapped to `user:nobody`. The UUID is read once from the directory service; if that fails, only the
+  // name form is accepted.
+  const nobodyUuid = (() => {
+    if (!onMac) return null;
+    try {
+      const out = childProcess.execFileSync('/usr/bin/dscl', ['.', '-read', '/Users/nobody', 'GeneratedUID'], {
+        encoding: 'utf8',
+      });
+      return /GeneratedUID:\s*([0-9A-F-]{36})/i.exec(out)?.[1]?.toUpperCase() ?? null;
+    } catch {
+      return null;
+    }
+  })();
+  const canonicalOwner = (entry: string) => {
+    const [owner, ...rest] = entry.split(' ');
+    const id = owner.replace(/^user:/, '').toUpperCase();
+    return nobodyUuid !== null && id === nobodyUuid ? ['user:nobody', ...rest].join(' ') : entry;
+  };
   const aclOf = (p: string) =>
     childProcess
       .execFileSync('/bin/ls', ['-led', p], { encoding: 'utf8' })
       .split('\n')
       .slice(1)
       .map((l) => l.replace(/^\s*\d+:\s*/, '').trim())
-      .filter(Boolean);
-  const onMac = process.platform === 'darwin';
+      .filter(Boolean)
+      .map(canonicalOwner);
 
   it.skipIf(!onMac)('macOS: Finder tags, other extended attributes and the ACL survive a save; content, mode and both hash checks are unchanged', () => {
     const p = write('tagged.md', 'original\n', 0o640);

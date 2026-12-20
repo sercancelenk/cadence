@@ -72,3 +72,89 @@ describe('pendingSaveFlush', () => {
     expect(order).toEqual(['editor', 'default']);
   });
 });
+
+describe('sign-out support (T028 D1, D2)', () => {
+  it('an editor-phase hook that throws counts as unsaved too, and the hooks after it still run (review D1b)', async () => {
+    const { registerBeforeFlushHook: register, runBeforeFlushHooksReporting } = await import('./pendingSaveFlush');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ran: string[] = [];
+    const offs = [
+      register(() => {
+        ran.push('editor-throws');
+        throw new Error('editor boom');
+      }, 'editor'),
+      register(() => {
+        ran.push('default-ok');
+      }),
+    ];
+    try {
+      expect((await runBeforeFlushHooksReporting()).unsaved).toBe(1);
+      expect(ran).toEqual(['editor-throws', 'default-ok']);
+      expect(errors).toHaveBeenCalledWith('[cadence] before-flush (editor) hook failed', expect.any(Error));
+    } finally {
+      offs.forEach((off) => off());
+      errors.mockRestore();
+    }
+  });
+
+  it('runBeforeFlushHooksReporting counts hooks that report an unsaved draft or throw; runBeforeFlushHooks still never throws', async () => {
+    const { DRAFT_UNSAVED, registerBeforeFlushHook: register, runBeforeFlushHooks: run, runBeforeFlushHooksReporting } =
+      await import('./pendingSaveFlush');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ran: string[] = [];
+    const offs = [
+      register(() => {
+        ran.push('ok');
+      }, 'editor'),
+      register(() => {
+        ran.push('unsaved');
+        return DRAFT_UNSAVED;
+      }),
+      register(async () => {
+        ran.push('throws');
+        throw new Error('boom');
+      }),
+      register(() => {
+        ran.push('after');
+      }),
+    ];
+    try {
+      expect((await runBeforeFlushHooksReporting()).unsaved).toBe(2);
+      expect(ran).toEqual(['ok', 'unsaved', 'throws', 'after']);
+      await expect(run()).resolves.toBeUndefined();
+      expect(errors).toHaveBeenCalled();
+    } finally {
+      offs.forEach((off) => off());
+      errors.mockRestore();
+    }
+  });
+
+  it('user operations: counted from begin to end (end is idempotent, runs on a throw), idle waiters wake at zero', async () => {
+    const { beginUserOperation, trackUserOperation, userOperationsInFlight, whenUserOperationsIdle } = await import(
+      './pendingSaveFlush'
+    );
+    expect(userOperationsInFlight()).toBe(0);
+    await expect(whenUserOperationsIdle()).resolves.toBeUndefined();
+    const end = beginUserOperation();
+    let finish!: () => void;
+    const tracked = trackUserOperation(
+      () =>
+        new Promise<void>((_, reject) => {
+          finish = () => reject(new Error('failed'));
+        }),
+    );
+    expect(userOperationsInFlight()).toBe(2);
+    let idle = false;
+    void whenUserOperationsIdle().then(() => {
+      idle = true;
+    });
+    end();
+    end();
+    expect(userOperationsInFlight()).toBe(1);
+    finish();
+    await expect(tracked).rejects.toThrow('failed');
+    await Promise.resolve();
+    expect(userOperationsInFlight()).toBe(0);
+    expect(idle).toBe(true);
+  });
+});

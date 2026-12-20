@@ -126,7 +126,9 @@ export type SyncCycleAction =
   | 'unsupported-remote'
   | 'local-changed-during-pull'
   | 'empty-remote-skipped'
-  | 'remote-without-notes-skipped';
+  | 'remote-without-notes-skipped'
+  /** The workspace refused the remote copy (sealed for a sign-out, or the hook is gone); the record stays. */
+  | 'apply-skipped';
 
 /**
  * One-shot-per-session guard so the cloud "images aren't synced" notice
@@ -213,7 +215,12 @@ export async function runSyncCycle(args: {
   backend: SyncBackend;
   localData: AppData;
   getLocalData?: () => AppData;
-  applyRemote: (data: AppData) => void;
+  /**
+   * Replace the local workspace with the remote copy. Returns false when it was not applied: the sync
+   * record must then stay as it is, or the next cycle would treat the unchanged local copy as a newer
+   * edit and push it over the remote.
+   */
+  applyRemote: (data: AppData) => boolean;
   flushLocal?: () => Promise<void>;
   /**
    * True while local writes are refused. Checked immediately before every push and before the
@@ -290,7 +297,12 @@ export async function runSyncCycle(args: {
       return 'empty-remote-skipped';
     }
     assertWritable();
-    applyRemote(unionNotifiedReminderIds(remote, getLocal()));
+    if (!applyRemote(unionNotifiedReminderIds(remote, getLocal()))) return 'apply-skipped';
+    // The callers record the remote copy as this device's baseline next. Confirm it is on disk first
+    // (the apply only queues its write): otherwise a failed write or a quit would leave the old local
+    // copy on disk under a record that says it matches the remote, and the next session would push it
+    // over the remote. A failed write rejects here and the record stays as it was.
+    await flushLocal();
     return null;
   }
 
@@ -497,9 +509,7 @@ export function useSyncAutoSync(opts: UseSyncAutoSyncOptions = {}) {
             getLocalData: () => dataRef.current,
             flushLocal,
             isBlocked: () => isPersistBlockedRef.current(),
-            applyRemote: (next) => {
-              if (!cancelled) replaceAll(next);
-            },
+            applyRemote: (next) => !cancelled && replaceAll(next),
             userId: userIdRef.current,
           });
         });

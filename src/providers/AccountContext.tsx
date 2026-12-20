@@ -7,7 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { flushPendingSaveGlobal } from '../lib/pendingSaveFlush';
+import { flushSync } from 'react-dom';
+import { flushPendingSaveGlobal, sealWorkspaceForSignOut, unsealWorkspace } from '../lib/pendingSaveFlush';
+import { blockInputForSignOut, releaseInputBlockForSignOut } from '../lib/signOutInputBlock';
 import { STORAGE_PREFIX } from '../lib/appBranding';
 import { primeRichTextAttachmentUserId, clearRichTextAttachmentUserIdCache } from '../lib/richTextAttachmentUser';
 import { pbkdf2HashPassword, pbkdf2VerifyPassword } from '../lib/passwordPbkdf2';
@@ -370,15 +372,26 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       return false;
     }
     try {
-      await flushPendingSaveGlobal();
+      // From here no input may reach the app until the sign-out ends or fails: the workspace is about to be
+      // written for the last time and sealed, so anything typed later could not be saved. Inside the `try`:
+      // whatever fails from here on, the guards still hear that the sign-out did not happen.
+      blockInputForSignOut();
+      // Writes until nothing is left unsaved, then refuses further edits, so the session ends holding
+      // every edit (a single flush could miss one made while its write was in flight).
+      await sealWorkspaceForSignOut();
       if (window.cadence?.accountLogout) {
         await window.cadence.accountLogout();
       } else {
         writeDevSession(null);
       }
     } catch (err) {
-      // Still signed in: tell the guards, then fail exactly as before.
-      signOutAborted();
+      // Still signed in: edits work again, then tell the guards and fail exactly as before.
+      try {
+        unsealWorkspace();
+        releaseInputBlockForSignOut();
+      } finally {
+        signOutAborted();
+      }
       throw err;
     }
     // Signed out: now the guards' answers take effect (File mode ends its files, drops what was let go).
@@ -390,9 +403,15 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         console.warn('[cadence] logout: a sign-out step failed');
       }
     }
-    setUser(null);
-    clearRichTextAttachmentUserIdCache();
-    clearPendingRecoveryEnvelope();
+    // Commit now so the signed-in shell (its editors included) is gone before input comes back.
+    // The session has ended whatever the render does: the account's caches go in any case.
+    try {
+      flushSync(() => setUser(null));
+    } finally {
+      releaseInputBlockForSignOut();
+      clearRichTextAttachmentUserIdCache();
+      clearPendingRecoveryEnvelope();
+    }
     return true;
   }, [user]);
 

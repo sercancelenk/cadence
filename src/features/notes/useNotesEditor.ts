@@ -15,7 +15,12 @@ import type { NoteRevisionSnapshot } from '../../lib/noteRevision/types';
 import type { NotesUnlockApi } from '../../providers/NotesUnlockContext';
 import type { Note } from '../../model';
 import type { NoteRevisionTrigger } from '../../lib/noteRevision/types';
-import { registerBeforeFlushHook, runBeforeFlushHooks } from '../../lib/pendingSaveFlush';
+import {
+  beginUserOperation,
+  DRAFT_UNSAVED,
+  registerBeforeFlushHook,
+  runBeforeFlushHooks,
+} from '../../lib/pendingSaveFlush';
 import type { SaveKind } from '../../lib/saveTiming';
 import { deriveStoredTitleFromPlainText } from './noteDisplay';
 
@@ -57,10 +62,17 @@ function noteForRevisionSnapshot(note: Note, fields?: RichTextBodyFields): Note 
   };
 }
 
+/** Same encrypted body (compared by content: a reload yields new objects for the same bytes). */
+function sameCipher(a: Note['cipher'], b: Note['cipher']): boolean {
+  if (!a || !b) return a === b;
+  return a.ivB64 === b.ivB64 && a.cipherB64 === b.cipherB64;
+}
+
 export function useNotesEditor(
   selected: Note | null,
   patchNote: (id: string, patch: Partial<Note>, opts?: { typing?: boolean }) => void,
-  update: (fn: (d: AppData) => AppData, kind?: SaveKind) => void,
+  /** `false`: refused (the workspace is blocked or sealed); the change was not applied. */
+  update: (fn: (d: AppData) => AppData, kind?: SaveKind) => boolean | void,
   unlock: NotesUnlockApi,
   captureRevision?: NoteRevisionCapture,
   createNoteEditIntentRef?: MutableRefObject<string | null>,
@@ -75,6 +87,12 @@ export function useNotesEditor(
   const latestRevisionNoteRef = useRef<Note | null>(null);
   const latestBodyFieldsRef = useRef<({ noteId: string } & RichTextBodyFields) | null>(null);
   const pendingLockedNoteRef = useRef<Note | null>(null);
+  /**
+   * Set when the workspace refused the encrypted body and it was kept for a retry: the note's encrypted
+   * body at that moment. The retry writes only over that same body; if the note was replaced from
+   * outside meanwhile (import, reload), the kept body is let go instead of overwriting what came in.
+   */
+  const keptDraftBaseRef = useRef<{ noteId: string; cipher: Note['cipher'] } | null>(null);
   const selectedRef = useRef(selected);
   /**
    * Notes selected earlier in this session, oldest first.
@@ -115,7 +133,12 @@ export function useNotesEditor(
   const ENCRYPT_FAIL_MESSAGE =
     'Could not encrypt this locked note — your latest changes are NOT saved. Copy them elsewhere and try again.';
 
-  const flushPendingLockedBody = useCallback(async () => {
+  /**
+   * Encrypt the pending locked-note body into the workspace. Returns `DRAFT_UNSAVED` when a body is
+   * still held here afterwards (no session key, encryption failed, refused by the workspace, or a newer
+   * encrypt of the same note is still running), so the sign-out seal does not end the session over it.
+   */
+  const flushPendingLockedBody = useCallback(async (): Promise<typeof DRAFT_UNSAVED | void> => {
     const pending = latestBodyFieldsRef.current;
     const note = pendingLockedNoteRef.current;
     if (!pending || !note || pending.noteId !== note.id || !note.locked) return;
@@ -123,8 +146,10 @@ export function useNotesEditor(
       latestBodyFieldsRef.current = null;
       return;
     }
+    // No key: the note was locked again (or "view" asked for the passphrase) after this body was typed.
+    // The body stays here for a flush after the next unlock.
     const key = unlock.read();
-    if (!key) return;
+    if (!key) return DRAFT_UNSAVED;
     const noteId = note.id;
     const myGen = (encryptGenByNote.current.get(noteId) ?? 0) + 1;
     encryptGenByNote.current.set(noteId, myGen);
@@ -136,21 +161,45 @@ export function useNotesEditor(
       // retries this body instead of silently dropping the user's edit.
       console.error('[cadence] locked-note encrypt failed during flush', err);
       onEncryptErrorRef.current?.(ENCRYPT_FAIL_MESSAGE);
-      return;
+      return DRAFT_UNSAVED;
     }
-    if (encryptGenByNote.current.get(noteId) !== myGen) return;
+    // A newer encrypt of this note is running and will write; until it has, the body is not saved.
+    if (encryptGenByNote.current.get(noteId) !== myGen) return DRAFT_UNSAVED;
     const attachmentRefs = attachmentRefsFromAnyBody(pending.body, pending.bodyFormat);
     const lockedBodySignature = canonicalDocSignature(pending.body, pending.bodyFormat);
+    const kept = keptDraftBaseRef.current?.noteId === noteId ? keptDraftBaseRef.current : null;
+    let replacedFromOutside = false;
     // Merge only the lock-state fields onto the live note so a title/pin/archive
     // change made while we were encrypting is preserved (see patchNoteLockState).
-    update((d) =>
-      patchNoteLockState(d, noteId, {
+    const applied = update((d) => {
+      if (kept && !sameCipher(d.notes.find((n) => n.id === noteId)?.cipher, kept.cipher)) {
+        replacedFromOutside = true;
+        return d;
+      }
+      return patchNoteLockState(d, noteId, {
         cipher,
         bodyFormat: pending.bodyFormat,
         attachmentRefs,
         lockedBodySignature,
-      }),
-    );
+      });
+    });
+    if (replacedFromOutside) {
+      // The note was replaced since the body was kept: let the body go (as before the retry existed);
+      // what the editor shows is written again by the next keystroke.
+      keptDraftBaseRef.current = null;
+      latestBodyFieldsRef.current = null;
+      pendingLockedNoteRef.current = null;
+      return;
+    }
+    if (applied === false) {
+      // Refused: keep the body so a later flush can retry it, over the note's encrypted body as it is now.
+      if (!kept) {
+        const live = selectedRef.current?.id === noteId ? selectedRef.current : note;
+        keptDraftBaseRef.current = { noteId, cipher: live.cipher };
+      }
+      return DRAFT_UNSAVED;
+    }
+    keptDraftBaseRef.current = null;
     const nextNote: Note = {
       ...note,
       body: '',
@@ -207,6 +256,7 @@ export function useNotesEditor(
       latestRevisionNoteRef.current = null;
       latestBodyFieldsRef.current = null;
       pendingLockedNoteRef.current = null;
+      keptDraftBaseRef.current = null;
       return;
     }
     if (decrypted && decrypted.noteId !== selected.id) {
@@ -325,43 +375,52 @@ export function useNotesEditor(
     const noteId = selected.id;
     const myGen = (encryptGenByNote.current.get(noteId) ?? 0) + 1;
     encryptGenByNote.current.set(noteId, myGen);
+    // Typed text reaches the workspace only after the encrypt: a sign-out waits for it.
+    const endOperation = beginUserOperation();
     void (async () => {
-      let cipher: Note['cipher'];
       try {
-        cipher = await encryptBodyWithMaster(key, fields.body);
-      } catch (err) {
-        // The plaintext is held in `decrypted` and the pending refs still point
-        // at this edit, so a later autosave / flush retries. Tell the user their
-        // change is not yet persisted instead of failing silently.
-        console.error('[cadence] locked-note encrypt failed', err);
-        onEncryptErrorRef.current?.(ENCRYPT_FAIL_MESSAGE);
-        return;
-      }
-      if (encryptGenByNote.current.get(noteId) !== myGen) return;
-      const attachmentRefs = attachmentRefsFromAnyBody(fields.body, fields.bodyFormat);
-      const lockedBodySignature = canonicalDocSignature(fields.body, fields.bodyFormat);
-      update((d) =>
-        patchNoteLockState(d, noteId, {
+        let cipher: Note['cipher'];
+        try {
+          cipher = await encryptBodyWithMaster(key, fields.body);
+        } catch (err) {
+          // The plaintext is held in `decrypted` and the pending refs still point
+          // at this edit, so a later autosave / flush retries. Tell the user their
+          // change is not yet persisted instead of failing silently.
+          console.error('[cadence] locked-note encrypt failed', err);
+          onEncryptErrorRef.current?.(ENCRYPT_FAIL_MESSAGE);
+          return;
+        }
+        if (encryptGenByNote.current.get(noteId) !== myGen) return;
+        const attachmentRefs = attachmentRefsFromAnyBody(fields.body, fields.bodyFormat);
+        const lockedBodySignature = canonicalDocSignature(fields.body, fields.bodyFormat);
+        const applied = update((d) =>
+          patchNoteLockState(d, noteId, {
+            cipher,
+            bodyFormat: fields.bodyFormat,
+            attachmentRefs,
+            lockedBodySignature,
+          }),
+          'typing',
+        );
+        // This hook's own write changes the note's encrypted body: a body kept earlier is not compared
+        // against it (the newest typing is what the next flush writes).
+        if (applied !== false && keptDraftBaseRef.current?.noteId === noteId) keptDraftBaseRef.current = null;
+        const nextNote: Note = {
+          ...selected,
+          title: derivedTitle,
+          body: '',
+          locked: true,
           cipher,
           bodyFormat: fields.bodyFormat,
+          bodyPlainText: undefined,
           attachmentRefs,
           lockedBodySignature,
-        }),
-        'typing',
-      );
-      const nextNote: Note = {
-        ...selected,
-        title: derivedTitle,
-        body: '',
-        locked: true,
-        cipher,
-        bodyFormat: fields.bodyFormat,
-        bodyPlainText: undefined,
-        attachmentRefs,
-        lockedBodySignature,
-      };
-      rememberRevisionNote(nextNote);
-      captureRevision?.(prev, nextNote, 'autosave');
+        };
+        rememberRevisionNote(nextNote);
+        captureRevision?.(prev, nextNote, 'autosave');
+      } finally {
+        endOperation();
+      }
     })();
   }, [captureRevision, noteForFlush, patchNote, rememberRevisionNote, unlock, update]);
 

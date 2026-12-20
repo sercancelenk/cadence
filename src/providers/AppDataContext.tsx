@@ -16,8 +16,14 @@ import {
   PersistBlockedError,
   PersistWriteError,
   registerFlushPendingSave,
+  registerWorkspaceSeal,
   runBeforeFlushHooks,
+  runBeforeFlushHooksReporting,
+  SignOutSealError,
+  trackUserOperation,
   unregisterFlushPendingSave,
+  userOperationsInFlight,
+  whenUserOperationsIdle,
 } from '../lib/pendingSaveFlush';
 import { revokeAttachmentBlobUrls } from '../lib/richTextAttachmentStore';
 import { planSaveTimer, type SaveKind } from '../lib/saveTiming';
@@ -149,7 +155,8 @@ export type { DataLossSuspicion, PersistError } from './appDataStore';
 type Api = {
   data: AppData;
   ready: boolean;
-  replaceAll: (next: AppData) => void;
+  /** False when refused (the workspace is sealed for a sign-out); nothing changed then. */
+  replaceAll: (next: AppData) => boolean;
   /**
    * Re-fetch data from the underlying store (Electron file or localStorage)
    * without going through the in-memory state machine. Used by the Backups &
@@ -732,6 +739,20 @@ type PersistJob = { uid: string; data: AppData };
 /** Result of a write that was skipped because an earlier write blocked persistence. */
 const PERSIST_BLOCKED = 'persist-blocked';
 
+/**
+ * Passes the sign-out seal makes before it gives up. One pass is enough when nothing is typed meanwhile
+ * (input is blocked during a sign-out); the rest cover drafts the editors emit while a pass writes.
+ */
+const SIGN_OUT_SEAL_MAX_PASSES = 5;
+/** The whole seal (all passes and waits) must finish within this, or the sign-out fails and the app is usable again. */
+const SIGN_OUT_SEAL_TIMEOUT_MS = 15_000;
+const SIGN_OUT_SEAL_TIMEOUT_MESSAGE =
+  'Saving your latest changes took too long, so you were not signed out. Try again.';
+const SIGN_OUT_SEAL_DRAFT_MESSAGE =
+  'A note could not be saved, so you were not signed out. If it is a locked note, unlock it and sign out again; otherwise copy its latest text somewhere safe, then try again.';
+const SIGN_OUT_SEAL_UNSTABLE_MESSAGE =
+  'Your latest changes were still being saved, so you were not signed out. Try again.';
+
 function logBackgroundFlushFailure(err: unknown): void {
   // A blocked workspace already shows its banner; do not repeat it on every blur.
   if (isPersistBlockedError(err)) return;
@@ -742,7 +763,22 @@ type LoadInitialResult = {
   data: AppData;
   writeGeneration: number;
   loadError?: { reason: string; error: string };
+  /**
+   * The store holds exactly `data` (loading changed nothing: no migration, no normalisation), so there
+   * is nothing to write back. False when unknown.
+   */
+  asStored?: boolean;
 };
+
+/** Whether `stored` (the stored JSON text, or the object it parses to) is what saving `data` would write. */
+function isStoredAs(stored: unknown, data: AppData): boolean {
+  try {
+    const text = typeof stored === 'string' ? stored : JSON.stringify(stored);
+    return text === appDataToPersistJson(data);
+  } catch {
+    return false;
+  }
+}
 
 async function loadInitial(userId: string): Promise<LoadInitialResult> {
   const api = window.cadence;
@@ -752,7 +788,8 @@ async function loadInitial(userId: string): Promise<LoadInitialResult> {
       const writeGeneration = typeof r.writeGeneration === 'number' ? r.writeGeneration : 0;
       if (r.ok) {
         try {
-          return { data: normalizeData(r.data), writeGeneration };
+          const data = normalizeData(r.data);
+          return { data, writeGeneration, asStored: isStoredAs(r.data, data) };
         } catch (err) {
           if (isUnsupportedDataVersionError(err)) {
             return {
@@ -815,10 +852,8 @@ async function loadInitial(userId: string): Promise<LoadInitialResult> {
   try {
     const raw = localStorage.getItem(storageKeyForUser(userId));
     try {
-      return {
-        data: normalizeData(raw ? JSON.parse(raw) : null),
-        writeGeneration: readLocalGeneration(userId),
-      };
+      const data = normalizeData(raw ? JSON.parse(raw) : null);
+      return { data, writeGeneration: readLocalGeneration(userId), asStored: raw !== null && isStoredAs(raw, data) };
     } catch (err) {
       if (isUnsupportedDataVersionError(err)) {
         return {
@@ -881,6 +916,17 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     saveDueAt.current = null;
   }, []);
   const persistBlockedRef = useRef(false);
+  /**
+   * Set by the sign-out seal once every edit is on disk: from then on nothing may change the workspace
+   * (`update`, `replaceAll`, reload, import refuse), so the session ends holding exactly what it wrote.
+   * Lifted only when that sign-out fails. Unlike `persistBlockedRef` it shows no banner.
+   */
+  const sealedRef = useRef(false);
+  /**
+   * The workspace object the store last confirmed it holds: a write that landed, or the load that read it.
+   * `latestDataRef.current === lastWrittenRef.current` means nothing changed since; null means unknown.
+   */
+  const lastWrittenRef = useRef<AppData | null>(null);
   // Set only by a failed LOAD (the in-memory workspace is a scaffold); a write conflict or an integrity
   // suspicion block persistence too, but there the memory holds data that was read from disk.
   const workspaceUnreadableRef = useRef(false);
@@ -1050,6 +1096,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         r = { ok: false, reason: PERSIST_BLOCKED };
       }
       if (browserBackend) localWriteFailedRef.current = !r.ok;
+      // A superseded browser job wrote nothing (storage holds a newer snapshot of this tab), so it is not this payload.
+      if (r.ok && !('superseded' in r && r.superseded === true)) lastWrittenRef.current = payload;
       if (r.ok) {
         // The browser backend publishes its generation inside the write (under the lock) and returns it here.
         if (typeof r.writeGeneration === 'number') {
@@ -1145,6 +1193,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const applyPersistOutcome = useCallback((uid: string, payload: AppData, r: ReturnType<typeof parseSaveDataResult>) => {
     if (r.ok) {
+      lastWrittenRef.current = payload;
       setLastSavedAt(Date.now());
       setLastSaveError(null);
       if (typeof r.writeGeneration === 'number') {
@@ -1196,7 +1245,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
    *    drains or writes: the edits it was asked to land did not land, so it
    *    rejects and callers that go on to something destructive must stop.
    */
-  const flushNow = useCallback(async (opts: { onlyIfPending: boolean; exiting?: boolean }) => {
+  const flushNow = useCallback(async (opts: { onlyIfPending: boolean; exiting?: boolean; skipIfSaved?: boolean }) => {
     // Recorded BEFORE the hooks run: a block that was already there is the quiet case below, a
     // block that appears while a hook awaits (a concurrent write conflicts) means the hook's edit
     // was refused and this flush did not land what it was asked to.
@@ -1225,6 +1274,18 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       pendingSave.current = null;
       setHasPendingSave(false);
       throw new PersistBlockedError();
+    }
+
+    // Nothing changed since the store last confirmed this workspace: a write would only repeat it. Always
+    // so while sealed (every writer refuses, so this holds), and for the unmount flush, whose write after a
+    // sign-out would be refused by the ended session.
+    if (
+      (opts.skipIfSaved || sealedRef.current) &&
+      pendingSave.current === null &&
+      latestDataRef.current === lastWrittenRef.current
+    ) {
+      clearSaveTimer();
+      return;
     }
 
     const fromPending = pendingSave.current;
@@ -1290,6 +1351,87 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     return () => unregisterFlushPendingSave();
   }, [flushPendingSave]);
 
+  /**
+   * Sign-out: write until nothing is left unsaved, then seal (see `sealedRef`). Each pass is a full flush
+   * (editors drained, latest workspace written), then the editors are drained once more: a draft typed or
+   * emitted while the pass wrote shows up as a new workspace object and forces another pass. The check and
+   * the seal run with no await between them, so no edit can land after the check and before the seal.
+   * Rejects when a write fails or the workspace is still changing after the last pass; then it stays unsealed.
+   */
+  const sealForSignOut = useCallback(async () => {
+    // Blocked already: `update` refuses edits, so there is nothing this sign-out could save, and signing out
+    // is one of the ways out of a block (same rule as `flushNow`).
+    const blockedAtStart = persistBlockedRef.current;
+    // The whole seal is bounded so the app never stays inert under "Signing out…" (a write that never
+    // answers). After expiry the passes below may still be awaiting; they never seal (`expired`), and a
+    // write that lands later is handled like any save of an unsealed workspace.
+    let expired = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        expired = true;
+        reject(new SignOutSealError(SIGN_OUT_SEAL_TIMEOUT_MESSAGE));
+      }, SIGN_OUT_SEAL_TIMEOUT_MS);
+    });
+    const stopIfExpired = () => {
+      if (expired) throw new SignOutSealError(SIGN_OUT_SEAL_TIMEOUT_MESSAGE);
+    };
+    const passes = (async () => {
+      let unsavedDrafts = 0;
+      for (let pass = 0; pass < SIGN_OUT_SEAL_MAX_PASSES; pass += 1) {
+        await flushNow({ onlyIfPending: false });
+        stopIfExpired();
+        // An image being stored or a note being encrypted changes the workspace when it finishes: wait,
+        // then drain the editors again so its result (an editor debounce included) is in this check.
+        await whenUserOperationsIdle();
+        stopIfExpired();
+        unsavedDrafts = (await runBeforeFlushHooksReporting()).unsaved;
+        await persistQueueRef.current.flush();
+        // From here to the return: no await.
+        stopIfExpired();
+        if (persistBlockedRef.current) {
+          if (!blockedAtStart) throw new PersistBlockedError();
+          sealedRef.current = true;
+          return;
+        }
+        const latest = latestDataRef.current;
+        const stable =
+          unsavedDrafts === 0 &&
+          userOperationsInFlight() === 0 &&
+          pendingSave.current === null &&
+          saveTimer.current === null &&
+          persistQueueRef.current.idle() &&
+          (latest === null || latest === lastWrittenRef.current);
+        if (stable) {
+          sealedRef.current = true;
+          return;
+        }
+      }
+      if (unsavedDrafts > 0) throw new SignOutSealError(SIGN_OUT_SEAL_DRAFT_MESSAGE);
+      throw new SignOutSealError(SIGN_OUT_SEAL_UNSTABLE_MESSAGE);
+    })();
+    // After expiry nobody awaits `passes`, and once `passes` settled nobody awaits `timeout`: either late
+    // rejection is expected and must not surface as unhandled.
+    passes.catch(() => {});
+    timeout.catch(() => {});
+    try {
+      await Promise.race([passes, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }, [flushNow]);
+
+  useEffect(
+    () =>
+      registerWorkspaceSeal({
+        seal: sealForSignOut,
+        unseal: () => {
+          sealedRef.current = false;
+        },
+      }),
+    [sealForSignOut],
+  );
+
   useEffect(() => {
     const off = window.cadence?.onRequestFlush?.(() => {
       // Quit / update install: the main process waits for `notifyFlushDone`
@@ -1310,6 +1452,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     const syncLocalStorageBestEffort = () => {
       const uid = userIdRef.current;
       if (!uid || persistBlockedRef.current || window.cadence?.saveData) return;
+      // Sealed for a sign-out: everything is in storage already (see `sealedRef`).
+      if (sealedRef.current && pendingSave.current === null && latestDataRef.current === lastWrittenRef.current) return;
       clearSaveTimer();
       const payload = pendingSave.current ?? latestDataRef.current;
       if (!payload) return;
@@ -1318,6 +1462,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       // Synchronous on purpose (the page may be gone after this handler), so no Web Lock: plain compare only.
       const r = writeWorkspaceToLocalStorage(uid, payload, writeGenerationRef.current);
       if (r.ok) {
+        lastWrittenRef.current = payload;
         writeGenerationRef.current = r.writeGeneration;
         ownSyncWriteGenRef.current = r.writeGeneration;
         localWriteFailedRef.current = false;
@@ -1365,7 +1510,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('beforeunload', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
-      void flushPendingSave().catch(logBackgroundFlushFailure);
+      // Unmount (sign-out, account switch): write only what is not on disk yet. After a sign-out the
+      // session is gone, so a repeat of the last save would only be refused and logged as a failure.
+      void flushNow({ onlyIfPending: false, skipIfSaved: true }).catch(logBackgroundFlushFailure);
     };
   }, [flushNow, flushPendingSave, flushIfPending]);
 
@@ -1373,6 +1520,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     if (!userId) {
       persistBlockedRef.current = false;
       workspaceUnreadableRef.current = false;
+      lastWrittenRef.current = null;
       commitData(null);
       setReady(false);
       setDataLossSuspicion(null);
@@ -1438,6 +1586,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         console.warn('[cadence] data integrity check failed (continuing)', err);
       }
+      // What was read counts as written only when loading changed nothing (a migrated or normalised
+      // workspace still has to be written back); a failed load holds nothing this session knows.
+      lastWrittenRef.current = !loaded.loadError && loaded.asStored ? loaded.data : null;
       commitData(merged);
       setReady(true);
       // Never seed-write while persist is blocked (would overwrite disk).
@@ -1450,7 +1601,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const scheduleSave = useCallback((next: AppData, kind: SaveKind = 'structural') => {
     const uid = userIdRef.current;
-    if (!uid || persistBlockedRef.current) return;
+    if (!uid || persistBlockedRef.current || sealedRef.current) return;
     pendingSave.current = next;
     pendingSaveUid.current = uid;
     setHasPendingSave(true);
@@ -1470,7 +1621,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const update = useCallback(
     (fn: (d: AppData) => AppData, kind: SaveKind = 'structural'): boolean => {
-      if (persistBlockedRef.current) return false;
+      // Sealed for a sign-out: refused like a blocked workspace, without a banner.
+      if (persistBlockedRef.current || sealedRef.current) return false;
       const prev = latestDataRef.current;
       // No workspace yet (loading, or signed out): there is nothing to edit, and
       // callers must hear that rather than be told the change was applied.
@@ -1485,7 +1637,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   );
 
   const replaceAll = useCallback(
-    (next: AppData) => {
+    (next: AppData): boolean => {
+      // Sealed for a sign-out: the incoming snapshot is not applied (a sync pull is pulled again next session).
+      if (sealedRef.current) return false;
       const normalized = normalizeData(next);
       persistBlockedRef.current = false;
       workspaceUnreadableRef.current = false;
@@ -1508,6 +1662,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         setHasPendingSave(false);
         void runPersist(uid, normalized);
       }
+      return true;
     },
     [runPersist],
   );
@@ -1557,11 +1712,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       });
       // Keep last-known-good shape + suspicion so a failed reload cannot
       // erase the integrity marker with an empty scaffold shape.
+      lastWrittenRef.current = null;
       commitData(loaded.data);
       setReady(true);
       return;
     }
     setLastSaveError(null);
+    lastWrittenRef.current = loaded.asStored ? loaded.data : null;
     commitData(loaded.data);
     setReady(true);
     setDataLossSuspicion(null);
@@ -1576,6 +1733,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const syncFromDisk = useCallback(async (opts?: SyncFromDiskOptions) => {
     const uid = userIdRef.current;
     if (!uid) return;
+    // Sealed for a sign-out: the workspace stays as written; the next session reads the disk anyway.
+    if (sealedRef.current) return;
     if (opts?.afterExternalReplace) {
       // The main process just replaced the file and the caller flushed BEFORE it
       // started. What is in memory is the pre-replace workspace: writing it would
@@ -1617,6 +1776,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const normalized = normalizeData(next);
       const uid = userIdRef.current;
       if (!uid) return { ok: false, error: 'Not signed in.' };
+      if (sealedRef.current) return { ok: false, error: 'Signing out. Nothing was imported.' };
 
       await prepareForRemoteApply();
       try {
@@ -1693,6 +1853,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       // Flush the editor's debounce buffer so a half-typed sentence counts as a
       // real local edit instead of being silently discarded by an adopt.
       await runBeforeFlushHooks();
+      // Sealed for a sign-out: keep what this tab wrote; the other tab's write stays in storage.
+      if (sealedRef.current) return;
       if (writeGenerationRef.current >= incomingGen) return;
       // An earlier write conflict already blocked this tab: its memory holds edits storage does not have, kept
       // there so the user can export them. Only an unreadable workspace (an empty scaffold) may adopt.
@@ -1881,7 +2043,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       renameDocumentTab: (id, title) => update((x) => renameDocumentTabFn(x, id, title)),
       setActiveDocumentTab: (id) => update((x) => setActiveDocumentTabFn(x, id)),
       patchDocumentTab: (id, patch) => update((x) => patchDocumentTabFn(x, id, patch), 'typing'),
-      moveDocumentTabToNote: async (tabId, groupId) => {
+      // A sign-out waits for these: the tab becomes a note only after the editors are drained.
+      moveDocumentTabToNote: (tabId, groupId) => trackUserOperation(async () => {
         // The latest keystrokes live in the editors until they are drained.
         await runBeforeFlushHooks();
         const latest = latestDataRef.current;
@@ -1892,8 +2055,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           'structural',
         );
         return applied && latestDataRef.current?.notes.some((n) => n.id === noteId) ? noteId : null;
-      },
-      moveStructuredTabToNote: async (tabId, groupId) => {
+      }),
+      moveStructuredTabToNote: (tabId, groupId) => trackUserOperation(async () => {
         await runBeforeFlushHooks();
         const tab = latestDataRef.current?.utilityStructuredTabs?.find((t) => t.id === tabId);
         if (!tab) return null;
@@ -1904,7 +2067,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           'structural',
         );
         return applied && latestDataRef.current?.notes.some((n) => n.id === noteId) ? noteId : null;
-      },
+      }),
       addStructuredTab: () => {
         const id = uuid();
         update((x) => addStructuredTabFn(x, id));

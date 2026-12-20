@@ -18,6 +18,8 @@ export type PersistQueue<T> = {
   cancelPending: () => void;
   /** Latest sequence number accepted (for tests/diagnostics). */
   latestSeq: () => number;
+  /** No job is queued or running. */
+  idle: () => boolean;
 };
 
 export function createPersistQueue<T>(
@@ -28,9 +30,13 @@ export function createPersistQueue<T>(
   let latestSeq = 0;
   /** Jobs with a sequence number up to this were cancelled; one that has not started must not write. */
   let cancelledUpTo = 0;
+  /** Jobs enqueued whose run has not finished yet. */
+  let open = 0;
 
   return {
     latestSeq: () => latestSeq,
+
+    idle: () => open === 0,
 
     enqueue(payload: T): Promise<PersistResult> {
       const jobSeq = ++seq;
@@ -45,7 +51,10 @@ export function createPersistQueue<T>(
         return result;
       };
 
-      const p = tail.then(run, run);
+      open += 1;
+      const p = tail.then(run, run).finally(() => {
+        open -= 1;
+      });
       tail = p.then(
         () => undefined,
         () => undefined,
