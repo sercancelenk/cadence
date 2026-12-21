@@ -57,6 +57,7 @@ import {
   PLANNING_MOVE_TARGETS,
   PlanningQuadrantCell,
   PlanningTaskCard,
+  planningBoxId,
   type PlanningCardHandlers,
 } from './PlanningMatrix';
 import { PlanningLayoutMenu } from './PlanningBoardLayoutMenus';
@@ -66,7 +67,9 @@ import {
   planningBoxDragOf,
   planningBoxGripLabel,
   planningStepOfKey,
+  planningTravelLimits,
   type PlanningResizeEdge,
+  type PlanningTravelLimits,
 } from './planningBoxMove';
 import { usePlanningBoardLayout } from './usePlanningBoardLayout';
 
@@ -87,7 +90,16 @@ type BoxOp = {
   /** Pointer move: where the box was drawn when picked up (it follows the pointer from there). */
   origin: PlanningBoxRect;
   target: PlanningBoxRect;
+  /** Pointer move: how far sideways the box may be drawn, measured once at pick-up. */
+  travelX?: PlanningTravelLimits | null;
 };
+
+/**
+ * Auto-scroll while a box is moved or resized: up and down only (a tall board needs it).
+ * Boxes never leave the grid sideways, so there is nothing to scroll to there. The y value is
+ * dnd-kit's default.
+ */
+const BOX_AUTO_SCROLL = { threshold: { x: 0, y: 0.2 } };
 
 const BOX_DRAG_HELP_ID = 'planning-box-drag-help';
 
@@ -471,10 +483,13 @@ export function PlanningMatrixBoard({
   const colPitch = useRef(FALLBACK_COL_PITCH);
 
   const startPointerOp = (box: PlanningQuadrant, kind: 'move' | 'resize', edge: PlanningResizeEdge | null) => {
-    const width = gridRef.current?.getBoundingClientRect().width ?? 0;
+    const grid = gridRef.current?.getBoundingClientRect();
+    const width = grid?.width ?? 0;
     colPitch.current = width > 0 ? (width + PLANNING_GRID_GAP) / PLANNING_GRID_COLS : FALLBACK_COL_PITCH;
     const origin = viewOf(layout.boxes)[box];
-    setBoxOp({ box, via: 'pointer', kind, edge, start: layout, preview: layout, origin, target: layout.boxes[box] });
+    const travelX =
+      kind === 'move' ? planningTravelLimits(grid, document.getElementById(planningBoxId(box))?.getBoundingClientRect()) : null;
+    setBoxOp({ box, via: 'pointer', kind, edge, start: layout, preview: layout, origin, target: layout.boxes[box], travelX });
   };
 
   /** The layout a pointer at `delta` px from where it was pressed asks for. */
@@ -667,6 +682,7 @@ export function PlanningMatrixBoard({
             lifted: active && boxOp?.via === 'pointer' && boxOp.kind === 'move',
             resizing: active && (boxOp?.kind === 'resize' || boxOp?.via === 'keyboard'),
             handles: !isFolded,
+            travelX: active ? boxOp?.travelX ?? null : null,
             grip: (
               <button
                 type="button"
@@ -784,6 +800,7 @@ export function PlanningMatrixBoard({
         sensors={sensors}
         collisionDetection={collisionDetection}
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        autoScroll={boxOp?.via === 'pointer' ? BOX_AUTO_SCROLL : true}
         onDragStart={onDragStart}
         onDragMove={onDragMove}
         onDragOver={onDragOver}

@@ -15,10 +15,12 @@ import {
 import { PlanningTaskMeta } from './PlanningTaskMeta';
 import {
   PLANNING_RESIZE_EDGES,
+  clampPlanningTravel,
   planningBoxDragId,
   planningResizeDragId,
   type PlanningBoxDragData,
   type PlanningResizeEdge,
+  type PlanningTravelLimits,
 } from './planningBoxMove';
 
 /** All move destinations, in display order, including back to Unsorted. */
@@ -450,9 +452,10 @@ export type PlanningQuadrantCellProps = {
    * Moving and resizing on the dashboard grid: the header picks the box up (pointer and touch,
    * past the board's activation distance, so header buttons still click), `grip` is the
    * keyboard control, and `handles` adds the right, bottom and corner resize handles.
+   * `travelX` bounds how far sideways the lifted box is drawn.
    * Absent on narrow windows, where the boxes are stacked.
    */
-  rearrange?: { grip: ReactNode; lifted: boolean; resizing: boolean; handles: boolean };
+  rearrange?: { grip: ReactNode; lifted: boolean; resizing: boolean; handles: boolean; travelX: PlanningTravelLimits | null };
   /** Grid placement (custom properties) from the board. */
   style?: CSSProperties;
   className?: string;
@@ -540,8 +543,13 @@ export function PlanningQuadrantCell({
       }${rearrange?.lifted ? ' planning-quadrant--lifted' : ''}${rearrange?.resizing ? ' planning-quadrant--resizing' : ''} ${className}`.trim()}
       aria-label={`${title} quadrant`}
       data-quadrant={quadrant}
-      // A box picked up by its header follows the pointer from where it started.
-      style={isDragging && transform ? { ...style, transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : style}
+      // A box picked up by its header follows the pointer from where it started, but not past the
+      // grid's sides: that would make the page scroll sideways. Down stays free (the board grows).
+      style={
+        isDragging && transform
+          ? { ...style, transform: `translate3d(${clampPlanningTravel(transform.x, rearrange?.travelX)}px, ${transform.y}px, 0)` }
+          : style
+      }
     >
       <header className={`planning-quadrant__head${rearrange ? ' planning-quadrant__head--draggable' : ''}`} {...headerListeners}>
         {rearrange?.grip}
