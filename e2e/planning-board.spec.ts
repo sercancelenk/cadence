@@ -276,6 +276,67 @@ test('planning: move and resize boxes on the dashboard grid, keyboard too, kept 
   expect((await box(unsorted)).x).toBeGreaterThan((await box(schedule)).x + 100);
 });
 
+test('planning: a box dragged past either side of the board stays inside it and never scrolls the page sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await registerSmokeUser(page);
+  await page.goto(route('/todos'));
+  await completeOnboarding(page);
+  await page.goto(route('/planning'));
+
+  const unsorted = quadrant(page, 'Unsorted');
+  const measure = () =>
+    page.evaluate(() => {
+      const main = document.querySelector('main.main--scroll');
+      const grid = document.querySelector('.planning-dashboard')?.getBoundingClientRect();
+      const box = document.querySelector('[data-quadrant="unsorted"]')?.getBoundingClientRect();
+      if (!main || !grid || !box) throw new Error('the planning board is not on the page');
+      return {
+        scrollLeft: main.scrollLeft,
+        overflowX: main.scrollWidth - main.clientWidth,
+        pastLeft: grid.left - box.left,
+        pastRight: box.right - grid.right,
+      };
+    });
+  const expectContained = async () => {
+    const m = await measure();
+    expect.soft(m.scrollLeft, 'the page scrolled sideways').toBe(0);
+    expect.soft(m.overflowX, 'the page overflows sideways').toBeLessThanOrEqual(1);
+    expect.soft(m.pastLeft, 'the box left the board on the left').toBeLessThanOrEqual(1);
+    expect.soft(m.pastRight, 'the box left the board on the right').toBeLessThanOrEqual(1);
+  };
+  /** Keeps the pointer moving at the edge, long enough for auto-scroll to act if it is going to. */
+  const hoverAt = async (x: number, y: number) => {
+    await page.mouse.move(x, y, { steps: 20 });
+    for (let i = 0; i < 10; i++) {
+      await page.mouse.move(x + (i % 2), y);
+      await page.waitForTimeout(100);
+    }
+  };
+
+  const head = unsorted.locator('.planning-quadrant__head');
+  await head.scrollIntoViewIfNeeded();
+  const b = await head.boundingBox();
+  if (!b) throw new Error('the Unsorted header is not visible');
+  const sx = b.x + b.width / 2;
+  const sy = b.y + 12;
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  await page.mouse.move(sx + 10, sy, { steps: 4 });
+  await expect(unsorted).toHaveClass(/planning-quadrant--lifted/);
+
+  await hoverAt(1490, sy);
+  await expectContained();
+  // Far left: over the sidebar, well past the board's left edge.
+  await hoverAt(5, sy);
+  await expectContained();
+  // The box reached the left edge, so it is the clamp that holds it and not a stuck drag.
+  expect(Math.abs((await measure()).pastLeft)).toBeLessThanOrEqual(1);
+
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(unsorted).not.toHaveClass(/planning-quadrant--lifted/);
+});
+
 test('planning: the How to guide shows its content, scrolls inside on short windows and keeps Got it in view', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await registerSmokeUser(page);

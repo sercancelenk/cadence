@@ -35,6 +35,28 @@ export function planningBoxDragOf(active: Pick<Active, 'data'> | null | undefine
   return null;
 }
 
+/** How far (px) a lifted box may be drawn from where it was picked up; `min` <= 0 <= `max`. */
+export type PlanningTravelLimits = { min: number; max: number };
+
+type HorizontalEdges = Pick<DOMRect, 'left' | 'right'>;
+
+/**
+ * The sideways travel that keeps `box` inside `grid`. A box drawn past the grid widens the
+ * page's scrollable area, and the page then scrolls under the sidebar. Null when there is no
+ * layout to measure, so the box is not pinned in place by a zero-width grid.
+ */
+export function planningTravelLimits(
+  grid: HorizontalEdges | undefined,
+  box: HorizontalEdges | undefined,
+): PlanningTravelLimits | null {
+  if (!grid || !box || grid.right <= grid.left) return null;
+  // Sub-pixel rounding may put an edge a hair outside; 0 (where it started) is always allowed.
+  return { min: Math.min(0, grid.left - box.left), max: Math.max(0, grid.right - box.right) };
+}
+
+export const clampPlanningTravel = (x: number, limits: PlanningTravelLimits | null | undefined) =>
+  limits ? Math.min(Math.max(x, limits.min), limits.max) : x;
+
 export const planningBoxGripLabel = (title: string) => `Move or resize ${title} box`;
 
 export type PlanningArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
