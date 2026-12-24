@@ -17,6 +17,8 @@ const { createAgentAccess } = require('./controller.cjs');
 const { createRequestRelay } = require('./requestRelay.cjs');
 const { serveCli } = require('./cli.cjs');
 const { connectSteps, createCommandFile } = require('./setup.cjs');
+const { createHelperLink, isTemporaryPlace } = require('./helperLink.cjs');
+const { createAgentConnector } = require('./connect/agents.cjs');
 
 const accessFile = (dataDir, accountId) => path.join(dataDir, `agent-access-${accountId}.json`);
 const activityFile = (dataDir, accountId) => path.join(dataDir, `agent-activity-${accountId}.json`);
@@ -45,6 +47,8 @@ function listAgentAccessFiles(dataDir, accountId, fs = nodeFs) {
  *   writeFile: (file: string, bytes: Buffer) => boolean;
  *   newId: () => string;
  *   sendToMain: (channel: string, payload: unknown) => boolean;
+ *   openLink?: (url: string) => Promise<void>;
+ *   connector?: ReturnType<typeof createAgentConnector>;
  *   showQuestion: (question: object, signal: AbortSignal) => Promise<boolean | null>;
  *   log?: (message: string) => void;
  *   fs?: typeof nodeFs;
@@ -58,6 +62,18 @@ function createDesktopAgentAccess(deps) {
   const socketPath = () => path.join(rootDir(), 'agent.sock');
   const name = () => (deps.isPackaged() ? 'cadence' : 'cadence-dev');
   const helperExists = () => fs.existsSync(deps.helperPath());
+  /** Created on first use, like the channel below. */
+  let link = null;
+  const getLink = () => (link ??= createHelperLink({ file: path.join(rootDir(), `${name()}-agent`), helperPath: deps.helperPath, fs }));
+  let connector = deps.connector ?? null;
+  const getConnector = () =>
+    (connector ??= createAgentConnector({
+      home: deps.homeDir(),
+      clientsDir: path.dirname(clientFilePath(rootDir(), 'any')),
+      backupDir: path.join(rootDir(), 'backups'),
+      openLink: deps.openLink ?? (async () => {}),
+      fs,
+    }));
 
   const readText = (file) => {
     try {
@@ -120,6 +136,7 @@ function createDesktopAgentAccess(deps) {
     },
     showQuestion: deps.showQuestion,
     onChanged: () => deps.sendToMain('agent-access:changed', null),
+    onRestamped: (from, to) => deps.sendToMain('agent-access:restamped', { from, to }),
     log,
     patienceMs: deps.patienceMs,
   });
@@ -156,9 +173,83 @@ function createDesktopAgentAccess(deps) {
   function status() {
     const s = access.status();
     const cli = command();
-    return { ...s, helperMissing: s.supported && !helperExists(), command: { name: name(), installed: cli.whose() === 'ours', path: cli.path } };
+    return {
+      ...s,
+      helperMissing: s.supported && !helperExists(),
+      misplaced: isTemporaryPlace(deps.helperPath()),
+      command: { name: name(), installed: cli.whose() === 'ours', path: cli.path },
+    };
   }
   const withStatus = (r) => (r.ok ? { ...r, status: status() } : r);
+
+  // ---------- Cadence's entry in an agent's own settings ----------
+
+  /** The change under way; only one at a time touches another program's settings. */
+  let working = null;
+  const entryNames = () => [name(), `${name()}-notes`];
+  const serverOf = (clientId) => ({ command: getLink().path, args: ['mcp', clientFilePath(rootDir(), clientId)] });
+  const clientOf = (clientId) => access.status().clients.find((c) => c.id === clientId) ?? null;
+
+  /** Installed agents, found without starting any of them. */
+  function agents() {
+    return { found: getConnector().found(), automatic: ['claude-code', 'codex', 'cursor'].filter(getConnector().supports) };
+  }
+
+  async function connect(request) {
+    if (!helperExists()) return { ok: false, error: 'The helper program is missing from this copy of Cadence.' };
+    if (request.kind === 'cli') return { ok: false, error: 'Unknown agent.' };
+    if (!getLink().refresh()) return { ok: false, error: 'Move Cadence to your Applications folder and open it from there first.' };
+    const automatic = getConnector().supports(request.kind);
+    return withStatus(await access.connect({ kind: request.kind, pin: request.pin, grants: request.grants, entryName: automatic ? name() : undefined }));
+  }
+
+  /** What `addEntry` would add, word for word. */
+  function plan({ clientId, entryName = name() } = {}) {
+    const c = clientOf(clientId);
+    if (!c || !deps.gate.contentAllowed() || !entryNames().includes(entryName) || !getConnector().supports(c.kind)) {
+      return { ok: false, error: 'This agent is no longer connected.' };
+    }
+    const { state } = getConnector().entry(c.kind, entryName);
+    return { ok: true, entryName, state, otherName: entryNames().find((n) => n !== entryName), ...getConnector().describe(c.kind, entryName, serverOf(clientId)) };
+  }
+
+  /** Runs on the user's click, after `plan` was on screen. */
+  async function addEntry({ clientId, entryName = name() } = {}) {
+    const shown = plan({ clientId, entryName });
+    if (!shown.ok) return { ...shown, reason: 'gone' };
+    if (working) return { ok: false, error: 'Another change is still running.', reason: 'busy' };
+    if (!getLink().refresh()) return { ok: false, error: 'The helper program could not be linked.', reason: 'failed' };
+    const c = clientOf(clientId);
+    const before = getConnector().entry(c.kind, entryName);
+    const abort = new AbortController();
+    const run = getConnector().add(c.kind, entryName, serverOf(clientId), abort.signal);
+    working = { abort, done: run };
+    const outcome = await run.finally(() => (working = null));
+    if (!outcome.ok) return { ok: false, error: outcome.detail ?? '', reason: outcome.error, status: status() };
+    let done = await access.entryAdded(clientId, entryName);
+    // The entry had this name before, for a client nothing uses any more.
+    if (done.ok && before.state === 'ours' && before.clientId !== clientId && clientOf(before.clientId)) {
+      done = await access.revoke({ clientId: before.clientId });
+    }
+    return done.ok ? { ok: true, status: status() } : { ...done, reason: 'failed', status: status() };
+  }
+
+  async function cancelEntry() {
+    working?.abort.abort();
+    await working?.done.catch(() => {});
+    return { ok: true, status: status() };
+  }
+
+  /** After the key is gone, so what stays behind reaches nothing. @returns what the user has to delete by hand */
+  async function removeEntries(clients) {
+    const byHand = [];
+    for (const c of clients) {
+      if (!getConnector().supports(c.kind)) continue;
+      const done = await getConnector().remove(c.kind, c.entryName ?? name(), c.id);
+      if (!done.ok) byHand.push({ agent: c.name, ...done.byHand });
+    }
+    return byHand;
+  }
 
   function setup({ clientId } = {}) {
     const kind = access.clientKind(clientId);
@@ -168,7 +259,7 @@ function createDesktopAgentAccess(deps) {
       ...connectSteps({
         kind,
         name: name(),
-        helperPath: deps.helperPath(),
+        helperPath: getLink().path,
         clientFile: clientFilePath(rootDir(), clientId),
         dataDir: deps.dataDir(),
       }),
@@ -178,12 +269,13 @@ function createDesktopAgentAccess(deps) {
   /** Connects the `cadence` command and puts its file in place; nothing stays when either part fails. */
   async function installCommand(request = {}) {
     if (!helperExists()) return { ok: false, error: 'The helper program is missing from this copy of Cadence.' };
+    if (!getLink().refresh()) return { ok: false, error: 'Move Cadence to your Applications folder and open it from there first.' };
     const cli = command();
     if (cli.whose() === 'other') return { ok: false, error: `Another program is already at ${cli.path}. Nothing was changed.` };
     const old = access.status().clients.filter((c) => c.kind === 'cli');
     const added = await access.connect({ kind: 'cli', pin: request.pin });
     if (!added.ok) return added;
-    const written = cli.install(deps.helperPath(), clientFilePath(rootDir(), added.clientId));
+    const written = cli.install(getLink().path, clientFilePath(rootDir(), added.clientId));
     // One command file reaches one client; earlier ones would only be spare keys.
     for (const c of written.ok ? old : [{ id: added.clientId }]) await access.revoke({ clientId: c.id });
     // The caller stores the newest stamp either way.
@@ -191,37 +283,55 @@ function createDesktopAgentAccess(deps) {
   }
 
   async function revoke(request = {}) {
-    const wasCli = access.clientKind(request.clientId) === 'cli';
+    await cancelEntry();
+    const c = clientOf(request.clientId);
     const done = await access.revoke(request);
-    if (wasCli) command().remove();
-    return withStatus(done);
+    if (c?.kind === 'cli') command().remove();
+    if (!done.ok) return done;
+    const byHand = c ? await removeEntries([c]) : [];
+    return { ...withStatus(done), byHand };
   }
 
   async function setEnabled(request = {}) {
-    const hadCli = access.status().clients.some((c) => c.kind === 'cli');
+    const { clients } = access.status();
+    if (request.enabled !== true) await cancelEntry();
     const done = await access.setEnabled(request);
-    if (request.enabled !== true && hadCli) command().remove();
-    return withStatus(done);
+    if (request.enabled === true || !done.ok) return withStatus(done);
+    if (clients.some((c) => c.kind === 'cli')) command().remove();
+    return { ...withStatus(done), byHand: await removeEntries(clients) };
   }
 
   return {
-    refresh: () => void access.refresh().catch(() => log('agent access: refresh failed')),
+    refresh: () => {
+      void access
+        .refresh()
+        .then(() => {
+          if (access.isOn()) getLink().refresh();
+          // Copies of agents' settings can hold keys: they go after a while, also once agent access is off.
+          if (deps.platform === 'darwin') getConnector().pruneBackups();
+        })
+        .catch(() => log('agent access: refresh failed'));
+    },
     relay,
     isOn: access.isOn,
     isPaused: access.isPaused,
     setPaused: access.setPaused,
     cancelQuestions: access.cancelQuestions,
-    stop: access.stop,
+    stop: () => {
+      working?.abort.abort();
+      access.stop();
+    },
     /** The settings screen's calls, by name. */
     calls: {
       status,
       setEnabled,
       setGrants: async (r) => withStatus(await access.setGrants(r ?? {})),
-      connect: async (r) => {
-        if (!helperExists()) return { ok: false, error: 'The helper program is missing from this copy of Cadence.' };
-        if (r?.kind === 'cli') return { ok: false, error: 'Unknown agent.' };
-        return withStatus(await access.connect(r ?? {}));
-      },
+      agents,
+      connect: (r) => connect(r ?? {}),
+      plan: (r) => plan(r ?? {}),
+      addEntry: (r) => addEntry(r ?? {}),
+      cancelEntry,
+      addedByHand: async (r) => withStatus(await access.entryAdded(r?.clientId)),
       setup: (r) => setup(r ?? {}),
       installCommand,
       revoke,

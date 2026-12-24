@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * What the user copies to connect an AI client, and the `cadence` command file. Cadence never edits another
- * program's settings or a shell's start-up file; it only shows the lines.
+ * What the user copies to connect an AI client by hand (connect/ does it on a click where it can), and the `cadence`
+ * command file. A shell's start-up file is never edited.
  */
 
 const nodeFs = require('fs');

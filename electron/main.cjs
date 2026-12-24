@@ -748,6 +748,11 @@ const agentAccess = createDesktopAgentAccess({
     mainWindow.webContents.send(channel, payload);
     return true;
   },
+  // Only Cursor's own install link goes out here (electron/agentAccess/connect/agents.cjs).
+  openLink: async (url) => {
+    if (!url.startsWith('cursor://')) throw new Error('unexpected link');
+    await shell.openExternal(url);
+  },
   showQuestion: askAboutAgent,
   log: (message) => console.log('[cadence]', message),
 });
@@ -5704,7 +5709,7 @@ ipcMain.handle('auth:status', () => {
   return status;
 });
 
-ipcMain.handle('auth:setPin', (_evt, { pin, currentPin } = {}) => {
+ipcMain.handle('auth:setPin', (_evt, { pin, currentPin, accountPassword } = {}) => {
   const safe = normalizePin(pin);
   if (safe.length < 4) {
     return { ok: false, error: 'PIN must be at least 4 characters.' };
@@ -5731,6 +5736,10 @@ ipcMain.handle('auth:setPin', (_evt, { pin, currentPin } = {}) => {
       return { ok: false, error: 'The current PIN is required to set a new one.' };
     }
     clearAuthFailures('pin');
+  } else {
+    // The PIN is what opens lists to AI agents. A program that controls the screen must not be able to choose one.
+    const known = checkAccountPassword(accountPassword);
+    if (!known.ok) return known;
   }
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = hashWithSalt(safe, salt).toString('hex');
@@ -5855,21 +5864,19 @@ function passwordOpensAccountData(u, password) {
   return keys.some((key) => key.length === derived.length && crypto.timingSafeEqual(key, derived));
 }
 
-ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
-  const moved = refuseIfSessionMoved();
-  if (moved) return moved;
-  const resetUid = readSessionUserId();
-  if (resetUid) {
-    const gate = checkAuthThrottle(pinResetBucket(resetUid));
+/**
+ * Whether this is the password of the signed-in account, on the attempt budget of resetting the PIN.
+ * @returns {{ ok: true } | { ok: false; error: string; lockedOut?: boolean; retryAfterMs?: number }}
+ */
+function checkAccountPassword(password) {
+  const uid = readSessionUserId();
+  if (uid) {
+    const gate = checkAuthThrottle(pinResetBucket(uid));
     if (!gate.allowed) return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
   }
-  if (typeof password !== 'string' || !password) {
-    return { ok: false, error: 'Account password is required.' };
-  }
-  const uid = readSessionUserId();
+  if (typeof password !== 'string' || !password) return { ok: false, error: 'Account password is required.' };
   if (!uid) return { ok: false, error: 'No active account session on this device.' };
-  const accounts = readAccounts();
-  const u = accounts.users.find((x) => x.id === uid);
+  const u = readAccounts().users.find((x) => x.id === uid);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
     return { ok: false, error: 'Account record is missing or corrupt.' };
   }
@@ -5880,7 +5887,19 @@ ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
       recordAuthFailure(pinResetBucket(uid));
       return { ok: false, error: 'Incorrect account password.' };
     }
-    clearAuthFailures(pinResetBucket(uid));
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+  clearAuthFailures(pinResetBucket(uid));
+  return { ok: true };
+}
+
+ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
+  const moved = refuseIfSessionMoved();
+  if (moved) return moved;
+  const known = checkAccountPassword(password);
+  if (!known.ok) return known;
+  try {
     // Proving the account password also lifts a PIN lockout: the old PIN is being thrown away.
     clearAuthFailures('pin');
     if (!pinGuard.removePin({ passwordKnown: true })) {

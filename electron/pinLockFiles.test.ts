@@ -75,7 +75,7 @@ async function signUp(h: Harness, email = EMAIL, password = PASSWORD) {
 async function withPin() {
   const h = start();
   const account = await signUp(h);
-  expect((await h.invoke('auth:setPin', { pin: PIN })).ok).toBe(true);
+  expect((await h.invoke('auth:setPin', { pin: PIN, accountPassword: PASSWORD })).ok).toBe(true);
   return { h, ...account };
 }
 
@@ -137,8 +137,34 @@ describe('the PIN stays on when its file does not', () => {
     expect(await enabled(h)).toBe(true);
     expect(await unlock(h, '1111')).toBe(false);
     expect((await h.invoke('auth:clear', { pin: '1111' })).ok).toBe(false);
-    expect((await h.invoke('auth:setPin', { pin: '1111' })).ok).toBe(false);
+    expect((await h.invoke('auth:setPin', { pin: '1111', accountPassword: PASSWORD })).ok).toBe(false);
     expect(await unlock(h)).toBe(true);
+  });
+
+  it('a first PIN needs the account password, on the attempt limit of a PIN reset', async () => {
+    const h = start();
+    await signUp(h);
+    expect(await h.invoke('auth:setPin', { pin: PIN })).toMatchObject({ ok: false });
+    expect(await h.invoke('auth:setPin', { pin: PIN, accountPassword: 'wrong' })).toMatchObject({ ok: false });
+    expect(await enabled(h)).toBe(false);
+    let last: { lockedOut?: boolean } = {};
+    for (let i = 0; i < 20 && !last.lockedOut; i += 1) last = await h.invoke('auth:setPin', { pin: PIN, accountPassword: 'wrong' });
+    expect(last.lockedOut).toBe(true);
+    expect((await h.invoke('auth:setPin', { pin: PIN, accountPassword: PASSWORD })).ok).toBe(false);
+    expect(await enabled(h)).toBe(false);
+    // The notes stay open meanwhile: no PIN, no lock.
+    expect(await titles(h)).toEqual(['Private']);
+  });
+
+  it('after a reset, a new PIN can be set with the account password', async () => {
+    await withPin();
+    const h = start();
+    await resumed(h);
+    expect(await reset(h)).toBe(true);
+    expect((await h.invoke('auth:setPin', { pin: '9999' })).ok).toBe(false);
+    expect((await h.invoke('auth:setPin', { pin: '9999', accountPassword: PASSWORD })).ok).toBe(true);
+    expect(await unlock(h, '9999')).toBe(true);
+    expect(await titles(h)).toEqual(['Private']);
   });
 
   it('writes the PIN file again after the right PIN, for older versions', async () => {
@@ -218,7 +244,7 @@ describe('the account password on the lock screen', () => {
     const other = await signUp(first, 'other@example.com', 'other-password-1');
     await first.invoke('account:logout');
     const mine = await signUp(first);
-    await first.invoke('auth:setPin', { pin: PIN });
+    await first.invoke('auth:setPin', { pin: PIN, accountPassword: PASSWORD });
     const h = start();
     await resumed(h);
     fs.writeFileSync(at('cadence-session.json'), JSON.stringify({ userId: other.uid }));
@@ -405,7 +431,7 @@ describe('two accounts on one device', () => {
     const h = start();
     const other = await signUp(h, 'other@example.com', 'other-password-1');
     const mine = await signUp(h);
-    expect((await h.invoke('auth:setPin', { pin: PIN })).ok).toBe(true);
+    expect((await h.invoke('auth:setPin', { pin: PIN, accountPassword: PASSWORD })).ok).toBe(true);
     return { h, other, mine };
   }
   const switchTo = (uid: string) => fs.writeFileSync(at('cadence-session.json'), JSON.stringify({ userId: uid }));
@@ -446,7 +472,7 @@ describe('two accounts on one device', () => {
     const h = start();
     await resumed(h);
     expect(await reset(h, 'other-password-1')).toBe(true);
-    expect((await h.invoke('auth:setPin', { pin: '1111' })).ok).toBe(true);
+    expect((await h.invoke('auth:setPin', { pin: '1111', accountPassword: 'other-password-1' })).ok).toBe(true);
     switchTo(mine.uid);
     const next = start();
     expect(await resumed(next)).toBe(true);
@@ -459,7 +485,7 @@ describe('two accounts on one device', () => {
     await signUp(h, 'other@example.com', 'other-password-1');
     await h.invoke('account:logout');
     await signUp(h);
-    expect((await h.invoke('auth:setPin', { pin: PIN })).ok).toBe(true);
+    expect((await h.invoke('auth:setPin', { pin: PIN, accountPassword: PASSWORD })).ok).toBe(true);
     fs.rmSync(at(pinFile));
     const next = start();
     expect((await next.invoke('account:login', { email: 'other@example.com', password: 'other-password-1' })).ok).toBe(true);
@@ -473,7 +499,7 @@ describe('two accounts on one device', () => {
   it.each(['changing', 'removing'])("%s the PIN keeps the key that opens the other account's data, not a stale one", async (what) => {
     const h = start();
     const other = await signUp(h, 'other@example.com', 'other-password-1');
-    expect((await h.invoke('auth:setPin', { pin: PIN })).ok).toBe(true);
+    expect((await h.invoke('auth:setPin', { pin: PIN, accountPassword: 'other-password-1' })).ok).toBe(true);
     const stale = fs.readFileSync(at(sealed(other.uid)));
     // An older version changed that account's password and cached the new key beside the sealed record.
     expect((await h.invoke('account:changePassword', { oldPassword: 'other-password-1', newPassword: 'other-password-2' })).ok).toBe(true);
@@ -545,7 +571,7 @@ describe('setting, changing and removing', () => {
     const h = start();
     const { uid } = await signUp(h);
     keychain.state.failWrites = true;
-    expect((await h.invoke('auth:setPin', { pin: PIN })).ok).toBe(false);
+    expect((await h.invoke('auth:setPin', { pin: PIN, accountPassword: PASSWORD })).ok).toBe(false);
     keychain.state.failWrites = false;
     expect([has(pinFile), has(sealed(uid)), has(plain(uid))]).toEqual([false, false, true]);
     const next = start();

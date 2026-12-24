@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { CollapsibleCard } from '../../components/ui/CollapsibleCard';
 import { AppModal, AppModalActions } from '../../components/ui/AppModal';
 import { Button } from '../../components/ui/Button';
@@ -6,10 +6,13 @@ import { useConfirm } from '../../components/ui/ConfirmProvider';
 import { useToast } from '../../components/ui/Toast';
 import { useAppDataActions, useAppDataSelector } from '../../providers/AppDataContext';
 import { NO_GRANTS, type AgentGrants } from '../../lib/agentAccess/scope';
-import { useCopy } from '../../lib/clipboard';
 import type { AppData } from '../../model';
-import type { AgentAccessResult, AgentAccessStatus, AgentActivityRow } from '../../vite-env';
-import { noteListRows, sameGrants, toggleId, toggleNoteList, withoutGoneLists } from './agentLists';
+import type { AgentAccessClient, AgentAccessResult, AgentAccessStatus, AgentActivityRow } from '../../vite-env';
+import { AGENTS } from './agents';
+import { sameGrants, toggleId, withoutGoneLists } from './agentLists';
+import { AgentListPicker } from './AgentListPicker';
+import { ConnectAgentDialog } from './ConnectAgentDialog';
+import { SetupSteps, type SetupStep } from './SetupSteps';
 import { AgentPreviewDialog, type PreviewTarget } from './AgentPreviewDialog';
 
 const api = () => window.cadence?.agentAccess;
@@ -18,14 +21,6 @@ const api = () => window.cadence?.agentAccess;
 export function agentAccessAvailable(): boolean {
   return typeof window !== 'undefined' && window.cadence?.windowChrome?.platform === 'darwin' && !!api();
 }
-
-const AGENTS = [
-  { kind: 'claude-code', label: 'Claude Code' },
-  { kind: 'codex', label: 'Codex' },
-  { kind: 'cursor', label: 'Cursor' },
-  { kind: 'opencode', label: 'OpenCode' },
-  { kind: 'other', label: 'Another agent (MCP)' },
-];
 
 const PROBLEMS: Record<string, string> = {
   'path-too-long': 'Agents cannot connect: the path of Cadence’s data folder is too long for a local connection.',
@@ -83,30 +78,6 @@ function PinDialog({ title, detail, confirmLabel, onCancel, onSubmit }: {
   );
 }
 
-function SetupDialog({ name, steps, onClose }: { name: string; steps: { label: string; text: string }[]; onClose: () => void }) {
-  const { copy, statusOf } = useCopy();
-  return (
-    <AppModal title={`Connect ${name}`} onClose={onClose} size="md" showCloseButton>
-      <div className="stack">
-        {steps.map((step) => (
-          <div key={step.label} className="stack" style={{ gap: 6 }}>
-            <strong>{step.label}</strong>
-            <pre className="agent-access__code">{step.text}</pre>
-            <div>
-              <Button type="button" variant="secondary" onClick={() => void copy(step.label, step.text)}>
-                {statusOf(step.label) === 'copied' ? 'Copied' : statusOf(step.label) === 'failed' ? 'Copy failed' : 'Copy'}
-              </Button>
-            </div>
-          </div>
-        ))}
-        <p className="muted">
-          Cadence changes no settings of other programs. The first time the agent asks for something, Cadence asks you.
-        </p>
-      </div>
-    </AppModal>
-  );
-}
-
 type PinAsk = {
   title: string;
   detail: string;
@@ -114,27 +85,23 @@ type PinAsk = {
   run: (pin: string) => Promise<AgentAccessResult>;
   /** The user confirms the settings as a whole with this PIN. */
   confirms?: boolean;
-  done?: (result: Extract<AgentAccessResult, { ok: true }>) => void;
+  done?: () => void;
 };
 
-const selectNoteGroups = (d: AppData) => d.noteGroups;
-const selectTodoGroups = (d: AppData) => d.todoGroups;
 const selectStamp = (d: AppData) => d.agentAccessStamp;
 
 export function AgentAccessSettings() {
   const toast = useToast();
   const { confirm } = useConfirm();
   const { setAgentAccessStamp, flushPendingSave, isPersistBlocked, getLatestSnapshot } = useAppDataActions();
-  const noteGroups = useAppDataSelector(selectNoteGroups);
-  const todoGroups = useAppDataSelector(selectTodoGroups);
   const stamp = useAppDataSelector(selectStamp);
   const [status, setStatus] = useState<AgentAccessStatus | null>(null);
   const [draft, setDraft] = useState<AgentGrants>(NO_GRANTS);
   const [pinAsk, setPinAsk] = useState<PinAsk | null>(null);
-  const [setup, setSetup] = useState<{ name: string; steps: { label: string; text: string }[] } | null>(null);
+  const [setup, setSetup] = useState<{ title: string; note: string; steps: SetupStep[] } | null>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [activity, setActivity] = useState<{ rows: AgentActivityRow[] } | null>(null);
-  const [kind, setKind] = useState(AGENTS[0]!.kind);
+  const [connecting, setConnecting] = useState<{ resume?: AgentAccessClient } | null>(null);
   const [busy, setBusy] = useState(false);
   /** Main reports every step of a change; the result of the call is the one that counts. */
   const changing = useRef(0);
@@ -203,8 +170,6 @@ export function AgentAccessSettings() {
     return result;
   };
 
-  const rows = useMemo(() => noteListRows(noteGroups), [noteGroups]);
-  const taskLists = useMemo(() => todoGroups.filter((g) => !g.archived), [todoGroups]);
   const access = api();
   if (!access || !status) return null;
 
@@ -213,23 +178,19 @@ export function AgentAccessSettings() {
   const openCount = (status.grants?.noteLists.length ?? 0) + (status.grants?.taskLists.length ?? 0) + (status.grants?.unlistedNotes ? 1 : 0);
   const badge = !status.enabled ? 'Off' : stale ? 'Needs you' : status.paused ? 'Paused' : 'On';
 
-  const blocked = !status.pinSet
-    ? 'Set a PIN first, in Account & security. Without one, Cadence never locks, and an agent could read at any time.'
-    : status.noKey
-      ? 'Agent access needs an account whose data is encrypted.'
-      : status.helperMissing
-        ? 'The helper program agents connect through is missing from this copy of Cadence.'
+  const blocked = status.noKey
+    ? 'Agent access needs an account whose data is encrypted.'
+    : status.helperMissing
+      ? 'The helper program agents connect through is missing from this copy of Cadence.'
+      : status.misplaced
+        ? 'Move Cadence to your Applications folder and open it from there first. From here, agents would lose it.'
         : null;
 
-  const askToTurnOn = () =>
+  const askToConfirm = () =>
     setPinAsk({
-      title: stale ? 'Confirm agent access' : 'Turn on agent access',
-      detail: stale
-        ? 'Only confirm if the lists and agents below are the ones you want.'
-        : openCount > 0
-          ? 'The lists you had open before are open again for the agents you connect.'
-          : 'Nothing is open until you choose lists and connect an agent.',
-      confirmLabel: stale ? 'Confirm' : 'Turn on',
+      title: 'Confirm agent access',
+      detail: 'Only confirm if the lists and agents below are the ones you want.',
+      confirmLabel: 'Confirm',
       confirms: true,
       run: (pin) => access.setEnabled({ enabled: true, pin }),
     });
@@ -241,7 +202,7 @@ export function AgentAccessSettings() {
       confirmLabel: 'Turn off',
       danger: true,
     });
-    if (yes) await changeOrToast(() => access.setEnabled({ enabled: false }));
+    if (yes) showLeftOver(await changeOrToast(() => access.setEnabled({ enabled: false })));
   };
 
   const saveLists = async () => {
@@ -265,20 +226,17 @@ export function AgentAccessSettings() {
 
   const showSetup = async (clientId: string, name: string) => {
     const result = await access.setup({ clientId });
-    if (result.ok) setSetup({ name, steps: result.steps });
+    if (result.ok) setSetup({ title: `Set up ${name}`, note: 'The first time the agent asks for something, Cadence asks you.', steps: result.steps });
     else toast.showError('Could not show the setup', result.error);
   };
 
-  const connect = () => {
-    const agent = AGENTS.find((a) => a.kind === kind)!;
-    setPinAsk({
-      title: `Connect ${agent.label}`,
-      detail: 'Cadence makes a key for this agent and shows you what to run. It can read only the lists you opened.',
-      confirmLabel: 'Connect',
-      run: (pin) => access.connect({ kind: agent.kind, pin }),
-      done: (r) => {
-        if (r.clientId) void showSetup(r.clientId, agent.label);
-      },
+  /** Entries Cadence could not take out of an agent's settings. Their keys are gone, so they reach nothing. */
+  const showLeftOver = (result: AgentAccessResult) => {
+    if (!result.ok || !result.byHand?.length) return;
+    setSetup({
+      title: 'Delete what is left',
+      note: 'The agent is disconnected and can read nothing. Cadence did not change these settings, so its entry is still there.',
+      steps: result.byHand.map((b) => ({ label: `${b.agent}: ${b.where}`, text: b.text })),
     });
   };
 
@@ -293,11 +251,11 @@ export function AgentAccessSettings() {
   const disconnect = async (id: string, name: string) => {
     const yes = await confirm({
       title: `Disconnect ${name}?`,
-      description: 'Its key stops working now. What it already read stays with it.',
+      description: 'Its key stops working now, and the entry Cadence added is taken out of its settings. What it already read stays with it.',
       confirmLabel: 'Disconnect',
       danger: true,
     });
-    if (yes) await changeOrToast(() => access.revoke({ clientId: id }));
+    if (yes) showLeftOver(await changeOrToast(() => access.revoke({ clientId: id })));
   };
 
   const titleOf = (id: string) => {
@@ -336,7 +294,7 @@ export function AgentAccessSettings() {
               check the lists and agents below and confirm.
             </p>
             <div>
-              <Button type="button" variant="primary" disabled={busy || !status.pinSet} onClick={askToTurnOn}>
+              <Button type="button" variant="primary" disabled={busy || !status.pinSet} onClick={askToConfirm}>
                 Confirm
               </Button>
             </div>
@@ -354,66 +312,15 @@ export function AgentAccessSettings() {
               </Button>
             </>
           ) : (
-            <Button type="button" variant="primary" disabled={busy || blocked !== null} onClick={askToTurnOn}>
-              Turn on agent access
+            <Button type="button" variant="primary" disabled={busy || blocked !== null} onClick={() => setConnecting({})}>
+              Connect an agent
             </Button>
           )}
         </div>
 
         {status.enabled ? (
           <>
-            <fieldset className="agent-access__lists" disabled={busy}>
-              <legend>Note lists agents can read</legend>
-              {rows.map((row) => {
-                const open = draft.noteLists.includes(row.id);
-                const closedInside = open ? row.children.filter((c) => !draft.noteLists.includes(c)).length : 0;
-                return (
-                  <div key={row.id} className="agent-access__list" style={{ paddingInlineStart: row.depth * 18 }}>
-                    <label>
-                      <input type="checkbox" checked={open} onChange={(e) => setDraft(toggleNoteList(draft, row, e.target.checked))} />
-                      <span>{row.name}</span>
-                    </label>
-                    {closedInside > 0 ? (
-                      <span className="muted small">{closedInside === 1 ? '1 list inside is closed' : `${closedInside} lists inside are closed`}</span>
-                    ) : null}
-                    <Button type="button" variant="ghost" aria-label={`Preview ${row.name} as an agent`} onClick={() => setPreview({ name: row.name, list: { noteList: row.id } })}>
-                      Preview
-                    </Button>
-                  </div>
-                );
-              })}
-              <div className="agent-access__list">
-                <label>
-                  <input type="checkbox" checked={draft.unlistedNotes} onChange={(e) => setDraft({ ...draft, unlistedNotes: e.target.checked })} />
-                  <span>Notes in no list</span>
-                </label>
-                <Button type="button" variant="ghost" aria-label="Preview notes in no list as an agent" onClick={() => setPreview({ name: 'Notes in no list', list: 'unlistedNotes' })}>
-                  Preview
-                </Button>
-              </div>
-            </fieldset>
-
-            <fieldset className="agent-access__lists" disabled={busy}>
-              <legend>Task lists agents can read</legend>
-              {taskLists.map((g) => (
-                <div key={g.id} className="agent-access__list">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={draft.taskLists.includes(g.id)}
-                      onChange={(e) => setDraft({ ...draft, taskLists: toggleId(draft.taskLists, g.id, e.target.checked) })}
-                    />
-                    <span>{g.name}</span>
-                  </label>
-                  <Button type="button" variant="ghost" aria-label={`Preview ${g.name} as an agent`} onClick={() => setPreview({ name: g.name, list: { taskList: g.id } })}>
-                    Preview
-                  </Button>
-                </div>
-              ))}
-            </fieldset>
-            <p className="muted small">
-              A note or task moved into an open list becomes readable. A list you make inside an open one starts closed.
-            </p>
+            <AgentListPicker grants={draft} onChange={setDraft} onPreview={setPreview} disabled={busy} />
             {dirty ? (
               <div className="row">
                 <Button type="button" variant="primary" disabled={busy} onClick={() => void saveLists()}>
@@ -432,7 +339,14 @@ export function AgentAccessSettings() {
                 <div className="stack" style={{ gap: 0 }}>
                   <strong>{c.name}</strong>
                   <span className="muted small">
-                    {c.paused ? 'Paused after you said no twice' : c.connected ? 'Connected now' : 'Not connected now'} · added{' '}
+                    {c.paused
+                      ? 'Paused after you said no twice'
+                      : c.connected
+                        ? 'Connected now'
+                        : c.entry === 'pending'
+                          ? 'Not finished: Cadence is not in its settings yet'
+                          : 'Not connected now'}{' '}
+                    · added{' '}
                     {new Date(c.createdAt).toLocaleDateString()}
                   </span>
                 </div>
@@ -441,7 +355,12 @@ export function AgentAccessSettings() {
                     Resume
                   </Button>
                 ) : null}
-                {c.kind !== 'cli' ? (
+                {c.entry === 'pending' && !c.connected ? (
+                  <Button type="button" variant="secondary" disabled={busy || blocked !== null || stale} onClick={() => setConnecting({ resume: c })}>
+                    Finish
+                  </Button>
+                ) : null}
+                {c.kind !== 'cli' && c.entry !== 'pending' ? (
                   <Button type="button" variant="secondary" onClick={() => void showSetup(c.id, c.name)}>
                     Show setup
                   </Button>
@@ -451,16 +370,9 @@ export function AgentAccessSettings() {
                 </Button>
               </div>
             ))}
-            <div className="row">
-              <select className="input" aria-label="Agent to connect" value={kind} onChange={(e) => setKind(e.target.value)}>
-                {AGENTS.map((a) => (
-                  <option key={a.kind} value={a.kind}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
-              <Button type="button" variant="primary" disabled={busy || blocked !== null || stale} onClick={connect}>
-                Connect
+            <div>
+              <Button type="button" variant="primary" disabled={busy || blocked !== null || stale} onClick={() => setConnecting({})}>
+                Connect an agent
               </Button>
             </div>
             {openCount === 0 ? <p className="muted small">No list is open yet, so a connected agent would see nothing.</p> : null}
@@ -517,12 +429,31 @@ export function AgentAccessSettings() {
             const result = await change(() => pinAsk.run(pin), pinAsk.confirms);
             if (!result.ok) return result.error;
             setPinAsk(null);
-            pinAsk.done?.(result);
+            pinAsk.done?.();
             return null;
           }}
         />
       ) : null}
-      {setup ? <SetupDialog name={setup.name} steps={setup.steps} onClose={() => setSetup(null)} /> : null}
+      {setup ? (
+        <AppModal title={setup.title} onClose={() => setSetup(null)} size="md" showCloseButton>
+          <div className="stack">
+            <p className="muted">{setup.note}</p>
+            <SetupSteps steps={setup.steps} />
+          </div>
+        </AppModal>
+      ) : null}
+      {connecting ? (
+        <ConnectAgentDialog
+          api={access}
+          status={status}
+          change={change}
+          resume={connecting.resume}
+          onClose={(result) => {
+            setConnecting(null);
+            if (result) showLeftOver(result);
+          }}
+        />
+      ) : null}
       {preview ? (
         <AgentPreviewDialog
           target={preview}

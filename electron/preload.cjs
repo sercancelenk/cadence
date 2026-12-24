@@ -285,7 +285,13 @@ const api = {
     status: () => ipcRenderer.invoke('agentAccess:status'),
     setEnabled: (payload) => ipcRenderer.invoke('agentAccess:setEnabled', payload),
     setGrants: (payload) => ipcRenderer.invoke('agentAccess:setGrants', payload),
+    agents: () => ipcRenderer.invoke('agentAccess:agents'),
     connect: (payload) => ipcRenderer.invoke('agentAccess:connect', payload),
+    /** What `addEntry` puts into the agent's own settings; show it before calling that. */
+    plan: (payload) => ipcRenderer.invoke('agentAccess:plan', payload),
+    addEntry: (payload) => ipcRenderer.invoke('agentAccess:addEntry', payload),
+    cancelEntry: () => ipcRenderer.invoke('agentAccess:cancelEntry'),
+    addedByHand: (payload) => ipcRenderer.invoke('agentAccess:addedByHand', payload),
     setup: (payload) => ipcRenderer.invoke('agentAccess:setup', payload),
     installCommand: (payload) => ipcRenderer.invoke('agentAccess:installCommand', payload),
     revoke: (payload) => ipcRenderer.invoke('agentAccess:revoke', payload),
@@ -296,6 +302,12 @@ const api = {
       const listener = () => cb();
       ipcRenderer.on('agent-access:changed', listener);
       return () => ipcRenderer.removeListener('agent-access:changed', listener);
+    },
+    /** Main paused agents under a new stamp: { from, to }. */
+    onRestamped: (cb) => {
+      const listener = (_evt, payload) => cb(payload);
+      ipcRenderer.on('agent-access:restamped', listener);
+      return () => ipcRenderer.removeListener('agent-access:restamped', listener);
     },
     /** What an agent asks. Subscribe only while unlocked and loaded; answer every request with `answer`. */
     onRequest: (cb) => {

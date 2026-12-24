@@ -211,6 +211,7 @@ export function Settings() {
   const [appVersion, setAppVersion] = useState<string>('');
   const [newPin, setNewPin] = useState('');
   const [newPin2, setNewPin2] = useState('');
+  const [pinPassword, setPinPassword] = useState('');
   const [clearPin, setClearPin] = useState('');
   const [updaterOpen, setUpdaterOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -428,7 +429,8 @@ export function Settings() {
                           );
                           return;
                         }
-                        const r = await window.cadence?.authSetPin?.({ pin: a });
+                        const r = await window.cadence?.authSetPin?.({ pin: a, accountPassword: pinPassword });
+                        setPinPassword('');
                         if (r?.ok) {
                           setNewPin('');
                           setNewPin2('');
@@ -457,6 +459,14 @@ export function Settings() {
                         placeholder="Confirm PIN"
                         value={newPin2}
                         onChange={(e) => setNewPin2(e.target.value)}
+                      />
+                      <input
+                        className="input"
+                        type="password"
+                        aria-label="Account password (to create a PIN)"
+                        placeholder="Account password"
+                        value={pinPassword}
+                        onChange={(e) => setPinPassword(e.target.value)}
                       />
                       <Button type="submit" variant="primary" icon={<IcLock size={17} />}>
                         Create PIN

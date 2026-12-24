@@ -243,13 +243,15 @@ Cadence has no sync service. Live LAN pairing and Google Drive sync were retired
 
 An AI agent you run on your Mac, such as Claude Code, Codex, Cursor or OpenCode, can read the notes and tasks you choose. It cannot change anything. This is off until you turn it on, and it needs a PIN.
 
-1. Open **Settings → Integrations → Agent access** and choose **Turn on agent access**.
-2. Tick the note and task lists agents may read, then **Save lists**. **Preview** shows a list exactly as an agent sees it, and lets you hide single notes and tasks.
-3. Choose your agent, press **Connect** and run the command Cadence shows you.
-4. Ask the agent something, for example "what is on my plate today in Cadence?". Cadence asks you once for each new session of the agent.
+1. Open **Settings → Integrations → Agent access**, press **Connect an agent** and pick yours.
+2. Tick the note and task lists it may read and enter your PIN. If you have no PIN yet, you set one here with your account password.
+3. Cadence shows the one entry it adds to the agent's own settings. Press **Connect**. Cursor asks you once more in its own window. For OpenCode and other agents, or if you prefer, Cadence shows what to add yourself.
+4. Open a new session of the agent and ask something, for example "what is on my plate today in Cadence?". Cadence asks you once for each new session.
 
 Good to know:
 
+- All connected agents share the same open lists. **Preview** next to a list in Settings shows it exactly as an agent sees it, and lets you hide single notes and tasks.
+- **Disconnect** deletes the agent's key and takes only Cadence's own entry out of its settings. Entries you or other programs made are never changed. Before it changes a settings file itself, Cadence keeps a copy of it in its own data folder.
 - What an agent reads goes to the AI provider that agent uses. Open only the lists it needs.
 - Values that look like passwords, keys, card numbers, IBANs or Turkish ID numbers are replaced with `⟦hidden:…⟧`. Cadence cannot recognize every secret, so look at the preview first.
 - Locked and archived notes, people, teams, images and version history are never given. Agents get nothing while Cadence is locked.

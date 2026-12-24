@@ -6,12 +6,17 @@ import type { AppData } from '../../model';
 const session = { phase: 'open' as string };
 const persist = { ready: true };
 const flags = { features: { agentAccess: true } };
-const store = { data: normalizeData(null) as AppData, unreadable: false };
+const store = { data: normalizeData(null) as AppData, unreadable: false, blocked: false };
 vi.mock('../../providers/AuthContext', () => ({ useSession: () => session }));
 vi.mock('../../lib/features', () => ({ useFeatures: () => flags }));
 vi.mock('../../providers/AppDataContext', () => ({
   usePersistStatus: () => persist,
-  useAppDataActions: () => ({ getLatestSnapshot: () => store.data, isWorkspaceUnreadable: () => store.unreadable }),
+  useAppDataActions: () => ({
+    getLatestSnapshot: () => store.data,
+    isWorkspaceUnreadable: () => store.unreadable,
+    isPersistBlocked: () => store.blocked,
+    setAgentAccessStamp: (stamp: string) => void (store.data = { ...store.data, agentAccessStamp: stamp }),
+  }),
 }));
 
 import { AgentAccessBridge } from './AgentAccessBridge';
@@ -20,12 +25,14 @@ const AT = '2026-12-20T09:00:00.000Z';
 const grants = { noteLists: ['open'], unlistedNotes: false, taskLists: [], hiddenNotes: [], hiddenTasks: [] };
 let ask: ((p: unknown) => void) | null;
 let answers: any[];
+let restamp: (p: { from: string; to: string }) => void;
 
 beforeEach(() => {
   Object.assign(session, { phase: 'open' });
   persist.ready = true;
   flags.features.agentAccess = true;
   store.unreadable = false;
+  store.blocked = false;
   store.data = {
     ...normalizeData(null),
     agentAccessStamp: 's1',
@@ -42,6 +49,10 @@ beforeEach(() => {
       onRequest: (cb: (p: unknown) => void) => {
         ask = cb;
         return () => (ask = null);
+      },
+      onRestamped: (cb: typeof restamp) => {
+        restamp = cb;
+        return () => {};
       },
       answer: (a: unknown) => answers.push(a),
     },
@@ -83,6 +94,18 @@ describe('AgentAccessBridge', () => {
     expect(await send({ request: null })).toMatchObject({ ok: false, error: 'failed' });
     store.unreadable = true;
     expect(await send()).toMatchObject({ ok: false, error: 'not_ready' });
+  });
+
+  it('takes a new stamp over only from the one it held, and not while nothing is saved', () => {
+    render(<AgentAccessBridge />);
+    restamp({ from: 'older', to: 's9' });
+    expect(store.data.agentAccessStamp).toBe('s1');
+    store.blocked = true;
+    restamp({ from: 's1', to: 's2' });
+    expect(store.data.agentAccessStamp).toBe('s1');
+    store.blocked = false;
+    restamp({ from: 's1', to: 's2' });
+    expect(store.data.agentAccessStamp).toBe('s2');
   });
 
   it('listens only while unlocked, loaded and allowed; a lock in between wins', async () => {

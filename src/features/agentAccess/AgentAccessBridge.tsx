@@ -16,7 +16,7 @@ export function AgentAccessBridge() {
   const { phase } = useSession();
   const { ready } = usePersistStatus();
   const { features } = useFeatures();
-  const { getLatestSnapshot, isWorkspaceUnreadable } = useAppDataActions();
+  const { getLatestSnapshot, isWorkspaceUnreadable, isPersistBlocked, setAgentAccessStamp } = useAppDataActions();
   const active = phase === 'open' && ready && features.agentAccess;
   const live = useRef({ active, getLatestSnapshot, isWorkspaceUnreadable });
   live.current = { active, getLatestSnapshot, isWorkspaceUnreadable };
@@ -46,6 +46,15 @@ export function AgentAccessBridge() {
       );
     });
   }, [active]);
+
+  // A pause gets a new stamp without the settings screen. Only a workspace that held the one before takes it over.
+  useEffect(
+    () =>
+      window.cadence?.agentAccess?.onRestamped(({ from, to }) => {
+        if (ready && !isPersistBlocked() && getLatestSnapshot().agentAccessStamp === from) setAgentAccessStamp(to);
+      }),
+    [ready, isPersistBlocked, getLatestSnapshot, setAgentAccessStamp],
+  );
 
   return null;
 }

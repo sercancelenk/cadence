@@ -27,6 +27,7 @@ Cadence does not collect telemetry and does not run any analytics. There is no "
 | Desktop (Electron) — `app.getPath('userData')` | The full AppData JSON (teams, people, items, todos, notes, settings) | AES-256-GCM with a key derived from your account password (scrypt) |
 | Desktop — same path | Backups: rolling 50-snapshot history | Same as above |
 | macOS app — same path | Agent access, when you turn it on: which lists are open, which agents are connected, and a 30-day record of what they asked for (no titles, text or search words) | Same as above |
+| macOS app — `agent-access/backups/` | A copy of an agent's settings file from before Cadence changed it. Such a file can hold keys you keep there for other tools | **Not encrypted**, like the original; readable only by your user account; deleted after 30 days |
 | macOS app — `agent-access/clients/` | One connection key per connected agent, which the agent's helper program reads | **Not encrypted**; readable only by your user account. A key alone opens nothing: Cadence must be unlocked and you must say yes to each session |
 | Browser PWA — `localStorage` | The same AppData JSON, **including your AI provider keys** (they are part of the workspace settings) | **Not encrypted.** The browser keeps it per origin, and the origin `https://sercancelenk.github.io` is shared with every other site published under that GitHub account, so any page served there can read it. Anyone using the same browser profile can read it too. |
 | Browser PWA — `IndexedDB` | Images you paste or attach to notes | **Not encrypted**; same shared origin as above |
@@ -82,7 +83,7 @@ directly to the AI provider you configured (Anthropic, OpenAI, or Google), using
 
 ### AI agents on your computer (you, opt-in, macOS app)
 
-You choose which note and task lists agents can read, connect each agent yourself, and answer a question in Cadence each time an agent starts a new session. Agents can only read. The connection is a local, encrypted one between programs of your own user account; no network port is opened. What an agent has already read cannot be taken back, and text in your notes can influence an agent that reads it, so open only the lists an agent needs.
+You choose which note and task lists agents can read, connect each agent yourself (on your click, Cadence adds one entry to that agent's settings and removes only that entry when you disconnect), and answer a question in Cadence each time an agent starts a new session. Agents can only read. The connection is a local, encrypted one between programs of your own user account; no network port is opened. What an agent has already read cannot be taken back, and text in your notes can influence an agent that reads it, so open only the lists an agent needs.
 
 ## Children's privacy
 

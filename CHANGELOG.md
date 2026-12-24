@@ -32,6 +32,7 @@ rather than per build number.
 ### Agent access (macOS)
 
 - **AI agents on your Mac can read the lists you open.** Settings → Integrations → Agent access: choose note and task lists, connect Claude Code, Codex, Cursor, OpenCode or another MCP client, and Cadence asks you for each new session. Read only. Off by default; needs a PIN; closed while Cadence is locked. Passwords, keys, card numbers, IBANs and Turkish ID numbers are hidden where Cadence recognizes them. Locked and archived notes, people data and images are never given.
+- **Connecting needs no terminal.** For Claude Code, Codex and Cursor, Cadence shows the entry it adds to the agent's settings and adds it on your click; disconnecting takes only that entry out. For other agents it shows what to add.
 - **`cadence` command** for the same lists in a terminal (`cadence today`, `cadence search`, `cadence read`, `cadence tasks`), installed with a button.
 - **Policy:** `features.agentAccess`, off on managed installs unless the policy sets `true`, and never on without `features.ai`.
 - **Data format:** the workspace gets one optional text field, `agentAccessStamp` (a random value). Notes and tasks are unchanged, older releases keep the field, no migration.
@@ -40,6 +41,7 @@ rather than per build number.
 ### PIN lock
 
 - **The lock no longer depends on one file.** If the PIN file is missing, damaged or different, Cadence still asks for your PIN, and if it cannot check it, for your account password. Your PIN, notes and "stay signed in" carry over; nothing to set up again.
+- **Setting a first PIN asks for your account password**, because the PIN also decides what AI agents may read. Changing or removing a PIN works as before.
 - **A way back in without PIN and password.** The lock screen links to account recovery, so recovery codes work from there too.
 - **Going back to an older version** with a PIN set asks for your account password once. See `docs/COMPATIBILITY.md`.
 

@@ -140,7 +140,7 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     const real = fs.existsSync;
     vi.spyOn(fs, 'existsSync').mockImplementation((p) => String(p).endsWith('native/cadence-agent') || real(p));
     expect((await h.invoke('account:register', { email: 'a@example.com', password: 'password-1' })).ok).toBe(true);
-    expect((await h.invoke('auth:setPin', { pin: '1234' })).ok).toBe(true);
+    expect((await h.invoke('auth:setPin', { pin: '1234', accountPassword: 'password-1' })).ok).toBe(true);
     expect((await h.invoke('auth:verify', { pin: '1234' })).ok).toBe(true);
     h.listeners.get('agent-access:listening')({ sender: win.webContents }, true);
   });
@@ -234,6 +234,59 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     const answer = await modern.request('tools/call', { name: 'cadence_lists', arguments: {}, ...meta });
     expect(answer.result.content[0].text).toContain('Work');
     expect(questions).toHaveLength(2);
+  });
+
+  it('the wizard adds only its own entry to Codex, over a link that follows the helper, and disconnecting takes it out', async () => {
+    const config = path.join(dir, 'home', '.codex', 'config.toml');
+    const theirs = 'model = "x"\n\n[mcp_servers.other]\ncommand = "a"\n';
+    fs.mkdirSync(path.dirname(config), { recursive: true });
+    fs.writeFileSync(config, theirs);
+    expect((await call('agents')).found).toContain('codex');
+
+    const made = await call('connect', { kind: 'codex', pin: '1234', grants: GRANTS });
+    expect(made).toMatchObject({ ok: true, status: { enabled: true, grants: GRANTS, clients: [{ entry: 'pending' }] } });
+    const { clientId } = made;
+    const plan = await call('plan', { clientId });
+    expect(plan).toMatchObject({ ok: true, state: 'free' });
+    expect(fs.readFileSync(config, 'utf8')).toBe(theirs);
+    expect(await call('plan', { clientId, entryName: 'other' })).toMatchObject({ ok: false });
+    expect(await call('addEntry', { clientId, entryName: 'other' })).toMatchObject({ ok: false, reason: 'gone' });
+
+    expect(await call('addEntry', { clientId, entryName: plan.entryName })).toMatchObject({ ok: true, status: { clients: [{ entry: 'added' }] } });
+    const text = fs.readFileSync(config, 'utf8');
+    expect(text.startsWith(theirs)).toBe(true);
+    expect(text).toContain(plan.text);
+    const link = path.join(dir, 'data', 'agent-access', `${plan.entryName}-agent`);
+    expect(text).toContain(JSON.stringify(link));
+    expect(fs.readlinkSync(link)).toMatch(/native\/cadence-agent$/);
+
+    // The same name again: the earlier agent is replaced, not left with a key nobody uses.
+    const second = await call('connect', { kind: 'codex', pin: '1234', grants: GRANTS });
+    expect(await call('plan', { clientId: second.clientId })).toMatchObject({ state: 'ours' });
+    expect((await call('addEntry', { clientId: second.clientId, entryName: plan.entryName })).status.clients).toMatchObject([{ id: second.clientId }]);
+    expect(fs.existsSync(clientFile(clientId))).toBe(false);
+
+    expect(await call('revoke', { clientId: second.clientId })).toMatchObject({ ok: true, byHand: [] });
+    expect(fs.readFileSync(config, 'utf8')).toBe(theirs);
+  });
+
+  it('never touches an entry of that name that is not ours, and names what it could not take out', async () => {
+    const config = path.join(dir, 'home', '.codex', 'config.toml');
+    fs.mkdirSync(path.dirname(config), { recursive: true });
+    const { clientId } = await call('connect', { kind: 'codex', pin: '1234', grants: GRANTS });
+    const { entryName, otherName } = await call('plan', { clientId });
+    const theirs = `[mcp_servers.${entryName}]\ncommand = "mine"\n`;
+    fs.writeFileSync(config, theirs);
+    expect(await call('plan', { clientId })).toMatchObject({ state: 'taken' });
+    expect(await call('addEntry', { clientId, entryName })).toMatchObject({ ok: false, reason: 'taken' });
+    expect(fs.readFileSync(config, 'utf8')).toBe(theirs);
+    expect((await call('addEntry', { clientId, entryName: otherName })).ok).toBe(true);
+    const broken = `${fs.readFileSync(config, 'utf8')}not toml at all\n`;
+    fs.writeFileSync(config, broken);
+    const off = await call('setEnabled', { enabled: false });
+    expect(off).toMatchObject({ ok: true, byHand: [{ agent: 'Codex', text: `[mcp_servers.${otherName}]` }] });
+    expect(fs.readFileSync(config, 'utf8')).toBe(broken);
+    expect(fs.existsSync(clientFile(clientId))).toBe(false);
   });
 
   it('refuses arguments the tools do not have', async () => {

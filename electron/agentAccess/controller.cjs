@@ -44,6 +44,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  *   clientFiles: { write: (client: { id: string; secret: string }) => string; remove: (id: string) => void };
  *   showQuestion: (question: object, signal: AbortSignal) => Promise<boolean | null>;
  *   onChanged?: () => void;
+ *   onRestamped?: (from: string, to: string) => void;
  *   log?: (message: string) => void;
  *   now?: () => number;
  *   patienceMs?: number;
@@ -177,10 +178,25 @@ function createAgentAccess(deps) {
     const s = state();
     if (n < MAX_DENIALS || !s) return;
     denials.delete(clientId);
-    // The stamp stays: the main window did not ask for this change. In memory it holds even if the write fails.
-    s.clients = s.clients.map((c) => (c.id === clientId ? { ...c, paused: true } : c));
-    if (!deps.store.save(account, s)) log('agent access: a paused client could not be saved');
+    restamp({ ...s, clients: s.clients.map((c) => (c.id === clientId ? { ...c, paused: true } : c)) });
     changed();
+  }
+
+  /**
+   * A change the settings screen did not ask for. In memory it holds even if the write fails. The new stamp keeps an
+   * older copy of the file, put back later, from undoing it; the main window takes the new stamp over only if it held
+   * the one before.
+   */
+  function restamp(next) {
+    const from = next.stamp;
+    const stamped = { ...next, stamp: newStamp() };
+    if (deps.store.save(account, stamped)) {
+      loaded = { status: 'ok', state: stamped };
+      deps.onRestamped?.(from, stamped.stamp);
+      return;
+    }
+    loaded = { status: 'ok', state: next };
+    log('agent access: a pause could not be saved');
   }
 
   /** The user's answer, or 'waiting' once an AI client should not be kept any longer. The question stays open. */
@@ -392,24 +408,41 @@ function createAgentAccess(deps) {
     return commit({ ...s, grants: next });
   }
 
-  async function connect({ kind, pin } = {}) {
+  /**
+   * @param {{ kind?: string; pin?: string; grants?: unknown; entryName?: string }} request `grants`: the lists chosen on
+   *   the way; one PIN then turns agent access on, opens them and lets the agent in. `entryName`: Cadence adds the
+   *   agent's own entry next, under this name.
+   */
+  async function connect({ kind, pin, grants, entryName } = {}) {
     const blocked = changeBlocked();
     if (blocked) return failure(blocked);
-    const s = state();
-    if (!s || !s.enabled) return failure('Turn agent access on first.');
+    const s = state() ?? emptyState();
+    const chosen = grants === undefined ? s.grants : parseGrants(grants);
+    if (!chosen) return failure('The lists could not be saved.');
+    if (!s.enabled && grants === undefined) return failure('Turn agent access on first.');
     if (typeof kind !== 'string' || !Object.hasOwn(CLIENT_KINDS, kind)) return failure('Unknown agent.');
     if (s.clients.length >= MAX_CLIENTS) return failure('Remove an agent before you connect another.');
     const pinOk = checkPin(pin);
     if (!pinOk.ok) return pinOk;
-    const added = newClient(kind, new Date(now()));
+    const added = { ...newClient(kind, new Date(now())), ...(entryName ? { entry: 'pending', entryName } : {}) };
     try {
       deps.clientFiles.write(added);
     } catch {
       return failure('Could not write the connection file.');
     }
-    const done = await commit({ ...s, clients: [...s.clients, added] });
+    const done = await commit({ ...s, enabled: true, grants: chosen, clients: [...s.clients, added] });
     if (!done.ok) removeClientFile(added.id);
     return done.ok ? { ...done, clientId: added.id } : done;
+  }
+
+  /** The agent's settings hold our entry now, or, without a name, one the user put there. */
+  async function entryAdded(clientId, entryName) {
+    const blocked = changeBlocked();
+    if (blocked) return failure(blocked);
+    const s = state();
+    if (!s || !client(clientId)) return failure('This agent is no longer connected.');
+    const placed = ({ entry: _entry, entryName: _name, ...rest }) => (entryName ? { ...rest, entry: 'added', entryName } : rest);
+    return commit({ ...s, clients: s.clients.map((c) => (c.id === clientId ? placed(c) : c)) });
   }
 
   async function revoke({ clientId } = {}) {
@@ -437,12 +470,12 @@ function createAgentAccess(deps) {
   function setPaused(value) {
     const s = state();
     if (!s) return { ok: false, error: 'Agent access is off.' };
-    s.paused = value === true;
-    if (s.paused) {
+    const next = value === true;
+    if (next) {
       questions.cancel();
       endConsents();
     }
-    if (!deps.store.save(account, s)) log('agent access: the pause could not be saved');
+    if ((s.paused === true) !== next) restamp({ ...s, paused: next });
     changed();
     return { ok: true, status: status() };
   }
@@ -470,6 +503,8 @@ function createAgentAccess(deps) {
         name: CLIENT_KINDS[c.kind],
         createdAt: c.createdAt,
         paused: c.paused === true,
+        entry: c.entry ?? null,
+        entryName: c.entryName ?? null,
         connected: connected.has(c.id),
       })),
     };
@@ -497,6 +532,7 @@ function createAgentAccess(deps) {
     setEnabled,
     setGrants,
     connect,
+    entryAdded,
     revoke,
     resumeClient,
     setPaused,

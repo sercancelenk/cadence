@@ -32,6 +32,7 @@ function setup() {
     listening: false,
     dropped: [] as string[],
     access: null as any,
+    restamped: [] as [string, string][],
   };
   const sealed = (prefix: string) => ({
     readText: (id: string) => files.get(prefix + id) ?? null,
@@ -69,6 +70,7 @@ function setup() {
         const next = w.answers.length ? w.answers.shift()! : true;
         return Promise.race([next, new Promise<null>((r) => signal.addEventListener('abort', () => r(null)))]);
       },
+      onRestamped: (from: string, to: string) => w.restamped.push([from, to]),
       now: () => w.time,
       patienceMs: 40,
     });
@@ -125,6 +127,46 @@ describe('agent access', () => {
     expect((await w.access.setGrants({ grants: { ...GRANTS, noteLists: [], hiddenNotes: ['x'], hiddenTasks: ['y'] } })).ok).toBe(true);
     expect((await w.access.revoke({ clientId: id })).ok).toBe(true);
     expect((await w.access.setEnabled({ enabled: false })).ok).toBe(true);
+  });
+
+  it('one PIN turns it on, opens the chosen lists and lets the agent in; anything wrong changes nothing', async () => {
+    const wizard = { kind: 'codex', grants: GRANTS, entryName: 'cadence' };
+    expect(await w.access.connect({ kind: 'codex', pin: '1234' })).toMatchObject({ ok: false });
+    expect(await w.access.connect(wizard)).toMatchObject({ ok: false, needsPin: true });
+    expect(await w.access.connect({ ...wizard, pin: '0' })).toMatchObject({ ok: false, error: 'Incorrect PIN.' });
+    expect(await w.access.connect({ ...wizard, pin: '1234', grants: { noteLists: 'n' } })).toMatchObject({ ok: false });
+    w.writes = false;
+    expect(await w.access.connect({ ...wizard, pin: '1234' })).toMatchObject({ ok: false });
+    w.writes = true;
+    expect(w.access.status()).toMatchObject({ enabled: false, clients: [] });
+    expect(w.clientFiles.size).toBe(0);
+    const { clientId } = await w.access.connect({ ...wizard, pin: '1234' });
+    expect(w.access.status()).toMatchObject({ enabled: true, grants: GRANTS, clients: [{ entry: 'pending', entryName: 'cadence' }] });
+    await restart();
+    await w.access.entryAdded(clientId, 'cadence-notes');
+    expect(w.access.status().clients).toMatchObject([{ id: clientId, entry: 'added', entryName: 'cadence-notes' }]);
+    await w.access.entryAdded(clientId);
+    expect(w.access.status().clients).toMatchObject([{ id: clientId, entry: null, entryName: null }]);
+    expect(await w.access.entryAdded('gone', 'cadence')).toMatchObject({ ok: false });
+  });
+
+  it('a pause made outside the settings screen gets its own stamp, so an older file cannot undo it', async () => {
+    await turnOn();
+    const older = new Map(w.files);
+    const from = w.access.status().stamp;
+    w.access.setPaused(true);
+    const to = w.access.status().stamp;
+    expect(to).not.toBe(from);
+    expect(w.restamped).toEqual([[from, to]]);
+    w.access.setPaused(true);
+    expect(w.restamped).toHaveLength(1);
+    w.files.set('access-a', older.get('access-a')!);
+    await restart();
+    expect(w.access.status()).toMatchObject({ paused: false, stamp: from });
+    w.writes = false;
+    w.access.setPaused(true);
+    expect(w.access.status()).toMatchObject({ paused: true, stamp: from });
+    expect(w.restamped).toHaveLength(1);
   });
 
   it('refuses malformed lists whole', async () => {

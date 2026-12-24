@@ -434,6 +434,9 @@ export type AgentAccessClient = {
   createdAt: string;
   paused: boolean;
   connected: boolean;
+  /** Cadence's entry in the agent's own settings; null when the user added it. */
+  entry: 'pending' | 'added' | null;
+  entryName: string | null;
 };
 export type AgentAccessStatus = {
   supported: boolean;
@@ -449,12 +452,24 @@ export type AgentAccessStatus = {
   problem: string | null;
   clients: AgentAccessClient[];
   helperMissing: boolean;
+  /** Cadence runs from a disk image or a temporary copy. */
+  misplaced: boolean;
   command: { name: string; installed: boolean; path: string };
 };
 export type AgentAccessResult =
-  | { ok: true; status: AgentAccessStatus; clientId?: string }
-  /** `status` comes along when part of the change was made. */
-  | { ok: false; error: string; needsPin?: boolean; status?: AgentAccessStatus };
+  /** `byHand`: entries the user has to delete from an agent's settings. */
+  | { ok: true; status: AgentAccessStatus; clientId?: string; byHand?: { agent: string; where: string; text: string }[] }
+  /** `status` comes along when part of the change was made. `reason`: why `addEntry` added nothing. */
+  | { ok: false; error: string; needsPin?: boolean; reason?: string; status?: AgentAccessStatus };
+export type AgentEntryPlan = {
+  ok: true;
+  entryName: string;
+  otherName: string;
+  /** unknown: the settings are not ones Cadence changes. */
+  state: 'free' | 'ours' | 'taken' | 'unknown';
+  where: string;
+  text: string;
+};
 export type AgentActivityRow = {
   at: string;
   client: string;
@@ -471,7 +486,13 @@ export type AgentAccessApi = {
   status: () => Promise<AgentAccessStatus>;
   setEnabled: (p: { enabled: boolean; pin?: string }) => Promise<AgentAccessResult>;
   setGrants: (p: { grants: import('./lib/agentAccess/scope').AgentGrants; pin?: string }) => Promise<AgentAccessResult>;
-  connect: (p: { kind: string; pin: string }) => Promise<AgentAccessResult>;
+  /** Installed agents, and those Cadence can add itself to. */
+  agents: () => Promise<{ found: string[]; automatic: string[] }>;
+  connect: (p: { kind: string; pin: string; grants: import('./lib/agentAccess/scope').AgentGrants }) => Promise<AgentAccessResult>;
+  plan: (p: { clientId: string; entryName?: string }) => Promise<AgentEntryPlan | { ok: false; error: string }>;
+  addEntry: (p: { clientId: string; entryName: string }) => Promise<AgentAccessResult>;
+  cancelEntry: () => Promise<unknown>;
+  addedByHand: (p: { clientId: string }) => Promise<AgentAccessResult>;
   setup: (p: { clientId: string }) => Promise<{ ok: true; steps: { label: string; text: string }[] } | { ok: false; error: string }>;
   installCommand: (p: { pin: string }) => Promise<AgentAccessResult>;
   revoke: (p: { clientId: string }) => Promise<AgentAccessResult>;
@@ -479,6 +500,7 @@ export type AgentAccessApi = {
   setPaused: (p: { paused: boolean }) => Promise<AgentAccessResult>;
   activity: () => Promise<{ rows: AgentActivityRow[] }>;
   onChanged: (cb: () => void) => () => void;
+  onRestamped: (cb: (p: { from: string; to: string }) => void) => () => void;
   onRequest: (cb: (payload: unknown) => void) => () => void;
   answer: (payload: unknown) => void;
 };
@@ -747,7 +769,7 @@ interface CadenceApi {
         /** The PIN file is gone or no longer matches the PIN that applies (an older version, or something else, changed it). */
         pinFileChanged?: boolean;
       }>;
-      authSetPin: (payload: { pin: string; currentPin?: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
+      authSetPin: (payload: { pin: string; currentPin?: string; accountPassword?: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
       authVerify: (payload: { pin: string }) => Promise<{ ok: boolean; lockedOut?: boolean; retryAfterMs?: number; needsAccountPassword?: boolean; error?: string }>;
       authClear: (payload: { pin: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
       authResetWithAccountPassword: (payload: { password: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;

@@ -19,6 +19,7 @@ const { CLIENT_ID_RE, SECRET_BYTES } = require('./protocol.cjs');
 const PURPOSE = 'cadence-agent-access';
 const VERSION = 1;
 const MAX_CLIENTS = 20;
+const ENTRY_NAME_RE = /^[a-z][a-z0-9-]{0,40}$/;
 const MAX_IDS = 10_000;
 const CLIENT_KINDS = Object.freeze({
   'claude-code': 'Claude Code',
@@ -39,7 +40,8 @@ const EMPTY_GRANTS = Object.freeze({
 
 /**
  * @typedef {{ noteLists: string[]; unlistedNotes: boolean; taskLists: string[]; hiddenNotes: string[]; hiddenTasks: string[] }} Grants
- * @typedef {{ id: string; kind: string; secret: string; createdAt: string; paused?: boolean }} Client
+ * @typedef {{ id: string; kind: string; secret: string; createdAt: string; paused?: boolean; entry?: 'pending' | 'added'; entryName?: string }} Client
+ *   `entry`: the line Cadence puts into the agent's settings itself, and its name there. Without it the user does that.
  * @typedef {{ enabled: boolean; stamp: string; grants: Grants; clients: Client[]; paused?: boolean; recorded?: boolean }} AccessState
  *   `recorded`: the activity record has at least one line, so a missing one was deleted
  */
@@ -83,6 +85,9 @@ function parseClient(raw) {
     secret: raw.secret,
     createdAt: raw.createdAt,
     ...(raw.paused === true ? { paused: true } : {}),
+    ...((raw.entry === 'pending' || raw.entry === 'added') && ENTRY_NAME_RE.test(raw.entryName)
+      ? { entry: raw.entry, entryName: raw.entryName }
+      : {}),
   };
 }
 
