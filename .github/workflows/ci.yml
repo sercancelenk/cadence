@@ -244,6 +244,15 @@ jobs:
         run: ${{ matrix.helpers }} && npm run build:web && ${{ matrix.package }}
       - name: The packaged app starts
         run: node scripts/smoke-packaged.mjs "${{ matrix.app }}"
+      # With a server of the user's own in each, which connecting and disconnecting Cadence must leave alone.
+      - name: Install the agents Cadence connects to
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          ~/.local/bin/claude mcp add --scope user other -- /usr/bin/true
+          npm install --global --ignore-scripts @openai/codex@0.180.0
+          mkdir -p ~/.codex
+          printf '# mine\nmodel = "gpt-5"\n\n[mcp_servers.other]\ncommand = "/usr/bin/true" # keep' > ~/.codex/config.toml
       - name: Click through the packaged app
         run: node scripts/smoke-desktop.mjs "${{ matrix.app }}"
         env:

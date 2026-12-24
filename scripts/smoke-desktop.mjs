@@ -7,7 +7,8 @@
  *
  * Without a path it runs this checkout's `electron/` with the built `dist/` (`npm run build:web` first).
  * It only uses throwaway data folders (CADENCE_USER_DATA_DIR). It uses the real keychain, and on macOS with
- * CI=true it also installs the terminal command into ~/.local/bin, so run it on a throwaway machine.
+ * CI=true it also installs the terminal command into ~/.local/bin and connects the real Claude Code and Codex, so run
+ * that on a throwaway machine.
  * Screenshots of a failed run: CADENCE_SMOKE_SHOTS=<folder>.
  */
 import { spawn } from 'node:child_process';
@@ -219,6 +220,7 @@ async function workspaceScenario() {
   await openCard(page, /^Account & security/, /PIN protection/, page.getByLabel('New PIN', { exact: true }));
   await page.getByLabel('New PIN', { exact: true }).fill(PIN);
   await page.getByLabel('Confirm PIN').fill(PIN);
+  await page.getByLabel('Account password (to create a PIN)').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create PIN' }).click();
   await page.getByRole('button', { name: 'Lock now' }).click();
   await lockScreen(page).waitFor();
@@ -324,20 +326,28 @@ async function agentScenario({ app, page }, lists) {
     };
   });
 
-  const turnOn = page.getByRole('button', { name: 'Turn on agent access' });
+  const connectButton = page.getByRole('button', { name: 'Connect an agent' });
   const pinDialog = async (confirm) => {
     const dialog = page.getByRole('dialog').last();
-    await dialog.getByLabel('PIN').fill(PIN);
+    await dialog.getByLabel('PIN', { exact: true }).fill(PIN);
     await dialog.getByRole('button', { name: confirm }).click();
   };
-  await openCard(page, /^Integrations/, /^Agent access/, turnOn);
-  await turnOn.click();
-  await pinDialog('Turn on');
-  await page.getByRole('checkbox', { name: openList, exact: true }).check();
-  await page.getByRole('button', { name: 'Save lists' }).click();
-  await pinDialog('Open lists');
-  await page.getByRole('button', { name: 'Save lists' }).waitFor({ state: 'detached' });
-  check(true, 'agent access turns on with the PIN and one list opens');
+  /** The wizard up to the point where it shows what to add. */
+  const startWizard = async (agent) => {
+    await connectButton.click();
+    const dialog = page.getByRole('dialog').last();
+    await dialog.getByRole('button', { name: agent }).click();
+    await dialog.getByRole('checkbox', { name: openList, exact: true }).check();
+    await pinDialog('Open lists and continue');
+    await dialog.locator('.agent-access__code').first().waitFor();
+    return dialog;
+  };
+  await openCard(page, /^Integrations/, /^Agent access/, connectButton);
+  const manual = await startWizard(/^Another agent/);
+  const settings = await manual.locator('.agent-access__code').first().innerText();
+  await manual.getByRole('button', { name: 'I added it' }).click();
+  await manual.getByRole('button', { name: 'Done' }).click();
+  check(true, 'the wizard opens one list with the PIN and connects an agent');
 
   await page.getByRole('button', { name: `Preview ${openList} as an agent` }).click();
   const preview = page.getByRole('dialog').last();
@@ -347,12 +357,10 @@ async function agentScenario({ app, page }, lists) {
   check(shown.includes('⟦hidden:password') && !shown.includes('kedi1234'), 'the preview masks the password', shown);
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Connect', exact: true }).click();
-  await pinDialog('Connect');
-  const command = await page.locator('.agent-access__code').first().innerText();
-  await page.keyboard.press('Escape');
-  const [, file, clientFile] = /-- '(.+?)' mcp '(.+?)'/.exec(command) ?? [];
-  check(!!file && fs.existsSync(file) && fs.existsSync(clientFile), 'the shown command names a helper and a client file that exist', command);
+  const [entry] = Object.values(JSON.parse(settings).mcpServers);
+  const file = entry.command;
+  const clientFile = entry.args[1];
+  check(fs.existsSync(file) && fs.existsSync(clientFile), 'the shown settings name a helper and a client file that exist', settings);
 
   const rpc = (id, method, params) => `${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`;
   const call = (id, name, args = {}) => rpc(id, 'tools/call', { name, arguments: args });
@@ -370,6 +378,7 @@ async function agentScenario({ app, page }, lists) {
   check((await app.evaluate(() => globalThis.__asked)).some((m) => /read Cadence/.test(m)), 'the user was asked first');
 
   if (process.env.CI) {
+    await realAgents(page, startWizard);
     await page.getByRole('button', { name: /^Install the cadence(-dev)? command$/ }).click();
     await pinDialog('Install');
     const cli = path.join(os.homedir(), '.local/bin', executablePath ? 'cadence' : 'cadence-dev');
@@ -384,6 +393,47 @@ async function agentScenario({ app, page }, lists) {
     check(locked.code !== 0 && !locked.out.includes(openList), 'and nothing while Cadence is locked', locked.out);
     await unlock(page, PIN);
     await signedIn(page).waitFor();
+  }
+}
+
+/**
+ * Claude Code and Codex as installed on this machine: the wizard adds Cadence, the agent itself sees it, and
+ * disconnecting leaves their settings as they were. Only on throwaway machines: these are the real settings files.
+ */
+async function realAgents(page, startWizard) {
+  const home = os.homedir();
+  const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+  const claude = path.join(home, '.local/bin/claude');
+  const claudeServers = () => JSON.stringify(JSON.parse(read(path.join(home, '.claude.json')) ?? '{}').mcpServers ?? {});
+  const agents = [
+    { label: 'Codex', program: 'codex', settings: () => read(path.join(home, '.codex/config.toml')), sees: (o) => o.includes('cadence-agent') },
+    // Claude Code starts the server to see whether it answers.
+    { label: 'Claude Code', program: claude, settings: claudeServers, sees: (o) => o.includes('cadence-agent') && /connected/i.test(o) },
+  ];
+  for (const { label, program, settings, sees } of agents) {
+    if ((await helper(program, ['--version'])).code !== 0) {
+      console.log(`  ${label} is not installed, not tried`);
+      continue;
+    }
+    const before = settings();
+    const dialog = await startWizard(new RegExp(`^${label}`));
+    await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+    const done = dialog.getByRole('button', { name: 'Done' });
+    await done.or(dialog.getByRole('alert')).first().waitFor({ timeout: 60_000 });
+    const added = await done.isVisible();
+    check(added, `Cadence adds itself to ${label}`, await dialog.innerText());
+    if (!added) {
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      continue;
+    }
+    await done.click();
+    const got = await helper(program, ['mcp', 'get', 'cadence']);
+    check(got.code === 0 && sees(got.out), `${label} sees Cadence`, got.err || got.out);
+    const row = page.locator('.agent-access__client', { hasText: label });
+    await row.getByRole('button', { name: 'Disconnect' }).click();
+    await page.getByRole('dialog').last().getByRole('button', { name: 'Disconnect' }).click();
+    await row.waitFor({ state: 'detached' });
+    check(settings() === before, `disconnecting leaves the settings of ${label} as they were`);
   }
 }
 
