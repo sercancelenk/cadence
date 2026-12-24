@@ -452,7 +452,14 @@ const pinGuard = createPinGuard({
   pinFile: () => authPath(),
   plainKeyFile: (uid) => keyCachePath(uid),
   sealedFile: (uid) => pinSealPath(uid),
-  cachedAccounts: () => accountsWithCachedKey(),
+  accounts: () => accountIdsOnDevice(),
+  opensData: (uid, key) => {
+    try {
+      return decryptPayload(fs.readFileSync(dataPathForUser(uid), 'utf8'), key) != null;
+    } catch {
+      return false;
+    }
+  },
   liveKey: (uid) => {
     const key = dataKeys.get(uid);
     return key && getUserRememberMe(readAccounts().users.find((u) => u.id === uid)) ? key : null;
@@ -1560,15 +1567,16 @@ function keyCachePath(userId) {
   return path.join(app.getPath('userData'), `${KEY_CACHE_FILENAME_PREFIX}${userId}.bin`);
 }
 
-/** Ids of the accounts with a cached key on this device, sealed with a PIN or not. */
-function accountsWithCachedKey() {
+/** Ids of every account on this device: the ones on record, and any that left a cached key behind. */
+function accountIdsOnDevice() {
+  const listed = readAccounts().users.map((u) => u?.id).filter((id) => typeof id === 'string' && /^[0-9a-fA-F-]{8,}$/.test(id));
   try {
     const re = new RegExp(`^${DATA_FILE_PREFIX}-(?:keycache|pinseal)-([0-9a-fA-F-]{8,})\\.bin$`);
     const ids = fs.readdirSync(app.getPath('userData')).map((name) => name.match(re)?.[1]);
-    return [...new Set(ids.filter(Boolean))];
+    return [...new Set([...listed, ...ids.filter(Boolean)])];
   } catch (err) {
     console.warn('[cadence] could not list cached keys', err);
-    return [];
+    return listed;
   }
 }
 

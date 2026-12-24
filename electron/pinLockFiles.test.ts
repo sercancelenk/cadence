@@ -454,6 +454,49 @@ describe('two accounts on one device', () => {
     expect(await unlock(next)).toBe(true);
   });
 
+  it('an account that is signed out when the PIN is set is covered too', async () => {
+    const h = start();
+    await signUp(h, 'other@example.com', 'other-password-1');
+    await h.invoke('account:logout');
+    await signUp(h);
+    expect((await h.invoke('auth:setPin', { pin: PIN })).ok).toBe(true);
+    fs.rmSync(at(pinFile));
+    const next = start();
+    expect((await next.invoke('account:login', { email: 'other@example.com', password: 'other-password-1' })).ok).toBe(true);
+    expect(await enabled(next)).toBe(true);
+    expect(await unlock(next)).toBe(true);
+    const again = start();
+    expect(await resumed(again)).toBe(true);
+    expect(await enabled(again)).toBe(true);
+  });
+
+  it.each(['changing', 'removing'])("%s the PIN keeps the key that opens the other account's data, not a stale one", async (what) => {
+    const h = start();
+    const other = await signUp(h, 'other@example.com', 'other-password-1');
+    expect((await h.invoke('auth:setPin', { pin: PIN })).ok).toBe(true);
+    const stale = fs.readFileSync(at(sealed(other.uid)));
+    // An older version changed that account's password and cached the new key beside the sealed record.
+    expect((await h.invoke('account:changePassword', { oldPassword: 'other-password-1', newPassword: 'other-password-2' })).ok).toBe(true);
+    asOlderBuildLeavesIt(other.uid);
+    fs.writeFileSync(at(sealed(other.uid)), stale);
+    const fresh = fs.readFileSync(at(plain(other.uid)));
+
+    const mine = start();
+    await signUp(mine);
+    // As it is on disk before the other account is opened again.
+    fs.writeFileSync(at(sealed(other.uid)), stale);
+    fs.writeFileSync(at(plain(other.uid)), fresh);
+    const r = what === 'changing' ? await mine.invoke('auth:setPin', { pin: '8642', currentPin: PIN }) : await mine.invoke('auth:clear', { pin: PIN });
+    expect(r.ok).toBe(true);
+
+    switchTo(other.uid);
+    const next = start();
+    expect(await resumed(next)).toBe(true);
+    if (what === 'changing') expect(await unlock(next, '8642')).toBe(true);
+    else expect(await enabled(next)).toBe(false);
+    expect(await titles(next)).toEqual(['Private']);
+  });
+
   it('switching the session file under a running app gives out nothing', async () => {
     const { uid } = await withPin();
     const h = start();

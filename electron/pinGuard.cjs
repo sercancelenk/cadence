@@ -58,13 +58,14 @@ function sameKey(a, b) {
  *   pinFile: () => string;
  *   plainKeyFile: (uid: string) => string;
  *   sealedFile: (uid: string) => string;
- *   cachedAccounts: () => string[];
+ *   accounts: () => string[];
+ *   opensData: (uid: string, key: Buffer) => boolean;
  *   liveKey: (uid: string) => Buffer | null;
  *   writePinFile: (record: PinRecord) => boolean;
  *   canSeal: () => boolean;
  *   seal: (text: string) => Buffer;
  *   unseal: (bytes: Buffer) => string;
- * }} deps `cachedAccounts`: ids with a key cache or sealed record on disk. `liveKey`: the key of an open session
+ * }} deps `accounts`: every account on this device. `liveKey`: the key of an open session
  *   whose user wants to stay signed in, else null. `canSeal` is false where the OS offers no keychain; then no key is cached either.
  */
 function createPinGuard(deps) {
@@ -230,30 +231,38 @@ function createPinGuard(deps) {
   }
 
   /**
-   * The key to carry into the file about to be written. The one the open session uses comes first: a cached
-   * copy can be stale or, for a moment, unreadable, and writing without it would destroy the only copy.
+   * The key to carry into the file about to be written, or null when none can be read. The one the open session
+   * uses comes first: a cached copy can be stale (an older build changed the password and cached the new key) or,
+   * for a moment, unreadable. Of two cached copies, the one that opens the account's data.
+   * `sure` is false when two copies differ and nothing tells which one is right: then neither may be removed.
+   * @returns {{ key: Buffer | null; sure: boolean }}
    */
   function keyToKeep(uid) {
-    return deps.liveKey(uid) ?? readSealed(uid).key ?? readPlainKey(uid);
+    const live = deps.liveKey(uid);
+    if (live) return { key: live, sure: true };
+    const cached = cachedKeys(uid);
+    if (cached.length < 2) return { key: cached[0] ?? null, sure: true };
+    const opens = cached.find((key) => deps.opensData(uid, key));
+    return { key: opens ?? cached[0], sure: !!opens };
   }
 
   /** Moves the "stay signed in" key (if there is one) into a sealed record with `pin`. */
   function sealWith(uid, pin) {
-    const key = keyToKeep(uid);
+    const { key, sure } = keyToKeep(uid);
     if (!key && readSealed(uid).state === 'unreadable') setAside(deps.sealedFile(uid));
     if (!writeSealed(uid, pin, key)) return false;
     // Without a key the plain cache could not be opened right now, so it is left alone. A copy that could not
     // be removed goes at the next start (`settleKey`).
-    if (key) remove(deps.plainKeyFile(uid));
+    if (key && sure) remove(deps.plainKeyFile(uid));
     return true;
   }
 
-  /** Accounts on this device, other than `uid`, with a key cache or a sealed record. */
+  /** The other accounts on this device. */
   function otherAccounts(uid) {
-    return deps.cachedAccounts().filter((other) => other !== uid);
+    return deps.accounts().filter((other) => other !== uid);
   }
 
-  /** The PIN covers the device: accounts that still have only the plain cache get a sealed record as well. */
+  /** The PIN covers the device: every account without a sealed record gets one, with its cached key if it has one. */
   function sealOtherAccounts(uid, pin) {
     for (const other of otherAccounts(uid)) {
       if (readSealed(other).state === 'missing' && sealWith(other, pin)) known.set(other, pin);
@@ -323,7 +332,8 @@ function createPinGuard(deps) {
   function unseal(uid, passwordKnown) {
     const sealed = readSealed(uid);
     if (sealed.state === 'missing') return true;
-    const key = keyToKeep(uid);
+    const { key, sure } = keyToKeep(uid);
+    if (!sure && !passwordKnown) return false;
     if (key && writePlainKey(uid, key)) return remove(deps.sealedFile(uid));
     if (key && !passwordKnown) return false;
     return sealed.state === 'ok' && !key ? remove(deps.sealedFile(uid)) : setAside(deps.sealedFile(uid));
