@@ -11,6 +11,7 @@
   "scripts": {
     "build:reminder-helper": "node scripts/build-macos-reminder-helper.mjs",
     "build:reminder-helper-win": "node scripts/build-windows-reminder-helper.mjs",
+    "build:agent-helper": "node scripts/build-macos-agent-helper.mjs",
     "predev": "node scripts/build-macos-reminder-helper.mjs || true",
     "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
     "build:web": "vite build",
@@ -55,6 +56,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@excalidraw/excalidraw": "^0.18.1",
+    "@modelcontextprotocol/server": "2.6.0",
     "@tiptap/core": "^2.27.3",
     "@tiptap/extension-bubble-menu": "^2.27.3",
     "@tiptap/extension-code-block": "^2.27.3",
