@@ -48,6 +48,10 @@ new thing must exist in every fixture from now on) for anything new that older d
   It sees no history, replaces a sealed history index with a new one on its next history write, and its image clean-up
   deletes images only that history used. Notes, tasks and the images notes use are unaffected. History was judged
   expendable. (Verified with `downgrade-check.mjs` and a throwaway harness against the previous release.)
+- **An older build asks for the account password once when a PIN is set.** While a PIN is set, the "stay signed in" key
+  is kept together with the PIN in a file older builds do not know (`electron/pinGuard.cjs`), so the lock does not
+  rest on the PIN file alone. Nothing is lost: after the password it has every note and the same
+  PIN, and coming back to this build needs no password. Accounts without a PIN are not affected.
 - **The fixtures were made with a stubbed Electron**, so they prove the data layer, not the window, menus or packaging.
   Packaging is checked by the beta release (`docs/RELEASING.md`).
 
