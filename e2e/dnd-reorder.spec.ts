@@ -157,8 +157,8 @@ test('notes: lists reorder by their grip and by keyboard, and keep the order aft
   await expect.poll(names).toEqual(['List A', 'List C', 'List B']);
   await expect(toggleC).toBeFocused();
 
-  // Saved like any other edit; wait for the debounced write before reloading.
-  await page.waitForTimeout(1500);
+  // AppData debounces saves (STRUCTURAL_SAVE_DEBOUNCE_MS, 300ms); same beat as smoke.spec.ts.
+  await page.waitForTimeout(1200);
   await page.reload();
   await expect.poll(names).toEqual(['List A', 'List C', 'List B']);
 });

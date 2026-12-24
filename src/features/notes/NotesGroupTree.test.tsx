@@ -365,6 +365,12 @@ describe('NotesGroupTree reordering lists', () => {
     expect(drag('dragOver', toggle(/^KidA/), dt, 135)).toBe(false);
   });
 
+  it('still opens and closes the list on a plain click on the grip', () => {
+    const h = setup({ groups });
+    fireEvent.click(grip(/^One/));
+    expect(h.onToggle).toHaveBeenCalledExactlyOnceWith('one');
+  });
+
   it('carries no plain text, so a list dropped on an editor types nothing', () => {
     setup({ groups });
     const dt = transfer();

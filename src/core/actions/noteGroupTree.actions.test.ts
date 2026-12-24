@@ -332,6 +332,28 @@ describe('reorderNoteGroup', () => {
     expect(reorderNoteGroup(data, 'a', 'b', 'before')).toBe(data);
   });
 
+  it('loses nothing when stored parents form a cycle or two lists share an id', () => {
+    const data = withGroups(
+      [grp('x', 'y'), grp('y', 'x'), grp('dup'), grp('dup', undefined, { name: 'dup copy' }), grp('a')],
+      [nt('n1', 'x'), nt('n2', 'dup')],
+    );
+    const d = reorderNoteGroup(data, 'a', 'x', 'before');
+    expect(d).not.toBe(data);
+    expect(withoutOrder(d)).toEqual(withoutOrder(data));
+    expect(d.notes).toBe(data.notes);
+  });
+
+  it('keeps every list and note when a reordered list is then deleted or moved', () => {
+    const d = reorderNoteGroup(tree(), 'a2', 'a1', 'before');
+    const removed = removeNoteGroup(d, 'a');
+    expect(removed.noteGroups.map((g) => g.id).sort()).toEqual(['a1', 'a2', 'b', 'c']);
+    expect(removed.notes.map((n) => n.id)).toEqual(['n1', 'n2', 'n3']);
+    const moved = moveNoteGroup(d, 'a1', 'c');
+    expect(moved.noteGroups).toHaveLength(5);
+    expect(parentOf(moved, 'a1')).toBe('c');
+    expect(moved.notes).toBe(d.notes);
+  });
+
   it('still puts a new list on top after a reorder', () => {
     const d = addNoteGroup(reorderNoteGroup(tree(), 'c', 'a', 'before'), 'New', 'new');
     expect(orderUnder(d)[0]).toBe('new');

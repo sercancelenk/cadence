@@ -117,6 +117,7 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
     if (!from || !over || from.siblings !== over.siblings) return null;
     const head = e.currentTarget.firstElementChild;
     if (head?.contains(e.target as Node)) {
+      // On an open list too: "after" means after everything in it, so its line is at the far end.
       return dropPlacementFromPointer(e.clientY, head.getBoundingClientRect());
     }
     // Over the open list's contents: past it in the direction of the drag, so a
@@ -262,6 +263,8 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
               draggable
               aria-hidden
               title="Drag to reorder lists"
+              // It covers the left edge of the row's button: a plain click there still opens the list.
+              onClick={() => onToggle(g.id)}
               onDragStart={(e) => {
                 e.stopPropagation();
                 e.dataTransfer.effectAllowed = 'move';

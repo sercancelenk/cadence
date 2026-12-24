@@ -2314,7 +2314,7 @@
   opacity: 0.45;
 }
 
-/* Sits in the row's left padding, so the row itself does not move. */
+/* Overlays the left edge of the row's button, so the row itself does not move. */
 .notes-page__group-grip {
   position: absolute;
   z-index: 1;
