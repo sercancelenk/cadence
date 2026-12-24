@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Note, NoteGroup, TodoGroup, TodoItem } from '../../core/model';
+import { reorderNoteGroup } from '../../core/actions';
+import { emptyData, type Note, type NoteGroup, type TodoGroup, type TodoItem } from '../../core/model';
 import { agentPlainText } from './plainText';
 import { NO_GRANTS, parseAgentGrants, type AgentGrants, type AgentScopeData } from './scope';
 import { AGENT_PAGE_CHARS, AGENT_SEARCH_MAX, answerAgent, type AgentRequest } from './view';
@@ -172,5 +173,28 @@ describe('agentPlainText', () => {
 
   it('drops pictures from markdown too', () => {
     expect(agentPlainText({ body: 'a ![x](data:image/png;base64,AAAA) b', bodyFormat: 'markdown' })).toBe('a [image] b');
+  });
+});
+
+describe('list order', () => {
+  it('follows the order the user gave the lists, sub-lists under their own list, like the sidebar', () => {
+    const groups = [
+      list('b', { sortOrder: 1 }),
+      list('a', { sortOrder: 0 }),
+      list('b2', { sortOrder: 1, parentId: 'b' }),
+      list('b1', { sortOrder: 0, parentId: 'b' }),
+      list('c', { sortOrder: 2 }),
+    ];
+    const ordered = (noteGroups: NoteGroup[]) => {
+      const all = { noteGroups, notes: [], todoGroups: [], todoItems: [] };
+      const open = { ...NO_GRANTS, noteLists: ['a', 'b', 'b1', 'b2', 'c'] };
+      return (answerAgent(all, open, { tool: 'lists' }, NOW).result.noteLists as { id: string }[]).map((l) => l.id);
+    };
+    expect(ordered(groups)).toEqual(['a', 'b', 'b1', 'b2', 'c']);
+    const moved = reorderNoteGroup({ ...emptyData(), noteGroups: groups }, 'c', 'a', 'before').noteGroups;
+    expect(ordered(moved)).toEqual(['c', 'a', 'b', 'b1', 'b2']);
+    // Two lists that name each other as parent are both still there.
+    const loop = [list('a', { parentId: 'b' }), list('b', { sortOrder: 1, parentId: 'a' })];
+    expect(ordered(loop)).toEqual(['a', 'b']);
   });
 });

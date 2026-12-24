@@ -6,7 +6,7 @@
  * records the user hid one by one, and every other part of the workspace (people, history, settings).
  */
 import type { AppData, Note, NoteGroup, TodoGroup, TodoItem } from '../../core/model';
-import { effectivelyArchivedGroupIds } from '../../core/model/noteGroupTree';
+import { effectivelyArchivedGroupIds, noteGroupsInDisplayOrder } from '../../core/model/noteGroupTree';
 
 export type AgentGrants = {
   /** Note lists opened for reading, by id. A sub-list needs its own entry. */
@@ -61,7 +61,7 @@ export function agentScope(data: AgentScopeData, grants: AgentGrants): AgentScop
   const hiddenTasks = new Set(grants.hiddenTasks);
 
   const archivedLists = effectivelyArchivedGroupIds(data.noteGroups ?? []);
-  const noteLists = (data.noteGroups ?? []).filter((g) => openNoteLists.has(g.id) && !archivedLists.has(g.id));
+  const noteLists = noteGroupsInDisplayOrder(data.noteGroups ?? []).filter((g) => openNoteLists.has(g.id) && !archivedLists.has(g.id));
   const noteListIds = new Set(noteLists.map((g) => g.id));
   const notes = (data.notes ?? []).filter((n) => {
     if (n.locked || n.cipher || n.archived || hiddenNotes.has(n.id)) return false;
