@@ -433,7 +433,7 @@ async function realAgents(page, startWizard) {
     await row.getByRole('button', { name: 'Disconnect' }).click();
     await page.getByRole('dialog').last().getByRole('button', { name: 'Disconnect' }).click();
     await row.waitFor({ state: 'detached' });
-    check(settings() === before, `disconnecting leaves the settings of ${label} as they were`);
+    check(settings() === before, `disconnecting leaves the settings of ${label} as they were`, JSON.stringify([before, settings()]));
   }
 }
 
