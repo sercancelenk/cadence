@@ -7164,8 +7164,8 @@ app.whenReady().then(() => {
 
 // Electron's globalShortcut example unregisters every shortcut on `will-quit`.
 app.on('will-quit', () => {
-  agentAccess.stop();
   shortcuts.stop();
+  agentAccess.stop();
   // Sticky positions still waiting for their debounce are written now.
   stickies.stop();
   // The quit went ahead: file mode leaves nothing behind but a backup whose write never verified.
