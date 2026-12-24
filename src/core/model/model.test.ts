@@ -2422,6 +2422,12 @@ describe('normalizeData — forward-compatible unknown-field passthrough', () =>
     expect((norm.notes[0] as unknown as Record<string, unknown>).futureMeta).toBe('kept');
   });
 
+  it('keeps the agent access stamp through load and save, and drops one that is not text', () => {
+    const saved = compactAppDataForPersist(normalizeData({ version: 3, teams: [], people: [], items: [], agentAccessStamp: 'abc' }));
+    expect(normalizeData(JSON.parse(JSON.stringify(saved))).agentAccessStamp).toBe('abc');
+    expect(normalizeData({ version: 3, teams: [], people: [], items: [], agentAccessStamp: 5 }).agentAccessStamp).toBeUndefined();
+  });
+
   it('adds no surprise keys when the file has no unknown fields', () => {
     const clean = {
       version: 3,
@@ -2442,7 +2448,7 @@ describe('normalizeData — forward-compatible unknown-field passthrough', () =>
       'notesLock', 'utilityDocument', 'utilityDocumentTabs', 'activeDocumentTabId',
       'utilityDocumentLegacySeenAt', 'utilityStructuredText',
       'utilityStructuredTabs', 'activeStructuredTabId', 'noteTodoLinks',
-      'utilityErdDocuments', 'utilitySketchDocuments',
+      'utilityErdDocuments', 'utilitySketchDocuments', 'agentAccessStamp',
     ]);
     for (const key of Object.keys(norm)) {
       expect(allowed.has(key)).toBe(true);

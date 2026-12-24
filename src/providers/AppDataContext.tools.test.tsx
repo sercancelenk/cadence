@@ -67,6 +67,25 @@ async function mountReady(load: Record<string, unknown> = { ok: true, data: seed
 
 const snap = () => api.getLatestSnapshot();
 
+describe('agent access stamp', () => {
+  afterEach(() => {
+    cleanup();
+    delete (window as unknown as { cadence?: unknown }).cadence;
+  });
+
+  it('is on disk after a flush right behind it, with everything else unchanged', async () => {
+    await mountReady();
+    const { agentAccessStamp: _none, ...before } = snap();
+    await act(async () => {
+      api.setAgentAccessStamp('s1');
+      await api.flushPendingSave();
+    });
+    const { agentAccessStamp, ...rest } = normalizeData(saved[saved.length - 1]);
+    expect(agentAccessStamp).toBe('s1');
+    expect(rest).toEqual(before);
+  });
+});
+
 describe('moving Tools tabs to Notes', () => {
   beforeEach(() => {
     try {

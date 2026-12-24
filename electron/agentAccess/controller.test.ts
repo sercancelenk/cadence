@@ -1,0 +1,414 @@
+import { randomBytes } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const require = createRequire(import.meta.url);
+const { createAgentAccess, BRAKE_RECORDS, CONSENT_MS, TERMINAL_MS } = require('./controller.cjs');
+const { createAccessStore } = require('./accessStore.cjs');
+const { createActivityLog } = require('./activityLog.cjs');
+const { encryptPayload, decryptPayload } = require('../persistence/dataEnvelope.cjs');
+
+const KEY = randomBytes(32);
+const GRANTS = { noteLists: ['n'], unlistedNotes: false, taskLists: ['t'], hiddenNotes: [], hiddenTasks: [] };
+type Result = { ok: boolean; error?: string; result?: unknown; needsPin?: boolean; status?: any; clientId?: string };
+
+/** The controller with everything around it in memory. */
+function setup() {
+  const files = new Map<string, string>();
+  const w = {
+    account: 'a' as string | null,
+    unlocked: true,
+    pin: true,
+    allowed: true,
+    writes: true,
+    time: 1_000_000,
+    keys: new Map([['a', KEY], ['b', randomBytes(32)]]),
+    files,
+    asked: [] as { title: string; detail: string }[],
+    answers: [] as (boolean | null | Promise<boolean | null>)[],
+    relayed: [] as any[],
+    reply: { ok: true, answer: { result: { text: 'x' }, recordIds: ['r1'], hidden: 0 } } as any,
+    clientFiles: new Set<string>(),
+    listening: false,
+    dropped: [] as string[],
+    access: null as any,
+  };
+  const sealed = (prefix: string) => ({
+    readText: (id: string) => files.get(prefix + id) ?? null,
+    writeText: (id: string, text: string) => w.writes && !!files.set(prefix + id, text),
+    getKey: (id: string) => w.keys.get(id) ?? null,
+    seal: encryptPayload,
+    open: decryptPayload,
+  });
+  const make = () =>
+    createAgentAccess({
+      supported: true,
+      currentAccount: () => w.account,
+      gate: { contentAllowed: () => w.unlocked && w.account !== null },
+      featureAllowed: () => w.allowed,
+      pinIsSet: () => w.pin,
+      verifyPin: (pin: unknown) => (pin === '1234' ? { ok: true } : { ok: false, error: 'Incorrect PIN.' }),
+      store: createAccessStore(sealed('access-')),
+      activity: createActivityLog({ ...sealed('log-'), setAside: (id: string) => files.delete('log-' + id), now: () => new Date(w.time) }),
+      relay: {
+        ask: async (body: unknown) => {
+          w.relayed.push(body);
+          return typeof w.reply === 'function' ? w.reply(body) : w.reply;
+        },
+        failAll: () => {},
+      },
+      channel: {
+        start: async () => ((w.listening = true), { ok: true }),
+        stop: () => (w.listening = false),
+        disconnect: (id: string) => w.dropped.push(id),
+        connectedClients: () => [],
+      },
+      clientFiles: { write: (c: { id: string }) => (w.clientFiles.add(c.id), c.id), remove: (id: string) => w.clientFiles.delete(id) },
+      showQuestion: async (q: { title: string; detail: string }, signal: AbortSignal) => {
+        w.asked.push(q);
+        const next = w.answers.length ? w.answers.shift()! : true;
+        return Promise.race([next, new Promise<null>((r) => signal.addEventListener('abort', () => r(null)))]);
+      },
+      now: () => w.time,
+      patienceMs: 40,
+    });
+  w.access = make();
+  return { w, restart: async () => { w.access = make(); await w.access.refresh(); } };
+}
+
+describe('agent access', () => {
+  let w: ReturnType<typeof setup>['w'];
+  let restart: () => Promise<void>;
+  beforeEach(async () => {
+    ({ w, restart } = setup());
+    await w.access.refresh();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const read = { tool: 'read', id: 'r1' };
+  async function turnOn(kind = 'claude-code') {
+    expect((await w.access.setEnabled({ enabled: true, pin: '1234' })).ok).toBe(true);
+    expect((await w.access.setGrants({ grants: GRANTS, pin: '1234' })).ok).toBe(true);
+    const added: Result = await w.access.connect({ kind, pin: '1234' });
+    expect(added.ok).toBe(true);
+    return { id: added.clientId!, session: w.access.openSession(added.clientId) };
+  }
+  const log = () => w.access.activity().rows as { outcome: string; action: string; records: number }[];
+
+  it('is off until turned on, and then answers only after a yes', async () => {
+    expect(w.listening).toBe(false);
+    const { session } = await turnOn();
+    expect(w.listening).toBe(true);
+    expect(await w.access.handle(session, read)).toEqual({ ok: true, result: { text: 'x' } });
+    expect(w.asked).toHaveLength(1);
+    expect(w.asked[0].detail).toContain('1 note list and 1 task list');
+    expect(w.relayed[0]).toMatchObject({ request: read, grants: GRANTS, stamp: w.access.status().stamp });
+    expect(log()).toMatchObject([{ outcome: 'answered', action: 'read', records: 1 }]);
+    await w.access.handle(session, read);
+    expect(w.asked).toHaveLength(1);
+  });
+
+  it('needs the right PIN to turn on, open lists or connect, and none to close', async () => {
+    expect(await w.access.setEnabled({ enabled: true })).toMatchObject({ ok: false, needsPin: true });
+    expect(await w.access.setEnabled({ enabled: true, pin: '0' })).toMatchObject({ ok: false, error: 'Incorrect PIN.' });
+    const { id } = await turnOn();
+    expect(await w.access.connect({ kind: 'codex' })).toMatchObject({ ok: false, needsPin: true });
+    for (const grants of [
+      { ...GRANTS, noteLists: ['n', 'm'] },
+      { ...GRANTS, taskLists: ['t', 'u'] },
+      { ...GRANTS, unlistedNotes: true },
+    ]) {
+      expect(await w.access.setGrants({ grants })).toMatchObject({ ok: false, needsPin: true });
+    }
+    expect((await w.access.setGrants({ grants: { ...GRANTS, hiddenNotes: ['x'], hiddenTasks: ['y'] } })).ok).toBe(true);
+    expect(await w.access.setGrants({ grants: GRANTS })).toMatchObject({ ok: false, needsPin: true });
+    expect((await w.access.setGrants({ grants: { ...GRANTS, noteLists: [], hiddenNotes: ['x'], hiddenTasks: ['y'] } })).ok).toBe(true);
+    expect((await w.access.revoke({ clientId: id })).ok).toBe(true);
+    expect((await w.access.setEnabled({ enabled: false })).ok).toBe(true);
+  });
+
+  it('refuses malformed lists whole', async () => {
+    await turnOn();
+    for (const grants of [null, {}, { ...GRANTS, hiddenNotes: undefined }, { ...GRANTS, noteLists: [1] }, { ...GRANTS, unlistedNotes: 'yes' }]) {
+      expect((await w.access.setGrants({ grants, pin: '1234' })).ok).toBe(false);
+    }
+    expect(w.access.status().grants).toEqual(GRANTS);
+  });
+
+  it('gives nothing while locked, without a PIN, against the policy, or signed out', async () => {
+    const { session } = await turnOn();
+    await w.access.handle(session, read);
+    const sent = w.relayed.length;
+    const expectClosed = async (error: string) => {
+      expect(await w.access.handle(session, read)).toEqual({ ok: false, error });
+      expect(w.relayed).toHaveLength(sent);
+    };
+    w.unlocked = false;
+    await w.access.refresh();
+    await expectClosed('locked');
+    w.unlocked = true;
+    w.pin = false;
+    await expectClosed('pin_missing');
+    await w.access.refresh();
+    expect(w.listening).toBe(false);
+    w.pin = true;
+    w.allowed = false;
+    await expectClosed('off');
+    w.allowed = true;
+    w.account = null;
+    await expectClosed('off');
+  });
+
+  it('asks again after a lock, after 12 hours and in a new session', async () => {
+    const { id, session } = await turnOn();
+    await w.access.handle(session, read);
+    w.unlocked = false;
+    await w.access.refresh();
+    w.unlocked = true;
+    await w.access.refresh();
+    await w.access.handle(session, read);
+    expect(w.asked).toHaveLength(2);
+    w.time += CONSENT_MS;
+    await w.access.handle(session, read);
+    expect(w.asked).toHaveLength(3);
+    await w.access.handle(w.access.openSession(id), read);
+    expect(w.asked).toHaveLength(4);
+  });
+
+  it('a no is final for that request, and a second one pauses the client until resumed, restarts included', async () => {
+    const { id, session } = await turnOn();
+    w.answers = [false, false];
+    expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'denied' });
+    expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'denied' });
+    expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'client_paused' });
+    expect(w.relayed).toHaveLength(0);
+    expect(log().map((r) => r.outcome)).toEqual(['denied', 'denied']);
+    await restart();
+    const again = w.access.openSession(id);
+    expect(await w.access.handle(again, read)).toEqual({ ok: false, error: 'client_paused' });
+    expect((await w.access.resumeClient({ clientId: id })).ok).toBe(true);
+    expect((await w.access.handle(again, read)).ok).toBe(true);
+  });
+
+  it('one question serves requests made at once, and counts one no', async () => {
+    const { session } = await turnOn();
+    w.answers = [false];
+    const outcomes = await Promise.all([1, 2, 3].map(() => w.access.handle(session, read)));
+    expect(outcomes.every((o) => o.error === 'denied')).toBe(true);
+    expect(w.asked).toHaveLength(1);
+    expect((await w.access.handle(session, read)).ok).toBe(true);
+  });
+
+  it('does not keep an AI client waiting for the answer; a later yes still counts', async () => {
+    const { session } = await turnOn();
+    let say!: (v: boolean) => void;
+    w.answers = [new Promise((r) => (say = r))];
+    expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'waiting' });
+    say(true);
+    await vi.waitFor(async () => expect((await w.access.handle(session, read)).ok).toBe(true));
+    expect(w.asked).toHaveLength(1);
+  });
+
+  it('takes the question down on lock, and that is no answer', async () => {
+    const { session } = await turnOn();
+    w.answers = [new Promise(() => {})];
+    const pending = w.access.handle(session, read, { command: 'today' });
+    await vi.waitFor(() => expect(w.asked).toHaveLength(1));
+    w.unlocked = false;
+    await w.access.refresh();
+    expect(await pending).toEqual({ ok: false, error: 'locked' });
+    expect(log()).toEqual([]);
+  });
+
+  it.each([
+    ['locks', () => (w.unlocked = false), 'locked'],
+    ['switches account', () => (w.account = 'b'), 'off'],
+    ['loses its PIN', () => (w.pin = false), 'pin_missing'],
+    ['stops saving the record', () => (w.writes = false), 'log_failed'],
+  ])('drops an answer when the app %s before it leaves', async (_name, event, error) => {
+    const { session } = await turnOn();
+    w.reply = () => (event(), { ok: true, answer: { result: { text: 'secret' }, recordIds: ['r1'], hidden: 0 } });
+    expect(await w.access.handle(session, read)).toEqual({ ok: false, error });
+  });
+
+  it('drops an answer made before a list was closed', async () => {
+    const { session } = await turnOn();
+    w.reply = async () => {
+      await w.access.setGrants({ grants: { ...GRANTS, noteLists: [] } });
+      return { ok: true, answer: { result: { text: 'secret' }, recordIds: ['r1'], hidden: 0 } };
+    };
+    expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'not_ready' });
+  });
+
+  it('stops a client that reads a lot, requests sent at once included', async () => {
+    const { session } = await turnOn();
+    let n = 0;
+    w.reply = () => ({ ok: true, answer: { result: {}, recordIds: [`id${(n += 1)}`], hidden: 0 } });
+    w.answers = [true, false];
+    const outcomes = await Promise.all(Array.from({ length: BRAKE_RECORDS + 10 }, () => w.access.handle(session, read)));
+    expect(outcomes.filter((o) => o.ok)).toHaveLength(BRAKE_RECORDS);
+    expect(w.asked[1].title).toContain('keep reading');
+    w.answers = [true];
+    expect((await w.access.handle(session, read)).ok).toBe(true);
+    expect((await w.access.handle(session, read)).ok).toBe(true);
+    expect(w.asked).toHaveLength(3);
+    // Another connection of the same client is under the same brake.
+    w.time += 10 * 60_000 - 1;
+    w.answers = [true, false];
+    expect((await w.access.handle(w.access.openSession(session.clientId), read)).ok).toBe(true);
+  });
+
+  it('a command asks every time, except in a terminal with a session', async () => {
+    const { id } = await turnOn('cli');
+    const run = (terminalToken?: string) => w.access.handle(w.access.openSession(id), read, { command: 'read', terminalToken });
+    await run();
+    await run();
+    expect(w.asked.map((q) => q.title)).toEqual(['Run “cadence read”?', 'Run “cadence read”?']);
+    const started = await w.access.startTerminal(w.access.openSession(id));
+    expect(started).toMatchObject({ ok: true, token: expect.stringMatching(/^[\w-]{32}$/) });
+    expect(w.asked).toHaveLength(3);
+    await run(started.token);
+    expect(w.asked).toHaveLength(3);
+    await run('guessed');
+    expect(w.asked).toHaveLength(4);
+    w.time += TERMINAL_MS;
+    await run(started.token);
+    expect(w.asked).toHaveLength(5);
+  });
+
+  it('a lock ends a terminal session', async () => {
+    const { id } = await turnOn('cli');
+    const { token } = await w.access.startTerminal(w.access.openSession(id));
+    w.unlocked = false;
+    await w.access.refresh();
+    w.unlocked = true;
+    await w.access.refresh();
+    w.answers = [false];
+    expect(await w.access.handle(w.access.openSession(id), read, { command: 'read', terminalToken: token })).toEqual({ ok: false, error: 'denied' });
+  });
+
+  it('every change gets a new stamp, so an older settings file never matches again', async () => {
+    const { id } = await turnOn();
+    const older = w.files.get('access-a')!;
+    const oldStamp = w.access.status().stamp;
+    await w.access.setGrants({ grants: { ...GRANTS, noteLists: [] } });
+    const closed = w.access.status().stamp;
+    await w.access.revoke({ clientId: id });
+    expect(new Set([oldStamp, closed, w.access.status().stamp]).size).toBe(3);
+    w.files.set('access-a', older);
+    await restart();
+    await w.access.handle(w.access.openSession(id), read);
+    // The main window compares this with the workspace's stamp and refuses.
+    expect(w.relayed.at(-1).stamp).toBe(oldStamp);
+  });
+
+  it('a settings file that is tampered with, foreign or from another account closes access', async () => {
+    const { id } = await turnOn();
+    const good = w.files.get('access-a')!;
+    const other = JSON.parse(decryptPayload(good, KEY));
+    const cases = [
+      'not json',
+      good.replace(/"ct":"../, '"ct":"AA'),
+      encryptPayload(JSON.stringify(other), randomBytes(32)),
+      encryptPayload(JSON.stringify({ ...other, account: 'b' }), KEY),
+      encryptPayload(JSON.stringify({ ...other, purpose: 'cadence-agent-activity' }), KEY),
+      encryptPayload(JSON.stringify({ ...other, grants: { ...GRANTS, hiddenTasks: null } }), KEY),
+      encryptPayload(JSON.stringify({ ...other, clients: [{ ...other.clients[0], secret: 'short' }] }), KEY),
+      JSON.stringify(other),
+    ];
+    for (const text of cases) {
+      w.files.set('access-a', text);
+      await restart();
+      expect(w.access.status()).toMatchObject({ enabled: false, unreadable: true, clients: [] });
+      expect(w.listening).toBe(false);
+      expect(w.access.clientSecret(id)).toBeNull();
+      expect(await w.access.handle(w.access.openSession(id), read)).toEqual({ ok: false, error: 'off' });
+    }
+  });
+
+  it('revoking and turning off end the client at once, even when the disk refuses', async () => {
+    const { id, session } = await turnOn();
+    w.writes = false;
+    expect((await w.access.revoke({ clientId: id })).ok).toBe(false);
+    expect(w.dropped).toContain(id);
+    expect(w.clientFiles.size).toBe(0);
+    expect(w.access.clientSecret(id)).toBeNull();
+    expect((await w.access.handle(session, read)).error).toBe('off');
+    expect((await w.access.setEnabled({ enabled: false })).ok).toBe(false);
+    expect(w.listening).toBe(false);
+    expect(w.access.isOn()).toBe(false);
+  });
+
+  it('keeps nothing of a client that could not be saved', async () => {
+    await turnOn();
+    const before = w.clientFiles.size;
+    w.writes = false;
+    expect((await w.access.connect({ kind: 'codex', pin: '1234' })).ok).toBe(false);
+    expect(w.clientFiles.size).toBe(before);
+    expect(w.access.status().clients).toHaveLength(1);
+  });
+
+  it('another account sees nothing of this one', async () => {
+    const { id } = await turnOn();
+    w.account = 'b';
+    await w.access.refresh();
+    expect(w.access.status()).toMatchObject({ enabled: false, clients: [], grants: null });
+    expect(w.access.clientSecret(id)).toBeNull();
+    expect(w.access.activity().rows).toEqual([]);
+    expect(w.listening).toBe(false);
+  });
+
+  it('an account without a data key cannot turn it on, and gets it once the key is there', async () => {
+    w.keys.delete('b');
+    w.account = 'b';
+    await w.access.refresh();
+    expect(w.access.status().noKey).toBe(true);
+    expect((await w.access.setEnabled({ enabled: true, pin: '1234' })).ok).toBe(false);
+    expect(w.files.has('access-b')).toBe(false);
+    w.keys.set('b', randomBytes(32));
+    await w.access.refresh();
+    expect((await w.access.setEnabled({ enabled: true, pin: '1234' })).ok).toBe(true);
+  });
+
+  it('settings cannot change while locked', async () => {
+    const { id } = await turnOn();
+    w.unlocked = false;
+    for (const call of [
+      w.access.setEnabled({ enabled: false }),
+      w.access.setGrants({ grants: GRANTS, pin: '1234' }),
+      w.access.connect({ kind: 'codex', pin: '1234' }),
+      w.access.revoke({ clientId: id }),
+      w.access.resumeClient({ clientId: id }),
+    ]) {
+      expect((await call).ok).toBe(false);
+    }
+    expect(w.access.activity().rows).toEqual([]);
+  });
+
+  it('pausing stops every answer and forgets the yes', async () => {
+    const { session } = await turnOn();
+    await w.access.handle(session, read);
+    w.access.setPaused(true);
+    expect((await w.access.handle(session, read)).error).toBe('paused');
+    w.access.setPaused(false);
+    await w.access.handle(session, read);
+    expect(w.asked).toHaveLength(2);
+  });
+
+  it('writes no title, text or search word to the record, and nothing readable to disk', async () => {
+    const { session } = await turnOn();
+    await w.access.handle(session, { tool: 'search', query: 'zebrafish' });
+    for (const text of w.files.values()) {
+      expect(text).not.toContain('claude');
+      expect(decryptPayload(text, KEY)).not.toContain('zebrafish');
+    }
+    expect(JSON.stringify(w.access.status())).not.toContain('secret');
+  });
+
+  it('starts a new record when the old one does not open, and says so', async () => {
+    const { session } = await turnOn();
+    w.files.set('log-a', 'broken');
+    expect((await w.access.handle(session, read)).ok).toBe(true);
+    expect(w.access.activity()).toMatchObject({ restarted: true, rows: [{ outcome: 'answered' }] });
+  });
+});

@@ -2,6 +2,7 @@
 /**
  * Compile `cadence-agent`, the native helper AI clients start to reach the running app
  * (electron/agentAccess/native/main.swift), then run its self test.
+ * `--if-changed`: do nothing when the built helper is newer than its source.
  * Requires Xcode Command Line Tools (`swiftc`) on macOS.
  */
 import { execFileSync } from 'node:child_process';
@@ -15,6 +16,11 @@ const out = path.join(dir, 'cadence-agent');
 
 if (process.platform !== 'darwin') {
   console.log('[cadence] skip agent helper build (not macOS)');
+  process.exit(0);
+}
+
+// `npm run dev` passes this: no need to compile again when the source has not changed.
+if (process.argv.includes('--if-changed') && fs.existsSync(out) && fs.statSync(out).mtimeMs > fs.statSync(src).mtimeMs) {
   process.exit(0);
 }
 

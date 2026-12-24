@@ -87,9 +87,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDef[] = [
   {
     id: 'integrations',
     label: 'Integrations',
-    description: 'AI assistant and OS reminders.',
-    hashes: ['ai', 'reminders'],
-    keywords: ['openai', 'anthropic', 'reminder', 'notification', 'api'],
+    description: 'AI assistant, AI agents on this Mac, and OS reminders.',
+    hashes: ['ai', 'agent-access', 'reminders'],
+    keywords: ['openai', 'anthropic', 'reminder', 'notification', 'api', 'agent', 'mcp', 'claude code', 'codex', 'cursor', 'cli', 'terminal'],
   },
   {
     id: 'background',

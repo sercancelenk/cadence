@@ -237,6 +237,31 @@ Cadence has no sync service. Live LAN pairing and Google Drive sync were retired
 
 ---
 
+## AI agents on your Mac (optional)
+
+An AI agent you run on your Mac, such as Claude Code, Codex, Cursor or OpenCode, can read the notes and tasks you choose. It cannot change anything. This is off until you turn it on, and it needs a PIN.
+
+1. Open **Settings → Integrations → Agent access** and choose **Turn on agent access**.
+2. Tick the note and task lists agents may read, then **Save lists**. **Preview** shows a list exactly as an agent sees it, and lets you hide single notes and tasks.
+3. Choose your agent, press **Connect** and run the command Cadence shows you.
+4. Ask the agent something, for example "what is on my plate today in Cadence?". Cadence asks you once for each new session of the agent.
+
+Good to know:
+
+- What an agent reads goes to the AI provider that agent uses. Open only the lists it needs.
+- Values that look like passwords, keys, card numbers, IBANs or Turkish ID numbers are replaced with `⟦hidden:…⟧`. Cadence cannot recognize every secret, so look at the preview first.
+- Locked and archived notes, people, teams, images and version history are never given. Agents get nothing while Cadence is locked.
+- A note or task you move into an open list becomes readable. A list you make inside an open one starts closed.
+- If you say no twice, that agent is paused until you resume it. After many different notes in a short time, Cadence asks again.
+- **Pause** and **Turn off** work at once, and **Pause** is in the menu bar menu too. What an agent already read stays with it.
+- After restoring a backup, agents get nothing until you confirm the lists again.
+
+**From a terminal:** *Install the cadence command* on the same screen adds `cadence`. `cadence today`, `cadence search kafka`, `cadence tasks --due 7` and `cadence read <id>` show the same open lists, masked the same way. Cadence asks before each command; `eval "$(cadence session)"` stops the questions in that terminal for 15 minutes.
+
+On a company-managed install this appears only if your IT administrator has switched it on.
+
+---
+
 ## Games
 
 The **Games** button in the top bar opens a small break room with three games: 2048, Pathway and Sudoku. Games run offline on this device. Your best score, solved puzzles, best times and the game in progress are saved per account on this device only; they are not part of your workspace, backups or sync, and a backup does not carry them. Leave a game at any time and it is waiting where you left it. On a company-managed install the Games button appears only if your IT administrator has switched it on.
@@ -315,7 +340,7 @@ To add a link, select text and use **Link** in the formatting bar that appears a
 
 ## Privacy in one paragraph
 
-Your workspace data file, images and note version history are encrypted on disk (desktop). Everything is stored locally, and never sent to Cadence servers. Network use is limited to: GitHub Releases (auto-update) and your chosen AI provider (if configured). No telemetry.
+Your workspace data file, images and note version history are encrypted on disk (desktop). Everything is stored locally, and never sent to Cadence servers. Network use is limited to: GitHub Releases (auto-update) and your chosen AI provider (if configured). An AI agent you connect passes what it reads to its own provider. No telemetry.
 
 ---
 

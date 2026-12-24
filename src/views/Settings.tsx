@@ -33,6 +33,7 @@ import { useBackupTransfer } from '../components/settings/useBackupTransfer';
 import { AppearanceSettingsSection } from '../components/settings/AppearanceSettingsSection';
 import { PreferencesShell } from '../components/settings/PreferencesShell';
 import { BackgroundSettingsSection, backgroundSettingsPlatform } from '../components/settings/BackgroundSettingsSection';
+import { AgentAccessSettings, agentAccessAvailable } from '../features/agentAccess/AgentAccessSettings';
 import { ShortcutsSettingsSection } from '../components/settings/ShortcutsSettingsSection';
 import { SidebarSettingsSection } from '../components/settings/SidebarSettingsSection';
 import { SaveDiagnosticsSection } from '../components/settings/SaveDiagnosticsSection';
@@ -561,6 +562,7 @@ export function Settings() {
           content: (
             <>
               {features.ai ? <AISettingsSection /> : null}
+              {features.agentAccess && agentAccessAvailable() ? <AgentAccessSettings /> : null}
               <CollapsibleCard id="reminders" title="Reminders" defaultOpen={false}>
                 <RemindersSettingsSection />
               </CollapsibleCard>

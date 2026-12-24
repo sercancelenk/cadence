@@ -427,6 +427,60 @@ interface ImportMetaEnv {
   readonly CADENCE_WEB_VERSION?: string;
 }
 
+export type AgentAccessClient = {
+  id: string;
+  kind: string;
+  name: string;
+  createdAt: string;
+  paused: boolean;
+  connected: boolean;
+};
+export type AgentAccessStatus = {
+  supported: boolean;
+  allowed: boolean;
+  pinSet: boolean;
+  unreadable: boolean;
+  noKey: boolean;
+  enabled: boolean;
+  paused: boolean;
+  /** Must equal `AppData.agentAccessStamp`, or agents get nothing. */
+  stamp: string | null;
+  grants: import('./lib/agentAccess/scope').AgentGrants | null;
+  problem: string | null;
+  clients: AgentAccessClient[];
+  helperMissing: boolean;
+  command: { name: string; installed: boolean; path: string };
+};
+export type AgentAccessResult =
+  | { ok: true; status: AgentAccessStatus; clientId?: string }
+  /** `status` comes along when part of the change was made. */
+  | { ok: false; error: string; needsPin?: boolean; status?: AgentAccessStatus };
+export type AgentActivityRow = {
+  at: string;
+  client: string;
+  kind: string;
+  action: string;
+  outcome: string;
+  records: number;
+  hidden: number;
+  ids: string[];
+};
+export type AgentAccessApi = {
+  status: () => Promise<AgentAccessStatus>;
+  setEnabled: (p: { enabled: boolean; pin?: string }) => Promise<AgentAccessResult>;
+  setGrants: (p: { grants: import('./lib/agentAccess/scope').AgentGrants; pin?: string }) => Promise<AgentAccessResult>;
+  connect: (p: { kind: string; pin: string }) => Promise<AgentAccessResult>;
+  setup: (p: { clientId: string }) => Promise<{ ok: true; steps: { label: string; text: string }[] } | { ok: false; error: string }>;
+  installCommand: (p: { pin: string }) => Promise<AgentAccessResult>;
+  revoke: (p: { clientId: string }) => Promise<AgentAccessResult>;
+  resumeClient: (p: { clientId: string }) => Promise<AgentAccessResult>;
+  setPaused: (p: { paused: boolean }) => Promise<AgentAccessResult>;
+  activity: () => Promise<{ rows: AgentActivityRow[]; restarted: boolean }>;
+  onChanged: (cb: () => void) => () => void;
+  onRequest: (cb: (payload: unknown) => void) => () => void;
+  answer: (payload: unknown) => void;
+};
+
 /**
  * Electron IPC surface. Exposed under both `window.cadence` (canonical, new
  * name) and `window.leeadman` (legacy alias kept during the rename so the
@@ -434,6 +488,8 @@ interface ImportMetaEnv {
  * `window.cadence`.
  */
 interface CadenceApi {
+      /** AI agents reading the lists the user opened (macOS). */
+      agentAccess?: AgentAccessApi;
       loadData: () => Promise<unknown>;
       loadDataResult?: () => Promise<LoadResult>;
       /**

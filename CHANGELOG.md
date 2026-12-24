@@ -12,6 +12,14 @@ rather than per build number.
 
 ## Unreleased
 
+### Agent access (macOS)
+
+- **AI agents on your Mac can read the lists you open.** Settings → Integrations → Agent access: choose note and task lists, connect Claude Code, Codex, Cursor, OpenCode or another MCP client, and Cadence asks you for each new session. Read only. Off by default; needs a PIN; closed while Cadence is locked. Passwords, keys, card numbers, IBANs and Turkish ID numbers are hidden where Cadence recognizes them. Locked and archived notes, people data and images are never given.
+- **`cadence` command** for the same lists in a terminal (`cadence today`, `cadence search`, `cadence read`, `cadence tasks`), installed with a button.
+- **Policy:** `features.agentAccess`, off on managed installs unless the policy sets `true`, and never on without `features.ai`.
+- **Data format:** the workspace gets one optional text field, `agentAccessStamp` (a random value). Notes and tasks are unchanged, older releases keep the field, no migration.
+- New dependency: `@modelcontextprotocol/server` (Apache-2.0), loaded only when an agent connects. New native helper `cadence-agent` in the macOS app.
+
 ### Security: dependency updates
 
 - **Shipped dependencies updated for known advisories, without major version bumps.** `npm audit --omit=dev` goes from 28 findings (1 critical, 18 high) to 10 (0 critical, 2 high). Tiptap 2.27.2 → 2.27.3 (the code block extensions from 2.11.5), electron-updater 6.8.3 → 6.8.12, markdown-it 14.2.0 → 14.3.4, mermaid 11.16.0 → 11.16.1, react-router-dom 6.30.4 → 6.30.6, plus in-range transitive updates (prosemirror-view 1.42.9, dompurify 3.5.1 and others).
