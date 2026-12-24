@@ -371,6 +371,20 @@ describe('NotesGroupTree reordering lists', () => {
     expect(h.onToggle).toHaveBeenCalledExactlyOnceWith('one');
   });
 
+  it('changes nothing when a drag is cancelled, and clears its marks', () => {
+    const h = setup({ groups });
+    layOut();
+    const dt = transfer();
+    fireEvent.dragStart(grip(/^One/), { dataTransfer: dt });
+    drag('dragOver', toggle(/^Three/), dt, 135);
+    expect(holder(/^One/).className).toContain('--dragging');
+    fireEvent.dragEnd(grip(/^One/), { dataTransfer: dt });
+    expect(holder(/^One/).className).not.toContain('--dragging');
+    expect(holder(/^Three/).className).not.toContain('--drop-');
+    expect(drag('dragOver', toggle(/^Three/), dt, 135)).toBe(false);
+    expect(h.onReorder).not.toHaveBeenCalled();
+  });
+
   it('carries no plain text, so a list dropped on an editor types nothing', () => {
     setup({ groups });
     const dt = transfer();

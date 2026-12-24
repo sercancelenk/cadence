@@ -304,3 +304,31 @@ describe('notes that leave the sidebar while open', () => {
     expect(store.data.notes).toHaveLength(4);
   });
 });
+
+describe('NotesPage: ordering lists', () => {
+  const names = (c: HTMLElement) =>
+    Array.from(c.querySelectorAll('.notes-page__group-name')).map((x) => x.textContent);
+  const list = (id: string, sortOrder: number) => ({ id, name: id, sortOrder, createdAt: TS });
+
+  it('saves the new order, and text typed in the open note is kept', async () => {
+    setData({
+      ...workspace(),
+      noteGroups: [list('first', 0), list('second', 1)],
+      notes: workspace().notes.map((n) => (n.id === 'active-a' ? { ...n, groupId: 'first' } : n)),
+    });
+    const { container } = mount('/notes?id=active-a');
+    await waitFor(() => expect(editorDom(container)?.editor).toBeTruthy());
+    expect(names(container)).toEqual(['first', 'second']);
+    act(() => typeInto(container, 'UNSAVED '));
+
+    fireEvent.contextMenu(container.querySelector('.notes-page__group-head')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move down' }));
+
+    expect(names(container)).toEqual(['second', 'first']);
+    await flushAll();
+    expect(noteById('active-a').bodyPlainText).toContain('UNSAVED');
+    expect(noteById('active-a').groupId).toBe('first');
+    expect(store.data.notes.map((n) => n.id).sort()).toEqual(['active-a', 'active-b', 'arch']);
+    expect(store.data.noteGroups.map((g) => [g.id, g.sortOrder])).toEqual([['first', 1], ['second', 0]]);
+  });
+});

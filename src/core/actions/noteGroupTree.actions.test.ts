@@ -354,6 +354,39 @@ describe('reorderNoteGroup', () => {
     expect(moved.notes).toBe(d.notes);
   });
 
+  it('never loses, duplicates or re-parents anything over long random runs of reorders', () => {
+    // Deterministic generator, so a failure repeats.
+    let seed = 7;
+    const rnd = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    for (let run = 0; run < 40; run += 1) {
+      const groups = Array.from({ length: 12 }, (_, i) =>
+        grp(`g${i}`, i > 2 && rnd(2) ? `g${rnd(i)}` : undefined, {
+          sortOrder: rnd(4) - 2, // many equal values, as in old data
+          ...(rnd(4) === 0 ? { archived: true, archivedAt: TS } : {}),
+        }),
+      );
+      const start = withGroups(groups, groups.map((x, i) => nt(`n${i}`, x.id)));
+      let d = start;
+      for (let step = 0; step < 30; step += 1) {
+        const [a, b] = [`g${rnd(12)}`, `g${rnd(12)}`];
+        const placement = rnd(2) ? 'before' : 'after';
+        const next = reorderNoteGroup(d, a, b, placement);
+        if (next !== d) {
+          const siblings = orderUnder(next, parentOf(next, a));
+          expect(siblings.indexOf(a) - siblings.indexOf(b)).toBe(placement === 'before' ? -1 : 1);
+        }
+        d = next;
+      }
+      expect(withoutOrder(d)).toEqual(withoutOrder(start));
+      const saved = reload(d);
+      expect(withoutOrder(saved)).toEqual(withoutOrder(reload(start)));
+      expect(saved.notes).toEqual(reload(start).notes);
+    }
+  });
+
   it('still puts a new list on top after a reorder', () => {
     const d = addNoteGroup(reorderNoteGroup(tree(), 'c', 'a', 'before'), 'New', 'new');
     expect(orderUnder(d)[0]).toBe('new');
