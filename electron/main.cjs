@@ -93,6 +93,7 @@ const { TRAY_ACTIONS } = require('./background/trayMenu.cjs');
 const { createFocusSummaryStore } = require('./background/focusSummary.cjs');
 const { createLockGate } = require('./lockGate.cjs');
 const { createPinGuard, UNREADABLE: PIN_UNREADABLE } = require('./pinGuard.cjs');
+const { isTrialRequested, startAgentTrial } = require('./agentAccess/trial.cjs');
 const { createCaptureRelay } = require('./quickCapture/relay.cjs');
 const { validateQuickCaptureResult } = require('./quickCapture/validation.cjs');
 const { createQuickCaptureController } = require('./quickCapture/window.cjs');
@@ -6997,6 +6998,19 @@ app.whenReady().then(() => {
   externalFiles.markReady();
   startReminderSync();
   setupAutoUpdater();
+
+  // Development only: proves that an AI client can reach the app through the native helper. Reads no user data.
+  if (isTrialRequested(app.isPackaged, process.env)) {
+    void startAgentTrial({
+      rootDir: path.join(app.getPath('userData'), 'agent-access'),
+      helperPath: path.join(__dirname, 'agentAccess', 'native', 'cadence-agent'),
+      version: app.getVersion(),
+      getLockState: () => lockGate.getState(),
+      log: (message) => console.log('[cadence]', message),
+    })
+      .then((trial) => app.once('will-quit', () => trial.stop()))
+      .catch((err) => console.warn('[cadence] agent trial failed', err));
+  }
 
   // Take a "known good at launch" snapshot of every per-user data file we can
   // find. This runs before the renderer even loads, so even if a buggy save
