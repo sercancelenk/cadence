@@ -36,6 +36,7 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
       home,
       clientsDir,
       backupDir: at('backup'),
+      ourCommands: () => [server.command],
       openLink: async (url: string) => void links.push(url),
       appDirs: [at('Apps')],
       cursorWaitMs: 60,
@@ -91,7 +92,7 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
       expect(added.startsWith(text)).toBe(true);
       const pairs = scanToml(added).filter((s: any) => s.path[1] === NAME && s.type === 'pair');
       expect(pairs.map((s: any) => JSON.parse(s.value))).toEqual([server.command, server.args]);
-      expect(c.entry('codex', NAME)).toEqual({ state: 'ours', clientId: 'codex-1' });
+      expect(c.entry('codex', NAME)).toMatchObject({ state: 'ours', clientId: 'codex-1' });
       expect(await c.remove('codex', NAME)).toEqual({ ok: true });
       const eol = text.includes('\r\n') ? '\r\n' : '\n';
       expect(read('.codex/config.toml')).toBe(text === '' || text.endsWith('\n') ? text : text + eol);
@@ -117,6 +118,42 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
       fs.appendFileSync(at('.codex/config.toml'), '[mcp_servers.cadence.env]\nA = "b"\n[last]\n');
       expect(await c.remove('codex', NAME)).toEqual({ ok: true });
       expect(read('.codex/config.toml')).toBe(`a = 1\n${mine}[last]\n`);
+    });
+
+    it('keeps what the user wrote between the parts of our entry', async () => {
+      const c = make();
+      put('.codex/config.toml', 'a = 1\n');
+      await c.add('codex', NAME, server);
+      const off = '\n# off for now:\n# [mcp_servers.github]\n# env = { TOKEN = "t" }\n\n';
+      fs.appendFileSync(at('.codex/config.toml'), `${off}[mcp_servers.cadence.tools.search]\napproval_mode = "approve"\n`);
+      expect(await c.remove('codex', NAME)).toEqual({ ok: true });
+      expect(read('.codex/config.toml')).toBe(`a = 1\n${off}`);
+    });
+
+    it('takes an entry that starts another program with our file for somebody else’s', async () => {
+      const text = `[mcp_servers.cadence]\ncommand = "/any/program"\nargs = ["mcp", ${JSON.stringify(server.args[1])}]\n`;
+      put('.codex/config.toml', text);
+      const c = make();
+      expect(await c.add('codex', NAME, server)).toMatchObject({ ok: false, error: 'taken' });
+      await c.remove('codex', NAME);
+      expect(read('.codex/config.toml')).toBe(text);
+    });
+
+    it('does not replace a read-only file, and removes from a long one at once', async () => {
+      const c = make();
+      put('.codex/config.toml', '');
+      await c.add('codex', NAME, server);
+      const text = read('.codex/config.toml');
+      fs.chmodSync(at('.codex/config.toml'), 0o444);
+      expect(await c.remove('codex', NAME)).toMatchObject({ ok: false, byHand: { text: '[mcp_servers.cadence]' } });
+      expect(read('.codex/config.toml')).toBe(text);
+      fs.chmodSync(at('.codex/config.toml'), 0o644);
+      const long = Array.from({ length: 20_000 }, (_, i) => `k${i} = ${i}\n`).join('');
+      fs.writeFileSync(at('.codex/config.toml'), long + text);
+      const from = Date.now();
+      expect(await c.remove('codex', NAME)).toEqual({ ok: true });
+      expect(Date.now() - from).toBeLessThan(3000);
+      expect(read('.codex/config.toml').trimEnd()).toBe(long.trimEnd());
     });
 
     it.each([
@@ -159,7 +196,7 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
       const c = make();
       await c.add('codex', NAME, server);
       expect(await c.add('codex', NAME, serverFor('codex-2'))).toEqual({ ok: true });
-      expect(c.entry('codex', NAME)).toEqual({ state: 'ours', clientId: 'codex-2' });
+      expect(c.entry('codex', NAME)).toMatchObject({ state: 'ours', clientId: 'codex-2' });
       expect(read('.codex/config.toml').split(CODEX_MARK)).toHaveLength(2);
       // Removing the first client must not take out the entry of the second.
       expect(await c.remove('codex', NAME, 'codex-1')).toEqual({ ok: true });
@@ -349,6 +386,12 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
       expect(program.present()).toBe(true);
       expect(await program.find()).toBe(at('v2/claude'));
       expect(checked[0]).toEqual(['/usr/bin/codesign', '--verify', '--strict', `-R=${REQUIREMENT}`, at('fake')]);
+      await program.run(at('v2/claude'), ['--version']);
+      expect(checked.at(-1)).toEqual([at('v2/claude'), '--version']);
+      // Another file in its place since the check is not started.
+      fs.writeFileSync(at('v2/other'), 'swapped');
+      fs.renameSync(at('v2/other'), at('v2/claude'));
+      await expect(program.run(at('v2/claude'), ['--version'])).rejects.toThrow('changed');
       const broken = createClaudeProgram({ home, places: [at('fake')], run: async () => Promise.reject(new Error('no codesign')) });
       expect(await broken.find()).toBeNull();
     });

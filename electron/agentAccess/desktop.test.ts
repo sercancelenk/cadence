@@ -268,6 +268,13 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
 
     expect(await call('revoke', { clientId: second.clientId })).toMatchObject({ ok: true, byHand: [] });
     expect(fs.readFileSync(config, 'utf8')).toBe(theirs);
+
+    // Put there under our other name without Cadence hearing of it, as when it locked meanwhile.
+    const third = await call('connect', { kind: 'codex', pin: '1234', grants: GRANTS });
+    const late = await call('plan', { clientId: third.clientId, entryName: `${plan.entryName}-notes` });
+    fs.appendFileSync(config, `\n${late.text}\n`);
+    expect(await call('revoke', { clientId: third.clientId })).toMatchObject({ ok: true, byHand: [] });
+    expect(fs.readFileSync(config, 'utf8')).toBe(theirs);
   });
 
   it('never touches an entry of that name that is not ours, and names what it could not take out', async () => {
@@ -280,6 +287,9 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(await call('plan', { clientId })).toMatchObject({ state: 'taken' });
     expect(await call('addEntry', { clientId, entryName })).toMatchObject({ ok: false, reason: 'taken' });
     expect(fs.readFileSync(config, 'utf8')).toBe(theirs);
+    // The manual way must not tell the user to overwrite it either.
+    expect((await call('setup', { clientId })).steps[0].text).toContain(`mcp add ${otherName} `);
+    expect((await call('setup', { clientId, entryName: 'x; rm' })).steps[0].text).toContain(`mcp add ${otherName} `);
     expect((await call('addEntry', { clientId, entryName: otherName })).ok).toBe(true);
     const broken = `${fs.readFileSync(config, 'utf8')}not toml at all\n`;
     fs.writeFileSync(config, broken);

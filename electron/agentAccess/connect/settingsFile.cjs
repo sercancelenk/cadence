@@ -119,12 +119,14 @@ function createSettingsFiles({ backupDir, fs = nodeFs, now = Date.now, uid = pro
 
   /** Replaces the whole file at once. @returns {boolean} false: it changed since it was read and was left alone */
   function replace(label, file, before, text) {
+    // Read-only on purpose, or of another group: a new file in its place would not keep that.
+    if (!(before.mode & 0o200)) return false;
     backUp(label, before);
     const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
     try {
       writeNew(tmp, text, before.mode);
       fs.chmodSync(tmp, before.mode);
-      if (!unchanged(file, before)) return false;
+      if (!unchanged(file, before) || fs.statSync(tmp).gid !== fs.statSync(file).gid) return false;
       fs.renameSync(tmp, file);
       return true;
     } finally {

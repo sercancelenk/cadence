@@ -71,6 +71,8 @@ function createDesktopAgentAccess(deps) {
       home: deps.homeDir(),
       clientsDir: path.dirname(clientFilePath(rootDir(), 'any')),
       backupDir: path.join(rootDir(), 'backups'),
+      // The link, or the helper itself in an entry made by hand from an earlier build's steps.
+      ourCommands: () => [getLink().path, deps.helperPath()],
       openLink: deps.openLink ?? (async () => {}),
       fs,
     }));
@@ -245,20 +247,32 @@ function createDesktopAgentAccess(deps) {
     const byHand = [];
     for (const c of clients) {
       if (!getConnector().supports(c.kind)) continue;
-      const done = await getConnector().remove(c.kind, c.entryName ?? name(), c.id);
-      if (!done.ok) byHand.push({ agent: c.name, ...done.byHand });
+      // Every name we use: one accepted late, or whose name an older build dropped, is found too.
+      for (const entryName of [...new Set([c.entryName ?? name(), ...entryNames()])]) {
+        const done = await getConnector().remove(c.kind, entryName, c.id);
+        if (done.ok) continue;
+        byHand.push({ agent: c.name, ...done.byHand });
+        break;
+      }
     }
     return byHand;
   }
 
-  function setup({ clientId } = {}) {
+  /** The name for an entry the user adds: the one asked for or in use, never one that is somebody else's. */
+  function freeName(kind, wanted) {
+    if (!getConnector().supports(kind)) return name();
+    const names = [...new Set([entryNames().includes(wanted) ? wanted : name(), ...entryNames()])];
+    return names.find((n) => getConnector().entry(kind, n).state !== 'taken') ?? names[0];
+  }
+
+  function setup({ clientId, entryName } = {}) {
     const kind = access.clientKind(clientId);
     if (!kind || kind === 'cli' || !deps.gate.contentAllowed()) return { ok: false, error: 'This agent is no longer connected.' };
     return {
       ok: true,
       ...connectSteps({
         kind,
-        name: name(),
+        name: freeName(kind, entryName ?? clientOf(clientId)?.entryName),
         helperPath: getLink().path,
         clientFile: clientFilePath(rootDir(), clientId),
         dataDir: deps.dataDir(),
@@ -316,6 +330,7 @@ function createDesktopAgentAccess(deps) {
     isOn: access.isOn,
     isPaused: access.isPaused,
     setPaused: access.setPaused,
+    tellRestamped: access.tellRestamped,
     cancelQuestions: access.cancelQuestions,
     stop: () => {
       working?.abort.abort();

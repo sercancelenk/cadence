@@ -493,14 +493,14 @@ export type AgentAccessApi = {
   addEntry: (p: { clientId: string; entryName: string }) => Promise<AgentAccessResult>;
   cancelEntry: () => Promise<unknown>;
   addedByHand: (p: { clientId: string }) => Promise<AgentAccessResult>;
-  setup: (p: { clientId: string }) => Promise<{ ok: true; steps: { label: string; text: string }[] } | { ok: false; error: string }>;
+  setup: (p: { clientId: string; entryName?: string }) => Promise<{ ok: true; steps: { label: string; text: string }[] } | { ok: false; error: string }>;
   installCommand: (p: { pin: string }) => Promise<AgentAccessResult>;
   revoke: (p: { clientId: string }) => Promise<AgentAccessResult>;
   resumeClient: (p: { clientId: string }) => Promise<AgentAccessResult>;
   setPaused: (p: { paused: boolean }) => Promise<AgentAccessResult>;
   activity: () => Promise<{ rows: AgentActivityRow[] }>;
   onChanged: (cb: () => void) => () => void;
-  onRestamped: (cb: (p: { from: string; to: string }) => void) => () => void;
+  onRestamped: (cb: (p: { from: string[]; to: string }) => void) => () => void;
   onRequest: (cb: (payload: unknown) => void) => () => void;
   answer: (payload: unknown) => void;
 };

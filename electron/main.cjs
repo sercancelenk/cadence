@@ -5738,7 +5738,7 @@ ipcMain.handle('auth:setPin', (_evt, { pin, currentPin, accountPassword } = {}) 
     clearAuthFailures('pin');
   } else {
     // The PIN is what opens lists to AI agents. A program that controls the screen must not be able to choose one.
-    const known = checkAccountPassword(accountPassword);
+    const known = checkAccountPassword(accountPassword, sessionPasswordBucket);
     if (!known.ok) return known;
   }
   const salt = crypto.randomBytes(16).toString('hex');
@@ -5865,13 +5865,14 @@ function passwordOpensAccountData(u, password) {
 }
 
 /**
- * Whether this is the password of the signed-in account, on the attempt budget of resetting the PIN.
+ * Whether this is the password of the signed-in account.
+ * @param {(uid: string) => string} bucketOf which attempt budget a wrong one counts towards
  * @returns {{ ok: true } | { ok: false; error: string; lockedOut?: boolean; retryAfterMs?: number }}
  */
-function checkAccountPassword(password) {
+function checkAccountPassword(password, bucketOf) {
   const uid = readSessionUserId();
   if (uid) {
-    const gate = checkAuthThrottle(pinResetBucket(uid));
+    const gate = checkAuthThrottle(bucketOf(uid));
     if (!gate.allowed) return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
   }
   if (typeof password !== 'string' || !password) return { ok: false, error: 'Account password is required.' };
@@ -5884,20 +5885,20 @@ function checkAccountPassword(password) {
     const got = hashWithSalt(password, u.salt);
     const exp = Buffer.from(u.hash, 'hex');
     if (got.length !== exp.length || !crypto.timingSafeEqual(got, exp) || !passwordOpensAccountData(u, password)) {
-      recordAuthFailure(pinResetBucket(uid));
+      recordAuthFailure(bucketOf(uid));
       return { ok: false, error: 'Incorrect account password.' };
     }
   } catch (e) {
     return { ok: false, error: String(e) };
   }
-  clearAuthFailures(pinResetBucket(uid));
+  clearAuthFailures(bucketOf(uid));
   return { ok: true };
 }
 
 ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
   const moved = refuseIfSessionMoved();
   if (moved) return moved;
-  const known = checkAccountPassword(password);
+  const known = checkAccountPassword(password, pinResetBucket);
   if (!known.ok) return known;
   try {
     // Proving the account password also lifts a PIN lockout: the old PIN is being thrown away.
@@ -5938,7 +5939,9 @@ for (const [name, call] of Object.entries(agentAccess.calls)) {
   );
 }
 ipcMain.on('agent-access:listening', (event, listening) => {
-  if (isMainWindowSender(event.sender)) agentAccess.relay.setReady(listening === true);
+  if (!isMainWindowSender(event.sender)) return;
+  agentAccess.relay.setReady(listening === true);
+  if (listening === true) agentAccess.tellRestamped();
 });
 ipcMain.on('agent-access:answer', (event, answer) => {
   if (isMainWindowSender(event.sender)) agentAccess.relay.handleAnswer(answer);

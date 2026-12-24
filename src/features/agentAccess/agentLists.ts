@@ -41,6 +41,16 @@ export function withoutGoneLists(grants: AgentGrants, data: Pick<AppData, 'noteG
   };
 }
 
+/** `grants` without what `before` did not open. */
+export function onlyOpenIn(grants: AgentGrants, before: AgentGrants): AgentGrants {
+  return {
+    ...grants,
+    unlistedNotes: grants.unlistedNotes && before.unlistedNotes,
+    noteLists: grants.noteLists.filter((id) => before.noteLists.includes(id)),
+    taskLists: grants.taskLists.filter((id) => before.taskLists.includes(id)),
+  };
+}
+
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
 
 export function sameGrants(a: AgentGrants | null, b: AgentGrants | null): boolean {

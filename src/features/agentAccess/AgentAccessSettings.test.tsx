@@ -69,7 +69,7 @@ beforeEach(() => {
   api = {
     status: vi.fn(async () => status),
     setEnabled: vi.fn(async ({ enabled }) => changed({ enabled, grants: EMPTY, clients: enabled ? status.clients : [] })),
-    setGrants: vi.fn(async ({ grants, pin }) => (pin === undefined ? { ok: false, needsPin: true, error: 'x' } : pin === '1234' ? changed({ grants }) : { ok: false, error: 'Incorrect PIN.' })),
+    setGrants: vi.fn(async ({ grants, pin }) => (pin === undefined && grants.noteLists.length ? { ok: false, needsPin: true, error: 'x' } : pin === '1234' ? changed({ grants }) : { ok: false, error: 'Incorrect PIN.' })),
     agents: vi.fn(async () => ({ found: ['codex'], automatic: ['claude-code', 'codex', 'cursor'] })),
     connect: vi.fn(async ({ kind, pin, grants }) =>
       pin === '1234'
@@ -237,6 +237,8 @@ describe('AgentAccessSettings', () => {
       await click('Cancel');
       await waitFor(() => expect(api.revoke).toHaveBeenCalledWith({ clientId: 'c1' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      // The list opened on the way is closed again, without a PIN.
+      expect(api.setGrants).toHaveBeenCalledWith({ grants: EMPTY });
       cleanup();
       status = { ...status, enabled: false, grants: null, clients: [] };
       await show();

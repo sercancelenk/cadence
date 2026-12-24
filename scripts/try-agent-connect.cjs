@@ -26,6 +26,7 @@ const connector = createAgentConnector({
   home,
   clientsDir: path.join(work, 'clients'),
   backupDir: path.join(work, 'backup'),
+  ourCommands: () => [server.command],
   openLink: (url) => new Promise((resolve, reject) => execFile('/usr/bin/open', [url], (err) => (err ? reject(err) : resolve()))),
 });
 

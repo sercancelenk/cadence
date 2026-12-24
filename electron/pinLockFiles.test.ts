@@ -141,7 +141,7 @@ describe('the PIN stays on when its file does not', () => {
     expect(await unlock(h)).toBe(true);
   });
 
-  it('a first PIN needs the account password, on the attempt limit of a PIN reset', async () => {
+  it('a first PIN needs the account password, with an attempt limit that never blocks a PIN reset', async () => {
     const h = start();
     await signUp(h);
     expect(await h.invoke('auth:setPin', { pin: PIN })).toMatchObject({ ok: false });
@@ -152,6 +152,7 @@ describe('the PIN stays on when its file does not', () => {
     expect(last.lockedOut).toBe(true);
     expect((await h.invoke('auth:setPin', { pin: PIN, accountPassword: PASSWORD })).ok).toBe(false);
     expect(await enabled(h)).toBe(false);
+    expect(await reset(h)).toBe(true);
     // The notes stay open meanwhile: no PIN, no lock.
     expect(await titles(h)).toEqual(['Private']);
   });

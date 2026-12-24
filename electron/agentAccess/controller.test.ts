@@ -32,7 +32,7 @@ function setup() {
     listening: false,
     dropped: [] as string[],
     access: null as any,
-    restamped: [] as [string, string][],
+    restamped: [] as [string[], string][],
   };
   const sealed = (prefix: string) => ({
     readText: (id: string) => files.get(prefix + id) ?? null,
@@ -70,7 +70,7 @@ function setup() {
         const next = w.answers.length ? w.answers.shift()! : true;
         return Promise.race([next, new Promise<null>((r) => signal.addEventListener('abort', () => r(null)))]);
       },
-      onRestamped: (from: string, to: string) => w.restamped.push([from, to]),
+      onRestamped: (from: string[], to: string) => w.restamped.push([from, to]),
       now: () => w.time,
       patienceMs: 40,
     });
@@ -157,16 +157,24 @@ describe('agent access', () => {
     w.access.setPaused(true);
     const to = w.access.status().stamp;
     expect(to).not.toBe(from);
-    expect(w.restamped).toEqual([[from, to]]);
+    expect(w.restamped).toEqual([[[from], to]]);
     w.access.setPaused(true);
     expect(w.restamped).toHaveLength(1);
+    // The window was not there: it is told again, with every stamp it may still hold.
+    w.access.setPaused(false);
+    const last = w.access.status().stamp;
+    w.access.tellRestamped();
+    expect(w.restamped.at(-1)).toEqual([[from, to], last]);
+    await w.access.setGrants({ grants: GRANTS });
+    w.access.tellRestamped();
+    expect(w.restamped).toHaveLength(3);
     w.files.set('access-a', older.get('access-a')!);
     await restart();
     expect(w.access.status()).toMatchObject({ paused: false, stamp: from });
     w.writes = false;
     w.access.setPaused(true);
     expect(w.access.status()).toMatchObject({ paused: true, stamp: from });
-    expect(w.restamped).toHaveLength(1);
+    expect(w.restamped).toHaveLength(3);
   });
 
   it('refuses malformed lists whole', async () => {

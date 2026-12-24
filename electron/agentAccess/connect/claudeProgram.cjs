@@ -104,16 +104,28 @@ function createClaudeProgram({ home, fs = nodeFs, run = runProgram, places }) {
     }
   }
 
+  /** What the file was when its signature was checked, so another one put in its place since is not started. */
+  const checked = new Map();
+  const identity = (file) => {
+    const s = fs.statSync(file);
+    return [s.dev, s.ino, s.size, s.mtimeMs, s.ctimeMs].join(' ');
+  };
+
   /** The real file behind the first `claude` that Anthropic signed; the check is made anew before each use. */
   async function find() {
     for (const place of candidates()) {
       let real;
+      let was;
       try {
         real = fs.realpathSync(place);
+        was = identity(real);
       } catch {
         continue;
       }
-      if (await signed(real)) return real;
+      if (await signed(real)) {
+        checked.set(real, was);
+        return real;
+      }
     }
     return null;
   }
@@ -122,7 +134,10 @@ function createClaudeProgram({ home, fs = nodeFs, run = runProgram, places }) {
     /** Whether one is there at all; nothing is started. */
     present: () => candidates().some((p) => fs.existsSync(p)),
     find,
-    run: (file, args) => run(file, args, { home }),
+    run: async (file, args) => {
+      if (checked.get(file) !== identity(file)) throw new Error('the program changed after its signature was checked');
+      return run(file, args, { home });
+    },
   };
 }
 

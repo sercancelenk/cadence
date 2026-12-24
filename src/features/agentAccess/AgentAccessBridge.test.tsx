@@ -15,6 +15,7 @@ vi.mock('../../providers/AppDataContext', () => ({
     getLatestSnapshot: () => store.data,
     isWorkspaceUnreadable: () => store.unreadable,
     isPersistBlocked: () => store.blocked,
+    flushPendingSave: flush,
     setAgentAccessStamp: (stamp: string) => void (store.data = { ...store.data, agentAccessStamp: stamp }),
   }),
 }));
@@ -25,7 +26,8 @@ const AT = '2026-12-20T09:00:00.000Z';
 const grants = { noteLists: ['open'], unlistedNotes: false, taskLists: [], hiddenNotes: [], hiddenTasks: [] };
 let ask: ((p: unknown) => void) | null;
 let answers: any[];
-let restamp: (p: { from: string; to: string }) => void;
+const flush = vi.fn(async () => {});
+let restamp: (p: { from: string[]; to: string }) => void;
 
 beforeEach(() => {
   Object.assign(session, { phase: 'open' });
@@ -98,14 +100,20 @@ describe('AgentAccessBridge', () => {
 
   it('takes a new stamp over only from the one it held, and not while nothing is saved', () => {
     render(<AgentAccessBridge />);
-    restamp({ from: 'older', to: 's9' });
+    restamp({ from: ['older'], to: 's9' });
     expect(store.data.agentAccessStamp).toBe('s1');
     store.blocked = true;
-    restamp({ from: 's1', to: 's2' });
+    restamp({ from: ['s1'], to: 's2' });
     expect(store.data.agentAccessStamp).toBe('s1');
     store.blocked = false;
-    restamp({ from: 's1', to: 's2' });
+    restamp({ from: ['s1'], to: 's2' });
     expect(store.data.agentAccessStamp).toBe('s2');
+    expect(flush).toHaveBeenCalledTimes(1);
+    // One it missed counts too; one it already took over is told again.
+    restamp({ from: ['s1', 's2'], to: 's3' });
+    restamp({ from: ['s1', 's2'], to: 's3' });
+    expect(store.data.agentAccessStamp).toBe('s3');
+    expect(flush).toHaveBeenCalledTimes(2);
   });
 
   it('listens only while unlocked, loaded and allowed; a lock in between wins', async () => {

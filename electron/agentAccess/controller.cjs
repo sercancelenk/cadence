@@ -44,7 +44,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  *   clientFiles: { write: (client: { id: string; secret: string }) => string; remove: (id: string) => void };
  *   showQuestion: (question: object, signal: AbortSignal) => Promise<boolean | null>;
  *   onChanged?: () => void;
- *   onRestamped?: (from: string, to: string) => void;
+ *   onRestamped?: (from: string[], to: string) => void;
  *   log?: (message: string) => void;
  *   now?: () => number;
  *   patienceMs?: number;
@@ -74,6 +74,9 @@ function createAgentAccess(deps) {
   const recent = new Map();
 
   const state = () => (loaded && loaded.status === 'ok' ? loaded.state : null);
+  /** Stamps replaced outside the settings screen: a window still holding one of them has not heard of the change. */
+  let superseded = [];
+
   const client = (id) => state()?.clients.find((c) => c.id === id) ?? null;
   const changed = () => deps.onChanged?.();
 
@@ -94,6 +97,7 @@ function createAgentAccess(deps) {
     deps.activity.forget();
     loaded = null;
     channelError = null;
+    superseded = [];
   }
 
   const shouldListen = () =>
@@ -192,11 +196,18 @@ function createAgentAccess(deps) {
     const stamped = { ...next, stamp: newStamp() };
     if (deps.store.save(account, stamped)) {
       loaded = { status: 'ok', state: stamped };
-      deps.onRestamped?.(from, stamped.stamp);
+      superseded = [...superseded.slice(-20), from];
+      tellRestamped();
       return;
     }
     loaded = { status: 'ok', state: next };
     log('agent access: a pause could not be saved');
+  }
+
+  /** Told again whenever the main window starts to listen: it may have been loading, locked or gone the first time. */
+  function tellRestamped() {
+    const s = state();
+    if (s && superseded.length) deps.onRestamped?.(superseded, s.stamp);
   }
 
   /** The user's answer, or 'waiting' once an AI client should not be kept any longer. The question stays open. */
@@ -362,6 +373,7 @@ function createAgentAccess(deps) {
     const stamped = { ...next, stamp: newStamp() };
     if (!deps.store.save(account, stamped)) return failure('Could not save the agent access settings.');
     loaded = { status: 'ok', state: stamped };
+    superseded = [];
     await refresh();
     return { ok: true, status: status() };
   }
@@ -536,6 +548,7 @@ function createAgentAccess(deps) {
     revoke,
     resumeClient,
     setPaused,
+    tellRestamped,
     isOn: () => state()?.enabled === true && deps.supported && deps.featureAllowed(),
     isPaused: () => state()?.paused === true,
     cancelQuestions: () => questions.cancel(),

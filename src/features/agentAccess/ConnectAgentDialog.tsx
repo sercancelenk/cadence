@@ -8,7 +8,7 @@ import type { AgentAccessApi, AgentAccessResult, AgentAccessStatus, AgentEntryPl
 import { AGENTS, agentLabel } from './agents';
 import { AgentListPicker } from './AgentListPicker';
 import { SetupSteps, type SetupStep } from './SetupSteps';
-import { sameGrants, withoutGoneLists } from './agentLists';
+import { onlyOpenIn, sameGrants, withoutGoneLists } from './agentLists';
 
 type Step =
   | { at: 'agent' }
@@ -33,7 +33,7 @@ function failureText(reason: string, agent: string): { title: string; text: stri
     case 'settings':
       return { title: `Cadence does not change these ${agent} settings`, text: 'The file is a link, or written in a way Cadence cannot change safely. You can add Cadence yourself.' };
     case 'timeout':
-      return { title: `${agent} did not answer`, text: agent === 'Cursor' ? 'Say yes to the install question in Cursor, then try again.' : 'Try again, or add Cadence yourself.' };
+      return { title: `${agent} did not answer`, text: agent === 'Cursor' ? 'Its install question may still be open: say yes there, then try again.' : 'Try again, or add Cadence yourself.' };
     default:
       return { title: `Cadence could not be added to ${agent}`, text: 'Try again, or add Cadence yourself.' };
   }
@@ -67,6 +67,9 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
   /** Made for this agent and not in its settings yet. */
   const pending = useRef<string | null>(resume?.id ?? null);
   const clientId = useRef<string | null>(resume?.id ?? null);
+  /** The entry name last on screen. */
+  const shownName = useRef(resume?.entryName ?? undefined);
+  const openBefore = useRef(status.grants ?? NO_GRANTS).current;
   const wasOff = useRef(!status.enabled).current;
   const agent = agentLabel(kind);
   const connected = status.clients.find((c) => c.id === clientId.current)?.connected === true;
@@ -88,15 +91,18 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
   };
 
   const showByHand = async () => {
-    const r = await api.setup({ clientId: clientId.current! });
+    const r = await api.setup({ clientId: clientId.current!, entryName: shownName.current ?? undefined });
     if (r.ok) go({ at: 'byHand', steps: r.steps });
     else setError(r.error);
   };
   const showPlan = async (entryName?: string) => {
     const plan = await api.plan({ clientId: clientId.current!, entryName });
     if (!plan.ok) setError(plan.error);
-    else if (plan.state === 'unknown') go({ at: 'failed', reason: 'settings', detail: '' });
-    else go({ at: 'review', plan });
+    else {
+      shownName.current = plan.entryName;
+      if (plan.state === 'unknown') go({ at: 'failed', reason: 'settings', detail: '' });
+      else go({ at: 'review', plan });
+    }
   };
 
   useEffect(() => {
@@ -114,7 +120,12 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
       const id = pending.current;
       // One left over from before stays listed in Settings, where it can be finished or removed.
       if (!id || resume) return onClose();
-      onClose(await change(() => (wasOff ? api.setEnabled({ enabled: false }) : api.revoke({ clientId: id }))));
+      const left = await change(() => (wasOff ? api.setEnabled({ enabled: false }) : api.revoke({ clientId: id })));
+      // Lists opened on the way would stay open to the other agents.
+      const now = left.ok ? left.status.grants : null;
+      const kept = now && onlyOpenIn(now, openBefore);
+      if (!wasOff && kept && !sameGrants(now, kept)) await change(() => api.setGrants({ grants: kept }));
+      onClose(left);
     });
 
   const choose = (next: string) => {
@@ -161,7 +172,10 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
       if (r.ok) {
         pending.current = null;
         go({ at: 'done' });
-      } else if (r.reason === 'cancelled' || r.reason === 'taken') {
+      } else if (r.reason === 'cancelled') {
+        await showPlan(entryName);
+        setError('If Cursor still asks to install Cadence, say no there or press Connect again.');
+      } else if (r.reason === 'taken') {
         return showPlan(entryName);
       } else {
         go({ at: 'failed', reason: r.reason ?? 'failed', detail: r.error });

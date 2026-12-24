@@ -16,7 +16,7 @@ export function AgentAccessBridge() {
   const { phase } = useSession();
   const { ready } = usePersistStatus();
   const { features } = useFeatures();
-  const { getLatestSnapshot, isWorkspaceUnreadable, isPersistBlocked, setAgentAccessStamp } = useAppDataActions();
+  const { getLatestSnapshot, isWorkspaceUnreadable, isPersistBlocked, setAgentAccessStamp, flushPendingSave } = useAppDataActions();
   const active = phase === 'open' && ready && features.agentAccess;
   const live = useRef({ active, getLatestSnapshot, isWorkspaceUnreadable });
   live.current = { active, getLatestSnapshot, isWorkspaceUnreadable };
@@ -51,9 +51,13 @@ export function AgentAccessBridge() {
   useEffect(
     () =>
       window.cadence?.agentAccess?.onRestamped(({ from, to }) => {
-        if (ready && !isPersistBlocked() && getLatestSnapshot().agentAccessStamp === from) setAgentAccessStamp(to);
+        const held = getLatestSnapshot().agentAccessStamp;
+        if (!ready || isPersistBlocked() || !held || !from.includes(held)) return;
+        setAgentAccessStamp(to);
+        // At once: until it is on disk, an older settings file put back would still match. A failure is reported by saving itself.
+        void flushPendingSave().catch(() => {});
       }),
-    [ready, isPersistBlocked, getLatestSnapshot, setAgentAccessStamp],
+    [ready, isPersistBlocked, getLatestSnapshot, setAgentAccessStamp, flushPendingSave],
   );
 
   return null;

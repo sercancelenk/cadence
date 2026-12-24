@@ -65,10 +65,11 @@ function createAgentConnector(deps) {
   const cursorJson = path.join(home, '.cursor', 'mcp.json');
 
   /** @returns {Entry} */
-  function whose(args) {
+  function whose(command, args) {
+    if (!deps.ourCommands().includes(command)) return { state: 'taken' };
     if (!Array.isArray(args) || args.length !== 2 || args[0] !== 'mcp' || typeof args[1] !== 'string') return { state: 'taken' };
     if (path.dirname(args[1]) !== deps.clientsDir || !args[1].endsWith('.json')) return { state: 'taken' };
-    return { state: 'ours', clientId: path.basename(args[1], '.json') };
+    return { state: 'ours', clientId: path.basename(args[1], '.json'), command };
   }
 
   /** @returns {Entry} */
@@ -83,7 +84,7 @@ function createAgentConnector(deps) {
     const servers = raw.mcpServers;
     if (servers === undefined) return { state: 'free' };
     if (!servers || typeof servers !== 'object' || Array.isArray(servers)) return { state: 'unknown' };
-    return Object.hasOwn(servers, name) ? whose(servers[name]?.args) : { state: 'free' };
+    return Object.hasOwn(servers, name) ? whose(servers[name]?.command, servers[name]?.args) : { state: 'free' };
   }
 
   /** @returns {Entry} */
@@ -92,8 +93,8 @@ function createAgentConnector(deps) {
     if (!statements) return { state: 'unknown' };
     const own = statements.filter((s) => startsWithPath(s.path, ['mcp_servers', name]));
     if (own.length) {
-      const args = own.find((s) => s.type === 'pair' && s.path.length === 3 && s.path[2] === 'args');
-      return whose(args ? parseStringArray(args.value) : null);
+      const value = (key) => own.find((s) => s.type === 'pair' && s.path.length === 3 && s.path[2] === key)?.value;
+      return whose(parseStringArray(`[${value('command') ?? ''}]`)?.[0], parseStringArray(value('args') ?? ''));
     }
     // `mcp_servers = { … }` in one piece: a table added at the end would make the file invalid.
     const closed = statements.some((s) => s.path.length === 1 && s.path[0] === 'mcp_servers' && s.type !== 'table');
@@ -149,7 +150,8 @@ function createAgentConnector(deps) {
     for (let i = 0; i < all.length; i += 1) {
       if (!isOwn(all[i])) continue;
       let last = i;
-      while (last + 1 < all.length && isOwn(all[last + 1])) last += 1;
+      // Only empty lines between two of ours go with them; a comment there is the user's.
+      while (last + 1 < all.length && isOwn(all[last + 1]) && text.slice(all[last].end, all[last + 1].start).trim() === '') last += 1;
       let from = text.lastIndexOf('\n', all[i].start - 1) + 1;
       const above = text.slice(0, from);
       const mark = /(?:^|\n)(# Added by Cadence\.[^\n]*\n)$/.exec(above);
@@ -165,11 +167,12 @@ function createAgentConnector(deps) {
     }
     next += text.slice(at);
     const left = scanToml(next);
+    const others = all.filter((x) => !isOwn(x));
     const same = (s, i) => {
-      const o = all.filter((x) => !isOwn(x))[i];
+      const o = others[i];
       return o && o.type === s.type && o.value === s.value && o.path.join('\0') === s.path.join('\0');
     };
-    return left && left.length === all.filter((x) => !isOwn(x)).length && left.every(same) ? next : null;
+    return left && left.length === others.length && left.every(same) ? next : null;
   }
 
   function fileRemove(label, file, name, without) {
@@ -247,7 +250,7 @@ function createAgentConnector(deps) {
 
   function isEntryFor(kind, name, server) {
     const e = agent(kind).entry(name);
-    return e.state === 'ours' && e.clientId === path.basename(server.args[1], '.json');
+    return e.state === 'ours' && e.clientId === path.basename(server.args[1], '.json') && e.command === server.command;
   }
 
   /** Adding never throws: a file or program that fails is an answer. @returns {Promise<Outcome>} */
