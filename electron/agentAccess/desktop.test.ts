@@ -265,6 +265,11 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(await read()).toContain('Kafka');
     expect(await call('setEnabled', { enabled: true })).toMatchObject({ needsPin: true });
     expect((await call('setEnabled', { enabled: true, pin: '0000' })).ok).toBe(false);
+    h.listeners.get('auth:reportLocked')({ sender: win.webContents });
+    expect(await h.invoke('auth:status')).toMatchObject({ enabled: true });
+    expect(await read()).toContain('Cadence is locked');
+    await h.invoke('auth:verify', { pin: '1234' });
+    expect(await read()).toContain('Kafka');
     expect((await h.invoke('auth:clear', { pin: '1234' })).ok).toBe(true);
     await gone;
   });
