@@ -66,5 +66,5 @@ export function useDebouncedEmit(debounceMs: number, onEmit?: (value: string) =>
     [flush],
   );
 
-  return { lastEmitted, flush, flushPending, schedule };
+  return { lastEmitted, flush, schedule };
 }

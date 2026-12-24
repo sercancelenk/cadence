@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { EditorView } from '@codemirror/view';
+import { EditorState } from '@codemirror/state';
+import { history, historyField } from '@codemirror/commands';
 import { MergeView } from '@codemirror/merge';
 import { foldAll, unfoldAll } from '@codemirror/language';
 import {
@@ -16,8 +18,6 @@ import {
   structuredTextLanguageExtensions,
 } from '../../lib/structuredTextEditorExtensions';
 import {
-  commitLocalStructuredTextEdit,
-  applyVisualStructuredTextDoc,
   replaceStructuredTextDoc,
   syncStructuredTextDocFromProp,
 } from '../../lib/structuredTextEditorSync';
@@ -27,10 +27,10 @@ import {
   formatStructuredText,
   validateStructuredText,
   alignStructuredTextSidesForDiff,
-  applyStructuredEditToRawText,
   type StructuredTextLanguage,
   type StructuredTextValidation,
 } from '../../lib/structuredText';
+import { describeStructuredTextLosses } from '../../lib/structuredTextLossless';
 import { StructuredTextSemanticDiffPanel } from './StructuredTextSemanticDiffPanel';
 import { useDebouncedEmit } from '../../hooks/useDebouncedEmit';
 import { useEphemeralNotice } from '../../hooks/useEphemeralNotice';
@@ -56,6 +56,22 @@ export type StructuredTextDiffPaneProps = {
   onChangeDebounceMs?: number;
   className?: string;
 };
+
+type BeforeAlign = {
+  /** The real text behind the sorted copy. Starts as the pane's own, then follows every saved change. */
+  text: string;
+  /** Undo steps recorded on exactly `text`; dropped when it changes. */
+  history: unknown;
+};
+
+function captureBeforeAlign(view: EditorView): BeforeAlign {
+  return { text: view.state.doc.toString(), history: view.state.field(historyField, false) };
+}
+
+/** The saved value changed while keys are aligned: by typing that was still waiting, or from outside. */
+function followSavedValue(before: BeforeAlign, value: string): BeforeAlign {
+  return value === before.text ? before : { text: value, history: undefined };
+}
 
 /**
  * Side-by-side JSON / YAML diff (CodeMirror MergeView).
@@ -103,12 +119,6 @@ export function StructuredTextDiffPane({
   const [liveB, setLiveB] = useState(valueB);
   const [compareMode, setCompareMode] = useState<StructuredTextDiffCompareMode>('both');
   const [alignKeys, setAlignKeys] = useState(false);
-  const alignKeysRef = useRef(alignKeys);
-  alignKeysRef.current = alignKeys;
-  const valueARef = useRef(valueA);
-  valueARef.current = valueA;
-  const valueBRef = useRef(valueB);
-  valueBRef.current = valueB;
 
   const refreshMeta = useCallback(() => {
     const merge = mergeRef.current;
@@ -132,66 +142,64 @@ export function StructuredTextDiffPane({
   });
   const { notice, showNotice, clearNotice } = useEphemeralNotice();
 
-  const applyVisualAlignKeys = useCallback(
-    (merge: MergeView, lang: StructuredTextLanguage, rawA?: string, rawB?: string) => {
-      const textA = rawA ?? merge.a.state.doc.toString();
-      const textB = rawB ?? merge.b.state.doc.toString();
-      const aligned = alignStructuredTextSidesForDiff(textA, textB, lang);
-      if (!aligned.ok) return false;
-      let changed = false;
-      if (aligned.changedA) {
-        applyVisualStructuredTextDoc(merge.a, aligned.textA, holdPropSyncARef);
-        changed = true;
-      }
-      if (aligned.changedB) {
-        applyVisualStructuredTextDoc(merge.b, aligned.textB, holdPropSyncBRef);
-        changed = true;
-      }
-      if (changed) refreshMeta();
-      return true;
-    },
-    [refreshMeta],
-  );
+  /** What each side held before its keys were sorted for display; null while Align keys is off. */
+  const beforeAlignRef = useRef<{ a: BeforeAlign; b: BeforeAlign } | null>(null);
 
-  const runAlignKeys = useCallback(() => {
+  /**
+   * Show both sides with sorted keys. Display only: nothing here is saved, and both sides are
+   * read-only with their undo history set aside, so the sorted copy can never become an edit.
+   */
+  const showAligned = useCallback((): boolean => {
     const merge = mergeRef.current;
-    if (!merge) return;
-    if (!applyVisualAlignKeys(merge, languageRef.current)) {
-      showNotice('Align keys skipped — fix parse errors on one or both sides.', 5000);
-    } else {
-      clearNotice();
+    const compartments = compartmentsRef.current;
+    if (!merge || !compartments) return false;
+    const before = beforeAlignRef.current ?? {
+      a: captureBeforeAlign(merge.a),
+      b: captureBeforeAlign(merge.b),
+    };
+    const aligned = alignStructuredTextSidesForDiff(before.a.text, before.b.text, languageRef.current);
+    if (!aligned.ok) return false;
+    beforeAlignRef.current = before;
+    for (const [view, own, text] of [
+      [merge.a, compartments.a, aligned.textA],
+      [merge.b, compartments.b, aligned.textB],
+    ] as const) {
+      view.dispatch({
+        effects: [own.readOnly.reconfigure(EditorState.readOnly.of(true)), own.history.reconfigure([])],
+      });
+      replaceStructuredTextDoc(view, text, { recordHistory: false, visualOnly: true });
     }
-  }, [applyVisualAlignKeys, showNotice, clearNotice]);
+    refreshMeta();
+    return true;
+  }, [refreshMeta]);
 
-  const restoreRawFromProps = useCallback(
-    (merge: MergeView) => {
-      holdPropSyncARef.current = false;
-      holdPropSyncBRef.current = false;
-      commitLocalStructuredTextEdit(merge.a, valueARef.current, emitA.lastEmitted, holdPropSyncARef);
-      commitLocalStructuredTextEdit(merge.b, valueBRef.current, emitB.lastEmitted, holdPropSyncBRef);
-      emitA.lastEmitted.current = valueARef.current;
-      emitB.lastEmitted.current = valueBRef.current;
-      holdPropSyncARef.current = false;
-      holdPropSyncBRef.current = false;
-      refreshMeta();
-    },
-    [emitA, emitB, refreshMeta],
-  );
+  /** Put the real text and its undo history back. Does nothing when keys are not aligned. */
+  const showOriginal = useCallback(() => {
+    const merge = mergeRef.current;
+    const compartments = compartmentsRef.current;
+    const before = beforeAlignRef.current;
+    if (!merge || !compartments || !before) return;
+    beforeAlignRef.current = null;
+    for (const [view, own, side] of [
+      [merge.a, compartments.a, before.a],
+      [merge.b, compartments.b, before.b],
+    ] as const) {
+      replaceStructuredTextDoc(view, side.text, { recordHistory: false, visualOnly: true });
+      const steps = side.history;
+      view.dispatch({
+        effects: [
+          own.readOnly.reconfigure(EditorState.readOnly.of(false)),
+          own.history.reconfigure(steps ? [history(), historyField.init(() => steps)] : history()),
+        ],
+      });
+    }
+    refreshMeta();
+  }, [refreshMeta]);
 
   const scheduleA = useCallback(
     (text: string) => {
       setValidationA(validateStructuredText(text, languageRef.current));
-      const persistText = alignKeysRef.current
-        ? (() => {
-            const merged = applyStructuredEditToRawText(
-              valueARef.current,
-              text,
-              languageRef.current,
-            );
-            return merged.ok ? merged.text : text;
-          })()
-        : text;
-      emitA.schedule(persistText);
+      emitA.schedule(text);
     },
     [emitA],
   );
@@ -199,17 +207,7 @@ export function StructuredTextDiffPane({
   const scheduleB = useCallback(
     (text: string) => {
       setValidationB(validateStructuredText(text, languageRef.current));
-      const persistText = alignKeysRef.current
-        ? (() => {
-            const merged = applyStructuredEditToRawText(
-              valueBRef.current,
-              text,
-              languageRef.current,
-            );
-            return merged.ok ? merged.text : text;
-          })()
-        : text;
-      emitB.schedule(persistText);
+      emitB.schedule(text);
     },
     [emitB],
   );
@@ -222,6 +220,7 @@ export function StructuredTextDiffPane({
       b: createStructuredTextCompartments(),
     };
     compartmentsRef.current = compartments;
+    beforeAlignRef.current = null;
     emitA.lastEmitted.current = valueA;
     emitB.lastEmitted.current = valueB;
     syncedLanguageRef.current = language;
@@ -275,6 +274,13 @@ export function StructuredTextDiffPane({
   useEffect(() => {
     const merge = mergeRef.current;
     if (!merge) return;
+    if (beforeAlignRef.current) {
+      // Shown by the align effect below; here only the text behind the sorted copy moves on.
+      beforeAlignRef.current.a = followSavedValue(beforeAlignRef.current.a, valueA);
+      emitA.lastEmitted.current = valueA;
+      holdPropSyncARef.current = false;
+      return;
+    }
     if (syncStructuredTextDocFromProp(merge.a, valueA, emitA.lastEmitted, holdPropSyncARef)) {
       refreshMeta();
     }
@@ -283,6 +289,13 @@ export function StructuredTextDiffPane({
   useEffect(() => {
     const merge = mergeRef.current;
     if (!merge) return;
+    if (beforeAlignRef.current) {
+      // Shown by the align effect below; here only the text behind the sorted copy moves on.
+      beforeAlignRef.current.b = followSavedValue(beforeAlignRef.current.b, valueB);
+      emitB.lastEmitted.current = valueB;
+      holdPropSyncBRef.current = false;
+      return;
+    }
     if (syncStructuredTextDocFromProp(merge.b, valueB, emitB.lastEmitted, holdPropSyncBRef)) {
       refreshMeta();
     }
@@ -303,40 +316,31 @@ export function StructuredTextDiffPane({
     refreshMeta();
   }, [language, refreshMeta]);
 
-  const runAlignKeysRef = useRef(runAlignKeys);
-  runAlignKeysRef.current = runAlignKeys;
-  const restoreRawFromPropsRef = useRef(restoreRawFromProps);
-  restoreRawFromPropsRef.current = restoreRawFromProps;
-
   useEffect(() => {
-    const merge = mergeRef.current;
-    if (!merge) return;
-    if (alignKeys) {
-      runAlignKeysRef.current();
-    } else {
-      restoreRawFromPropsRef.current(merge);
+    if (!alignKeys) {
+      showOriginal();
+    } else if (!showAligned()) {
+      showOriginal();
+      setAlignKeys(false);
+      showNotice('Align keys needs valid text on both sides. Fix the errors first.', 5000);
     }
-    // Intentionally alignKeys + language only — not on every keystroke.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alignKeys, language]);
+    // Values and language are here so that a change from outside is sorted again.
+  }, [alignKeys, language, valueA, valueB, showAligned, showOriginal, showNotice]);
 
   const handleLanguageChange = (next: StructuredTextLanguage) => {
     if (next === language) return;
     const merge = mergeRef.current;
     if (merge) {
       // An empty side takes the new language's empty form; a side with content is never changed.
-      const sides = [
-        [merge.a, emitA],
-        [merge.b, emitB],
-      ] as const;
-      for (const [view, emit] of sides) {
-        const empty = emptyTextForLanguageSwitch(view.state.doc.toString(), next);
-        if (empty === null) {
-          // The language effect below re-reads both sides from their saved values, so save the last keystrokes first.
-          emit.flushPending();
-          continue;
-        }
-        replaceStructuredTextDoc(view, empty, { recordHistory: false });
+      for (const [view, emit, before] of [
+        [merge.a, emitA, beforeAlignRef.current?.a],
+        [merge.b, emitB, beforeAlignRef.current?.b],
+      ] as const) {
+        const text = before ? before.text : view.state.doc.toString();
+        const empty = emptyTextForLanguageSwitch(text, next);
+        if (empty === null) continue;
+        // While keys are aligned the pane follows the saved value by itself.
+        if (!before) replaceStructuredTextDoc(view, empty, { recordHistory: false });
         emit.flush(empty);
       }
     }
@@ -350,8 +354,10 @@ export function StructuredTextDiffPane({
   const runFormatBoth = () => {
     const merge = mergeRef.current;
     if (!merge) return;
-    const currentA = merge.a.state.doc.toString();
-    const currentB = merge.b.state.doc.toString();
+    // While keys are aligned the panes show a sorted copy: format the real text instead.
+    const before = beforeAlignRef.current;
+    const currentA = before ? before.a.text : merge.a.state.doc.toString();
+    const currentB = before ? before.b.text : merge.b.state.doc.toString();
     const resultA = formatStructuredText(currentA, language);
     const resultB = formatStructuredText(currentB, language);
     // Atomic: if either side fails, leave both buffers unchanged.
@@ -363,32 +369,28 @@ export function StructuredTextDiffPane({
       showNotice(`Right: ${resultB.error}`, 5000);
       return;
     }
+    const lossSide = resultA.losses ? 'Left' : 'Right';
+    const losses = resultA.losses ?? resultB.losses;
+    if (losses) {
+      showNotice(`Format skipped. ${lossSide}: ${describeStructuredTextLosses(losses)}`, 6000);
+      return;
+    }
     if (resultA.notice || resultB.notice) {
       showNotice(resultA.notice ?? resultB.notice ?? 'Formatted both sides', 4000);
     } else {
       clearNotice();
     }
-    // Align-keys is visual-only: format the visible buffers, then merge edits
-    // back onto the raw (unsorted) documents before persisting.
-    const persistA = alignKeysRef.current
-      ? (() => {
-          const merged = applyStructuredEditToRawText(valueARef.current, resultA.text, language);
-          return merged.ok ? merged.text : resultA.text;
-        })()
-      : resultA.text;
-    const persistB = alignKeysRef.current
-      ? (() => {
-          const merged = applyStructuredEditToRawText(valueBRef.current, resultB.text, language);
-          return merged.ok ? merged.text : resultB.text;
-        })()
-      : resultB.text;
-    commitLocalStructuredTextEdit(merge.a, resultA.text, emitA.lastEmitted, holdPropSyncARef);
-    commitLocalStructuredTextEdit(merge.b, resultB.text, emitB.lastEmitted, holdPropSyncBRef);
-    emitA.flush(persistA);
-    emitB.flush(persistB);
-    // Keep raw prop refs in sync so subsequent align-aware edits merge correctly.
-    valueARef.current = persistA;
-    valueBRef.current = persistB;
+    const sides = [
+      [merge.a, emitA, holdPropSyncARef, resultA.text],
+      [merge.b, emitB, holdPropSyncBRef, resultB.text],
+    ] as const;
+    for (const [view, emit, hold, text] of sides) {
+      if (!before) {
+        replaceStructuredTextDoc(view, text);
+        if (text !== emit.lastEmitted.current) hold.current = true;
+      }
+      emit.flush(text);
+    }
     refreshMeta();
   };
 
@@ -473,15 +475,10 @@ export function StructuredTextDiffPane({
           aria-pressed={alignKeys}
           title={
             alignKeys
-              ? 'Visual only — sorts keys for line diff. Turn off for normal editing (recommended).'
-              : 'Sort keys visually for easier line diff (editing while on may feel different from Edit mode)'
+              ? 'Showing sorted keys, read-only. Click to go back to your text.'
+              : 'Show both sides with sorted keys for an easier line diff. Your text does not change.'
           }
           onClick={toggleAlignKeys}
-          onDoubleClick={(e) => {
-            e.preventDefault();
-            if (!alignKeys) return;
-            runAlignKeys();
-          }}
         >
           Align keys
         </button>
@@ -530,6 +527,11 @@ export function StructuredTextDiffPane({
       {notice ? (
         <div className="structured-text-editor__notice" role="status">
           {notice}
+        </div>
+      ) : null}
+      {alignKeys ? (
+        <div className="structured-text-editor__notice" role="status">
+          Sorted view, read-only. Turn Align keys off to edit.
         </div>
       ) : null}
       <div

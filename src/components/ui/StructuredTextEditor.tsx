@@ -38,12 +38,15 @@ import {
   type StructuredTextValidation,
   type StructuredTextFormatResult,
 } from '../../lib/structuredText';
+import { describeStructuredTextLosses } from '../../lib/structuredTextLossless';
 import { copyText } from '../../lib/clipboard';
 import { CopyContentButton } from './CopyContentButton';
 import { useDebouncedEmit } from '../../hooks/useDebouncedEmit';
 import { useEphemeralNotice } from '../../hooks/useEphemeralNotice';
 
 const DEFAULT_DEBOUNCE_MS = 150;
+
+export type ConfirmStructuredTextLoss = (action: string, description: string) => Promise<boolean>;
 
 export type StructuredTextEditorProps = {
   value: string;
@@ -52,6 +55,11 @@ export type StructuredTextEditorProps = {
   onLanguageChange?: (language: StructuredTextLanguage) => void;
   /** Atomically persist converted content + target language (avoids prop sync races). */
   onConvert?: (text: string, language: StructuredTextLanguage) => void;
+  /**
+   * Asked before a Format or Convert that cannot carry everything over. Without it such a
+   * rewrite is refused, so nothing is ever dropped silently.
+   */
+  confirmLoss?: ConfirmStructuredTextLoss;
   readOnly?: boolean;
   minHeight?: number;
   onChangeDebounceMs?: number;
@@ -69,6 +77,7 @@ export function StructuredTextEditor({
   language,
   onLanguageChange,
   onConvert,
+  confirmLoss,
   readOnly = false,
   minHeight = 360,
   onChangeDebounceMs = DEFAULT_DEBOUNCE_MS,
@@ -181,8 +190,28 @@ export function StructuredTextEditor({
     });
   }, [readOnly]);
 
+  /** Resolves true when `result` may replace the text that is still in the editor. */
+  const mayReplace = useCallback(
+    async (result: StructuredTextFormatResult & { ok: true }, action: string, source: string) => {
+      if (!result.losses) return true;
+      const description = describeStructuredTextLosses(result.losses);
+      if (!confirmLoss) {
+        showNotice(`${action} skipped: ${description}`, 6000);
+        return false;
+      }
+      const view = viewRef.current;
+      const accepted = await confirmLoss(action, description);
+      // The tab may have been closed, switched or edited while the question was open.
+      if (!accepted || viewRef.current !== view) return false;
+      if (view?.state.doc.toString() === source) return true;
+      showNotice(`${action} skipped: the text changed in the meantime.`, 6000);
+      return false;
+    },
+    [confirmLoss, showNotice],
+  );
+
   const applyTransform = useCallback(
-    (transform: (text: string, language: StructuredTextLanguage) => StructuredTextFormatResult) => {
+    async (transform: (text: string, language: StructuredTextLanguage) => StructuredTextFormatResult) => {
       const view = viewRef.current;
       if (!view || readOnly) return;
       const current = view.state.doc.toString();
@@ -192,16 +221,19 @@ export function StructuredTextEditor({
         showNotice(result.error, 4000);
         return;
       }
+      if (result.losses && !(await mayReplace(result, 'Format', current))) return;
       if (result.notice) {
         showNotice(result.notice, 4000);
       } else {
         clearNotice();
       }
-      commitLocalStructuredTextEdit(view, result.text, lastEmitted, holdPropSyncRef);
+      replaceStructuredTextDoc(view, result.text);
       pushValidation(result.text, languageRef.current);
+      // Only a text the parent does not have yet comes back as a prop that ends the hold.
+      if (result.text !== lastEmitted.current) holdPropSyncRef.current = true;
       flushEmit(result.text);
     },
-    [clearNotice, flushEmit, pushValidation, readOnly, showNotice],
+    [clearNotice, flushEmit, lastEmitted, mayReplace, pushValidation, readOnly, showNotice],
   );
 
   /**
@@ -241,7 +273,7 @@ export function StructuredTextEditor({
     [onLanguageChange, switchEmptyDocument],
   );
 
-  const applyConvert = useCallback(() => {
+  const applyConvert = useCallback(async () => {
     if (readOnly) return;
     const view = viewRef.current;
     const compartments = compartmentsRef.current;
@@ -263,6 +295,9 @@ export function StructuredTextEditor({
       showNotice(`${result.error} ${hint}`, 6000);
       return;
     }
+
+    const action = `Convert to ${target.toUpperCase()}`;
+    if (result.losses && !(await mayReplace(result, action, current))) return;
 
     const reconfigureLanguage = () => {
       if (!view || !compartments) return;
@@ -311,6 +346,7 @@ export function StructuredTextEditor({
   }, [
     clearNotice,
     flushEmit,
+    mayReplace,
     onConvert,
     onLanguageChange,
     pushValidation,
@@ -352,7 +388,7 @@ export function StructuredTextEditor({
               ? 'Parse document as JSON and convert to YAML'
               : 'Parse document as YAML and convert to JSON'
           }
-          onClick={() => applyConvert()}
+          onClick={() => void applyConvert()}
         >
           {language === 'json' ? (
             <>
@@ -382,7 +418,7 @@ export function StructuredTextEditor({
                 : 'Format YAML — cleans high-confidence pastes; never invents missing syntax'
             }
             icon={<IcBraces size={15} />}
-            onClick={() => applyTransform(formatStructuredText)}
+            onClick={() => void applyTransform(formatStructuredText)}
             disabled={readOnly}
           />
           {language === 'json' ? (
@@ -391,14 +427,14 @@ export function StructuredTextEditor({
                 label="Compact"
                 tooltip="Compact to one line (minify)"
                 icon={<IcRowsCompact size={15} />}
-                onClick={() => applyTransform(compactStructuredText)}
+                onClick={() => void applyTransform(compactStructuredText)}
                 disabled={readOnly}
               />
               <StructuredTextToolbarButton
                 label="Stringify"
                 tooltip='Escape as JSON string (e.g. "{\"a\":1}")'
                 icon={<IcQuotes size={15} />}
-                onClick={() => applyTransform(stringifyStructuredTextDocument)}
+                onClick={() => void applyTransform(stringifyStructuredTextDocument)}
                 disabled={readOnly}
               />
             </>

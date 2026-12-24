@@ -177,6 +177,15 @@ export function UtilitiesStructuredPage() {
     });
   };
 
+  const confirmLoss = (action: string, description: string) =>
+    confirm({
+      title: `${action}?`,
+      description: `${description} Your current text stays as it is if you cancel.`,
+      confirmLabel: `${action} anyway`,
+      cancelLabel: 'Cancel',
+      danger: true,
+    });
+
   const setMode = (next: 'edit' | 'diff') => {
     if (next === mode) return;
     patchStructuredTab(activeId, { mode: next });
@@ -333,6 +342,7 @@ export function UtilitiesStructuredPage() {
               onChange={onChange}
               onLanguageChange={onEditLanguageChange}
               onConvert={onConvert}
+              confirmLoss={confirmLoss}
               minHeight={0}
             />
           ) : (

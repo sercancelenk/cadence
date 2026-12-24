@@ -3,7 +3,8 @@
  * Used by StructuredTextEditor and unit tests — no CodeMirror dependency.
  *
  * Format / Compact / Convert only rewrite the document when parse succeeds
- * end-to-end. Invalid input returns an error and callers leave the buffer
+ * end-to-end. Format, Compact and Stringify change layout only; a Convert that
+ * cannot carry something over reports it in `losses` so the caller can ask first. Invalid input returns an error and callers leave the buffer
  * untouched — no speculative “healing” of broken syntax.
  */
 
@@ -19,6 +20,13 @@ import {
   tryNormalizeDoubledQuoteJson as tryNormalizeDoubledQuoteJsonCandidate,
   type StructuredPasteFixKind,
 } from './structuredTextPaste';
+import {
+  jsonTextLosses,
+  layoutJsonText,
+  layoutYamlText,
+  yamlTextLosses,
+  type StructuredTextLoss,
+} from './structuredTextLossless';
 import { prepareStructuredTextInput } from './structuredTextPrepare';
 
 export { prepareStructuredTextInput } from './structuredTextPrepare';
@@ -79,7 +87,14 @@ export type StructuredTextValidation = {
 };
 
 export type StructuredTextFormatResult =
-  | { ok: true; text: string; /** Set when a high-confidence paste fix ran. */ notice?: string }
+  | {
+      ok: true;
+      text: string;
+      /** Set when a high-confidence paste fix ran. */
+      notice?: string;
+      /** What the new text no longer holds; absent when nothing is lost. */
+      losses?: StructuredTextLoss[];
+    }
   | { ok: false; error: string };
 
 /** Cap nested unwrap loops (DB dumps sometimes double/triple-encode). */
@@ -111,20 +126,26 @@ function tryParseJsonObjectOrArray(text: string): unknown | undefined {
  */
 function unwrapStringifiedStructuredDocument(
   value: unknown,
-): { value: unknown; unwrapped: boolean } {
+): { value: unknown; innerText: string | null } {
   let current = value;
-  let unwrapped = false;
+  let innerText: string | null = null;
   for (let depth = 0; depth < MAX_STRUCTURED_UNWRAP_DEPTH && typeof current === 'string'; depth++) {
     const asJson = tryParseJsonObjectOrArray(current);
     if (asJson === undefined) break;
+    innerText = current.trim();
     current = asJson;
-    unwrapped = true;
   }
-  return { value: current, unwrapped };
+  return { value: current, innerText };
 }
 
 type ParsedStructuredDocument =
-  | { ok: true; value: unknown; fixKind?: StructuredPasteFixKind | 'stringified' }
+  | {
+      ok: true;
+      value: unknown;
+      /** The text `value` was read from, after paste wrappers are removed. */
+      source: string;
+      fixKind?: StructuredPasteFixKind | 'stringified';
+    }
   | { ok: false; error: string };
 
 /**
@@ -142,13 +163,15 @@ export function parseStructuredDocumentValue(
 
 function finishParsedValue(
   raw: unknown,
+  text: string,
   fixKind?: StructuredPasteFixKind | 'stringified',
 ): ParsedStructuredDocument {
   const unwrapped = unwrapStringifiedStructuredDocument(raw);
   return {
     ok: true,
     value: unwrapped.value,
-    fixKind: unwrapped.unwrapped ? 'stringified' : fixKind,
+    source: unwrapped.innerText ?? text,
+    fixKind: unwrapped.innerText !== null ? 'stringified' : fixKind,
   };
 }
 
@@ -157,7 +180,7 @@ function tryParseJsonText(
   fixKind?: StructuredPasteFixKind,
 ): ParsedStructuredDocument | null {
   try {
-    return finishParsedValue(JSON.parse(candidate) as unknown, fixKind);
+    return finishParsedValue(JSON.parse(candidate) as unknown, candidate, fixKind);
   } catch {
     return null;
   }
@@ -168,7 +191,7 @@ function tryParseYamlText(
   fixKind?: StructuredPasteFixKind,
 ): ParsedStructuredDocument | null {
   try {
-    return finishParsedValue(parseYaml(candidate, { strict: true }), fixKind);
+    return finishParsedValue(parseYaml(candidate, { strict: true }), candidate, fixKind);
   } catch {
     return null;
   }
@@ -179,7 +202,7 @@ function parseStructuredDocumentValueDetailed(
   language: StructuredTextLanguage,
 ): ParsedStructuredDocument {
   const prepared = prepareStructuredTextInput(text);
-  if (!prepared) return { ok: true, value: {} };
+  if (!prepared) return { ok: true, value: {}, source: '{}' };
 
   if (language === 'json') {
     const direct = tryParseJsonText(prepared);
@@ -204,6 +227,10 @@ function parseStructuredDocumentValueDetailed(
   }
 
   return { ok: false, error: 'Invalid YAML' };
+}
+
+function withLosses(losses: StructuredTextLoss[]): { losses?: StructuredTextLoss[] } {
+  return losses.length > 0 ? { losses } : {};
 }
 
 function formatNotice(fixKind?: StructuredPasteFixKind | 'stringified'): string | undefined {
@@ -271,68 +298,6 @@ export function alignStructuredTextSidesForDiff(
     changedA: canonA.text !== textA,
     changedB: canonB.text !== textB,
   };
-}
-
-/** Merge an aligned editor document back into raw text, preserving original key order. */
-export function mergeStructuredEditPreservingKeyOrder(raw: unknown, edited: unknown): unknown {
-  if (Array.isArray(raw) && Array.isArray(edited)) {
-    if (raw.length !== edited.length) return edited;
-    return raw.map((item, index) => mergeStructuredEditPreservingKeyOrder(item, edited[index]));
-  }
-
-  if (
-    raw !== null &&
-    typeof raw === 'object' &&
-    !Array.isArray(raw) &&
-    edited !== null &&
-    typeof edited === 'object' &&
-    !Array.isArray(edited)
-  ) {
-    const rawRecord = raw as Record<string, unknown>;
-    const editedRecord = edited as Record<string, unknown>;
-    const merged: Record<string, unknown> = {};
-
-    for (const key of Object.keys(rawRecord)) {
-      if (Object.prototype.hasOwnProperty.call(editedRecord, key)) {
-        merged[key] = mergeStructuredEditPreservingKeyOrder(rawRecord[key], editedRecord[key]);
-      }
-    }
-
-    for (const key of Object.keys(editedRecord)) {
-      if (!Object.prototype.hasOwnProperty.call(merged, key)) {
-        merged[key] = editedRecord[key];
-      }
-    }
-
-    return merged;
-  }
-
-  return edited;
-}
-
-/** When align-keys is on, persist value edits onto the raw document without reordering keys. */
-export function applyStructuredEditToRawText(
-  rawText: string,
-  editedText: string,
-  language: StructuredTextLanguage,
-): StructuredTextFormatResult {
-  const rawParsed = parseStructuredDocumentValue(rawText, language);
-  if (!rawParsed.ok) return { ok: true, text: editedText };
-  const editedParsed = parseStructuredDocumentValue(editedText, language);
-  if (!editedParsed.ok) return { ok: true, text: editedText };
-
-  const merged = mergeStructuredEditPreservingKeyOrder(rawParsed.value, editedParsed.value);
-
-  if (language === 'json') {
-    return { ok: true, text: `${JSON.stringify(merged, null, 2)}\n` };
-  }
-
-  try {
-    const yamlText = stringifyYaml(merged, { indent: 2, sortMapEntries: false });
-    return { ok: true, text: yamlText.endsWith('\n') ? yamlText : `${yamlText}\n` };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Invalid YAML' };
-  }
 }
 
 export function validateStructuredText(
@@ -423,17 +388,23 @@ export function formatStructuredText(
   if (language === 'json') {
     return {
       ok: true,
-      text: `${JSON.stringify(parsed.value, null, 2)}\n`,
+      text: `${layoutJsonText(parsed.source, 'pretty')}\n`,
       notice: formatNotice(parsed.fixKind),
     };
   }
 
   try {
+    if (tryParseJsonObjectOrArray(parsed.source) === undefined) {
+      const laidOut = layoutYamlText(parsed.source);
+      return laidOut.ok ? { ...laidOut, notice: formatNotice(parsed.fixKind) } : laidOut;
+    }
+    // JSON pasted into a YAML document: Format rewrites it as block YAML.
     const yamlText = stringifyYaml(parsed.value, { indent: 2 });
     return {
       ok: true,
       text: yamlText.endsWith('\n') ? yamlText : `${yamlText}\n`,
       notice: formatNotice(parsed.fixKind),
+      ...withLosses(jsonTextLosses(parsed.source)),
     };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Invalid YAML' };
@@ -458,7 +429,7 @@ export function compactStructuredText(
   if (!parsed.ok) return parsed;
   return {
     ok: true,
-    text: `${JSON.stringify(parsed.value)}\n`,
+    text: `${layoutJsonText(parsed.source, 'compact')}\n`,
     notice: parsed.fixKind ? `${noticeForPasteFix(parsed.fixKind)} (compacted)` : undefined,
   };
 }
@@ -482,7 +453,7 @@ export function stringifyStructuredTextDocument(
 
   const parsed = parseStructuredDocumentValueDetailed(text, 'json');
   if (!parsed.ok) return parsed;
-  const compact = JSON.stringify(parsed.value);
+  const compact = layoutJsonText(parsed.source, 'compact');
   return { ok: true, text: `${JSON.stringify(compact)}\n` };
 }
 
@@ -497,7 +468,11 @@ export function convertJsonToYaml(text: string): StructuredTextFormatResult {
   if (!parsed.ok) return parsed;
   try {
     const yamlText = stringifyYaml(parsed.value, { indent: 2 });
-    return { ok: true, text: yamlText.endsWith('\n') ? yamlText : `${yamlText}\n` };
+    return {
+      ok: true,
+      text: yamlText.endsWith('\n') ? yamlText : `${yamlText}\n`,
+      ...withLosses(jsonTextLosses(parsed.source)),
+    };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON' };
   }
@@ -512,7 +487,14 @@ export function convertYamlToJson(text: string): StructuredTextFormatResult {
 
   const parsed = parseStructuredDocumentValueDetailed(text, 'yaml');
   if (!parsed.ok) return parsed;
-  return { ok: true, text: `${JSON.stringify(parsed.value, null, 2)}\n` };
+  if (tryParseJsonObjectOrArray(parsed.source) !== undefined) {
+    return { ok: true, text: `${layoutJsonText(parsed.source, 'pretty')}\n` };
+  }
+  return {
+    ok: true,
+    text: `${JSON.stringify(parsed.value, null, 2)}\n`,
+    ...withLosses(yamlTextLosses(parsed.source)),
+  };
 }
 
 /** Convert structured text to the target language (parses source format from the action). */

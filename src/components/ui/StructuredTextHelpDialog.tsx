@@ -43,14 +43,16 @@ export function StructuredTextHelpDialog({ onClose }: StructuredTextHelpDialogPr
           </li>
           <li>
             Toggle <strong>JSON</strong> / <strong>YAML</strong> or use <strong>Convert</strong>{' '}
-            to transform the whole document.
+            to transform the whole document. The toggle never changes text you wrote; Convert asks first
+            when something cannot be carried over (YAML comments, repeated keys, very long numbers).
           </li>
           <li>
             Toolbar: <strong>Format</strong>, <strong>Compact</strong>, <strong>Stringify</strong>{' '}
             (JSON), fold/unfold blocks, copy, and in-document search.
           </li>
           <li>
-            <strong>Format</strong> pretty-prints and applies high-confidence paste cleanup
+            <strong>Format</strong> changes layout only, so comments, numbers and repeated keys stay as
+            written. It also applies high-confidence paste cleanup
             (stringified JSON, single-quoted / Kibana doubled quotes, assignment wrappers,
             markdown fences). If the document is structurally broken (missing commas, unclosed
             strings, mismatched brackets), Format leaves it unchanged and the gutter lists each
@@ -100,9 +102,11 @@ export function StructuredTextHelpDialog({ onClose }: StructuredTextHelpDialogPr
           matching fields line up.
         </p>
         <ul>
-          <li>Does not reorder what is saved unless you edit while it is on.</li>
+          <li>
+            Only changes what you see: both sides are read-only while it is on, and your own text comes
+            back when you turn it off.
+          </li>
           <li>Reduces false highlights when key order differs but values match.</li>
-          <li>Double-click the button to re-run alignment after large paste operations.</li>
         </ul>
       </section>
 

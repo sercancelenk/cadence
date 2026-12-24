@@ -19,16 +19,19 @@ import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/sea
 import { parse as parseYaml } from 'yaml';
 import type { StructuredTextLanguage } from './structuredText';
 import { collectStructuredTextJsonDiagnostics } from './structuredTextDiagnostics';
+import { visualOnlyEdit } from './structuredTextEditorSync';
 
 export type StructuredTextCompartments = {
   language: Compartment;
   readOnly: Compartment;
+  history: Compartment;
 };
 
 export function createStructuredTextCompartments(): StructuredTextCompartments {
   return {
     language: new Compartment(),
     readOnly: new Compartment(),
+    history: new Compartment(),
   };
 }
 
@@ -301,7 +304,7 @@ export function buildStructuredTextExtensions(
     highlightActiveLine(),
     drawSelection(),
     lintGutter(),
-    history(),
+    compartments.history.of(history()),
     structuredTextKeymap,
     ...structuredTextEditingExtensions,
     compartments.language.of(structuredTextLanguageExtensions(language)),
@@ -311,7 +314,8 @@ export function buildStructuredTextExtensions(
     ...(onDocChange
       ? [
           EditorView.updateListener.of((update) => {
-            if (!update.docChanged) return;
+            // Display-only changes (aligned keys) are not the user's text and must not be saved.
+            if (!update.transactions.some((tr) => tr.docChanged && !tr.annotation(visualOnlyEdit))) return;
             onDocChange(update.state.doc.toString());
           }),
         ]
