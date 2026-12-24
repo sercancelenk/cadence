@@ -15,6 +15,11 @@ export function useDebouncedEmit(debounceMs: number, onEmit?: (value: string) =>
   const pendingValue = useRef<string | null>(null);
 
   const flush = useCallback((value: string) => {
+    // This value replaces whatever was scheduled; a timer left running would emit the older text after it.
+    if (pending.current) {
+      clearTimeout(pending.current);
+      pending.current = null;
+    }
     pendingValue.current = null;
     if (value === lastEmitted.current) return;
     lastEmitted.current = value;

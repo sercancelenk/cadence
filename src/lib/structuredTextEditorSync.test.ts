@@ -3,7 +3,6 @@ import { EditorView } from '@codemirror/view';
 import { describe, expect, it } from 'vitest';
 import {
   commitLocalStructuredTextEdit,
-  applyVisualStructuredTextDoc,
   replaceStructuredTextDoc,
   syncStructuredTextDocFromProp,
 } from './structuredTextEditorSync';
@@ -80,27 +79,6 @@ describe('commitLocalStructuredTextEdit', () => {
       false,
     );
     expect(holdPropSync.current).toBe(false);
-  });
-});
-
-describe('applyVisualStructuredTextDoc', () => {
-  it('replaces the document for display without updating lastEmitted', () => {
-    const raw = '{\n  "z": 1,\n  "a": 2\n}\n';
-    const aligned = '{\n  "a": 2,\n  "z": 1\n}\n';
-    const view = mountView(raw);
-    const lastEmitted = { current: raw as string | null };
-    const holdPropSync = { current: false };
-
-    applyVisualStructuredTextDoc(view, aligned, holdPropSync);
-
-    expect(view.state.doc.toString()).toBe(aligned);
-    expect(lastEmitted.current).toBe(raw);
-    expect(holdPropSync.current).toBe(true);
-
-    expect(syncStructuredTextDocFromProp(view, raw, lastEmitted, holdPropSync)).toBe(false);
-    expect(holdPropSync.current).toBe(true);
-    expect(view.state.doc.toString()).toBe(aligned);
-    expect(lastEmitted.current).toBe(raw);
   });
 });
 
