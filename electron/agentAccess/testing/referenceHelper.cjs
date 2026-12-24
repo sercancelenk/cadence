@@ -2,7 +2,7 @@
 
 /**
  * The native helper's half of the protocol in JavaScript, for tests. Run as a program it stands in for the
- * helper: `node referenceHelper.cjs mcp <client file>`.
+ * helper: `node referenceHelper.cjs mcp <client file>`, or `cli <client file> <words>`.
  */
 
 const crypto = require('crypto');
@@ -78,10 +78,29 @@ function connectHelper(client, onPlain = () => {}) {
 module.exports = { connectHelper };
 
 if (require.main === module) {
-  const file = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+  const [mode, clientFile, ...words] = process.argv.slice(2);
+  const file = JSON.parse(fs.readFileSync(clientFile, 'utf8'));
   const client = { clientId: file.client, secret: Buffer.from(file.secret, 'base64'), socketPath: file.socket };
-  connectHelper(client, (plain) => process.stdout.write(plain)).then(
+  let answer = '';
+  const onPlain = (plain) => {
+    if (mode === 'mcp') {
+      process.stdout.write(plain);
+      return;
+    }
+    answer += plain;
+    if (!answer.endsWith('\n')) return;
+    const result = JSON.parse(answer);
+    process.stderr.write(result.err);
+    process.stdout.write(result.out);
+    process.exitCode = result.exit;
+  };
+  connectHelper(client, onPlain).then(
     (link) => {
+      if (mode === 'cli') {
+        const session = process.env.CADENCE_SESSION;
+        link.send(`${JSON.stringify({ v: 1, args: words, session, terminal: process.env.TEST_TERMINAL === '1' })}\n`);
+        return;
+      }
       process.stdin.on('data', (chunk) => link.send(chunk));
       process.stdin.on('end', () => link.socket.end());
       link.socket.on('close', () => process.exit(0));

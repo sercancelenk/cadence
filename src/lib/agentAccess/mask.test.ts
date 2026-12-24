@@ -42,6 +42,23 @@ const SECRETS: Record<string, [text: string, secret: string]> = {
   'random value': [`x ${j('Zk3Tq9Lw2Xv8', 'Rb5Nc7Hd1Pf4')} y`, 'Zk3Tq9Lw2Xv8'],
   'hidden character inside': [`${j('ghp_', 'a1B2c3\u200bD4e5F6g7H8i9J0k1L2')}`, 'D4e5F6g7H8i9J0k1L2'],
   'non-breaking space': ['şifre:\u00a0kedi', 'kedi'],
+  'dash after the label': ['Password - hunter', 'hunter'],
+  'long dash': ['Şifre — kahvealtı', 'kahvealtı'],
+  arrow: ['Wifi şifresi (ofis) → kahve 42 altı', 'kahve 42 altı'],
+  'ascii arrow': ['PIN -> 4821', '4821'],
+  'secret with spaces': ['Secret: my dog name is rex', 'rex'],
+  'key with spaces': ['api key: abc def ghi', 'def ghi'],
+  cvv: ['cvv 123', '123'],
+  'seed phrase': ['Seed phrase: apple river stone cloud', 'river stone'],
+  mnemonic: ['mnemonic\napple river stone cloud', 'river stone'],
+  'kurtarma ifadesi': ['Kurtarma ifadesi: elma nehir taş', 'nehir'],
+  'phrase on the next line': ['Recovery phrase\napple river stone cloud', 'river stone'],
+  'numbered words': ['## Seed phrase\n1. apple\n2. river\n3. stone', 'stone'],
+  'every recovery code': ['Recovery codes:\naaaa-bbbb\ncccc-dddd\n\n- eeee-ffff', 'cccc-dddd'],
+  'codes after an empty line': ['Kurtarma kodları\n\n- aaaa1\n\n- cccc2', 'cccc2'],
+  'list of passwords': ['Şifreler:\n- gmail: kedi\n- banka: köpek', 'köpek'],
+  'passwords under a heading': ['## Müşteri şifreleri\ngmail kedi\nbanka köpek', 'köpek'],
+  'values in a plain list': ['Şifreler\nkedi42\nev 1234', 'ev 1234'],
 };
 
 describe('maskText', () => {
@@ -68,6 +85,15 @@ describe('maskText', () => {
     'Kafka compaction: segment.ms=600000, retention 7 gün',
     'Tel 0532 000 00 00, sipariş 1234567890123',
     '12345678901',
+    'Şifreleme: AES-256 kullanılıyor',
+    'Şifreli dosya: rapor.zip',
+    'Design tokens: colors, spacing',
+    'Secretary: Ayşe',
+    'Password reset flow - ask the team about it',
+    '- rotate passwords\n- call the bank\n- buy milk',
+    'Rotate passwords\ncall the bank today',
+    '## Şifreler\nBunların hepsi kasada duruyor, burada yazmıyor.',
+    'Pinned: weekly plan',
     '',
   ])('leaves ordinary text alone: %s', (text) => {
     expect(maskText(text)).toEqual({ text, hidden: 0 });
@@ -80,9 +106,24 @@ describe('maskText', () => {
   it('withholds text too long to check, and stays quick on hostile text', () => {
     expect(maskText('a'.repeat(MASK_MAX_CHARS + 1)).text).toBe('[too long to show]');
     const started = performance.now();
-    for (const piece of ['password ', 'token', '| ', 'a:', '-----BEGIN PRIVATE KEY-----', 'A1b', '1 ', 'TR12 ', '://a:', '?key=']) {
+    for (const piece of ['password ', 'token', '| ', 'a:', '-----BEGIN PRIVATE KEY-----', 'A1b', '1 ', 'TR12 ', '://a:', '?key=', 'şifreler\n', '- passwords:\n', 'password (', '| Şifre |\n|---|\n', '-----BEGIN PRIVATE KEY-----\n', 'mnemonic - ']) {
       maskText(piece.repeat(Math.floor(60_000 / piece.length)));
     }
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  it('hides a whole column, not the rule under its heading or the next table', () => {
+    const table = '| Site | Şifre |\n| --- | --- |\n| a | kedi |\n| Ad | Not |\n| --- | --- |\n| Ali | geldi |';
+    expect(maskText(table).text).toBe(
+      '| Site | Şifre |\n| --- | --- |\n| a | ⟦hidden:password⟧ |\n| Ad | ⟦hidden:password⟧ |\n| --- | --- |\n| Ali | geldi |',
+    );
+    expect(maskText('| Şifre |\n| --- |\n| kedi |').text).toBe('| Şifre |\n| --- |\n| ⟦hidden:password⟧ |');
+  });
+
+  it('survives the largest odd table and key lines', () => {
+    const started = performance.now();
+    maskText('| Şifre |\n|---|\n'.repeat(60_000));
+    maskText('-----BEGIN PRIVATE KEY-----\n'.repeat(35_000));
     expect(performance.now() - started).toBeLessThan(5_000);
   });
 });

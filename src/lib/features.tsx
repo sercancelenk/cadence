@@ -70,6 +70,11 @@ export type Features = {
   updateCheck: boolean;
   /** Break-time puzzle games. Managed installs get it only when the policy sets it true. */
   games: boolean;
+  /**
+   * AI agents on this computer reading the lists the user opened (desktop). Needs `ai` too: what an agent reads goes
+   * to its model provider. Managed installs get it only when the policy sets it true.
+   */
+  agentAccess: boolean;
 };
 
 export type PresetName = 'personal' | 'work-standard' | 'work-strict';
@@ -89,6 +94,7 @@ export const PRESETS: Record<PresetName, Features> = {
     dataExport: true,
     updateCheck: true,
     games: true,
+    agentAccess: true,
   },
   'work-standard': {
     // Şirket içi yaygın senaryo: cihazlar arası veri sızıntısı olmasın
@@ -101,6 +107,7 @@ export const PRESETS: Record<PresetName, Features> = {
     dataExport: true,
     updateCheck: true,
     games: true,
+    agentAccess: true,
   },
   'work-strict': {
     // Sıkı şirket politikası: hiçbir dış servise data gitmesin.
@@ -114,6 +121,7 @@ export const PRESETS: Record<PresetName, Features> = {
     dataExport: false,
     updateCheck: true,
     games: false,
+    agentAccess: false,
   },
 };
 
@@ -192,6 +200,7 @@ export type PolicyPayload = {
     dataExport?: boolean;
     updateCheck?: boolean;
     games?: boolean;
+    agentAccess?: boolean;
   };
 };
 
@@ -231,6 +240,7 @@ export function parsePolicy(raw: unknown): PolicyPayload | null {
     if (typeof f.dataExport === 'boolean') out.dataExport = f.dataExport;
     if (typeof f.updateCheck === 'boolean') out.updateCheck = f.updateCheck;
     if (typeof f.games === 'boolean') out.games = f.games;
+    if (typeof f.agentAccess === 'boolean') out.agentAccess = f.agentAccess;
     if (Object.keys(out).length > 0) features = out;
   }
 
@@ -290,6 +300,7 @@ export function resolveFeatures(
       updateCheck: policy?.features?.updateCheck ?? base.updateCheck,
       // Managed: off unless the policy says true (a missing key must not switch it on after an upgrade).
       games: policy?.features?.games ?? false,
+      agentAccess: (policy?.features?.agentAccess ?? false) && (policy?.features?.ai ?? base.ai),
     });
     return {
       features: merged,
@@ -314,6 +325,7 @@ export function resolveFeatures(
       dataExport: policy.features?.dataExport ?? base.dataExport,
       updateCheck: policy.features?.updateCheck ?? base.updateCheck,
       games: policy.features?.games ?? false,
+      agentAccess: (policy.features?.agentAccess ?? false) && (policy.features?.ai ?? base.ai),
     });
     return {
       features: merged,

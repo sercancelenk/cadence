@@ -36,7 +36,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useAccount } from '../AccountContext';
 import { useAppData } from '../AppDataContext';
 import type { AppData } from '../model';
-import { shapeOfData, withoutLockedBodySignatures } from '../model';
+import { shapeOfData, withoutDeviceFields, withoutLockedBodySignatures } from '../model';
 import { collectReferencedAttachmentIds } from './richTextAttachmentIndex';
 import { parseRemoteSnapshot, snapshotParseErrorMessage } from './syncSnapshotGuard';
 import { prepareForRemoteApply } from './syncApplyGuard';
@@ -80,9 +80,9 @@ async function withSyncLock(fn: () => Promise<void>): Promise<void> {
  * empty-string, which the dirty check treats as "can't decide → just
  * pull conditionally next time". Never crash the auto-sync hook.
  */
-async function safeFingerprint(data: unknown): Promise<string> {
+async function safeFingerprint(data: AppData): Promise<string> {
   try {
-    return await computeLocalEtag(data);
+    return await computeLocalEtag(withoutDeviceFields(data));
   } catch {
     return '';
   }
@@ -297,7 +297,9 @@ export async function runSyncCycle(args: {
       return 'empty-remote-skipped';
     }
     assertWritable();
-    if (!applyRemote(unionNotifiedReminderIds(remote, getLocal()))) return 'apply-skipped';
+    const next = unionNotifiedReminderIds(withoutDeviceFields(remote), getLocal());
+    const { agentAccessStamp } = getLocal();
+    if (!applyRemote(agentAccessStamp === undefined ? next : { ...next, agentAccessStamp })) return 'apply-skipped';
     // The callers record the remote copy as this device's baseline next. Confirm it is on disk first
     // (the apply only queues its write): otherwise a failed write or a quit would leave the old local
     // copy on disk under a record that says it matches the remote, and the next session would push it
@@ -353,7 +355,7 @@ export async function runSyncCycle(args: {
       await flushLocal();
       const freshLocal = getLocal();
       assertWritable();
-      const pushOutcome = await backend.push(withoutLockedBodySignatures(freshLocal));
+      const pushOutcome = await backend.push(withoutDeviceFields(withoutLockedBodySignatures(freshLocal)));
       if (pushOutcome.kind === 'ok') {
         const fp = await safeFingerprint(freshLocal);
         backend.setRecord({
@@ -381,7 +383,7 @@ export async function runSyncCycle(args: {
 
   if (currentFingerprint && currentFingerprint !== record.localFingerprint) {
     assertWritable();
-    const pushOutcome = await backend.push(withoutLockedBodySignatures(freshLocal), record.etag);
+    const pushOutcome = await backend.push(withoutDeviceFields(withoutLockedBodySignatures(freshLocal)), record.etag);
     if (pushOutcome.kind === 'ok') {
       backend.setRecord({
         etag: pushOutcome.etag,

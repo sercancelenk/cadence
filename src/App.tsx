@@ -18,6 +18,7 @@ import { useAppDeepLink } from './hooks/useAppDeepLink';
 import { FeaturesProvider } from './lib/features';
 import { BreakReminderCard } from './features/breakReminder/BreakReminderCard';
 import { DesktopBackgroundBridge } from './features/desktopBackground/DesktopBackgroundBridge';
+import { AgentAccessBridge } from './features/agentAccess/AgentAccessBridge';
 import { StickiesBridge } from './features/stickies/StickiesBridge';
 import { ShortcutsCheatSheetHost } from './features/shortcuts/ShortcutsCheatSheet';
 import { useAppCommands } from './features/shortcuts/useAppCommands';
@@ -171,6 +172,8 @@ function ProtectedShell() {
         <DesktopBackgroundBridge />
         {/* Same place for the same reason: desktop sticky notes get content only while unlocked. */}
         <StickiesBridge />
+        {/* And again: AI agents are answered only while unlocked. */}
+        <AgentAccessBridge />
         <AuthGate>
           <NotesUnlockProvider>
             <Boot />

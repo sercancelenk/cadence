@@ -29,6 +29,14 @@ rather than per build number.
 - **Align keys is display only.** It no longer rewrites the saved text (it removed YAML comments and rounded long numbers). Both sides are read-only while it is on; turning it off brings back your own text with its undo history.
 - **Fixed:** in *Diff*, text typed just before the JSON / YAML toggle was clicked could be dropped.
 
+### Agent access (macOS)
+
+- **AI agents on your Mac can read the lists you open.** Settings → Integrations → Agent access: choose note and task lists, connect Claude Code, Codex, Cursor, OpenCode or another MCP client, and Cadence asks you for each new session. Read only. Off by default; needs a PIN; closed while Cadence is locked. Passwords, keys, card numbers, IBANs and Turkish ID numbers are hidden where Cadence recognizes them. Locked and archived notes, people data and images are never given.
+- **`cadence` command** for the same lists in a terminal (`cadence today`, `cadence search`, `cadence read`, `cadence tasks`), installed with a button.
+- **Policy:** `features.agentAccess`, off on managed installs unless the policy sets `true`, and never on without `features.ai`.
+- **Data format:** the workspace gets one optional text field, `agentAccessStamp` (a random value). Notes and tasks are unchanged, older releases keep the field, no migration.
+- New dependency: `@modelcontextprotocol/server` (Apache-2.0), loaded only when an agent connects. New native helper `cadence-agent` in the macOS app.
+
 ### PIN lock
 
 - **The lock no longer depends on one file.** If the PIN file is missing, damaged or different, Cadence still asks for your PIN, and if it cannot check it, for your account password. Your PIN, notes and "stay signed in" carry over; nothing to set up again.

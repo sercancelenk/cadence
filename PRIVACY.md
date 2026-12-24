@@ -12,8 +12,9 @@ Cadence is a **local-first** app: every note, todo, team, person, goal and remin
 1. **When you move a backup file yourself** — you can export an encrypted backup and carry it to another device (AirDrop, Files, USB). This is a file *you* move; Cadence sends nothing over any network for it.
 2. **When you opt in to cloud sync (Google Drive)** — Cadence encrypts your snapshot **before** uploading it to **your own** Google Drive account, in a hidden per-app folder. The decryption key is your sync passphrase, which never leaves your device.
 3. **When you opt in to the AI assistant** — Cadence sends only the text you explicitly ask the assistant about (e.g. the contents of one task) to the AI provider you chose (Anthropic, OpenAI, Google), using **your own API key**. We never see this traffic.
+4. **When you connect an AI agent (macOS app, opt-in)** — an agent you run on this computer, such as Claude Code, can read the note and task lists you opened for it. Cadence sends nothing over the network itself, but the agent passes what it reads to the AI provider it uses, under that provider's terms. Cadence hides values that look like passwords or keys, but cannot recognize every one. Locked notes, people data and closed lists are never given to an agent.
 
-Cadence does not collect telemetry and does not run any analytics. There is no "Cadence server" to leak. The app itself makes no network request apart from the three cases above: its fonts (the UI font and the Sketch hand-drawn fonts) ship inside the app, and the web app is served under a Content-Security-Policy that blocks scripts, fonts and images from other sites. What still reaches a third party:
+Cadence does not collect telemetry and does not run any analytics. There is no "Cadence server" to leak. The app itself makes no network request apart from cases 2 and 3 above: its fonts (the UI font and the Sketch hand-drawn fonts) ship inside the app, and the web app is served under a Content-Security-Policy that blocks scripts, fonts and images from other sites. What still reaches a third party:
 
 - **The web app's host.** The web app is served by GitHub Pages, which sees your IP address and the files your browser downloads (the app, and later its updates), like any web host.
 - **The landing page** (`sercancelenk.github.io/cadence/`, not the app) still loads its font from Google Fonts, so Google sees your IP address when you open it.
@@ -25,6 +26,8 @@ Cadence does not collect telemetry and does not run any analytics. There is no "
 |---|---|---|
 | Desktop (Electron) — `app.getPath('userData')` | The full AppData JSON (teams, people, items, todos, notes, settings) | AES-256-GCM with a key derived from your account password (scrypt) |
 | Desktop — same path | Backups: rolling 50-snapshot history | Same as above |
+| macOS app — same path | Agent access, when you turn it on: which lists are open, which agents are connected, and a 30-day record of what they asked for (no titles, text or search words) | Same as above |
+| macOS app — `agent-access/clients/` | One connection key per connected agent, which the agent's helper program reads | **Not encrypted**; readable only by your user account. A key alone opens nothing: Cadence must be unlocked and you must say yes to each session |
 | Browser PWA — `localStorage` | The same AppData JSON, **including your AI provider keys** (they are part of the workspace settings) | **Not encrypted.** The browser keeps it per origin, and the origin `https://sercancelenk.github.io` is shared with every other site published under that GitHub account, so any page served there can read it. Anyone using the same browser profile can read it too. |
 | Browser PWA — `IndexedDB` | Images you paste or attach to notes | **Not encrypted**; same shared origin as above |
 | Browser PWA — `localStorage` (sync keys) | Google OAuth tokens, sync record | Plaintext (see threat model below) |
@@ -76,6 +79,10 @@ When you ask the AI assistant something, Cadence sends:
 - Your model preference,
 
 directly to the AI provider you configured (Anthropic, OpenAI, or Google), using **your own API key**. The traffic flows from your device to that provider, not through any Cadence server. Cadence stores your API key locally; it is sent only in the `Authorization` header of those direct calls.
+
+### AI agents on your computer (you, opt-in, macOS app)
+
+You choose which note and task lists agents can read, connect each agent yourself, and answer a question in Cadence each time an agent starts a new session. Agents can only read. The connection is a local, encrypted one between programs of your own user account; no network port is opened. What an agent has already read cannot be taken back, and text in your notes can influence an agent that reads it, so open only the lists an agent needs.
 
 ## Children's privacy
 

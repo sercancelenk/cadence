@@ -655,6 +655,12 @@ export interface AppData {
    * Unlink clears matching `sourceNoteId` so ensure cannot resurrect the pair.
    */
   noteTodoLinks?: NoteTodoLink[];
+  /**
+   * Agent access (desktop): the stamp of the settings file these permissions belong to. A random value, new on every
+   * change there. When the two differ (a restored backup, an old settings file put back) agents get nothing until the
+   * user confirms again. Expand-only; holds no list and no key.
+   */
+  agentAccessStamp?: string;
 }
 
 /** Named ER diagram under Utilities → Tools → ERD. */
@@ -1383,6 +1389,13 @@ export function withoutLockedBodySignatures(data: AppData): AppData {
   };
 }
 
+/** For sync between devices: `agentAccessStamp` belongs to one device's settings and is no edit of the workspace. */
+export function withoutDeviceFields(data: AppData): AppData {
+  if (!Object.hasOwn(data, 'agentAccessStamp')) return data;
+  const { agentAccessStamp: _own, ...rest } = data;
+  return rest;
+}
+
 export function compactAppDataForPersist(input: AppData): Record<string, unknown> {
   const data = withoutLockedBodySignatures(input);
   const notes = data.notes.map((n) => {
@@ -1522,6 +1535,7 @@ export function normalizeData(raw: unknown): AppData {
     utilityErdDocuments,
     utilitySketchDocuments,
     noteTodoLinks,
+    agentAccessStamp: typeof o.agentAccessStamp === 'string' ? o.agentAccessStamp : undefined,
     profile: parseProfile(o.profile),
   });
 

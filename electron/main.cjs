@@ -92,8 +92,8 @@ const {
 const { TRAY_ACTIONS } = require('./background/trayMenu.cjs');
 const { createFocusSummaryStore } = require('./background/focusSummary.cjs');
 const { createLockGate } = require('./lockGate.cjs');
+const { createDesktopAgentAccess, listAgentAccessFiles } = require('./agentAccess/index.cjs');
 const { createPinGuard, UNREADABLE: PIN_UNREADABLE } = require('./pinGuard.cjs');
-const { isTrialRequested, startAgentTrial } = require('./agentAccess/trial.cjs');
 const { createCaptureRelay } = require('./quickCapture/relay.cjs');
 const { validateQuickCaptureResult } = require('./quickCapture/validation.cjs');
 const { createQuickCaptureController } = require('./quickCapture/window.cjs');
@@ -658,6 +658,101 @@ const externalFiles = createExternalFilesController({
 });
 lockGate.subscribe(() => externalFiles.onGateChange());
 
+// ---------- Agent access: AI agents reading the lists the user opened (macOS) ----------
+//
+// A local socket, the five read tools and the `cadence` command (electron/agentAccess/). The main window filters and
+// masks; main checks the lock, the PIN and the user's yes before and after. Nothing here writes workspace data.
+
+/**
+ * A yes/no question as a sheet on the main window. "Don't allow" is the default button, so a key pressed in another
+ * app at that moment allows nothing.
+ * @returns {Promise<boolean | null>} null when it could not be shown
+ */
+async function askAboutAgent(question, signal) {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  // Quitting: the window is saving its last edits and must be free to close.
+  if (appQuittingConfirmed || pendingQuitFlushTimeout) return null;
+  const win = mainWindow;
+  const wasHidden = !win.isVisible() || win.isMinimized();
+  showMainWindow();
+  // A sheet needs its window on screen: without one, macOS message boxes block the app and cannot be taken down.
+  for (let i = 0; i < 30 && !win.isDestroyed() && !win.isVisible(); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (signal.aborted || win.isDestroyed() || !win.isVisible()) return null;
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question',
+    message: question.title,
+    detail: question.detail,
+    buttons: ["Don't allow", question.yes],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    signal,
+  });
+  // The window came forward only for the question: back to the app the user was in. Not when the question was taken
+  // down: quitting does that, and may be asking about unsaved text in this window.
+  if (wasHidden && !signal.aborted && !win.isDestroyed()) {
+    hideWindowToBackground(win, () => BrowserWindow.getAllWindows().some((w) => w !== win && !w.isDestroyed() && w.isVisible()));
+  }
+  return response === 1;
+}
+
+/** The PIN check the settings screen's agent access calls use, on the same attempt budget as unlocking. */
+function verifyPinForAgentAccess(pin) {
+  const gate = checkAuthThrottle('pin');
+  if (!gate.allowed) return { ok: false, error: authLockoutMessage(gate.retryAfterMs) };
+  const moved = refuseIfSessionMoved();
+  if (moved) return moved;
+  const saved = pinGuard.currentPin();
+  if (!saved || saved === PIN_UNREADABLE) return { ok: false, error: PIN_UNREADABLE_REPLY.error };
+  const safe = normalizePin(pin);
+  let matches = false;
+  try {
+    const got = hashWithSalt(safe, saved.salt);
+    const expected = Buffer.from(saved.hash, 'hex');
+    matches = !!safe && got.length === expected.length && crypto.timingSafeEqual(got, expected);
+  } catch {
+    matches = false;
+  }
+  if (!matches) {
+    recordAuthFailure('pin');
+    return { ok: false, error: 'Incorrect PIN.' };
+  }
+  clearAuthFailures('pin');
+  return { ok: true };
+}
+
+const agentAccess = createDesktopAgentAccess({
+  platform: process.platform,
+  dataDir: () => app.getPath('userData'),
+  homeDir: () => app.getPath('home'),
+  helperPath: () =>
+    app.isPackaged
+      ? path.join(path.dirname(process.execPath), 'helpers', 'cadence-agent')
+      : path.join(__dirname, 'agentAccess', 'native', 'cadence-agent'),
+  version: () => app.getVersion(),
+  isPackaged: () => app.isPackaged,
+  currentAccount: () => readSessionUserId(),
+  gate: lockGate,
+  featureAllowed: () => isFeatureAllowed('agentAccess'),
+  pinIsSet: () => pinStatus().enabled,
+  verifyPin: verifyPinForAgentAccess,
+  getKey: (uid) => dataKeys.get(uid) || null,
+  seal: (text, key) => encryptPayload(text, key),
+  open: (text, key) => decryptPayload(text, key),
+  writeFile: (file, bytes) => writeBinaryFile(file, bytes),
+  newId: () => crypto.randomUUID(),
+  sendToMain: (channel, payload) => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return false;
+    mainWindow.webContents.send(channel, payload);
+    return true;
+  },
+  showQuestion: askAboutAgent,
+  log: (message) => console.log('[cadence]', message),
+});
+lockGate.subscribe(() => agentAccess.refresh());
+
 /**
  * `before-quit`, after the quick capture check and ahead of the main window flush: a file-mode editor has
  * unsaved text, so the quit waits for the renderer's Save / Don't save / Cancel.
@@ -683,6 +778,7 @@ function getTrayMenuState() {
       toggleStickies: shortcuts.registeredGlobalAccelerator('toggleStickies'),
     },
     stickies: stickies.menuState(),
+    agentAccess: { on: agentAccess.isOn(), paused: agentAccess.isPaused() },
   };
 }
 
@@ -722,6 +818,9 @@ function handleTrayAction(action, payload) {
       } else {
         showMainWindow();
       }
+      return;
+    case TRAY_ACTIONS.TOGGLE_AGENT_ACCESS:
+      agentAccess.setPaused(!agentAccess.isPaused());
       return;
     case TRAY_ACTIONS.QUIT:
       requestQuitFromBackground();
@@ -1901,11 +2000,16 @@ function listAttachmentFiles(userId) {
     .map((name) => path.join(dir, name));
 }
 
+const agentAccessFilesFor = (userId) => listAgentAccessFiles(app.getPath('userData'), userId);
+
 /** Step 1: write copies under the new key next to the live files. Changes nothing the user can see. */
 function stageUserSidecars(userId, fromKey, toKey) {
   try {
     const images = stageRekey(listAttachmentFiles(userId), fromKey, toKey, ATTACHMENT_CODEC, writeBinaryFile);
     const history = stageRekey(listNoteHistoryFiles(userId), fromKey, toKey, HISTORY_CODEC, writeBinaryFile);
+    // These hold settings, not the user's work: they never stop a password change. The worst case is setting it up again.
+    const agent = stageRekey(agentAccessFilesFor(userId), fromKey, toKey, HISTORY_CODEC, writeBinaryFile);
+    if (!agent.ok) console.warn('[cadence] agent access settings could not be prepared for the new key');
     return { ok: images.ok && history.ok, images, history };
   } catch (err) {
     console.error('[cadence] sidecar staging threw', err);
@@ -1918,7 +2022,8 @@ function commitUserSidecars(userId, toKey) {
   try {
     const images = commitStaged(listAttachmentFiles(userId), toKey, ATTACHMENT_CODEC);
     const history = commitStaged(listNoteHistoryFiles(userId), toKey, HISTORY_CODEC);
-    if (!images.ok || !history.ok) {
+    const agent = commitStaged(agentAccessFilesFor(userId), toKey, HISTORY_CODEC);
+    if (!images.ok || !history.ok || !agent.ok) {
       console.warn('[cadence] some re-keyed files were not swapped in; they are finished at the next sign-in');
     }
   } catch (err) {
@@ -1930,6 +2035,7 @@ function discardUserSidecars(userId) {
   try {
     discardStaged(listAttachmentFiles(userId));
     discardStaged(listNoteHistoryFiles(userId));
+    discardStaged(agentAccessFilesFor(userId));
   } catch (err) {
     console.warn('[cadence] sidecar discard failed', err);
   }
@@ -1945,6 +2051,7 @@ function finalizeUserSidecars(userId, key) {
   try {
     finalizeStaged(listAttachmentFiles(userId), key, ATTACHMENT_CODEC);
     finalizeStaged(listNoteHistoryFiles(userId), key, HISTORY_CODEC);
+    finalizeStaged(agentAccessFilesFor(userId), key, HISTORY_CODEC);
   } catch (err) {
     console.warn('[cadence] sidecar finalize failed', err);
   }
@@ -2944,6 +3051,8 @@ function createWindow(options = {}) {
     mainWindow = null;
     captureRelay.setReady(false);
     captureRelay.failAll('unavailable');
+    agentAccess.relay.setReady(false);
+    agentAccess.relay.failAll('not_ready');
     stickies.onMainRendererReset('closed');
     externalFiles.onMainRendererReset('closed');
     lockGate.onSessionOrRendererReset();
@@ -2955,6 +3064,8 @@ function createWindow(options = {}) {
     captureRelay.setReady(false);
     // The old document may have created what it was sent before it went away: never resend, never claim.
     captureRelay.failSent();
+    agentAccess.relay.setReady(false);
+    agentAccess.relay.failAll('not_ready');
     stickies.onMainRendererReset('navigated');
     externalFiles.onMainRendererReset('navigated');
     lockGate.onSessionOrRendererReset();
@@ -3508,6 +3619,8 @@ ipcMain.on('app:flush-done', () => {
 
 app.on('before-quit', (event) => {
   if (appQuittingConfirmed) return;
+  // An open question is a sheet on the main window and would keep it from closing.
+  agentAccess.cancelQuestions();
   // Before the flush (it needs the main renderer alive to save the capture), and never once it started.
   if (!pendingQuitFlushTimeout && holdQuitForQuickCapture()) {
     event.preventDefault();
@@ -5471,6 +5584,7 @@ function loadPolicy() {
         }
         if (typeof f.dataExport === 'boolean') features.dataExport = f.dataExport;
         if (typeof f.updateCheck === 'boolean') features.updateCheck = f.updateCheck;
+        if (typeof f.agentAccess === 'boolean') features.agentAccess = f.agentAccess;
         if (Object.keys(features).length) out.features = features;
       }
       if (!out.preset && !out.features) {
@@ -5555,6 +5669,13 @@ function isFeatureAllowed(featurePath) {
     if (featurePath === 'aiFocusNote' && typeof policy.features.aiFocusNote === 'boolean') return policy.features.aiFocusNote;
     if (featurePath === 'dataExport'  && typeof policy.features.dataExport  === 'boolean') return policy.features.dataExport;
     if (featurePath === 'updateCheck' && typeof policy.features.updateCheck === 'boolean') return policy.features.updateCheck;
+  }
+
+  // What an agent reads goes to a model provider, so this needs `ai` as well. A managed install gets it only when
+  // the policy says true.
+  if (featurePath === 'agentAccess') {
+    const granted = policy || enterprise ? policy?.features?.agentAccess === true : true;
+    return granted && isFeatureAllowed('ai') === true;
   }
 
   // The AI sub-flags have no preset of their own: unless the policy sets them above, they
@@ -5789,6 +5910,19 @@ ipcMain.on('tray:focusSummary', (event, items) => {
 ipcMain.on('quick-capture:listening', (event, listening) => {
   if (!isMainWindowSender(event.sender)) return;
   captureRelay.setReady(listening === true);
+});
+
+// Agent access: the settings screen's calls, and the main window's answers to what agents ask.
+for (const [name, call] of Object.entries(agentAccess.calls)) {
+  ipcMain.handle(`agentAccess:${name}`, (event, payload) =>
+    isMainWindowSender(event.sender) ? call(payload) : { ok: false, error: 'Not available here.' },
+  );
+}
+ipcMain.on('agent-access:listening', (event, listening) => {
+  if (isMainWindowSender(event.sender)) agentAccess.relay.setReady(listening === true);
+});
+ipcMain.on('agent-access:answer', (event, answer) => {
+  if (isMainWindowSender(event.sender)) agentAccess.relay.handleAnswer(answer);
 });
 
 ipcMain.on('quick-capture:notesEncrypted', (event, encrypted) => {
@@ -6999,19 +7133,6 @@ app.whenReady().then(() => {
   startReminderSync();
   setupAutoUpdater();
 
-  // Development only: proves that an AI client can reach the app through the native helper. Reads no user data.
-  if (isTrialRequested(app.isPackaged, process.env)) {
-    void startAgentTrial({
-      rootDir: path.join(app.getPath('userData'), 'agent-access'),
-      helperPath: path.join(__dirname, 'agentAccess', 'native', 'cadence-agent'),
-      version: app.getVersion(),
-      getLockState: () => lockGate.getState(),
-      log: (message) => console.log('[cadence]', message),
-    })
-      .then((trial) => app.once('will-quit', () => trial.stop()))
-      .catch((err) => console.warn('[cadence] agent trial failed', err));
-  }
-
   // Take a "known good at launch" snapshot of every per-user data file we can
   // find. This runs before the renderer even loads, so even if a buggy save
   // later in this session destroys live state, the user can recover.
@@ -7044,6 +7165,7 @@ app.whenReady().then(() => {
 // Electron's globalShortcut example unregisters every shortcut on `will-quit`.
 app.on('will-quit', () => {
   shortcuts.stop();
+  agentAccess.stop();
   // Sticky positions still waiting for their debounce are written now.
   stickies.stop();
   // The quit went ahead: file mode leaves nothing behind but a backup whose write never verified.

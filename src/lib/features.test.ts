@@ -44,6 +44,7 @@ describe('PRESETS shape', () => {
       dataExport: true,
       updateCheck: true,
       games: true,
+      agentAccess: true,
     });
   });
 
@@ -56,6 +57,7 @@ describe('PRESETS shape', () => {
       dataExport: true,
       updateCheck: true,
       games: true,
+      agentAccess: true,
     });
   });
 
@@ -68,6 +70,7 @@ describe('PRESETS shape', () => {
       dataExport: false,
       updateCheck: true,
       games: false,
+      agentAccess: false,
     });
   });
 });
@@ -100,6 +103,28 @@ describe('games flag', () => {
     expect(parsePolicy({ path: '/p', features: { games: false } })?.features?.games).toBe(false);
     expect(parsePolicy({ path: '/p', features: { games: 'yes' } })).toBeNull();
     expect(parsePolicy({ path: '/p', features: { ai: true, games: 'yes' } })?.features).toEqual({ ai: true });
+  });
+});
+
+describe('agentAccess flag', () => {
+  const off = { enterpriseBuild: false };
+  const on = (p: PolicyPayload | null, preset: 'personal' | 'work-standard' | 'work-strict' | null = null, o = off) =>
+    resolveFeatures(p, preset, o).features.agentAccess;
+  const policy = (features: PolicyPayload['features'], preset?: PolicyPayload['preset']): PolicyPayload => ({ path: '/p', features, preset });
+
+  it('is available by default, not under Work — Strict', () => {
+    expect([on(null), on(null, 'work-standard'), on(null, 'work-strict')]).toEqual([true, true, false]);
+  });
+
+  it('is off when managed unless the policy says true, and never without AI', () => {
+    expect(on(policy({ ai: true }, 'personal'))).toBe(false);
+    expect(on(policy({ agentAccess: true }))).toBe(true);
+    expect(on(policy({ agentAccess: true, ai: false }))).toBe(false);
+    expect(on(policy({ agentAccess: true }, 'work-strict'))).toBe(false);
+    expect(on(null, null, { enterpriseBuild: true })).toBe(false);
+    expect(on(policy({ agentAccess: true }), null, { enterpriseBuild: true })).toBe(false);
+    expect(on(policy({ agentAccess: true, ai: true }), null, { enterpriseBuild: true })).toBe(true);
+    expect(parsePolicy({ path: '/p', features: { agentAccess: 'yes' } })).toBeNull();
   });
 });
 
@@ -230,6 +255,7 @@ describe('resolveFeatures precedence', () => {
       aiPeople: false,
       aiFocusNote: false,
       games: false, // managed: off unless the policy sets it
+      agentAccess: false,
     });
     expect(r.managed).toBe(true);
   });
@@ -358,12 +384,13 @@ describe('resolveFeatures — enterprise build flavor', () => {
       dataExport: false,
       updateCheck: true,
       games: false,
+      agentAccess: false,
     });
   });
 
   it('policy with preset personal still resolves under non-enterprise builds', () => {
     const r = resolveFeatures({ path: '/x', preset: 'personal' }, 'work-strict');
-    expect(r.features).toEqual({ ...PRESETS.personal, games: false });
+    expect(r.features).toEqual({ ...PRESETS.personal, games: false, agentAccess: false });
     expect(r.managed).toBe(true);
   });
 

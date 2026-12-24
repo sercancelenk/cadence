@@ -193,6 +193,7 @@ export function withArchiveRecords(d) {
     utilityStructuredText: { content: '{"legacy":true}', language: 'json', updatedAt: T },
     utilityErdDocuments: extra.utilityErdDocuments,
     utilitySketchDocuments: extra.utilitySketchDocuments,
+    agentAccessStamp: 'compat-agent-stamp',
   };
 }
 

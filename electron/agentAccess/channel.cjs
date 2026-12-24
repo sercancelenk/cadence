@@ -172,8 +172,17 @@ function createAgentChannel(deps) {
     fs.unlinkSync(deps.socketPath);
   }
 
+  /** @type {ReturnType<typeof listen> | null} */
+  let starting = null;
+
+  /** Two starts at once are one: a second listen would take the first one's socket away. */
+  function start() {
+    starting ??= listen().finally(() => (starting = null));
+    return starting;
+  }
+
   /** @returns {Promise<{ ok: true } | { ok: false; error: 'path-too-long' | 'failed'; detail?: string }>} */
-  async function start() {
+  async function listen() {
     if (server) return { ok: true };
     if (Buffer.byteLength(deps.socketPath, 'utf8') > MAX_SOCKET_PATH_BYTES) return { ok: false, error: 'path-too-long' };
     try {
@@ -214,7 +223,14 @@ function createAgentChannel(deps) {
     if (current) current.close();
   }
 
-  return { start, stop, disconnect, isListening: () => server !== null, connectionCount: () => sockets.size };
+  return {
+    start,
+    stop,
+    disconnect,
+    isListening: () => server !== null,
+    connectionCount: () => sockets.size,
+    connectedClients: () => [...new Set(clientOf.values())],
+  };
 }
 
 module.exports = { createAgentChannel, MAX_SOCKET_PATH_BYTES, MAX_CONNECTIONS };

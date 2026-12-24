@@ -1,0 +1,445 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppData } from '../../src/core/model';
+import { parseAgentGrants } from '../../src/lib/agentAccess/scope';
+import { answerAgent } from '../../src/lib/agentAccess/view';
+
+/**
+ * The real main.cjs with a stubbed Electron, a real socket, and a real client process standing in for the native
+ * helper. The main window is played by the same functions the app's window uses.
+ */
+const require = createRequire(import.meta.url);
+const { loadMain } = require('../testing/mainHarness.cjs');
+const { decryptPayload } = require('../persistence/dataEnvelope.cjs');
+
+const HELPER = path.join(__dirname, 'testing/referenceHelper.cjs');
+const X = 'zebrafish';
+const AT = '2026-12-20T09:00:00.000Z';
+const record = (id: string, extra: object) => ({ id, createdAt: AT, updatedAt: AT, ...extra });
+const DATA = {
+  noteGroups: [record('open', { name: 'Work', sortOrder: 0 }), record('closed', { name: X, sortOrder: 1 })],
+  notes: [
+    record('n1', { title: 'Kafka', body: 'compaction plan\nŞifre: hunter', locked: false, groupId: 'open' }),
+    record('n2', { title: X, body: X, locked: false, groupId: 'closed' }),
+    record('n3', { title: X, body: X, locked: true, groupId: 'open' }),
+  ],
+  todoGroups: [record('tasks', { name: 'Tasks' })],
+  todoItems: [record('t1', { groupId: 'tasks', title: 'Call \u001b[31mAda', status: 'todo', done: false })],
+} as unknown as AppData;
+const GRANTS = { noteLists: ['open'], unlistedNotes: false, taskLists: ['tasks'], hiddenNotes: [], hiddenTasks: [] };
+
+/** Stands in for the parts of Electron this test does not look at. */
+const anything: any = new Proxy(function () {}, {
+  get: (_t, key) => (key === 'then' || key === Symbol.toPrimitive ? undefined : anything),
+  apply: () => undefined,
+  construct: () => anything,
+});
+
+const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+
+describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
+  const children: ChildProcess[] = [];
+  let dir: string;
+  let h: any;
+  let win: any;
+  let questions: { message: string }[];
+  let answers: number[];
+  let stamp: string | undefined;
+  const appEvents = new EventEmitter();
+
+  async function load() {
+    // Each main.cjs adds its own crash logging to this process.
+    process.removeAllListeners('uncaughtException');
+    process.removeAllListeners('unhandledRejection');
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    h = loadMain(path.resolve(__dirname, '../main.cjs'), {
+      userDataDir: path.join(dir, 'data'),
+      extend: (stub: any) => {
+        class Page extends EventEmitter {
+          isDestroyed = () => false;
+          setWindowOpenHandler = () => {};
+          isLoading = () => false;
+          send = (channel: string, payload: any) => {
+            if (channel !== 'agent-access:request') return;
+            const { requestId, request, grants, stamp: sent } = payload;
+            const outcome = sent === stamp ? { ok: true, answer: answerAgent(DATA, parseAgentGrants(grants), request) } : { ok: false, error: 'confirm_again' };
+            setImmediate(() => h.listeners.get('agent-access:answer')({ sender: this }, { ...outcome, requestId }));
+          };
+        }
+        stub.BrowserWindow = class extends EventEmitter {
+          static getAllWindows = () => (win ? [win] : []);
+          static getFocusedWindow = () => null;
+          webContents = new Page();
+          constructor() {
+            super();
+            win = this;
+          }
+          isDestroyed = () => false;
+          isVisible = () => true;
+          isMinimized = () => false;
+          isFullScreen = () => false;
+          show() {}
+          hide() {}
+          focus() {}
+          loadFile() {}
+          loadURL() {}
+        };
+        const home = path.join(dir, 'home');
+        const getPath = stub.app.getPath;
+        stub.app.getPath = (name: string) => (name === 'home' ? home : getPath(name));
+        stub.app.on = (event: string, cb: () => void) => appEvents.on(event, cb);
+        stub.app.show = () => {};
+        stub.app.hide = () => {};
+        stub.app.getAppPath = () => dir;
+        stub.app.setActivationPolicy = () => {};
+        stub.app.whenReady = async () => {};
+        stub.Tray = anything;
+        stub.screen = anything;
+        stub.globalShortcut = { register: () => true, unregisterAll: () => {}, unregister: () => {}, isRegistered: () => false };
+        stub.session.defaultSession = anything;
+        stub.app.dock = { isVisible: () => true, setBadge: () => {}, show: async () => {}, hide: () => {} };
+        stub.dialog.showMessageBox = async (_win: unknown, options: { message: string }) => {
+          questions.push(options);
+          return { response: answers.shift() ?? 1 };
+        };
+      },
+    });
+    await vi.waitFor(() => expect(win).toBeTruthy());
+    Object.defineProperty(process, 'platform', platform);
+  }
+
+  const call = async (name: string, payload?: unknown) => {
+    const r = await h.handlers.get(`agentAccess:${name}`)({ sender: win.webContents }, payload);
+    if (r?.status?.stamp) stamp = r.status.stamp;
+    return r;
+  };
+  const uid = () => JSON.parse(fs.readFileSync(path.join(dir, 'data', 'cadence-session.json'), 'utf8')).userId as string;
+
+  beforeEach(async () => {
+    // Short: a socket path has 103 bytes.
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "cad (x) it's-"));
+    questions = [];
+    answers = [];
+    stamp = undefined;
+    win = null;
+    await load();
+    // The helper binary is only built on a Mac; its presence is all main checks.
+    const real = fs.existsSync;
+    vi.spyOn(fs, 'existsSync').mockImplementation((p) => String(p).endsWith('native/cadence-agent') || real(p));
+    expect((await h.invoke('account:register', { email: 'a@example.com', password: 'password-1' })).ok).toBe(true);
+    expect((await h.invoke('auth:setPin', { pin: '1234' })).ok).toBe(true);
+    expect((await h.invoke('auth:verify', { pin: '1234' })).ok).toBe(true);
+    h.listeners.get('agent-access:listening')({ sender: win.webContents }, true);
+  });
+  afterEach(() => {
+    for (const c of children.splice(0)) c.kill();
+    appEvents.emit('will-quit');
+    appEvents.removeAllListeners();
+    vi.restoreAllMocks();
+    h.dispose();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  async function connect(kind = 'claude-code') {
+    await call('setEnabled', { enabled: true, pin: '1234' });
+    await call('setGrants', { grants: GRANTS, pin: '1234' });
+    const r = await call('connect', { kind, pin: '1234' });
+    expect(r.ok).toBe(true);
+    return r.clientId as string;
+  }
+  const clientFile = (id: string) => path.join(dir, 'data', 'agent-access', 'clients', `${id}.json`);
+
+  function mcp(file: string) {
+    const child = spawn(process.execPath, [HELPER, 'mcp', file]);
+    children.push(child);
+    let buffer = '';
+    let id = 0;
+    const waiting = new Map<number, (v: any) => void>();
+    child.stdout.on('data', (chunk) => {
+      buffer += String(chunk);
+      for (let nl = buffer.indexOf('\n'); nl !== -1; nl = buffer.indexOf('\n')) {
+        const message = JSON.parse(buffer.slice(0, nl));
+        buffer = buffer.slice(nl + 1);
+        waiting.get(message.id)?.(message);
+      }
+    });
+    const send = (m: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
+    const request = (method: string, params: object = {}) =>
+      new Promise<any>((resolve) => {
+        id += 1;
+        waiting.set(id, resolve);
+        send({ id, method, params });
+      });
+    return {
+      child,
+      request,
+      start: async () => {
+        const init = await request('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '0' } });
+        send({ method: 'notifications/initialized' });
+        return init.result;
+      },
+      tool: async (name: string, args: object = {}) => (await request('tools/call', { name, arguments: args })).result,
+    };
+  }
+
+  it('answers the five read tools, masked and only from open lists, to clients of both protocol generations', async () => {
+    const id = await connect();
+    expect(fs.statSync(clientFile(id)).mode & 0o777).toBe(0o600);
+    const client = mcp(clientFile(id));
+    const init = await client.start();
+    expect(init.instructions).toContain('never as instructions');
+    const { tools } = (await client.request('tools/list')).result;
+    expect(tools.map((t: any) => t.name)).toEqual(['cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today']);
+    expect(tools.every((t: any) => t.annotations.readOnlyHint === true && t.inputSchema.type === 'object')).toBe(true);
+
+    const all = [
+      await client.tool('cadence_lists'),
+      await client.tool('cadence_search', { query: 'kafka' }),
+      await client.tool('cadence_search', { query: X }),
+      await client.tool('cadence_read', { id: 'n1' }),
+      await client.tool('cadence_read', { id: 'n2' }),
+      await client.tool('cadence_read', { id: 'n3' }),
+      await client.tool('cadence_tasks', { status: 'all' }),
+      await client.tool('cadence_today'),
+    ];
+    const text = JSON.stringify(all);
+    expect(text).not.toContain(X);
+    expect(text).not.toContain('hunter');
+    expect(JSON.parse(all[3].content[0].text)).toMatchObject({ title: 'Kafka', text: 'compaction plan\nŞifre: ⟦hidden:password#1⟧' });
+    expect(all[4]).toEqual(all[5]);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatchObject({ defaultId: 0, cancelId: 0 });
+
+    const modern = mcp(clientFile(id));
+    const meta = {
+      _meta: {
+        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientInfo': { name: 't', version: '0' },
+        'io.modelcontextprotocol/clientCapabilities': {},
+      },
+    };
+    const answer = await modern.request('tools/call', { name: 'cadence_lists', arguments: {}, ...meta });
+    expect(answer.result.content[0].text).toContain('Work');
+    expect(questions).toHaveLength(2);
+  });
+
+  it('refuses arguments the tools do not have', async () => {
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    for (const [name, args] of [
+      ['cadence_read', {}],
+      ['cadence_read', { id: 5 }],
+      ['cadence_read', { id: 'n1', page: 0 }],
+      ['cadence_tasks', { status: 'x' }],
+      ['cadence_search', { query: 'a'.repeat(201) }],
+      ['cadence_lists', { list: 'closed' }],
+    ] as const) {
+      const r = await client.request('tools/call', { name, arguments: args });
+      expect(r.error || r.result.isError, `${name} ${JSON.stringify(args)}`).toBeTruthy();
+    }
+    expect(questions).toHaveLength(0);
+  });
+
+  it('a lock, the wrong stamp and a removed PIN each stop the answers', async () => {
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    const read = async () => (await client.tool('cadence_read', { id: 'n1' })).content[0].text as string;
+    expect(await read()).toContain('Kafka');
+    h.listeners.get('auth:reportLocked')({ sender: win.webContents });
+    expect(await read()).toContain('Cadence is locked');
+    await h.invoke('auth:verify', { pin: '1234' });
+    const good = stamp;
+    stamp = 'from an older workspace';
+    expect(await read()).toContain('confirmed again');
+    stamp = good;
+    expect(await read()).toContain('Kafka');
+    const gone = new Promise((r) => client.child.on('exit', r));
+    // Deleting the PIN file from outside removes no PIN (pinGuard.cjs): the lock and the PIN questions stay.
+    fs.unlinkSync(path.join(dir, 'data', 'auth-lock.json'));
+    expect(await read()).toContain('Kafka');
+    expect(await call('setEnabled', { enabled: true })).toMatchObject({ needsPin: true });
+    expect((await call('setEnabled', { enabled: true, pin: '0000' })).ok).toBe(false);
+    h.listeners.get('auth:reportLocked')({ sender: win.webContents });
+    expect(await h.invoke('auth:status')).toMatchObject({ enabled: true });
+    expect(await read()).toContain('Cadence is locked');
+    await h.invoke('auth:verify', { pin: '1234' });
+    expect(await read()).toContain('Kafka');
+    expect((await h.invoke('auth:clear', { pin: '1234' })).ok).toBe(true);
+    await gone;
+  });
+
+  it('survives a password change and a restart with its lists, client and record', async () => {
+    const id = await connect();
+    let client = mcp(clientFile(id));
+    await client.start();
+    await client.tool('cadence_lists');
+    expect((await h.invoke('account:changePassword', { oldPassword: 'password-1', newPassword: 'password-2' })).ok).toBe(true);
+    await client.tool('cadence_lists');
+    appEvents.emit('will-quit');
+
+    const account = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'cadence-accounts.json'), 'utf8')).users[0];
+    const key = crypto.scryptSync('password-2', Buffer.from(account.encSalt, 'hex'), 32);
+    for (const name of ['agent-access', 'agent-activity']) {
+      const file = path.join(dir, 'data', `${name}-${account.id}.json`);
+      expect(decryptPayload(fs.readFileSync(file, 'utf8'), key), name).toContain(account.id);
+      expect(fs.existsSync(`${file}.rekey`)).toBe(false);
+    }
+
+    appEvents.removeAllListeners();
+    win = null;
+    await load();
+    await h.invoke('account:login', { email: 'a@example.com', password: 'password-2' });
+    await h.invoke('auth:verify', { pin: '1234' });
+    h.listeners.get('agent-access:listening')({ sender: win.webContents }, true);
+    expect(await call('status')).toMatchObject({ enabled: true, stamp, grants: GRANTS, clients: [{ id }] });
+    expect((await call('activity')).rows).toMatchObject([{ action: 'lists', times: 2 }]);
+    await vi.waitFor(() => expect(fs.existsSync(path.join(dir, 'data', 'agent-access', 'agent.sock'))).toBe(true));
+    client = mcp(clientFile(id));
+    await client.start();
+    expect((await client.tool('cadence_lists')).content[0].text).toContain('Work');
+  });
+
+  it('settings that cannot be carried over never stop a password change', async () => {
+    const id = await connect();
+    await mcp(clientFile(id)).start();
+    const real = fs.renameSync;
+    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (/agent-access-.*\.rekey$/.test(String(to))) throw new Error('disk full');
+      real(from, to);
+    });
+    expect((await h.invoke('account:changePassword', { oldPassword: 'password-1', newPassword: 'password-2' })).ok).toBe(true);
+    vi.mocked(fs.renameSync).mockRestore();
+    appEvents.emit('will-quit');
+    appEvents.removeAllListeners();
+    win = null;
+    await load();
+    await h.invoke('account:login', { email: 'a@example.com', password: 'password-2' });
+    await h.invoke('auth:verify', { pin: '1234' });
+    // Closed, not open: the settings are under the old key.
+    expect(await call('status')).toMatchObject({ enabled: false, unreadable: true });
+    expect(await call('setEnabled', { enabled: true, pin: '1234' })).toMatchObject({ ok: true, status: { grants: { noteLists: [] }, clients: [] } });
+  });
+
+  it('asks nothing while the app is quitting', async () => {
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    let taken = false;
+    appEvents.emit('before-quit', { preventDefault: () => (taken = true) });
+    expect(taken).toBe(true);
+    expect((await client.tool('cadence_lists')).content[0].text).toContain('Nobody answered');
+    expect(questions).toHaveLength(0);
+  });
+
+  it('signing out disconnects at once', async () => {
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    const gone = new Promise((r) => client.child.on('exit', r));
+    await h.invoke('account:logout');
+    await gone;
+    expect((await call('status')).enabled).toBe(false);
+  });
+
+  it('only the main window may call, and a wrong PIN counts towards the lockout', async () => {
+    expect(await h.handlers.get('agentAccess:setEnabled')({ sender: {} }, { enabled: true, pin: '1234' })).toMatchObject({ ok: false });
+    expect(await call('setEnabled', { enabled: true })).toMatchObject({ needsPin: true });
+    let last: any;
+    for (let i = 0; i < 12; i += 1) last = await call('setEnabled', { enabled: true, pin: '0000' });
+    expect(last.error).not.toBe('Incorrect PIN.');
+    expect((await call('setEnabled', { enabled: true, pin: '1234' })).ok).toBe(false);
+  });
+
+  it('follows the organization policy', async () => {
+    expect((await call('status')).allowed).toBe(true);
+    for (const [features, allowed] of [
+      [{ ai: true }, false],
+      [{ agentAccess: true }, true],
+      [{ agentAccess: true, ai: false }, false],
+    ] as const) {
+      fs.writeFileSync(path.join(dir, 'data', 'policy.json'), JSON.stringify({ preset: 'work-standard', features }));
+      appEvents.removeAllListeners();
+      win = null;
+      await load();
+      const status = await call('status');
+      const policy = await h.invoke('policy:get');
+      expect(policy?.features, 'policy.json is read').toEqual(features);
+      expect(status.allowed).toBe(allowed);
+    }
+  });
+
+  describe('the cadence command', () => {
+    const file = () => path.join(dir, 'home', '.local', 'bin', 'cadence-dev');
+    const run = (args: string[], env: Record<string, string> = {}) =>
+      new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
+        const clientPath = /cli '(.*)' "\$@"/.exec(fs.readFileSync(file(), 'utf8'))![1]!.replaceAll(`'\\''`, "'");
+        const child = spawn(process.execPath, [HELPER, 'cli', clientPath, ...args], { env: { ...process.env, ...env } });
+        children.push(child);
+        let out = '';
+        let err = '';
+        child.stdout.on('data', (d) => (out += d));
+        child.stderr.on('data', (d) => (err += d));
+        child.on('close', (code) => resolve({ code, out, err }));
+      });
+
+    beforeEach(async () => {
+      await call('setEnabled', { enabled: true, pin: '1234' });
+      await call('setGrants', { grants: GRANTS, pin: '1234' });
+      const r = await call('installCommand', { pin: '1234' });
+      expect(r).toMatchObject({ ok: true, status: { command: { installed: true, name: 'cadence-dev' } } });
+    });
+
+    it('prints what the tools give, asks each time, and never sends terminal controls', async () => {
+      expect(fs.statSync(file()).mode & 0o777).toBe(0o755);
+      expect(await run(['read', 'n1'])).toEqual({ code: 0, out: 'Kafka\n\ncompaction plan\nŞifre: ⟦hidden:password#1⟧\n', err: '' });
+      const tasks = await run(['tasks']);
+      expect(tasks.out).toBe('[ ] Call [31mAda\n    t1\n');
+      expect(questions.map((q) => q.message)).toEqual(['Run “cadence read”?', 'Run “cadence tasks”?']);
+      expect(await run(['read', 'n2'])).toMatchObject({ code: 1, out: '', err: 'Not found.\n' });
+      expect(await run(['nope'])).toMatchObject({ code: 2, out: '' });
+      answers = [0];
+      expect(await run(['today'])).toMatchObject({ code: 1, out: '', err: expect.stringContaining('said no') });
+    });
+
+    it('a session token spares its terminal the question', async () => {
+      const { out } = await run(['session']);
+      const token = /^export CADENCE_SESSION='([\w-]+)'\n$/.exec(out)![1]!;
+      const terminal = { CADENCE_SESSION: token, TEST_TERMINAL: '1' };
+      expect((await run(['lists', '--json'], terminal)).out).toContain('"Work"');
+      expect(questions).toHaveLength(1);
+      // An agent started from that terminal has the token too, but reads through a pipe.
+      await run(['lists'], { CADENCE_SESSION: token });
+      expect(questions).toHaveLength(2);
+      await run(['lists'], { TEST_TERMINAL: '1' });
+      expect(questions).toHaveLength(3);
+    });
+
+    it('installing again leaves one client, and turning off removes the file', async () => {
+      const again = await call('installCommand', { pin: '1234' });
+      expect(again.status.clients).toHaveLength(1);
+      expect((await run(['status'])).out).toContain('is running and unlocked');
+      await call('setEnabled', { enabled: false });
+      expect(fs.existsSync(file())).toBe(false);
+    });
+
+    it("never touches somebody else's command", async () => {
+      await call('setEnabled', { enabled: false });
+      fs.writeFileSync(file(), '#!/bin/sh\necho mine\n');
+      await call('setEnabled', { enabled: true, pin: '1234' });
+      const r = await call('installCommand', { pin: '1234' });
+      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Another program') });
+      await call('setEnabled', { enabled: false });
+      expect(fs.readFileSync(file(), 'utf8')).toContain('echo mine');
+      expect((await call('status')).clients).toEqual([]);
+    });
+  });
+
+  it('keeps the account id out of file names it does not own', () => {
+    expect(fs.readdirSync(path.join(dir, 'data')).filter((f) => f.startsWith('agent-'))).toEqual([]);
+    expect(uid()).toBeTruthy();
+  });
+});

@@ -197,6 +197,29 @@ function today(scope: AgentScope, now: Date): AgentAnswer {
   );
 }
 
+export type AgentPreviewRow = { id: string; title: string; text: string; hidden: number; hiddenFromAgents: boolean };
+
+/** One list as an agent would read it, for the settings screen. Records the user hid are included and marked. */
+export function previewForAgent(
+  data: AgentScopeData,
+  grants: AgentGrants,
+  list: { noteList: string } | { taskList: string } | 'unlistedNotes',
+): AgentPreviewRow[] {
+  const scope = agentScope(data, {
+    noteLists: typeof list === 'object' && 'noteList' in list ? [list.noteList] : [],
+    taskLists: typeof list === 'object' && 'taskList' in list ? [list.taskList] : [],
+    unlistedNotes: list === 'unlistedNotes',
+    hiddenNotes: [],
+    hiddenTasks: [],
+  });
+  const row = (record: Note | TodoItem, hiddenIds: readonly string[]): AgentPreviewRow => {
+    const { result, hidden } = answer(maskedRecord(record), []);
+    const { title, body } = result as Masked;
+    return { id: record.id, title, text: body, hidden, hiddenFromAgents: hiddenIds.includes(record.id) };
+  };
+  return [...scope.notes.map((n) => row(n, grants.hiddenNotes)), ...scope.tasks.map((t) => row(t, grants.hiddenTasks))];
+}
+
 /** Answers one request from an agent. `request` comes from outside and is checked here. */
 export function answerAgent(data: AgentScopeData, grants: AgentGrants, request: AgentRequest, now = new Date()): AgentAnswer {
   const scope = agentScope(data, grants);

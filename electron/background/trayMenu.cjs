@@ -17,6 +17,7 @@ const TRAY_ACTIONS = Object.freeze({
   OPEN_SETTINGS: 'open-settings',
   TOGGLE_STICKIES: 'toggle-stickies',
   FOCUS_STICKY: 'focus-sticky',
+  TOGGLE_AGENT_ACCESS: 'toggle-agent-access',
   QUIT: 'quit',
 });
 
@@ -28,7 +29,7 @@ const MAX_FOCUS_ITEMS_IN_MENU = 5;
  *   Global shortcuts that are registered right now, shown beside their items.
  * @typedef {{ supported: boolean; visible: boolean; pinnedCount: number; items: { noteId: string; title: string }[] }} TrayStickiesState
  *   Desktop sticky notes (macOS). `items` holds titles only while content is allowed.
- * @typedef {{ signedIn: boolean; contentAllowed: boolean; showFocusInMenu: boolean; focusItems: FocusItem[]; accelerators?: TrayAccelerators; stickies?: TrayStickiesState }} TrayMenuState
+ * @typedef {{ signedIn: boolean; contentAllowed: boolean; showFocusInMenu: boolean; focusItems: FocusItem[]; accelerators?: TrayAccelerators; stickies?: TrayStickiesState; agentAccess?: { on: boolean; paused: boolean } }} TrayMenuState
  * @typedef {(action: string, payload?: { itemId: string }) => void} TrayActionHandler
  * @typedef {{ label?: string; type?: 'separator'; enabled?: boolean; click?: () => void; accelerator?: string; registerAccelerator?: boolean; submenu?: TrayMenuItem[] }} TrayMenuItem
  */
@@ -97,6 +98,11 @@ function buildTrayMenuTemplate(state, onAction) {
       submenu.push({ label: 'No notes pinned', enabled: false });
     }
     template.push(separator, { label: 'Sticky notes', submenu });
+  }
+
+  if (state.agentAccess?.on) {
+    const label = state.agentAccess.paused ? 'Resume agent access' : 'Pause agent access';
+    template.push(separator, item(label, TRAY_ACTIONS.TOGGLE_AGENT_ACCESS));
   }
 
   template.push(

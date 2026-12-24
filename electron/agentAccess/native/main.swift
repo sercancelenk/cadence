@@ -1,6 +1,7 @@
 // cadence-agent: the program an AI client starts to reach the running Cadence app.
 //
 //   cadence-agent mcp <client file>    carry MCP messages between stdin/stdout and the app
+//   cadence-agent cli <client file> …  hand one `cadence` command to the app and print its answer
 //   cadence-agent selftest             check the cryptography against fixed values
 //
 // It only carries bytes. It never opens Cadence's data, and it knows nothing about tools, lists or permissions:
@@ -251,6 +252,52 @@ func runMcp(_ clientFilePath: String) throws {
     exit(0)
 }
 
+// MARK: - One command
+
+struct Command: Encodable {
+    let v: Int
+    let args: [String]
+    let session: String?
+    let terminal: Bool
+}
+
+struct CommandResult: Decodable {
+    let exit: Int32
+    let out: String
+    let err: String
+}
+
+/// One line of JSON to the app, one back (../cli.cjs). The app parses the command and formats the answer.
+func runCli(_ clientFilePath: String, _ words: [String]) throws -> Never {
+    let link = try openSession(clientFilePath)
+    let command = Command(
+        v: 1,
+        args: words,
+        session: ProcessInfo.processInfo.environment["CADENCE_SESSION"],
+        terminal: isatty(STDOUT_FILENO) == 1)
+    let line = try JSONEncoder().encode(command) + Data([0x0a])
+    var offset = 0
+    while offset < line.count {
+        let part = Data(line.dropFirst(offset).prefix(maxChunk))
+        try writeFrame(link.fd, try link.toApp.seal(part))
+        offset += part.count
+    }
+
+    var answer = Data()
+    while answer.last != 0x0a {
+        guard let frame = try readFrame(link.fd, limit: maxFrame) else {
+            throw AgentError("Cadence closed the connection without an answer.")
+        }
+        answer.append(try link.toHelper.open(frame))
+    }
+    guard let result = try? JSONDecoder().decode(CommandResult.self, from: answer) else {
+        throw AgentError("unexpected data from the app")
+    }
+    try writeAll(STDERR_FILENO, Data(result.err.utf8))
+    try writeAll(STDOUT_FILENO, Data(result.out.utf8))
+    exit(result.exit)
+}
+
 // MARK: - Self test
 
 func hex(_ data: Data) -> String {
@@ -294,8 +341,10 @@ do {
         try selfTest()
     } else if arguments.count == 3 && arguments[1] == "mcp" {
         try runMcp(arguments[2])
+    } else if arguments.count >= 3 && arguments[1] == "cli" {
+        try runCli(arguments[2], Array(arguments.dropFirst(3)))
     } else {
-        fail("usage: cadence-agent mcp <client file>")
+        fail("usage: cadence-agent mcp <client file> | cli <client file> [command]")
     }
 } catch {
     fail((error as? AgentError)?.message ?? "unexpected error")
