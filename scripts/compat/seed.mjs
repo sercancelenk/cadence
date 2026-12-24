@@ -68,7 +68,7 @@ export async function seed(h) {
     if (!r.ok) throw new Error(`history append failed: ${r.error}`);
     await wait(5);
   }
-  const pin = await h.invoke('auth:setPin', { pin: PIN });
+  const pin = await h.invoke('auth:setPin', { pin: PIN, accountPassword: PASSWORD });
   if (!pin.ok) throw new Error(`setPin failed: ${pin.error}`);
   return { uid, recoveryCodes: reg.recoveryCodes ?? null };
 }
