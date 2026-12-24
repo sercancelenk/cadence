@@ -495,6 +495,10 @@ sessions don't re-cache. PIN protection continues to gate the launch UI.
 - While the app runs, the PIN state is kept in memory and the files are not consulted again.
 - Every replacement is written, flushed and read back before the file it replaces is removed. If that fails, setting,
   changing or removing a PIN is refused and the previous state stays.
+- The PIN covers the device: every account with a cached key gets a sealed record. Changing or removing it with the PIN
+  applies to all of them; removing it with an account password applies to that account only.
+- The signed-in account is the one the app opened with or signed in to. If the session file names another one while the
+  app runs, nothing is read for it, and switching to it drops every key held in memory.
 - Removing the PIN with the account password also checks that the password derives the key the data is sealed under.
 
 What it does not cover: a program running as the same OS user (it can use the same keychain entry and read the

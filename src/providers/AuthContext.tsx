@@ -12,6 +12,7 @@ import {
 
 import { IcLock } from '../components/icons';
 import { Button } from '../components/ui/Button';
+import { flushPendingSaveGlobal } from '../lib/pendingSaveFlush';
 
 export type AuthPhase = 'loading' | 'open' | 'locked';
 
@@ -177,6 +178,19 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   };
 
+  // The recovery page replaces the open workspace, so anything not yet on disk goes there first.
+  const openCodeRecovery = async () => {
+    setRecoveryErr('');
+    try {
+      await flushPendingSaveGlobal();
+    } catch {
+      setRecoveryErr('Your latest changes could not be saved yet, so this screen stays open. Try again in a moment.');
+      return;
+    }
+    // The desktop app routes by hash, and this gate needs no router of its own.
+    window.location.hash = '#/recover?from=lock';
+  };
+
   const submitRecovery = async (e: FormEvent) => {
     e.preventDefault();
     setRecoveryErr('');
@@ -220,7 +234,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
               <p className="muted">PIN protection is enabled on this device. Enter your PIN to continue.</p>
               {lockNotice === 'pin-file-changed' ? (
                 <p className="muted small" role="status">
-                  The PIN file on this device was changed outside this version of Cadence. Use the PIN you last
+                  The PIN file on this device was changed or removed outside this version of Cadence. Use the PIN you last
                   set in this version, or reset it with your account password.
                 </p>
               ) : null}
@@ -296,10 +310,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
                   {recoveryBusy ? 'Resetting…' : 'Remove PIN'}
                 </Button>
               </form>
-              {/* A plain link: the desktop app routes by hash, and this gate needs no router of its own. */}
-              <a className="auth-link" href="#/recover?from=lock">
+              <button type="button" className="auth-link" onClick={() => void openCodeRecovery()}>
                 Forgot the password too? Set a new one with your recovery codes
-              </a>
+              </button>
               {pinUnusable ? null : (
                 <button
                   type="button"

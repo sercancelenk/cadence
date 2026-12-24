@@ -27,6 +27,7 @@ const crypto = require('crypto');
 const SEAL_VERSION = 1;
 /** The PIN file is there but holds no usable PIN: locked, and only the account password gets past it. */
 const UNREADABLE = 'unreadable';
+const ASIDE = '.unreadable';
 
 /** @typedef {{ salt: string; hash: string }} PinRecord */
 
@@ -57,11 +58,14 @@ function sameKey(a, b) {
  *   pinFile: () => string;
  *   plainKeyFile: (uid: string) => string;
  *   sealedFile: (uid: string) => string;
+ *   cachedAccounts: () => string[];
+ *   liveKey: (uid: string) => Buffer | null;
  *   writePinFile: (record: PinRecord) => boolean;
  *   canSeal: () => boolean;
  *   seal: (text: string) => Buffer;
  *   unseal: (bytes: Buffer) => string;
- * }} deps `canSeal` is false where the OS offers no keychain; then no key is cached either.
+ * }} deps `cachedAccounts`: ids with a key cache or sealed record on disk. `liveKey`: the key of an open session
+ *   whose user wants to stay signed in, else null. `canSeal` is false where the OS offers no keychain; then no key is cached either.
  */
 function createPinGuard(deps) {
   const { fs } = deps;
@@ -166,6 +170,16 @@ function createPinGuard(deps) {
     return !exists(file);
   }
 
+  /** @returns {boolean} true when nothing is left under the old name */
+  function setAside(file) {
+    try {
+      fs.renameSync(file, `${file}${ASIDE}`);
+    } catch (err) {
+      console.warn('[cadence] could not set aside', file, err);
+    }
+    return !exists(file);
+  }
+
   function writeSealed(uid, pin, key) {
     if (!deps.canSeal()) return false;
     const text = JSON.stringify({ v: SEAL_VERSION, uid, pin, key: key ? key.toString('hex') : null });
@@ -202,7 +216,9 @@ function createPinGuard(deps) {
     else pin = file.state === 'unreadable' || sealed.state === 'unreadable' ? UNREADABLE : null;
     setPinFor(uid, pin);
     // First run of a build with sealed records (or the first run after an older build was used).
-    if (uid && sealed.state === 'missing' && pin && pin !== UNREADABLE) sealFromDisk(uid, pin);
+    if (!pin || pin === UNREADABLE) return;
+    if (uid && sealed.state === 'missing') sealWith(uid, pin);
+    sealOtherAccounts(uid, pin);
   }
 
   function isBound() {
@@ -213,14 +229,35 @@ function createPinGuard(deps) {
     return !!bound && bound.uid === uid;
   }
 
-  /** Moves the cached key (if there is one) into a sealed record with `pin`. */
-  function sealFromDisk(uid, pin) {
-    const plain = readPlainKey(uid);
-    const key = readSealed(uid).key ?? plain;
+  /**
+   * The key to carry into the file about to be written. The one the open session uses comes first: a cached
+   * copy can be stale or, for a moment, unreadable, and writing without it would destroy the only copy.
+   */
+  function keyToKeep(uid) {
+    return deps.liveKey(uid) ?? readSealed(uid).key ?? readPlainKey(uid);
+  }
+
+  /** Moves the "stay signed in" key (if there is one) into a sealed record with `pin`. */
+  function sealWith(uid, pin) {
+    const key = keyToKeep(uid);
+    if (!key && readSealed(uid).state === 'unreadable') setAside(deps.sealedFile(uid));
     if (!writeSealed(uid, pin, key)) return false;
-    // A plain cache that cannot be opened right now is left alone: it may be the only copy of a key.
-    if (plain && sameKey(plain, key) && !remove(deps.plainKeyFile(uid))) return false;
+    // Without a key the plain cache could not be opened right now, so it is left alone. A copy that could not
+    // be removed goes at the next start (`settleKey`).
+    if (key) remove(deps.plainKeyFile(uid));
     return true;
+  }
+
+  /** Accounts on this device, other than `uid`, with a key cache or a sealed record. */
+  function otherAccounts(uid) {
+    return deps.cachedAccounts().filter((other) => other !== uid);
+  }
+
+  /** The PIN covers the device: accounts that still have only the plain cache get a sealed record as well. */
+  function sealOtherAccounts(uid, pin) {
+    for (const other of otherAccounts(uid)) {
+      if (readSealed(other).state === 'missing' && sealWith(other, pin)) known.set(other, pin);
+    }
   }
 
   // ----- the lock -----
@@ -232,7 +269,7 @@ function createPinGuard(deps) {
     // Signed out there is nothing to show and no password to check against: signing in asks for it.
     if (pin === UNREADABLE) return { enabled: !bound || bound.uid !== null, needsAccountPassword: true, pinFileChanged: false };
     const file = readPinFile();
-    return { enabled: true, needsAccountPassword: false, pinFileChanged: file.state === 'ok' && !samePin(file.pin, pin) };
+    return { enabled: true, needsAccountPassword: false, pinFileChanged: !samePin(file.pin, pin) };
   }
 
   /** The PIN to check against, `UNREADABLE`, or null when no PIN is set. */
@@ -249,23 +286,22 @@ function createPinGuard(deps) {
   /** @returns {boolean} false: nothing changed, the previous PIN (or none) still applies */
   function setPin(pin) {
     if (!bound) return false;
-    const { uid } = bound;
+    const { uid, pin: old } = bound;
     const before = readPinFile();
-    if (!deps.writePinFile(pin) || !samePin(readPinFile().pin, pin)) {
-      restorePinFile(before);
-      return false;
-    }
-    // Where a cached key or a sealed record exists, the new PIN must reach the sealed record too.
+    // Where a cached key or a sealed record exists, the new PIN must reach the sealed record or not be set.
     const mustSeal = !!uid && (exists(deps.sealedFile(uid)) || exists(deps.plainKeyFile(uid)));
-    if (uid && deps.canSeal() && !sealFromDisk(uid, pin) && mustSeal) {
-      const old = bound.pin && bound.pin !== UNREADABLE ? bound.pin : null;
+    const written = deps.writePinFile(pin) && samePin(readPinFile().pin, pin);
+    // A seal that fails leaves the previous sealed record as it was.
+    if (!written || (uid && !sealWith(uid, pin) && mustSeal)) {
       restorePinFile(before);
-      // Never leave a sealed record that asks for a PIN the user was told is not set.
-      if (old) sealFromDisk(uid, old);
-      else unsealToDisk(uid);
       return false;
     }
     setPinFor(uid, pin);
+    // Same PIN on every account that had none or the one just replaced. One with a PIN of its own keeps it.
+    for (const other of otherAccounts(uid)) {
+      if (samePin(readSealed(other).pin, old) && sealWith(other, pin)) known.set(other, pin);
+    }
+    sealOtherAccounts(uid, pin);
     return true;
   }
 
@@ -276,32 +312,40 @@ function createPinGuard(deps) {
 
   /** @returns {boolean} true when no PIN file is left. One that cannot be deleted is moved aside. */
   function clearPinFile() {
-    if (remove(deps.pinFile())) return true;
-    try {
-      fs.renameSync(deps.pinFile(), `${deps.pinFile()}.unreadable`);
-    } catch (err) {
-      console.warn('[cadence] could not set the PIN file aside', err);
-    }
-    return !exists(deps.pinFile());
+    return remove(deps.pinFile()) || setAside(deps.pinFile());
   }
 
-  /** Puts the cached key back into the plain cache every release reads, then drops the sealed record. */
-  function unsealToDisk(uid) {
+  /**
+   * Puts the "stay signed in" key back into the plain cache every release reads, then drops the sealed record.
+   * @param {boolean} passwordKnown the user just typed the account password, so a key that cannot be written
+   *   costs them one sign-in; otherwise it may be their only way in, and nothing is removed.
+   */
+  function unseal(uid, passwordKnown) {
     const sealed = readSealed(uid);
     if (sealed.state === 'missing') return true;
-    if (sealed.key && !writePlainKey(uid, sealed.key)) return false;
-    return remove(deps.sealedFile(uid));
+    const key = keyToKeep(uid);
+    if (key && writePlainKey(uid, key)) return remove(deps.sealedFile(uid));
+    if (key && !passwordKnown) return false;
+    return sealed.state === 'ok' && !key ? remove(deps.sealedFile(uid)) : setAside(deps.sealedFile(uid));
   }
 
   /**
    * The user proved they may remove the PIN. The sealed record goes first: a stop halfway leaves the PIN on.
+   * With the PIN itself it goes for the device. With an account password it goes for that account only: it says
+   * nothing about the others.
+   * @param {{ passwordKnown?: boolean }} [proof]
    * @returns {boolean} false: the PIN is still set
    */
-  function removePin() {
+  function removePin({ passwordKnown = false } = {}) {
     if (!bound) return false;
-    if (bound.uid && !unsealToDisk(bound.uid)) return false;
+    const { uid, pin: old } = bound;
+    if (uid && !unseal(uid, passwordKnown)) return false;
     if (!clearPinFile()) return false;
-    setPinFor(bound.uid, null);
+    setPinFor(uid, null);
+    if (passwordKnown || !old || old === UNREADABLE) return true;
+    for (const other of otherAccounts(uid)) {
+      if (samePin(readSealed(other).pin, old) && unseal(other, false)) known.set(other, null);
+    }
     return true;
   }
 
@@ -356,6 +400,7 @@ function createPinGuard(deps) {
   function dropKey(uid) {
     const pin = pinOf(uid);
     remove(deps.plainKeyFile(uid));
+    remove(`${deps.sealedFile(uid)}${ASIDE}`);
     if (!exists(deps.sealedFile(uid))) return;
     if (pin && pin !== UNREADABLE && writeSealed(uid, pin, null)) return;
     remove(deps.sealedFile(uid));

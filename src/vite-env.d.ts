@@ -686,7 +686,7 @@ interface CadenceApi {
         enabled: boolean;
         /** The saved PIN cannot be read: only the account password gets past the lock screen. */
         needsAccountPassword?: boolean;
-        /** The PIN file no longer matches the PIN that applies (an older version, or something else, wrote it). */
+        /** The PIN file is gone or no longer matches the PIN that applies (an older version, or something else, changed it). */
         pinFileChanged?: boolean;
       }>;
       authSetPin: (payload: { pin: string; currentPin?: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;

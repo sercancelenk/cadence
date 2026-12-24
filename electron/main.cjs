@@ -452,6 +452,11 @@ const pinGuard = createPinGuard({
   pinFile: () => authPath(),
   plainKeyFile: (uid) => keyCachePath(uid),
   sealedFile: (uid) => pinSealPath(uid),
+  cachedAccounts: () => accountsWithCachedKey(),
+  liveKey: (uid) => {
+    const key = dataKeys.get(uid);
+    return key && getUserRememberMe(readAccounts().users.find((u) => u.id === uid)) ? key : null;
+  },
   writePinFile: ({ salt, hash }) => writeJsonSafe(authPath(), { salt, hash }),
   canSeal: () => isKeyCacheAvailable(),
   seal: (text) => safeStorage.encryptString(text),
@@ -459,17 +464,13 @@ const pinGuard = createPinGuard({
 });
 
 const lockGate = createLockGate({
-  // An account that only appeared in the session file while the app runs is nobody's session yet.
-  readSessionUserId: () => {
-    const uid = readSessionUserId();
-    return uid && pinGuard.isBoundTo(uid) ? uid : null;
-  },
+  readSessionUserId: () => readSessionUserId(),
   readPinEnabled: () => pinStatus().enabled,
 });
 
 /** The PIN state of the signed-in account. The first call of the process decides which account that is. */
 function pinStatus() {
-  if (!pinGuard.isBound()) pinGuard.bind(readSessionUserId());
+  if (!pinGuard.isBound()) pinGuard.bind(readSessionFile());
   return pinGuard.status();
 }
 
@@ -480,7 +481,7 @@ function pinStatus() {
  */
 function refuseIfSessionMoved() {
   pinStatus();
-  if (pinGuard.isBoundTo(readSessionUserId())) return null;
+  if (pinGuard.isBoundTo(readSessionFile())) return null;
   return { ok: false, error: 'The signed-in account changed outside Cadence. Quit and reopen Cadence, then try again.' };
 }
 
@@ -1557,6 +1558,18 @@ function importAttachmentsFromDir(userId, srcDir) {
 
 function keyCachePath(userId) {
   return path.join(app.getPath('userData'), `${KEY_CACHE_FILENAME_PREFIX}${userId}.bin`);
+}
+
+/** Ids of the accounts with a cached key on this device, sealed with a PIN or not. */
+function accountsWithCachedKey() {
+  try {
+    const re = new RegExp(`^${DATA_FILE_PREFIX}-(?:keycache|pinseal)-([0-9a-fA-F-]{8,})\\.bin$`);
+    const ids = fs.readdirSync(app.getPath('userData')).map((name) => name.match(re)?.[1]);
+    return [...new Set(ids.filter(Boolean))];
+  } catch (err) {
+    console.warn('[cadence] could not list cached keys', err);
+    return [];
+  }
 }
 
 /** Takes the key cache's place while a PIN is set: the PIN and the key in one sealed file (electron/pinGuard.cjs). */
@@ -2797,10 +2810,19 @@ function finishUserDataWrite(plan, staged) {
   return { ok: true };
 }
 
-function readSessionUserId() {
+function readSessionFile() {
   const o = readJsonSafe(sessionPath(), null);
   if (!o || typeof o.userId !== 'string' || !o.userId) return null;
   return o.userId;
+}
+
+/**
+ * The signed-in account. An account that only appeared in the session file while the app runs is nobody's
+ * session until `account:session` or a sign-in makes it the current one, so nothing is read or written for it.
+ */
+function readSessionUserId() {
+  const uid = readSessionFile();
+  return uid && pinGuard.isBound() && !pinGuard.isBoundTo(uid) ? null : uid;
 }
 
 function writeSession(userId) {
@@ -5704,6 +5726,8 @@ function passwordOpensAccountData(u, password) {
 }
 
 ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
+  const moved = refuseIfSessionMoved();
+  if (moved) return moved;
   const resetUid = readSessionUserId();
   if (resetUid) {
     const gate = checkAuthThrottle(pinResetBucket(resetUid));
@@ -5714,8 +5738,6 @@ ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
   }
   const uid = readSessionUserId();
   if (!uid) return { ok: false, error: 'No active account session on this device.' };
-  const moved = refuseIfSessionMoved();
-  if (moved) return moved;
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
@@ -5731,7 +5753,9 @@ ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
     clearAuthFailures(pinResetBucket(uid));
     // Proving the account password also lifts a PIN lockout: the old PIN is being thrown away.
     clearAuthFailures('pin');
-    if (!pinGuard.removePin()) return { ok: false, error: 'Could not remove the PIN from this device. It is still set.' };
+    if (!pinGuard.removePin({ passwordKnown: true })) {
+      return { ok: false, error: 'Could not remove the PIN from this device. It is still set.' };
+    }
     lockGate.onPinRemoved();
     return { ok: true };
   } catch (e) {
@@ -5798,7 +5822,7 @@ ipcMain.handle('background:set', (event, partial) => {
 // ---------- IPC: accounts ------------------------------------------------------
 
 ipcMain.handle('account:session', () => {
-  const uid = readSessionUserId();
+  const uid = readSessionFile();
   if (!uid) return { user: null };
   const { users } = readAccounts();
   const u = users.find((x) => x.id === uid);
@@ -5807,7 +5831,11 @@ ipcMain.handle('account:session', () => {
     return { user: null };
   }
   // A different account than the one the app was open with: its own PIN applies from here, starting locked.
+  // Nothing the previous account had open stays in memory.
   if (!pinGuard.isBoundTo(uid)) {
+    dataKeys.clear();
+    lastCommittedByUser.clear();
+    pendingRecoveryEnvelopes.clear();
     pinGuard.bind(uid);
     lockGate.boot();
   }

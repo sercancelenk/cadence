@@ -158,6 +158,9 @@ describe('the PIN stays on when its file does not', () => {
     expect((await start().invoke('auth:status')).pinFileChanged).toBe(false);
     fs.writeFileSync(at(pinFile), JSON.stringify(pinRecord('1111')));
     expect((await start().invoke('auth:status')).pinFileChanged).toBe(true);
+    // Also after an older version removed the PIN: the lock is still there, so the user is told why.
+    fs.rmSync(at(pinFile));
+    expect((await start().invoke('auth:status')).pinFileChanged).toBe(true);
   });
 
   it.each(['missing', 'damaged'])('asks for the account password when the sealed record is %s too', async (how) => {
@@ -300,6 +303,73 @@ describe('people who upgrade', () => {
   });
 });
 
+describe('moving, restoring and interrupted writes', () => {
+  it('the folder on a new computer: the account password, then the same PIN', async () => {
+    await withPin();
+    keychain.state.key = crypto.randomBytes(32);
+    const h = start();
+    expect(await h.invoke('account:session')).toMatchObject({ user: null, requiresAuth: true });
+    expect((await h.invoke('account:login', { email: EMAIL, password: PASSWORD })).ok).toBe(true);
+    expect(await enabled(h)).toBe(true);
+    expect(await unlock(h)).toBe(true);
+    expect(await titles(h)).toEqual(['Private']);
+    expect(await resumed(start())).toBe(true);
+  });
+
+  it('an older copy of the PIN file does not bring the older PIN back', async () => {
+    const { h } = await withPin();
+    const older = fs.readFileSync(at(pinFile));
+    expect((await h.invoke('auth:setPin', { pin: '8642', currentPin: PIN })).ok).toBe(true);
+    fs.writeFileSync(at(pinFile), older);
+    const next = start();
+    await resumed(next);
+    expect(await unlock(next)).toBe(false);
+    expect(await unlock(next, '8642')).toBe(true);
+  });
+
+  it('restoring a backup leaves the PIN and the cached key alone', async () => {
+    const { h, uid } = await withPin();
+    const pinBefore = fs.readFileSync(at(pinFile), 'utf8');
+    const sealBefore = fs.readFileSync(at(sealed(uid)));
+    expect((await h.invoke('account:changePassword', { oldPassword: PASSWORD, newPassword: 'new-password-22' })).ok).toBe(true);
+    const { backups } = (await h.invoke('data:listSources')) as unknown as { backups: { path: string }[] };
+    expect(await h.invoke('data:restoreFromSource', { filePath: backups[0]!.path })).toMatchObject({ ok: true });
+    expect(fs.readFileSync(at(pinFile), 'utf8')).toBe(pinBefore);
+    expect(fs.readFileSync(at(sealed(uid))).equals(sealBefore)).toBe(false);
+    const next = start();
+    expect(await resumed(next)).toBe(true);
+    expect(await enabled(next)).toBe(true);
+    expect(await unlock(next)).toBe(true);
+    expect(await titles(next)).toEqual(['Private']);
+  });
+
+  it('a stop between writing the sealed record and removing the older cache is finished at the next start', async () => {
+    const { uid } = await withPin();
+    const record = fs.readFileSync(at(sealed(uid)));
+    asOlderBuildLeavesIt(uid);
+    fs.writeFileSync(at(sealed(uid)), record);
+    fs.writeFileSync(at(`${sealed(uid)}.tmp`), 'half');
+    const h = start();
+    expect(await resumed(h)).toBe(true);
+    expect(await unlock(h)).toBe(true);
+    expect([has(sealed(uid)), has(plain(uid))]).toEqual([true, false]);
+  });
+
+  it('a stop halfway through removing the PIN leaves it on', async () => {
+    const { h, uid } = await withPin();
+    const pinBefore = fs.readFileSync(at(pinFile));
+    const record = fs.readFileSync(at(sealed(uid)));
+    await h.invoke('auth:clear', { pin: PIN });
+    // The plain cache was written; the sealed record and the PIN file were not removed yet.
+    fs.writeFileSync(at(sealed(uid)), record);
+    fs.writeFileSync(at(pinFile), pinBefore);
+    const next = start();
+    expect(await resumed(next)).toBe(true);
+    expect(await enabled(next)).toBe(true);
+    expect(await unlock(next)).toBe(true);
+  });
+});
+
 describe('coming back from an older version', () => {
   it('uses the key that version cached, and still asks for the PIN', async () => {
     const { uid } = await withPin();
@@ -326,6 +396,82 @@ describe('coming back from an older version', () => {
     const again = start();
     expect(await resumed(again)).toBe(true);
     expect(has(plain(uid))).toBe(false);
+  });
+});
+
+describe('two accounts on one device', () => {
+  /** `other` stays signed in without signing out, then `mine` signs in on top and sets the PIN. */
+  async function two() {
+    const h = start();
+    const other = await signUp(h, 'other@example.com', 'other-password-1');
+    const mine = await signUp(h);
+    expect((await h.invoke('auth:setPin', { pin: PIN })).ok).toBe(true);
+    return { h, other, mine };
+  }
+  const switchTo = (uid: string) => fs.writeFileSync(at('cadence-session.json'), JSON.stringify({ userId: uid }));
+
+  it('the PIN covers both, with or without its file', async () => {
+    const { other } = await two();
+    fs.rmSync(at(pinFile));
+    switchTo(other.uid);
+    const h = start();
+    expect(await resumed(h)).toBe(true);
+    expect(await enabled(h)).toBe(true);
+    expect(await unlock(h)).toBe(true);
+  });
+
+  it('the first start after an upgrade seals both', async () => {
+    const { other, mine } = await two();
+    asOlderBuildLeavesIt(other.uid);
+    asOlderBuildLeavesIt(mine.uid);
+    await resumed(start());
+    expect([has(sealed(other.uid)), has(plain(other.uid)), has(sealed(mine.uid)), has(plain(mine.uid))]).toEqual([true, false, true, false]);
+  });
+
+  it('changing it with the PIN changes both; removing it with the PIN removes both', async () => {
+    const { h, other, mine } = await two();
+    expect((await h.invoke('auth:setPin', { pin: '8642', currentPin: PIN })).ok).toBe(true);
+    switchTo(other.uid);
+    const next = start();
+    expect(await resumed(next)).toBe(true);
+    expect(await unlock(next)).toBe(false);
+    expect((await next.invoke('auth:clear', { pin: '8642' })).ok).toBe(true);
+    for (const uid of [other.uid, mine.uid]) expect([has(sealed(uid)), has(plain(uid))]).toEqual([false, true]);
+    expect(await enabled(start())).toBe(false);
+  });
+
+  it("one account's password does not take the PIN off the other, nor does a new PIN set after that", async () => {
+    const { other, mine } = await two();
+    switchTo(other.uid);
+    const h = start();
+    await resumed(h);
+    expect(await reset(h, 'other-password-1')).toBe(true);
+    expect((await h.invoke('auth:setPin', { pin: '1111' })).ok).toBe(true);
+    switchTo(mine.uid);
+    const next = start();
+    expect(await resumed(next)).toBe(true);
+    expect(await unlock(next, '1111')).toBe(false);
+    expect(await unlock(next)).toBe(true);
+  });
+
+  it('switching the session file under a running app gives out nothing', async () => {
+    const { uid } = await withPin();
+    const h = start();
+    await resumed(h);
+    const file = at('cadence-accounts.json');
+    const accounts = JSON.parse(fs.readFileSync(file, 'utf8')) as { users: object[] };
+    fs.writeFileSync(file, JSON.stringify({ users: [...accounts.users, { id: '99999999-aaaa-bbbb-cccc-000000000000', email: 'x@example.com' }] }));
+    fs.rmSync(at(pinFile));
+    switchTo('99999999-aaaa-bbbb-cccc-000000000000');
+    expect(await titles(h)).toBeUndefined();
+    await resumed(h);
+    switchTo(uid);
+    expect(await enabled(h)).toBe(true);
+    expect(await titles(h)).toBeUndefined();
+    expect(await resumed(h)).toBe(true);
+    expect(await enabled(h)).toBe(true);
+    expect(await unlock(h)).toBe(true);
+    expect(await titles(h)).toEqual(['Private']);
   });
 });
 
@@ -368,10 +514,45 @@ describe('setting, changing and removing', () => {
     const { h } = await withPin();
     keychain.state.failWrites = true;
     expect((await h.invoke('auth:clear', { pin: PIN })).ok).toBe(false);
-    expect(await reset(h)).toBe(false);
     keychain.state.failWrites = false;
     const next = start();
     expect(await resumed(next)).toBe(true);
+    expect(await unlock(next)).toBe(true);
+  });
+
+  it('the account password removes it even when the keychain cannot write; the next start asks for that password', async () => {
+    const { h } = await withPin();
+    keychain.state.failWrites = true;
+    expect(await reset(h)).toBe(true);
+    keychain.state.failWrites = false;
+    const next = start();
+    expect(await next.invoke('account:session')).toMatchObject({ requiresAuth: true });
+    expect((await next.invoke('account:login', { email: EMAIL, password: PASSWORD })).ok).toBe(true);
+    expect(await enabled(next)).toBe(false);
+  });
+
+  it('a sealed record that cannot be read for a moment never costs the user the cached key', async () => {
+    for (const act of [
+      (h: Harness) => h.invoke('auth:setPin', { pin: '8642', currentPin: PIN }),
+      (h: Harness) => h.invoke('auth:clear', { pin: PIN }),
+    ]) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      const { h } = await withPin();
+      const realKey = keychain.state.key;
+      keychain.state.key = crypto.randomBytes(32);
+      expect((await act(h)).ok).toBe(true);
+      expect(await resumed(start())).toBe(true);
+      keychain.state.key = realKey;
+    }
+  });
+
+  it('a change while the keychain is unavailable is refused, so old and new never both half apply', async () => {
+    const { h } = await withPin();
+    keychain.state.available = false;
+    expect((await h.invoke('auth:setPin', { pin: '8642', currentPin: PIN })).ok).toBe(false);
+    keychain.state.available = true;
+    const next = start();
+    await resumed(next);
     expect(await unlock(next)).toBe(true);
   });
 

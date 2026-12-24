@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerFlushPendingSave, unregisterFlushPendingSave } from '../lib/pendingSaveFlush';
 import { AuthGate, AuthProvider, useSession } from './AuthContext';
 
 type VerifyReply = { ok: boolean; lockedOut?: boolean; retryAfterMs?: number; error?: string };
@@ -162,13 +163,30 @@ describe('a PIN file that cannot be trusted', () => {
     expect(await screen.findByPlaceholderText('Account password')).toBeTruthy();
     expect(screen.getByText(/can't be read/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /back to pin entry/i })).toBeNull();
-    expect(screen.getByRole('link', { name: /recovery codes/i }).getAttribute('href')).toBe('#/recover?from=lock');
+  });
+
+  it('opens account recovery only once the latest edits are on disk', async () => {
+    let failing = true;
+    registerFlushPendingSave(async () => {
+      if (failing) throw new Error('disk full');
+    });
+    window.location.hash = '';
+    withStatus(async () => ({ enabled: true, needsAccountPassword: true }));
+    const go = await screen.findByRole('button', { name: /recovery codes/i });
+    fireEvent.click(go);
+    expect(await screen.findByText(/could not be saved yet/)).toBeTruthy();
+    expect(window.location.hash).toBe('');
+    failing = false;
+    fireEvent.click(go);
+    await waitFor(() => expect(window.location.hash).toBe('#/recover?from=lock'));
+    window.location.hash = '';
+    unregisterFlushPendingSave();
   });
 
   it('says that the PIN file was changed, and still takes the PIN', async () => {
     withStatus(async () => ({ enabled: true, pinFileChanged: true }));
     const input = await screen.findByPlaceholderText('PIN');
-    expect(screen.getByText(/changed outside this version/)).toBeTruthy();
+    expect(screen.getByText(/changed or removed outside this version/)).toBeTruthy();
     await typePinAndSubmit(input, '1234');
     expect(await screen.findByText('workspace')).toBeTruthy();
   });

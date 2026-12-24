@@ -186,6 +186,8 @@ beforeEach(() => {
     path.join(userDataDir, 'cadence-session.json'),
     JSON.stringify({ userId: USER_ID }),
   );
+  // What the renderer asks first. Without it the process still works for the account of the previous test.
+  handlers.get('account:session')?.({});
 });
 
 afterEach(() => {
@@ -2806,6 +2808,7 @@ describe('an unreadable workspace is never exported or backed up as an empty one
     call('account:logout');
     // The session file still names the account, the key is gone: a sealed file with no key.
     fs.writeFileSync(path.join(userDataDir, 'cadence-session.json'), JSON.stringify({ userId: uid }));
+    call('account:session');
     await expectBothExportsRefuse(uid);
   });
 
