@@ -67,7 +67,8 @@ export function compareNoteGroups(
 export function noteGroupsInDisplayOrder(groups: readonly NoteGroup[]): NoteGroup[] {
   const index = indexGroups(groups);
   const byParent = new Map<string | undefined, NoteGroup[]>();
-  for (const g of groups) {
+  // By id, so a list that is in the data twice is shown once.
+  for (const g of new Map(groups.map((group) => [group.id, group])).values()) {
     const parent = effectiveParent(index, g.id);
     const siblings = byParent.get(parent);
     if (siblings) siblings.push(g);

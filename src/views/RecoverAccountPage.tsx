@@ -14,7 +14,11 @@ export function RecoverAccountPage() {
   // From the PIN lock screen the account is signed in; it still needs this page when the password is forgotten.
   const fromLock = new URLSearchParams(useLocation().search).get('from') === 'lock';
 
-  const [email, setEmail] = useState('');
+  const [typedEmail, setEmail] = useState('');
+  // From the lock screen only the open account can be recovered. Another one would replace a session that may
+  // still hold unsaved File mode text; that takes a sign-out, which asks about it.
+  const lockedEmail = fromLock && user ? user.email : null;
+  const email = lockedEmail ?? typedEmail;
   const [codes, setCodes] = useState<string[]>(() => Array(RECOVERY_CODE_COUNT).fill(''));
   const [newPassword, setNewPassword] = useState('');
   const [newPassword2, setNewPassword2] = useState('');
@@ -85,6 +89,7 @@ export function RecoverAccountPage() {
               inputMode="email"
               autoComplete="email"
               value={email}
+              readOnly={lockedEmail !== null}
               onChange={(e) => setEmail(e.target.value)}
               required
             />

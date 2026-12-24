@@ -1,11 +1,12 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateRecoveryCodes } from '../lib/accountRecovery';
 
-const account = vi.hoisted(() => ({ user: null as { id: string } | null }));
+const account = vi.hoisted(() => ({ user: null as { id: string; email: string } | null }));
+const recover = vi.hoisted(() => vi.fn(async (_opts: { email: string }) => ({ ok: true })));
 vi.mock('../providers/AccountContext', () => ({
-  useAccount: () => ({ user: account.user, loading: false, recoverWithCodes: vi.fn() }),
+  useAccount: () => ({ user: account.user, loading: false, recoverWithCodes: recover }),
 }));
 
 import { RecoverAccountPage } from './RecoverAccountPage';
@@ -24,7 +25,7 @@ describe('RecoverAccountPage', () => {
     ['/recover', false],
     ['/recover?from=lock', true],
   ])('for a signed-in user, %s shows the form: %s', (url, shown) => {
-    account.user = { id: 'u1' };
+    account.user = { id: 'u1', email: 'me@example.com' };
     render(
       <MemoryRouter initialEntries={[url]}>
         <RecoverAccountPage />
@@ -32,6 +33,24 @@ describe('RecoverAccountPage', () => {
     );
     expect(!!screen.queryByPlaceholderText('Code 3')).toBe(shown);
     expect(!!screen.queryByRole('link', { name: /back to the lock screen/i })).toBe(shown);
+  });
+
+  it('from the lock screen recovers only the open account: another one needs a sign-out, which asks about unsaved text', async () => {
+    account.user = { id: 'u1', email: 'me@example.com' };
+    render(
+      <MemoryRouter initialEntries={['/recover?from=lock']}>
+        <RecoverAccountPage />
+      </MemoryRouter>,
+    );
+    const email = screen.getByLabelText('Email') as HTMLInputElement;
+    expect(email.readOnly).toBe(true);
+    fireEvent.change(email, { target: { value: 'someone-else@example.com' } });
+    paste(screen.getByPlaceholderText('Code 1'), generateRecoveryCodes().join('\n'));
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'new-password-1' } });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'new-password-1' } });
+    fireEvent.click(screen.getByRole('button', { name: /reset password/i }));
+    await waitFor(() => expect(recover).toHaveBeenCalled());
+    expect(recover.mock.calls[0]![0].email).toBe('me@example.com');
   });
 
   it('fills all eight fields when the codes are pasted into any one of them', () => {

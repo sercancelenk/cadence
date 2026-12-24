@@ -196,5 +196,6 @@ describe('list order', () => {
     // Two lists that name each other as parent are both still there.
     const loop = [list('a', { parentId: 'b' }), list('b', { sortOrder: 1, parentId: 'a' })];
     expect(ordered(loop)).toEqual(['a', 'b']);
+    expect(ordered([...groups, ...groups])).toEqual(['a', 'b', 'b1', 'b2', 'c']);
   });
 });
