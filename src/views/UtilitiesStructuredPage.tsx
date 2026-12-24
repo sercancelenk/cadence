@@ -27,6 +27,10 @@ const AIMockDataDialog = lazy(() =>
 
 const DEFAULT_JSON = '{\n}\n';
 
+type StructuredTabPatch = Partial<
+  Pick<UtilityStructuredTab, 'content' | 'diffContentLeft' | 'diffContent' | 'language' | 'diffLanguage' | 'mode'>
+>;
+
 /**
  * Whether a tab holds content worth guarding against accidental close. A blank
  * "Untitled" tab (empty or just `{}`) closes silently; anything else prompts.
@@ -144,43 +148,38 @@ export function UtilitiesStructuredPage() {
     patchStructuredTab(activeId, { diffContent: next });
   };
 
-  // The visible pane swaps its own empty text, because only it knows about keystrokes that are not
-  // saved yet. These cover the buffers that are not on screen; a buffer with content is never touched.
-  // Sides Diff has not opened yet stay unset, so that Diff still starts from the edit buffer.
-  const emptyDiffPatch = (next: StructuredTextLanguage) => {
-    const patch: Partial<Pick<UtilityStructuredTab, 'diffContentLeft' | 'diffContent'>> = {};
-    for (const side of ['diffContentLeft', 'diffContent'] as const) {
-      const text = activeTab[side];
-      if (text === undefined) continue;
-      const empty = emptyTextForLanguageSwitch(text, next);
-      if (empty !== null) patch[side] = empty;
+  /** Edit and Diff are separate buffers, each with its own language. */
+  const diffLanguage: StructuredTextLanguage = activeTab.diffLanguage ?? language;
+
+  const onEditLanguageChange = (next: StructuredTextLanguage, text: string) => {
+    const patch: StructuredTabPatch = { content: text, language: next };
+    const sides = (['diffContentLeft', 'diffContent'] as const).filter((side) => activeTab[side] !== undefined);
+    if (sides.length > 0) {
+      const allEmpty = sides.every((side) => isEmptyStructuredText(activeTab[side]!));
+      // Empty panes simply follow. Panes with text keep it, and keep the language it is written in.
+      patch.diffLanguage = allEmpty ? next : diffLanguage;
+      if (allEmpty) {
+        for (const side of sides) patch[side] = emptyTextForLanguageSwitch(activeTab[side]!, next) ?? activeTab[side];
+      }
     }
-    return patch;
+    patchStructuredTab(activeId, patch);
   };
 
-  const onEditLanguageChange = (next: StructuredTextLanguage) => {
-    if (next === language) return;
-    patchStructuredTab(activeId, { ...emptyDiffPatch(next), language: next });
-  };
-
-  const onDiffLanguageChange = (next: StructuredTextLanguage) => {
-    if (next === language) return;
-    const empty = emptyTextForLanguageSwitch(content, next);
-    patchStructuredTab(activeId, { ...(empty !== null ? { content: empty } : {}), language: next });
-  };
-
-  const onConvert = (nextContent: string, nextLanguage: StructuredTextLanguage) => {
+  const onDiffLanguageChange = (next: StructuredTextLanguage, left: string, right: string) => {
     patchStructuredTab(activeId, {
-      ...emptyDiffPatch(nextLanguage),
-      content: nextContent,
-      language: nextLanguage,
+      diffContentLeft: left,
+      diffContent: right,
+      diffLanguage: next,
+      ...(isEmptyStructuredText(content)
+        ? { content: emptyTextForLanguageSwitch(content, next) ?? content, language: next }
+        : {}),
     });
   };
 
   const confirmLoss = (action: string, description: string) =>
     confirm({
       title: `${action}?`,
-      description: `${description} Your current text stays as it is if you cancel.`,
+      description: `${description} If you cancel, your text and its language stay as they are.`,
       confirmLabel: `${action} anyway`,
       cancelLabel: 'Cancel',
       danger: true,
@@ -194,11 +193,13 @@ export function UtilitiesStructuredPage() {
   const openDiff = () => {
     // Seed the diff panes from the edit buffer the first time Diff opens, so
     // the user starts from their current content instead of an empty pane.
-    const patch: Partial<Pick<UtilityStructuredTab, 'diffContentLeft' | 'diffContent' | 'mode'>> = {
-      mode: 'diff',
-    };
-    if (activeTab.diffContentLeft === undefined) patch.diffContentLeft = activeTab.content;
-    if (activeTab.diffContent === undefined) patch.diffContent = activeTab.content;
+    const patch: StructuredTabPatch = { mode: 'diff' };
+    const missing = (['diffContentLeft', 'diffContent'] as const).filter((side) => activeTab[side] === undefined);
+    // With one pane already filled in another language, the new one starts empty instead of mislabelled.
+    const seed =
+      missing.length === 2 || diffLanguage === language ? activeTab.content : diffLanguage === 'json' ? DEFAULT_JSON : '';
+    for (const side of missing) patch[side] = seed;
+    if (missing.length === 2) patch.diffLanguage = language;
     patchStructuredTab(activeId, patch);
   };
 
@@ -341,7 +342,6 @@ export function UtilitiesStructuredPage() {
               language={language}
               onChange={onChange}
               onLanguageChange={onEditLanguageChange}
-              onConvert={onConvert}
               confirmLoss={confirmLoss}
               minHeight={0}
             />
@@ -352,8 +352,9 @@ export function UtilitiesStructuredPage() {
               valueB={diffContentRight}
               onChangeA={onDiffLeftChange}
               onChangeB={onDiffRightChange}
-              language={language}
+              language={diffLanguage}
               onLanguageChange={onDiffLanguageChange}
+              confirmLoss={confirmLoss}
               minHeight={0}
             />
           )}

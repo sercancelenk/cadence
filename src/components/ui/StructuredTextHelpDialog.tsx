@@ -42,9 +42,13 @@ export function StructuredTextHelpDialog({ onClose }: StructuredTextHelpDialogPr
             rename it, and each tab keeps its own content, language, and mode.
           </li>
           <li>
-            Toggle <strong>JSON</strong> / <strong>YAML</strong> or use <strong>Convert</strong>{' '}
-            to transform the whole document. The toggle never changes text you wrote; Convert asks first
-            when something cannot be carried over (YAML comments, repeated keys, very long numbers).
+            <strong>JSON</strong> / <strong>YAML</strong> show what the text is; click the other one to
+            convert the whole document. You are asked first when something cannot be carried over (YAML
+            comments, repeated keys, very long numbers), and undo brings back the text and its language.
+          </li>
+          <li>
+            If the text already is the other language (YAML pasted into a JSON tab), only the label
+            changes. Text with a syntax error is not converted: the message names the line to fix.
           </li>
           <li>
             Toolbar: <strong>Format</strong>, <strong>Compact</strong>, <strong>Stringify</strong>{' '}
@@ -74,7 +78,7 @@ export function StructuredTextHelpDialog({ onClose }: StructuredTextHelpDialogPr
         <ul>
           <li>
             First time you open Diff, Left and Right are seeded from Edit once. After that they
-            stay independent.
+            stay independent, with their own JSON / YAML choice for both sides.
           </li>
           <li>Both panes are fully editable — paste, delete lines, and type as in Edit mode.</li>
           <li>

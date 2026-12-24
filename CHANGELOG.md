@@ -20,10 +20,12 @@ rather than per build number.
 
 ### JSON / YAML
 
-- **An empty document follows the language.** Switching a new document to YAML (with the toggle or *Convert*) no longer leaves `{ }` behind; switching back brings the empty JSON object back. Empty *Diff* sides do the same. A document with any text in it is never changed by the switch.
+- **The JSON and YAML buttons convert the text**, and the separate *Convert* button is gone. Text that already is the other language only gets its label corrected; text with a syntax error is not converted and the message says why. One undo takes a conversion back, text and language together.
+- **Diff has its own language**, so converting in *Edit* no longer leaves the *Diff* sides mislabelled. Saved as an optional field; older releases ignore and keep it.
+- **An empty document follows the language.** Switching a new document to YAML no longer leaves `{ }` behind; switching back brings the empty JSON object back. Empty *Diff* sides do the same.
 - **Format, Compact and Stringify are saved.** Their result was only on screen until the next keystroke, so switching tabs, *Move to Notes* or saving to a file used the old text. The same in *Diff*.
 - **Format changes layout only.** YAML comments, tags, quotes and numbers such as `0644`, and in JSON long ids and repeated keys, stay exactly as written.
-- **Convert asks first** when something cannot be carried over, and says what.
+- **Converting asks first** when something cannot be carried over (comments, tags, repeated keys, long or specially written numbers), and says what.
 - **Align keys is display only.** It no longer rewrites the saved text (it removed YAML comments and rounded long numbers). Both sides are read-only while it is on; turning it off brings back your own text with its undo history.
 - **Fixed:** in *Diff*, text typed just before the JSON / YAML toggle was clicked could be dropped.
 

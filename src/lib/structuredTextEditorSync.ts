@@ -1,4 +1,5 @@
-import { Annotation, ChangeSet, Transaction } from '@codemirror/state';
+import { history } from '@codemirror/commands';
+import { Annotation, ChangeSet, Transaction, type Compartment } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { MutableRefObject } from 'react';
 
@@ -32,22 +33,13 @@ export function replaceStructuredTextDoc(
   });
 }
 
-/**
- * Record a toolbar-driven local edit whose text the caller hands to the parent itself (convert).
- * It marks the text as already emitted, so a debounced `flush` of it afterwards emits nothing.
- * Prevents syncStructuredTextDocFromProp from reverting the editor on the next render.
- */
-export function commitLocalStructuredTextEdit(
-  view: EditorView,
-  text: string,
-  lastEmitted: MutableRefObject<string | null>,
-  holdPropSync: MutableRefObject<boolean>,
-): void {
-  replaceStructuredTextDoc(view, text);
-  lastEmitted.current = text;
-  holdPropSync.current = true;
+/** Forget every undo step, for text that was replaced from outside: the old steps would insert into it. */
+export function resetUndoHistory(view: EditorView, compartment: Compartment): void {
+  view.dispatch({ effects: compartment.reconfigure([]) });
+  view.dispatch({ effects: compartment.reconfigure(history()) });
 }
 
+/** Take over a value changed from outside. Returns true when it did; the caller then resets undo. */
 export function syncStructuredTextDocFromProp(
   view: EditorView,
   value: string,

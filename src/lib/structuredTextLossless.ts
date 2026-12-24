@@ -159,8 +159,8 @@ export function yamlTextLosses(text: string): StructuredTextLoss[] {
     if (typeof node.value !== 'number') return;
     const source = node.source ?? '';
     if (!Number.isFinite(node.value)) numbers = true;
-    // Many tools read `0644` as octal, so losing the leading zero changes its meaning there.
-    else if (/^[-+]?0\d/.test(source)) numbers = true;
+    // Many tools read `0644` as octal, and an unquoted version such as `3.10` would become 3.1.
+    else if (/^[-+]?0\d|\.\d*0$/.test(source)) numbers = true;
     else if (/^[-+]?[\d.]/.test(source) && !/^0[xo]/i.test(source) && !isExactDecimal(source)) numbers = true;
   });
   return [
@@ -195,7 +195,7 @@ const LOSS_TEXT: Record<StructuredTextLoss, string> = {
   tags: 'tags and special types (such as !Ref, !!set or dates) are removed or rewritten',
   keys: 'some keys are renamed or merged, because JSON keys are plain text',
   'duplicate-keys': 'only the last of each repeated key is kept',
-  numbers: 'some numbers are rounded or written differently (long ids, leading zeros)',
+  numbers: 'some numbers are rounded or written differently (long ids, leading or trailing zeros)',
 };
 
 /** One readable sentence for a confirmation dialog. */

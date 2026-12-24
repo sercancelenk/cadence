@@ -65,6 +65,7 @@ Double-click a `.md`, `.markdown` or `.txt` file and choose Cadence (**Open With
 Scratch pads under **Tools**. They are not notes or to-dos, but they are saved with your workspace like everything else.
 
 - **Document** and **JSON / YAML** both work in tabs: **＋** adds one, double-click (or **F2**) renames it, **←/→** moves between tabs. Closing a tab that has content asks first.
+- **JSON / YAML** buttons show what the text is, and clicking the other one converts it. Cadence asks first when something cannot be carried over (YAML comments, for example); *Cancel* leaves the text and the language as they were, and **⌘Z** takes a conversion back. YAML pasted into a JSON tab only gets its label corrected, and text with a syntax error is not converted. **Diff** has its own language for both sides.
 - **Move to Notes** turns the open tab into a note and removes it from Tools. Pick a list or no list. A JSON / YAML tab becomes a note with a code block.
 - **⌘S** saves right now. **⇧⌘S** saves the open tab as a file: type the extension you want in the save window (Document: `.md`, `.txt` or `.html`; JSON / YAML: any).
 - Notes lists are shown with a yellow folder.

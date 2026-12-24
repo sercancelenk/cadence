@@ -83,6 +83,8 @@ describe('losses', () => {
     ['a: !Ref x\n', ['tags']],
     ['a: 0644\n', ['numbers']],
     ['a: .inf\n', ['numbers']],
+    ['python: 3.10\n', ['numbers']],
+    ['price: 10.5\n', []],
     ['1: a\n"1": b\n', ['keys']],
     ['true: a\n"true": b\n', ['keys']],
     ['~: a\n', ['keys']],

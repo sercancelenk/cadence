@@ -1013,6 +1013,20 @@ describe('normalizeData — load edge cases', () => {
     expect(norm.activeStructuredTabId).toBe('tab-1');
   });
 
+  it('reads the optional Diff language, and leaves it unset on tabs saved before it existed', () => {
+    const base = { title: 'T', content: '{}', language: 'json', mode: 'diff', updatedAt: '2026-01-01T00:00:00.000Z' };
+    const norm = normalizeData({
+      version: 3,
+      utilityStructuredTabs: [
+        { ...base, id: 'old', diffContent: 'a: 1' },
+        { ...base, id: 'new', diffContent: 'a: 1', diffLanguage: 'yaml' },
+        { ...base, id: 'odd', diffContent: 'a: 1', diffLanguage: 'toml' },
+      ],
+    });
+    expect(norm.utilityStructuredTabs!.map((t) => t.diffLanguage)).toEqual([undefined, 'yaml', undefined]);
+    expect(norm.utilityStructuredTabs!.map((t) => t.diffContent)).toEqual(['a: 1', 'a: 1', 'a: 1']);
+  });
+
   it('drops corrupt tabs defensively and leaves a brand-new workspace tab-less', () => {
     const norm = normalizeData({
       version: 3,

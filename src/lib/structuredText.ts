@@ -471,6 +471,7 @@ export function convertJsonToYaml(text: string): StructuredTextFormatResult {
     return {
       ok: true,
       text: yamlText.endsWith('\n') ? yamlText : `${yamlText}\n`,
+      notice: formatNotice(parsed.fixKind),
       ...withLosses(jsonTextLosses(parsed.source)),
     };
   } catch (err) {
@@ -488,13 +489,36 @@ export function convertYamlToJson(text: string): StructuredTextFormatResult {
   const parsed = parseStructuredDocumentValueDetailed(text, 'yaml');
   if (!parsed.ok) return parsed;
   if (tryParseJsonObjectOrArray(parsed.source) !== undefined) {
-    return { ok: true, text: `${layoutJsonText(parsed.source, 'pretty')}\n` };
+    return {
+      ok: true,
+      text: `${layoutJsonText(parsed.source, 'pretty')}\n`,
+      notice: formatNotice(parsed.fixKind),
+    };
   }
   return {
     ok: true,
     text: `${JSON.stringify(parsed.value, null, 2)}\n`,
+    notice: formatNotice(parsed.fixKind),
     ...withLosses(yamlTextLosses(parsed.source)),
   };
+}
+
+/**
+ * Almost-JSON that YAML can read (trailing commas, bare keys, single quotes) as block YAML.
+ * Only objects and arrays: any other text is a valid YAML string and proves nothing.
+ */
+export function rewriteLooseJsonAsYaml(text: string): StructuredTextFormatResult {
+  const prepared = prepareStructuredTextInput(text);
+  // YAML reads `// note` as part of the next key, so commented JSON would convert to nonsense.
+  if (/\/[/*]/.test(prepared.replace(/"[^"\\\n]*(?:\\.[^"\\\n]*)*"/g, '""'))) return { ok: false, error: 'Invalid JSON' };
+  try {
+    const value = parseYaml(prepared, { strict: true }) as unknown;
+    if (!isStructuredObjectOrArray(value)) return { ok: false, error: 'Invalid JSON' };
+    const yamlText = stringifyYaml(value, { indent: 2 });
+    return { ok: true, text: yamlText, ...withLosses(yamlTextLosses(prepared)) };
+  } catch {
+    return { ok: false, error: 'Invalid JSON' };
+  }
 }
 
 /** Convert structured text to the target language (parses source format from the action). */

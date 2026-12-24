@@ -20,6 +20,7 @@ import { parse as parseYaml } from 'yaml';
 import type { StructuredTextLanguage } from './structuredText';
 import { collectStructuredTextJsonDiagnostics } from './structuredTextDiagnostics';
 import { visualOnlyEdit } from './structuredTextEditorSync';
+import { languageSwitchHistory } from './structuredTextLanguageHistory';
 
 export type StructuredTextCompartments = {
   language: Compartment;
@@ -305,6 +306,7 @@ export function buildStructuredTextExtensions(
     drawSelection(),
     lintGutter(),
     compartments.history.of(history()),
+    languageSwitchHistory,
     structuredTextKeymap,
     ...structuredTextEditingExtensions,
     compartments.language.of(structuredTextLanguageExtensions(language)),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { EditorView } from '@codemirror/view';
-import { EditorState } from '@codemirror/state';
-import { history, historyField } from '@codemirror/commands';
+import { EditorView, keymap } from '@codemirror/view';
+import { EditorState, Prec, type Transaction } from '@codemirror/state';
+import { history, historyField, redo, undo } from '@codemirror/commands';
 import { MergeView } from '@codemirror/merge';
 import { foldAll, unfoldAll } from '@codemirror/language';
 import {
@@ -19,11 +19,11 @@ import {
 } from '../../lib/structuredTextEditorExtensions';
 import {
   replaceStructuredTextDoc,
+  resetUndoHistory,
   syncStructuredTextDocFromProp,
 } from '../../lib/structuredTextEditorSync';
 import { observeStructuredTextMergeHostResize, openStructuredTextSearch, jumpStructuredTextToPath } from '../../lib/structuredTextEditorLayout';
 import {
-  emptyTextForLanguageSwitch,
   formatStructuredText,
   validateStructuredText,
   alignStructuredTextSidesForDiff,
@@ -31,6 +31,9 @@ import {
   type StructuredTextValidation,
 } from '../../lib/structuredText';
 import { describeStructuredTextLosses } from '../../lib/structuredTextLossless';
+import { describeLanguageSwitch, planLanguageSwitch } from '../../lib/structuredTextLanguageSwitch';
+import { dispatchLanguageSwitch, languageRestoredBy } from '../../lib/structuredTextLanguageHistory';
+import type { ConfirmStructuredTextLoss } from './StructuredTextEditor';
 import { StructuredTextSemanticDiffPanel } from './StructuredTextSemanticDiffPanel';
 import { useDebouncedEmit } from '../../hooks/useDebouncedEmit';
 import { useEphemeralNotice } from '../../hooks/useEphemeralNotice';
@@ -49,7 +52,10 @@ export type StructuredTextDiffPaneProps = {
   onChangeA?: (value: string) => void;
   onChangeB?: (value: string) => void;
   language: StructuredTextLanguage;
-  onLanguageChange?: (language: StructuredTextLanguage) => void;
+  /** Both sides share one language; save it together with the two texts that belong to it. */
+  onLanguageChange?: (language: StructuredTextLanguage, textA: string, textB: string) => void;
+  /** Asked before a switch that cannot carry everything over; without it such a switch is refused. */
+  confirmLoss?: ConfirmStructuredTextLoss;
   labelA?: string;
   labelB?: string;
   minHeight?: number;
@@ -60,7 +66,7 @@ export type StructuredTextDiffPaneProps = {
 type BeforeAlign = {
   /** The real text behind the sorted copy. Starts as the pane's own, then follows every saved change. */
   text: string;
-  /** Undo steps recorded on exactly `text`; dropped when it changes. */
+  /** Undo steps recorded on exactly `text`; dropped when either side changes from outside. */
   history: unknown;
 };
 
@@ -68,9 +74,20 @@ function captureBeforeAlign(view: EditorView): BeforeAlign {
   return { text: view.state.doc.toString(), history: view.state.field(historyField, false) };
 }
 
+/** The transaction `step` would dispatch, without running it. */
+function peekHistoryStep(view: EditorView, step: typeof undo): Transaction | null {
+  let found: Transaction | null = null;
+  step({ state: view.state, dispatch: (tr) => (found = tr) });
+  return found;
+}
+
 /** The saved value changed while keys are aligned: by typing that was still waiting, or from outside. */
-function followSavedValue(before: BeforeAlign, value: string): BeforeAlign {
-  return value === before.text ? before : { text: value, history: undefined };
+function followSavedValue(before: { a: BeforeAlign; b: BeforeAlign }, side: 'a' | 'b', value: string): void {
+  if (value === before[side].text) return;
+  before[side].text = value;
+  // Both, because a language switch is one step across the two sides.
+  before.a.history = undefined;
+  before.b.history = undefined;
 }
 
 /**
@@ -84,6 +101,7 @@ export function StructuredTextDiffPane({
   onChangeB,
   language,
   onLanguageChange,
+  confirmLoss,
   labelA = 'Left',
   labelB = 'Right',
   minHeight = 480,
@@ -107,6 +125,8 @@ export function StructuredTextDiffPane({
   onChangeARef.current = onChangeA;
   const onChangeBRef = useRef(onChangeB);
   onChangeBRef.current = onChangeB;
+  const onLanguageChangeRef = useRef(onLanguageChange);
+  onLanguageChangeRef.current = onLanguageChange;
   const refreshMetaRef = useRef<() => void>(() => {});
 
   const [validationA, setValidationA] = useState<StructuredTextValidation>(() =>
@@ -141,6 +161,15 @@ export function StructuredTextDiffPane({
     refreshMetaRef.current();
   });
   const { notice, showNotice, clearNotice } = useEphemeralNotice();
+
+  /** After a change from outside. Both sides, because a language switch is one step across the two. */
+  const resetBothHistories = useCallback(() => {
+    const merge = mergeRef.current;
+    const compartments = compartmentsRef.current;
+    if (!merge || !compartments) return;
+    resetUndoHistory(merge.a, compartments.a.history);
+    resetUndoHistory(merge.b, compartments.b.history);
+  }, []);
 
   /** What each side held before its keys were sorted for display; null while Align keys is off. */
   const beforeAlignRef = useRef<{ a: BeforeAlign; b: BeforeAlign } | null>(null);
@@ -196,6 +225,57 @@ export function StructuredTextDiffPane({
     refreshMeta();
   }, [refreshMeta]);
 
+  /** Both panes now hold text in `next`: hand the three to the parent in one step. */
+  const publishLanguage = useCallback(
+    (next: StructuredTextLanguage) => {
+      const merge = mergeRef.current;
+      if (!merge) return;
+      languageRef.current = next;
+      const textA = merge.a.state.doc.toString();
+      const textB = merge.b.state.doc.toString();
+      emitA.markEmitted(textA);
+      emitB.markEmitted(textB);
+      holdPropSyncARef.current = true;
+      holdPropSyncBRef.current = true;
+      refreshMeta();
+      onLanguageChangeRef.current?.(next, textA, textB);
+    },
+    [emitA.markEmitted, emitB.markEmitted, refreshMeta],
+  );
+
+  /**
+   * Undo or redo in one pane. A language switch changed both panes, so its step is only taken in
+   * both at once; otherwise the shared language would describe one side and not the other.
+   */
+  const stepHistory = useCallback(
+    (view: EditorView, step: typeof undo): boolean => {
+      const merge = mergeRef.current;
+      const tr = peekHistoryStep(view, step);
+      if (!merge || !tr) return false;
+      const language = languageRestoredBy(tr);
+      if (!language) {
+        view.dispatch(tr);
+        return true;
+      }
+      const other = view === merge.a ? merge.b : merge.a;
+      const otherTr = peekHistoryStep(other, step);
+      if (!otherTr || languageRestoredBy(otherTr) !== language) {
+        showNotice(
+          'The other side was edited after the JSON / YAML switch. Undo those edits there first, or use the JSON / YAML buttons.',
+          8000,
+        );
+        return true;
+      }
+      languageRef.current = language;
+      view.dispatch(tr);
+      // The first dispatch also refreshes the other pane, so its step is read again.
+      step(other);
+      publishLanguage(language);
+      return true;
+    },
+    [publishLanguage, showNotice],
+  );
+
   const scheduleA = useCallback(
     (text: string) => {
       setValidationA(validateStructuredText(text, languageRef.current));
@@ -232,6 +312,25 @@ export function StructuredTextDiffPane({
       if (update.docChanged) refreshMeta();
     });
 
+    const linkedHistory = Prec.highest([
+      keymap.of([
+        { key: 'Mod-z', run: (view) => stepHistory(view, undo), preventDefault: true },
+        { key: 'Mod-y', mac: 'Mod-Shift-z', run: (view) => stepHistory(view, redo), preventDefault: true },
+        { linux: 'Ctrl-Shift-z', run: (view) => stepHistory(view, redo), preventDefault: true },
+      ]),
+      // The app menu's Undo and Redo arrive as input events, not as keys.
+      EditorView.domEventHandlers({
+        beforeinput: (event, view) => {
+          const step =
+            event.inputType === 'historyUndo' ? undo : event.inputType === 'historyRedo' ? redo : null;
+          if (!step) return false;
+          event.preventDefault();
+          stepHistory(view, step);
+          return true;
+        },
+      }),
+    ]);
+
     const merge = new MergeView({
       a: {
         doc: valueA,
@@ -239,7 +338,7 @@ export function StructuredTextDiffPane({
           compartments.a,
           language,
           false,
-          [metaListenerA],
+          [metaListenerA, linkedHistory],
           scheduleA,
         ),
       },
@@ -249,7 +348,7 @@ export function StructuredTextDiffPane({
           compartments.b,
           language,
           false,
-          [metaListenerB],
+          [metaListenerB, linkedHistory],
           scheduleB,
         ),
       },
@@ -276,30 +375,32 @@ export function StructuredTextDiffPane({
     if (!merge) return;
     if (beforeAlignRef.current) {
       // Shown by the align effect below; here only the text behind the sorted copy moves on.
-      beforeAlignRef.current.a = followSavedValue(beforeAlignRef.current.a, valueA);
+      followSavedValue(beforeAlignRef.current, 'a', valueA);
       emitA.lastEmitted.current = valueA;
       holdPropSyncARef.current = false;
       return;
     }
     if (syncStructuredTextDocFromProp(merge.a, valueA, emitA.lastEmitted, holdPropSyncARef)) {
+      resetBothHistories();
       refreshMeta();
     }
-  }, [valueA, refreshMeta, emitA.lastEmitted]);
+  }, [valueA, refreshMeta, resetBothHistories, emitA.lastEmitted]);
 
   useEffect(() => {
     const merge = mergeRef.current;
     if (!merge) return;
     if (beforeAlignRef.current) {
       // Shown by the align effect below; here only the text behind the sorted copy moves on.
-      beforeAlignRef.current.b = followSavedValue(beforeAlignRef.current.b, valueB);
+      followSavedValue(beforeAlignRef.current, 'b', valueB);
       emitB.lastEmitted.current = valueB;
       holdPropSyncBRef.current = false;
       return;
     }
     if (syncStructuredTextDocFromProp(merge.b, valueB, emitB.lastEmitted, holdPropSyncBRef)) {
+      resetBothHistories();
       refreshMeta();
     }
-  }, [valueB, refreshMeta, emitB.lastEmitted]);
+  }, [valueB, refreshMeta, resetBothHistories, emitB.lastEmitted]);
 
   useEffect(() => {
     const merge = mergeRef.current;
@@ -327,24 +428,57 @@ export function StructuredTextDiffPane({
     // Values and language are here so that a change from outside is sorted again.
   }, [alignKeys, language, valueA, valueB, showAligned, showOriginal, showNotice]);
 
-  const handleLanguageChange = (next: StructuredTextLanguage) => {
-    if (next === language) return;
-    const merge = mergeRef.current;
-    if (merge) {
-      // An empty side takes the new language's empty form; a side with content is never changed.
-      for (const [view, emit, before] of [
-        [merge.a, emitA, beforeAlignRef.current?.a],
-        [merge.b, emitB, beforeAlignRef.current?.b],
-      ] as const) {
-        const text = before ? before.text : view.state.doc.toString();
-        const empty = emptyTextForLanguageSwitch(text, next);
-        if (empty === null) continue;
-        // While keys are aligned the pane follows the saved value by itself.
-        if (!before) replaceStructuredTextDoc(view, empty, { recordHistory: false });
-        emit.flush(empty);
+  const switchLanguage = async (next: StructuredTextLanguage) => {
+    const view = mergeRef.current;
+    if (!view || next === languageRef.current) return;
+    const readSides = () => {
+      const before = beforeAlignRef.current;
+      return before
+        ? ([before.a.text, before.b.text] as const)
+        : ([view.a.state.doc.toString(), view.b.state.doc.toString()] as const);
+    };
+    const [textA, textB] = readSides();
+    const planA = planLanguageSwitch(textA, next);
+    const planB = planLanguageSwitch(textB, next);
+    // Both or neither: the two sides share one language.
+    if (!planA.ok || !planB.ok) {
+      const [side, error] = !planA.ok ? [labelA, planA.error] : [labelB, planB.ok ? '' : planB.error];
+      showNotice(`Not converted, nothing changed. ${side}: ${error}`, 8000);
+      return;
+    }
+    if (planA.losses || planB.losses) {
+      const action = `Convert to ${next.toUpperCase()}`;
+      const description = [
+        planA.losses && `${labelA}: ${describeStructuredTextLosses(planA.losses)}`,
+        planB.losses && `${labelB}: ${describeStructuredTextLosses(planB.losses)}`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      if (!confirmLoss) {
+        showNotice(`${action} skipped. ${description}`, 6000);
+        return;
+      }
+      const accepted = await confirmLoss(action, description);
+      if (!accepted || mergeRef.current !== view) return;
+      const now = readSides();
+      if (now[0] !== textA || now[1] !== textB) {
+        showNotice(`${action} skipped: the text changed in the meantime.`, 6000);
+        return;
       }
     }
-    onLanguageChange?.(next);
+    const compartments = compartmentsRef.current;
+    if (!compartments) return;
+    // Switch the real texts; the align effect sorts them again once the new language arrives.
+    showOriginal();
+    syncedLanguageRef.current = next;
+    languageRef.current = next;
+    const extensions = structuredTextLanguageExtensions(next);
+    dispatchLanguageSwitch(view.a, planA.text, next, [compartments.a.language.reconfigure(extensions)]);
+    dispatchLanguageSwitch(view.b, planB.text, next, [compartments.b.language.reconfigure(extensions)]);
+    publishLanguage(next);
+    const told = [planA, planB].find((plan) => plan.kind === 'converted') ?? [planA, planB].find((plan) => plan.kind === 'label');
+    if (told) showNotice(describeLanguageSwitch(told, next), 5000);
+    else clearNotice();
   };
 
   const toggleAlignKeys = () => {
@@ -439,7 +573,7 @@ export function StructuredTextDiffPane({
       <div className="structured-text-editor__toolbar" role="toolbar" aria-label="Diff tools">
         <StructuredTextLanguageToggle
           language={language}
-          onLanguageChange={onLanguageChange ? handleLanguageChange : undefined}
+          onSwitch={onLanguageChange ? (next) => void switchLanguage(next) : undefined}
         />
         <span className="structured-text-editor__toolbar-divider" aria-hidden />
         <div className="structured-text-editor__lang" role="group" aria-label="Compare mode">
