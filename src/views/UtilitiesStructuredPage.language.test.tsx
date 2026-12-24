@@ -765,3 +765,37 @@ describe('any order of actions', () => {
     }
   }, 20_000);
 });
+
+describe('Diff: a change from another device right after a language switch', () => {
+  setUpEditorTests();
+  const outside = (patch: Partial<UtilityStructuredTab>) =>
+    act(() => store.set(patchStructuredTab(store.data as AppData, 'a', patch)));
+
+  it('is shown, and typing then keeps it, when the switch left the text as it was', async () => {
+    open({ content: 'x: 1\n', mode: 'diff', diffContentLeft: 'a: 1\n', diffContent: 'b: 2\n' });
+    await pick('YAML');
+    settle();
+    expect(tab().diffLanguage).toBe('yaml');
+
+    outside({ diffContentLeft: 'a: 1\nremote: true\n', diffContent: 'b: 2\nremote: true\n' });
+    settle();
+    expect([text(0), text(1)]).toEqual(['a: 1\nremote: true\n', 'b: 2\nremote: true\n']);
+
+    act(() => views()[0]!.dispatch({ changes: { from: 0, insert: 'z: 0\n' } }));
+    act(() => views()[1]!.dispatch({ changes: { from: 0, insert: 'z: 0\n' } }));
+    settle();
+    expect(tab().diffContentLeft).toBe('z: 0\na: 1\nremote: true\n');
+    expect(tab().diffContent).toBe('z: 0\nb: 2\nremote: true\n');
+  });
+
+  it('is shown when a real conversion changed only the other side', async () => {
+    open({ content: '{"x":1}', mode: 'diff', diffContentLeft: '42\n', diffContent: '{"b":2}' });
+    await pick('YAML');
+    settle();
+    expect(tab().diffContent).toBe('b: 2\n');
+
+    outside({ diffContentLeft: 'remote: 1\n' });
+    settle();
+    expect(text(0)).toBe('remote: 1\n');
+  });
+});

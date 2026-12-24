@@ -370,6 +370,8 @@ export function StructuredTextDiffPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Also run on a language change: a switch holds both sides until the parent has caught up, and a
+  // side whose text it left alone gets no new value to end that hold.
   useEffect(() => {
     const merge = mergeRef.current;
     if (!merge) return;
@@ -384,7 +386,7 @@ export function StructuredTextDiffPane({
       resetBothHistories();
       refreshMeta();
     }
-  }, [valueA, refreshMeta, resetBothHistories, emitA.lastEmitted]);
+  }, [valueA, language, refreshMeta, resetBothHistories, emitA.lastEmitted]);
 
   useEffect(() => {
     const merge = mergeRef.current;
@@ -400,7 +402,7 @@ export function StructuredTextDiffPane({
       resetBothHistories();
       refreshMeta();
     }
-  }, [valueB, refreshMeta, resetBothHistories, emitB.lastEmitted]);
+  }, [valueB, language, refreshMeta, resetBothHistories, emitB.lastEmitted]);
 
   useEffect(() => {
     const merge = mergeRef.current;
