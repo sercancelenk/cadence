@@ -12,6 +12,12 @@ rather than per build number.
 
 ## Unreleased
 
+### PIN lock
+
+- **The lock no longer depends on one file.** If the PIN file is missing, damaged or different, Cadence still asks for your PIN, and if it cannot check it, for your account password. Your PIN, notes and "stay signed in" carry over; nothing to set up again.
+- **A way back in without PIN and password.** The lock screen links to account recovery, so recovery codes work from there too.
+- **Going back to an older version** with a PIN set asks for your account password once. See `docs/COMPATIBILITY.md`.
+
 ### Security: dependency updates
 
 - **Shipped dependencies updated for known advisories, without major version bumps.** `npm audit --omit=dev` goes from 28 findings (1 critical, 18 high) to 10 (0 critical, 2 high). Tiptap 2.27.2 → 2.27.3 (the code block extensions from 2.11.5), electron-updater 6.8.3 → 6.8.12, markdown-it 14.2.0 → 14.3.4, mermaid 11.16.0 → 11.16.1, react-router-dom 6.30.4 → 6.30.6, plus in-range transitive updates (prosemirror-view 1.42.9, dompurify 3.5.1 and others).

@@ -144,6 +144,44 @@ describe('AuthGate', () => {
   });
 });
 
+describe('a PIN file that cannot be trusted', () => {
+  function withStatus(authStatus: () => Promise<unknown>) {
+    installBridge((pin) => ({ ok: pin === '1234' }));
+    (window as unknown as { cadence: { authStatus: unknown } }).cadence.authStatus = authStatus;
+    render(
+      <AuthProvider>
+        <AuthGate>
+          <div>workspace</div>
+        </AuthGate>
+      </AuthProvider>,
+    );
+  }
+
+  it('goes straight to the account password when the PIN cannot be read, with recovery codes as the other way in', async () => {
+    withStatus(async () => ({ enabled: true, needsAccountPassword: true }));
+    expect(await screen.findByPlaceholderText('Account password')).toBeTruthy();
+    expect(screen.getByText(/can't be read/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /back to pin entry/i })).toBeNull();
+    expect(screen.getByRole('link', { name: /recovery codes/i }).getAttribute('href')).toBe('#/recover?from=lock');
+  });
+
+  it('says that the PIN file was changed, and still takes the PIN', async () => {
+    withStatus(async () => ({ enabled: true, pinFileChanged: true }));
+    const input = await screen.findByPlaceholderText('PIN');
+    expect(screen.getByText(/changed outside this version/)).toBeTruthy();
+    await typePinAndSubmit(input, '1234');
+    expect(await screen.findByText('workspace')).toBeTruthy();
+  });
+
+  it('starts locked when the PIN status cannot be read at all', async () => {
+    withStatus(async () => {
+      throw new Error('no answer');
+    });
+    expect(await screen.findByPlaceholderText('PIN')).toBeTruthy();
+    expect(screen.queryByText('workspace')).toBeNull();
+  });
+});
+
 describe('lock report to main', () => {
   function LockButton() {
     const { lockSession } = useSession();

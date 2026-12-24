@@ -451,6 +451,7 @@ We now wrap the 32-byte AES key with Electron's `safeStorage` and
 persist it next to the per-user data file:
 
 ```js
+// Simplified; the real one is pinGuard.cacheKey (see 7.2 for what changes while a PIN is set).
 function persistDataKey(userId, keyBuffer) {
   if (!isKeyCacheAvailable()) return false;       // libsecret missing → refuse
   const wrapped = safeStorage.encryptString(keyBuffer.toString('hex'));
@@ -472,7 +473,7 @@ password than to write a hardcoded-obfuscation key to disk.
 
 On the resume path (`account:session`), we:
 
-1. Try `loadPersistedDataKey(uid)` if the user opted in.
+1. Try the keys from `loadPersistedDataKeys(uid)` if the user opted in.
 2. **Validate** the loaded key against the actual data file by decrypting
    one block. A mismatch (password rotated on another device, file
    restored from backup, etc.) deletes the stale cache and surfaces
@@ -481,8 +482,24 @@ On the resume path (`account:session`), we:
 The per-user `rememberMe` flag lives in `accounts.json` and defaults to
 `true`. Users can flip it from Settings → "Stay signed in"; turning it
 off both clears the cached key and persists the preference so future
-sessions don't re-cache. PIN protection is independent and continues to
-gate the launch UI.
+sessions don't re-cache. PIN protection continues to gate the launch UI.
+
+### 7.2 The PIN and the key cache
+
+`electron/pinGuard.cjs` decides whether a PIN applies. While a PIN is set, the key cache above is replaced by
+`cadence-pinseal-<uid>.bin`: the PIN's salt + hash and the key, wrapped together with `safeStorage`.
+
+- `auth-lock.json` is a copy for older builds. It decides only when there is no sealed record (first start after an
+  upgrade, or a machine without a keychain).
+- Without the sealed record there is no cached key, so the app asks for the account password.
+- While the app runs, the PIN state is kept in memory and the files are not consulted again.
+- Every replacement is written, flushed and read back before the file it replaces is removed. If that fails, setting,
+  changing or removing a PIN is refused and the previous state stays.
+- Removing the PIN with the account password also checks that the password derives the key the data is sealed under.
+
+What it does not cover: a program running as the same OS user (it can use the same keychain entry and read the
+app's memory); a complete older copy of the data folder put back in place of the current one; short PINs guessed
+offline from the hash in `auth-lock.json`; and an account from before encryption, whose data file is readable anyway.
 
 ---
 

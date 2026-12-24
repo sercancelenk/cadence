@@ -1,5 +1,5 @@
 import { FormEvent, useId, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AuthLocalFirstNotice } from '../components/AuthLocalFirstNotice';
 import { AuthBrandHeader } from '../components/AuthBrandHeader';
 import { usePageTitle } from '../components/pageTitle';
@@ -11,6 +11,8 @@ export function RecoverAccountPage() {
   const { user, loading, recoverWithCodes } = useAccount();
   usePageTitle('Recover account');
   const navigate = useNavigate();
+  // From the PIN lock screen the account is signed in; it still needs this page when the password is forgotten.
+  const fromLock = new URLSearchParams(useLocation().search).get('from') === 'lock';
 
   const [email, setEmail] = useState('');
   const [codes, setCodes] = useState<string[]>(() => Array(RECOVERY_CODE_COUNT).fill(''));
@@ -22,7 +24,7 @@ export function RecoverAccountPage() {
   const [busy, setBusy] = useState(false);
   const [pasted, setPasted] = useState(false);
 
-  if (!loading && user) {
+  if (!loading && user && !fromLock) {
     return <Navigate to="/" replace />;
   }
 
@@ -163,7 +165,15 @@ export function RecoverAccountPage() {
           </Button>
         </form>
         <p className="muted small" style={{ marginTop: 16 }}>
-          Remember your password? <Link to="/login">Sign in</Link>
+          {fromLock ? (
+            <>
+              Afterwards, use the new password on the lock screen to remove the PIN. <Link to="/">Back to the lock screen</Link>
+            </>
+          ) : (
+            <>
+              Remember your password? <Link to="/login">Sign in</Link>
+            </>
+          )}
         </p>
       </div>
     </div>

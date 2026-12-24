@@ -18,9 +18,13 @@ export type AuthPhase = 'loading' | 'open' | 'locked';
 /** `lockedOut` means too many wrong tries: the PIN was not even checked, and `error` says how long to wait. */
 export type PinUnlockResult = { ok: boolean; lockedOut?: boolean; error?: string };
 
+type LockNotice = 'needs-account-password' | 'pin-file-changed' | null;
+
 type Ctx = {
   phase: AuthPhase;
   pinEnabled: boolean;
+  /** Why the lock screen may not accept the PIN the user expects. */
+  lockNotice: LockNotice;
   /** Re-read the on-disk PIN status. Does NOT change phase after the first boot — see comment below. */
   refresh: () => Promise<void>;
   unlockWithPin: (pin: string) => Promise<PinUnlockResult>;
@@ -34,6 +38,7 @@ const SessionCtx = createContext<Ctx | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<AuthPhase>('loading');
   const [pinEnabled, setPinEnabled] = useState(false);
+  const [lockNotice, setLockNotice] = useState<LockNotice>(null);
   // `bootSettled` flips true after the very first authStatus check completes.
   // Subsequent refresh() calls (e.g. after the user creates/removes a PIN in
   // Settings) only update the `pinEnabled` flag; they must NEVER toggle
@@ -56,14 +61,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const s = await api.authStatus();
       const en = !!s?.enabled;
       setPinEnabled(en);
+      setLockNotice(s?.needsAccountPassword ? 'needs-account-password' : s?.pinFileChanged ? 'pin-file-changed' : null);
       if (!bootSettled.current) {
         setPhase(en ? 'locked' : 'open');
         bootSettled.current = true;
       }
     } catch {
-      setPinEnabled(false);
+      // No answer is not "no PIN". Locked is safe for someone without a PIN too: main then accepts any entry.
       if (!bootSettled.current) {
-        setPhase('open');
+        setPinEnabled(true);
+        setPhase('locked');
         bootSettled.current = true;
       }
     }
@@ -83,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const unlockWithPin = useCallback(async (pin: string) => {
     const r = await window.cadence?.authVerify?.({ pin });
     if (r?.ok) {
+      setLockNotice(null);
       setPhase('open');
       return { ok: true };
     }
@@ -96,8 +104,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [pinEnabled]);
 
   const v = useMemo(
-    () => ({ phase, pinEnabled, refresh, unlockWithPin, openSession, lockSession }),
-    [phase, pinEnabled, refresh, unlockWithPin, openSession, lockSession],
+    () => ({ phase, pinEnabled, lockNotice, refresh, unlockWithPin, openSession, lockSession }),
+    [phase, pinEnabled, lockNotice, refresh, unlockWithPin, openSession, lockSession],
   );
 
   return <SessionCtx.Provider value={v}>{children}</SessionCtx.Provider>;
@@ -110,11 +118,13 @@ export function useSession(): Ctx {
 }
 
 export function AuthGate({ children }: { children: ReactNode }) {
-  const { phase, unlockWithPin, openSession, refresh } = useSession();
+  const { phase, lockNotice, unlockWithPin, openSession, refresh } = useSession();
   const [pin, setPin] = useState('');
   const [err, setErr] = useState('');
   const [attempts, setAttempts] = useState(0);
-  const [recovering, setRecovering] = useState(false);
+  const [recoveringByChoice, setRecovering] = useState(false);
+  const pinUnusable = lockNotice === 'needs-account-password';
+  const recovering = recoveringByChoice || pinUnusable;
   const [recoveryPwd, setRecoveryPwd] = useState('');
   const [recoveryErr, setRecoveryErr] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
@@ -208,6 +218,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
           {!recovering ? (
             <>
               <p className="muted">PIN protection is enabled on this device. Enter your PIN to continue.</p>
+              {lockNotice === 'pin-file-changed' ? (
+                <p className="muted small" role="status">
+                  The PIN file on this device was changed outside this version of Cadence. Use the PIN you last
+                  set in this version, or reset it with your account password.
+                </p>
+              ) : null}
               <form onSubmit={submit}>
                 <input
                   className="input"
@@ -251,6 +267,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
             </>
           ) : (
             <>
+              {pinUnusable ? (
+                <p className="muted" role="status">The PIN saved on this device can't be read.</p>
+              ) : null}
               <p className="muted">
                 Enter your <strong>account password</strong> to remove the PIN. Your data is already
                 encrypted with this password, so resetting the PIN doesn't grant any new access.
@@ -277,13 +296,19 @@ export function AuthGate({ children }: { children: ReactNode }) {
                   {recoveryBusy ? 'Resetting…' : 'Remove PIN'}
                 </Button>
               </form>
-              <button
-                type="button"
-                className="auth-link"
-                onClick={() => { setRecoveryErr(''); setRecovering(false); }}
-              >
-                Back to PIN entry
-              </button>
+              {/* A plain link: the desktop app routes by hash, and this gate needs no router of its own. */}
+              <a className="auth-link" href="#/recover?from=lock">
+                Forgot the password too? Set a new one with your recovery codes
+              </a>
+              {pinUnusable ? null : (
+                <button
+                  type="button"
+                  className="auth-link"
+                  onClick={() => { setRecoveryErr(''); setRecovering(false); }}
+                >
+                  Back to PIN entry
+                </button>
+              )}
             </>
           )}
         </div>

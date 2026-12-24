@@ -682,9 +682,15 @@ interface CadenceApi {
       aiGatewayAbort?: (requestId: string) => Promise<boolean>;
       installUpdate: () => Promise<{ ok: boolean; reason?: string; error?: string }>;
       onUpdaterEvent: (cb: (event: UpdaterEvent) => void) => () => void;
-      authStatus: () => Promise<{ enabled: boolean }>;
+      authStatus: () => Promise<{
+        enabled: boolean;
+        /** The saved PIN cannot be read: only the account password gets past the lock screen. */
+        needsAccountPassword?: boolean;
+        /** The PIN file no longer matches the PIN that applies (an older version, or something else, wrote it). */
+        pinFileChanged?: boolean;
+      }>;
       authSetPin: (payload: { pin: string; currentPin?: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
-      authVerify: (payload: { pin: string }) => Promise<{ ok: boolean; lockedOut?: boolean; retryAfterMs?: number; error?: string }>;
+      authVerify: (payload: { pin: string }) => Promise<{ ok: boolean; lockedOut?: boolean; retryAfterMs?: number; needsAccountPassword?: boolean; error?: string }>;
       authClear: (payload: { pin: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
       authResetWithAccountPassword: (payload: { password: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
       accountSession: () => Promise<{
