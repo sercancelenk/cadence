@@ -14,7 +14,11 @@ import { useToast } from '../components/ui/Toast';
 import { runBeforeFlushHooks } from '../lib/pendingSaveFlush';
 import { activeStructuredTabs } from '../lib/archive/activeRecords';
 import { structuredTabFile } from '../lib/toolFileExport';
-import type { StructuredTextLanguage } from '../lib/structuredText';
+import {
+  emptyTextForLanguageSwitch,
+  isEmptyStructuredText,
+  type StructuredTextLanguage,
+} from '../lib/structuredText';
 import type { UtilityStructuredTab } from '../core/model';
 
 const AIMockDataDialog = lazy(() =>
@@ -28,8 +32,7 @@ const DEFAULT_JSON = '{\n}\n';
  * "Untitled" tab (empty or just `{}`) closes silently; anything else prompts.
  */
 function tabHasContent(tab: UtilityStructuredTab): boolean {
-  const main = tab.content.replace(/\s/g, '');
-  const hasMain = main !== '' && main !== '{}';
+  const hasMain = !isEmptyStructuredText(tab.content);
   const hasDiff =
     Boolean(tab.diffContent && tab.diffContent.trim()) ||
     Boolean(tab.diffContentLeft && tab.diffContentLeft.trim());
@@ -141,13 +144,37 @@ export function UtilitiesStructuredPage() {
     patchStructuredTab(activeId, { diffContent: next });
   };
 
-  const onLanguageChange = (next: StructuredTextLanguage) => {
+  // The visible pane swaps its own empty text, because only it knows about keystrokes that are not
+  // saved yet. These cover the buffers that are not on screen; a buffer with content is never touched.
+  // Sides Diff has not opened yet stay unset, so that Diff still starts from the edit buffer.
+  const emptyDiffPatch = (next: StructuredTextLanguage) => {
+    const patch: Partial<Pick<UtilityStructuredTab, 'diffContentLeft' | 'diffContent'>> = {};
+    for (const side of ['diffContentLeft', 'diffContent'] as const) {
+      const text = activeTab[side];
+      if (text === undefined) continue;
+      const empty = emptyTextForLanguageSwitch(text, next);
+      if (empty !== null) patch[side] = empty;
+    }
+    return patch;
+  };
+
+  const onEditLanguageChange = (next: StructuredTextLanguage) => {
     if (next === language) return;
-    patchStructuredTab(activeId, { language: next });
+    patchStructuredTab(activeId, { ...emptyDiffPatch(next), language: next });
+  };
+
+  const onDiffLanguageChange = (next: StructuredTextLanguage) => {
+    if (next === language) return;
+    const empty = emptyTextForLanguageSwitch(content, next);
+    patchStructuredTab(activeId, { ...(empty !== null ? { content: empty } : {}), language: next });
   };
 
   const onConvert = (nextContent: string, nextLanguage: StructuredTextLanguage) => {
-    patchStructuredTab(activeId, { content: nextContent, language: nextLanguage });
+    patchStructuredTab(activeId, {
+      ...emptyDiffPatch(nextLanguage),
+      content: nextContent,
+      language: nextLanguage,
+    });
   };
 
   const setMode = (next: 'edit' | 'diff') => {
@@ -304,7 +331,7 @@ export function UtilitiesStructuredPage() {
               value={content}
               language={language}
               onChange={onChange}
-              onLanguageChange={onLanguageChange}
+              onLanguageChange={onEditLanguageChange}
               onConvert={onConvert}
               minHeight={0}
             />
@@ -316,7 +343,7 @@ export function UtilitiesStructuredPage() {
               onChangeA={onDiffLeftChange}
               onChangeB={onDiffRightChange}
               language={language}
-              onLanguageChange={onLanguageChange}
+              onLanguageChange={onDiffLanguageChange}
               minHeight={0}
             />
           )}

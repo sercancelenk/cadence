@@ -18,10 +18,12 @@ import {
 import {
   commitLocalStructuredTextEdit,
   applyVisualStructuredTextDoc,
+  replaceStructuredTextDoc,
   syncStructuredTextDocFromProp,
 } from '../../lib/structuredTextEditorSync';
 import { observeStructuredTextMergeHostResize, openStructuredTextSearch, jumpStructuredTextToPath } from '../../lib/structuredTextEditorLayout';
 import {
+  emptyTextForLanguageSwitch,
   formatStructuredText,
   validateStructuredText,
   alignStructuredTextSidesForDiff,
@@ -318,6 +320,29 @@ export function StructuredTextDiffPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alignKeys, language]);
 
+  const handleLanguageChange = (next: StructuredTextLanguage) => {
+    if (next === language) return;
+    const merge = mergeRef.current;
+    if (merge) {
+      // An empty side takes the new language's empty form; a side with content is never changed.
+      const sides = [
+        [merge.a, emitA],
+        [merge.b, emitB],
+      ] as const;
+      for (const [view, emit] of sides) {
+        const empty = emptyTextForLanguageSwitch(view.state.doc.toString(), next);
+        if (empty === null) {
+          // The language effect below re-reads both sides from their saved values, so save the last keystrokes first.
+          emit.flushPending();
+          continue;
+        }
+        replaceStructuredTextDoc(view, empty, { recordHistory: false });
+        emit.flush(empty);
+      }
+    }
+    onLanguageChange?.(next);
+  };
+
   const toggleAlignKeys = () => {
     setAlignKeys((on) => !on);
   };
@@ -410,7 +435,10 @@ export function StructuredTextDiffPane({
   return (
     <div className={`structured-text-diff-pane${className ? ` ${className}` : ''}`}>
       <div className="structured-text-editor__toolbar" role="toolbar" aria-label="Diff tools">
-        <StructuredTextLanguageToggle language={language} onLanguageChange={onLanguageChange} />
+        <StructuredTextLanguageToggle
+          language={language}
+          onLanguageChange={onLanguageChange ? handleLanguageChange : undefined}
+        />
         <span className="structured-text-editor__toolbar-divider" aria-hidden />
         <div className="structured-text-editor__lang" role="group" aria-label="Compare mode">
           {(

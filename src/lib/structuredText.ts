@@ -42,6 +42,33 @@ export function tryNormalizeDoubledQuoteJson(text: string): string | null {
 
 export type StructuredTextLanguage = 'json' | 'yaml';
 
+/** What a new, still empty document looks like in each language. */
+const EMPTY_DOCUMENT_TEXT: Record<StructuredTextLanguage, string> = {
+  json: '{\n}\n',
+  yaml: '',
+};
+
+/** True for a document nobody wrote in: whitespace, or the empty `{}` a new JSON tab starts with. */
+export function isEmptyStructuredText(text: string): boolean {
+  const compact = text.replace(/\s/g, '');
+  return compact === '' || compact === '{}';
+}
+
+/**
+ * Text an empty document shows after its language is switched to `target`.
+ * `null` means "keep the text as it is": it holds content, or already fits.
+ */
+export function emptyTextForLanguageSwitch(
+  text: string,
+  target: StructuredTextLanguage,
+): string | null {
+  if (!isEmptyStructuredText(text)) return null;
+  // An explicit `{}` is already an empty JSON document; only blank text needs the seed.
+  if (target === 'json' && text.trim() !== '') return null;
+  const next = EMPTY_DOCUMENT_TEXT[target];
+  return next === text ? null : next;
+}
+
 export type StructuredTextValidation = {
   valid: boolean;
   message?: string;
@@ -207,6 +234,9 @@ export function canonicalizeStructuredTextForDiff(
   text: string,
   language: StructuredTextLanguage,
 ): StructuredTextFormatResult {
+  // Empty YAML is empty text; aligning it must not turn it into `{}`.
+  if (language === 'yaml' && !prepareStructuredTextInput(text)) return { ok: true, text: '' };
+
   const parsed = parseStructuredDocumentValue(text, language);
   if (!parsed.ok) return parsed;
 

@@ -12,6 +12,11 @@ rather than per build number.
 
 ## Unreleased
 
+### JSON / YAML
+
+- **An empty document follows the language.** Switching a new document to YAML (with the toggle or *Convert*) no longer leaves `{ }` behind; switching back brings the empty JSON object back. Empty *Diff* sides do the same. A document with any text in it is never changed by the switch.
+- **Fixed:** in *Diff*, text typed just before the JSON / YAML toggle was clicked could be dropped.
+
 ### Security: dependency updates
 
 - **Shipped dependencies updated for known advisories, without major version bumps.** `npm audit --omit=dev` goes from 28 findings (1 critical, 18 high) to 10 (0 critical, 2 high). Tiptap 2.27.2 → 2.27.3 (the code block extensions from 2.11.5), electron-updater 6.8.3 → 6.8.12, markdown-it 14.2.0 → 14.3.4, mermaid 11.16.0 → 11.16.1, react-router-dom 6.30.4 → 6.30.6, plus in-range transitive updates (prosemirror-view 1.42.9, dompurify 3.5.1 and others).

@@ -22,6 +22,7 @@ import {
 } from '../../lib/structuredTextEditorExtensions';
 import {
   commitLocalStructuredTextEdit,
+  replaceStructuredTextDoc,
   syncStructuredTextDocFromProp,
 } from '../../lib/structuredTextEditorSync';
 import { observeStructuredTextHostResize, openStructuredTextSearch } from '../../lib/structuredTextEditorLayout';
@@ -29,6 +30,7 @@ import {
   compactStructuredText,
   convertJsonToYaml,
   convertYamlToJson,
+  emptyTextForLanguageSwitch,
   formatStructuredText,
   stringifyStructuredTextDocument,
   validateStructuredText,
@@ -202,12 +204,54 @@ export function StructuredTextEditor({
     [clearNotice, flushEmit, pushValidation, readOnly, showNotice],
   );
 
+  /**
+   * An empty document takes the empty form of the new language (`{}` for JSON, nothing for YAML).
+   * Decided on the editor's own text: the saved value can be a few keystrokes behind it.
+   * Returns false when the document has content, which a language switch never changes.
+   */
+  const switchEmptyDocument = useCallback(
+    (next: StructuredTextLanguage): boolean => {
+      const view = viewRef.current;
+      const compartments = compartmentsRef.current;
+      if (!view || !compartments || readOnly || !onConvert) return false;
+      const empty = emptyTextForLanguageSwitch(view.state.doc.toString(), next);
+      if (empty === null) return false;
+      syncedLanguageRef.current = next;
+      languageRef.current = next;
+      // Not an undo step: undo should not bring the other language's empty text back.
+      replaceStructuredTextDoc(view, empty, { recordHistory: false });
+      lastEmitted.current = empty;
+      holdPropSyncRef.current = true;
+      view.dispatch({
+        effects: compartments.language.reconfigure(structuredTextLanguageExtensions(next)),
+      });
+      pushValidation(empty, next);
+      onConvert(empty, next);
+      return true;
+    },
+    [lastEmitted, onConvert, pushValidation, readOnly],
+  );
+
+  const handleLanguageChange = useCallback(
+    (next: StructuredTextLanguage) => {
+      if (next === languageRef.current) return;
+      if (switchEmptyDocument(next)) return;
+      onLanguageChange?.(next);
+    },
+    [onLanguageChange, switchEmptyDocument],
+  );
+
   const applyConvert = useCallback(() => {
     if (readOnly) return;
     const view = viewRef.current;
     const compartments = compartmentsRef.current;
     const source = languageRef.current;
     const target: StructuredTextLanguage = source === 'json' ? 'yaml' : 'json';
+    if (switchEmptyDocument(target)) {
+      viewRef.current?.focus();
+      showNotice(`Switched to ${target.toUpperCase()} mode`, 4000);
+      return;
+    }
     const current = view?.state.doc.toString() ?? value;
 
     const result = target === 'yaml' ? convertJsonToYaml(current) : convertYamlToJson(current);
@@ -272,6 +316,7 @@ export function StructuredTextEditor({
     pushValidation,
     readOnly,
     showNotice,
+    switchEmptyDocument,
     value,
   ]);
 
@@ -293,7 +338,10 @@ export function StructuredTextEditor({
   return (
     <div className={`structured-text-editor${className ? ` ${className}` : ''}`}>
       <div className="structured-text-editor__toolbar" role="toolbar" aria-label="Structured text tools">
-        <StructuredTextLanguageToggle language={language} onLanguageChange={onLanguageChange} />
+        <StructuredTextLanguageToggle
+          language={language}
+          onLanguageChange={onLanguageChange ? handleLanguageChange : undefined}
+        />
         <span className="structured-text-editor__toolbar-divider" aria-hidden />
         <button
           type="button"

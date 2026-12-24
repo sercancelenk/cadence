@@ -62,4 +62,15 @@ describe('useDebouncedEmit', () => {
     await runBeforeFlushHooks();
     expect(onEmit).not.toHaveBeenCalled();
   });
+
+  it('a direct flush replaces a scheduled value instead of being followed by it', () => {
+    const onEmit = vi.fn();
+    const { result } = renderHook(() => useDebouncedEmit(150, onEmit));
+    act(() => result.current.schedule('older'));
+    act(() => result.current.flush('newer'));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onEmit.mock.calls).toEqual([['newer']]);
+  });
 });
