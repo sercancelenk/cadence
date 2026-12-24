@@ -2285,6 +2285,61 @@
 .notes-page__group-holder {
   --notes-tree-indent: 18px;
   --notes-tree-rail: 14px;
+  position: relative;
+}
+
+/* Where a dragged list will land: the same line note rows use. */
+.notes-page__group-holder--drop-before::after,
+.notes-page__group-holder--drop-after::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 8px;
+  z-index: 2;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.notes-page__group-holder--drop-before::after {
+  top: 0;
+}
+
+.notes-page__group-holder--drop-after::after {
+  bottom: 0;
+}
+
+.notes-page__group-holder--dragging {
+  opacity: 0.45;
+}
+
+/* Overlays the left edge of the row's button, so the row itself does not move. */
+.notes-page__group-grip {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  opacity: 0.25;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-drag: element;
+  transition: opacity 0.16s ease, color 0.16s ease;
+}
+
+.notes-page__group-grip:active {
+  cursor: grabbing;
+}
+
+.notes-page__group-head:hover .notes-page__group-grip {
+  opacity: 1;
+  color: var(--text);
 }
 
 .notes-page__group-holder--drop-target {
@@ -2486,6 +2541,11 @@
 
 /* No hover on touch: keep the actions visible, compact and dimmed, in flow. */
 @media (hover: none) {
+  /* HTML5 drag needs a mouse; "Move up" / "Move down" are in the list's menu. */
+  .notes-page__group-grip {
+    display: none;
+  }
+
   .notes-page__group-tools {
     position: static;
     transform: none;

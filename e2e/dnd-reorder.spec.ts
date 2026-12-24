@@ -121,3 +121,44 @@ test('notes: drag handle reorders down and up (auto-switches to Manual)', async 
   await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /sort notes by/i })).toBeFocused();
 });
+
+test('notes: lists reorder by their grip and by keyboard, and keep the order after a reload', async ({ page }) => {
+  await registerSmokeUser(page);
+  await page.goto(route('/notes'));
+  await completeOnboarding(page);
+
+  for (const name of ['List C', 'List B', 'List A']) {
+    await page.getByRole('button', { name: /new note or list/i }).click();
+    await page.getByRole('menuitem', { name: /^new list$/i }).click();
+    await page.getByLabel('New list name').fill(name);
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page.locator('.notes-page__group-name', { hasText: name })).toBeVisible();
+  }
+  const names = () => page.locator('.notes-page__group-name').allTextContents();
+  // Newest first.
+  expect(await names()).toEqual(['List A', 'List B', 'List C']);
+
+  const head = (name: string) => page.locator('.notes-page__group-head', { hasText: name });
+  const grip = (name: string) => head(name).locator('.notes-page__group-grip');
+
+  // Down past the last list: bottom half of its row, measured.
+  const box = await head('List C').boundingBox();
+  if (!box) throw new Error('missing list row box');
+  await grip('List A').dragTo(head('List C'), { targetPosition: { x: 60, y: box.height - 4 } });
+  await expect.poll(names).toEqual(['List B', 'List C', 'List A']);
+
+  // Back up onto the first list: top half of its row.
+  await grip('List A').dragTo(head('List B'), { targetPosition: { x: 60, y: 4 } });
+  await expect.poll(names).toEqual(['List A', 'List B', 'List C']);
+
+  const toggleC = head('List C').locator('.notes-page__group-toggle');
+  await toggleC.focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(names).toEqual(['List A', 'List C', 'List B']);
+  await expect(toggleC).toBeFocused();
+
+  // AppData debounces saves (STRUCTURAL_SAVE_DEBOUNCE_MS, 300ms); same beat as smoke.spec.ts.
+  await page.waitForTimeout(1200);
+  await page.reload();
+  await expect.poll(names).toEqual(['List A', 'List C', 'List B']);
+});

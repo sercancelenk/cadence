@@ -40,7 +40,7 @@ import {
   type NoteRevisionCapture,
 } from '../features/notes';
 import { buildGroupForest, flattenForestNoteIds } from '../features/notes/noteGroupForest';
-import { addTodoItem as appendTodoItem, moveNoteToGroup } from '../core/actions';
+import { addTodoItem as appendTodoItem, moveNoteToGroup, reorderNoteGroup } from '../core/actions';
 import {
   importDroppedFile,
   importFileAsNote,
@@ -56,6 +56,7 @@ import { purgeNoteRevisionHistory, tryAppendNoteRevision } from '../lib/noteRevi
 import { runBeforeFlushHooks } from '../lib/pendingSaveFlush';
 import { movableGroups } from '../features/notes/noteGroupForest';
 import { useFlushOnNoteSwitch } from '../features/notes/useFlushOnNoteSwitch';
+import type { DropPlacement } from '../lib/listReorder';
 import { defaultTodoGroupId } from '../lib/todoGroupPick';
 import type { AppData } from '../model';
 import { isNoteEffectivelyArchived } from '../model';
@@ -545,6 +546,13 @@ export function NotesPage() {
     [moveNoteGroup, expandGroup],
   );
 
+  const onReorderGroup = useCallback(
+    (groupId: string, targetId: string, placement: DropPlacement) => {
+      update((d) => reorderNoteGroup(d, groupId, targetId, placement));
+    },
+    [update],
+  );
+
   const onRenameGroup = useCallback(
     (groupId: string, name: string) => {
       updateNoteGroup(groupId, { name });
@@ -640,6 +648,7 @@ export function NotesPage() {
         onRemoveGroup={onRemoveGroup}
         onSetGroupArchived={onSetGroupArchived}
         onMoveGroup={onMoveGroup}
+        onReorderGroup={onReorderGroup}
         isGroupExpanded={isExpanded}
         onToggleGroup={toggleExpanded}
         onExpandGroup={expandGroup}

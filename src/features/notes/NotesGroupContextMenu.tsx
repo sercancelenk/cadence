@@ -14,6 +14,9 @@ export type NotesGroupContextMenuProps = {
   onRename: () => void;
   onSetArchived: (archived: boolean) => void;
   onMove: (newParentId: string | undefined) => void;
+  /** Omitted when the list is already first / last under its parent. */
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onDelete: () => void;
 };
 
@@ -28,6 +31,8 @@ export function NotesGroupContextMenu({
   onRename,
   onSetArchived,
   onMove,
+  onMoveUp,
+  onMoveDown,
   onDelete,
 }: NotesGroupContextMenuProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -94,6 +99,9 @@ export function NotesGroupContextMenu({
       {canAddSubList ? item('New sub-list', onNewSubList) : null}
       {item('Rename', onRename)}
       {item('Archive', () => onSetArchived(true))}
+      {onMoveUp || onMoveDown ? <div className="notes-context-menu__sep" role="separator" /> : null}
+      {onMoveUp ? item('Move up', onMoveUp) : null}
+      {onMoveDown ? item('Move down', onMoveDown) : null}
       {moveTargets.length > 0 ? (
         <>
           <div className="notes-context-menu__sep" role="separator" />
