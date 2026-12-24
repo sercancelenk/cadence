@@ -18,7 +18,8 @@ export function StructuredTextLanguageToggle({ language, onSwitch }: StructuredT
             key={lang}
             type="button"
             className={`structured-text-editor__lang-btn${active ? ' structured-text-editor__lang-btn--active' : ''}`}
-            aria-pressed={active}
+            aria-current={active}
+            aria-label={active ? `${name}, current language` : `Convert to ${name}`}
             title={active ? `The text is ${name}` : `Convert to ${name}`}
             disabled={!onSwitch}
             onClick={() => {

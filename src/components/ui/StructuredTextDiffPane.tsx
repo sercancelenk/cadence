@@ -19,6 +19,7 @@ import {
 } from '../../lib/structuredTextEditorExtensions';
 import {
   replaceStructuredTextDoc,
+  resetUndoHistory,
   syncStructuredTextDocFromProp,
 } from '../../lib/structuredTextEditorSync';
 import { observeStructuredTextMergeHostResize, openStructuredTextSearch, jumpStructuredTextToPath } from '../../lib/structuredTextEditorLayout';
@@ -65,7 +66,7 @@ export type StructuredTextDiffPaneProps = {
 type BeforeAlign = {
   /** The real text behind the sorted copy. Starts as the pane's own, then follows every saved change. */
   text: string;
-  /** Undo steps recorded on exactly `text`; dropped when it changes. */
+  /** Undo steps recorded on exactly `text`; dropped when either side changes from outside. */
   history: unknown;
 };
 
@@ -81,8 +82,12 @@ function peekHistoryStep(view: EditorView, step: typeof undo): Transaction | nul
 }
 
 /** The saved value changed while keys are aligned: by typing that was still waiting, or from outside. */
-function followSavedValue(before: BeforeAlign, value: string): BeforeAlign {
-  return value === before.text ? before : { text: value, history: undefined };
+function followSavedValue(before: { a: BeforeAlign; b: BeforeAlign }, side: 'a' | 'b', value: string): void {
+  if (value === before[side].text) return;
+  before[side].text = value;
+  // Both, because a language switch is one step across the two sides.
+  before.a.history = undefined;
+  before.b.history = undefined;
 }
 
 /**
@@ -157,6 +162,15 @@ export function StructuredTextDiffPane({
   });
   const { notice, showNotice, clearNotice } = useEphemeralNotice();
 
+  /** After a change from outside. Both sides, because a language switch is one step across the two. */
+  const resetBothHistories = useCallback(() => {
+    const merge = mergeRef.current;
+    const compartments = compartmentsRef.current;
+    if (!merge || !compartments) return;
+    resetUndoHistory(merge.a, compartments.a.history);
+    resetUndoHistory(merge.b, compartments.b.history);
+  }, []);
+
   /** What each side held before its keys were sorted for display; null while Align keys is off. */
   const beforeAlignRef = useRef<{ a: BeforeAlign; b: BeforeAlign } | null>(null);
 
@@ -219,14 +233,14 @@ export function StructuredTextDiffPane({
       languageRef.current = next;
       const textA = merge.a.state.doc.toString();
       const textB = merge.b.state.doc.toString();
-      emitA.lastEmitted.current = textA;
-      emitB.lastEmitted.current = textB;
+      emitA.markEmitted(textA);
+      emitB.markEmitted(textB);
       holdPropSyncARef.current = true;
       holdPropSyncBRef.current = true;
       refreshMeta();
       onLanguageChangeRef.current?.(next, textA, textB);
     },
-    [emitA.lastEmitted, emitB.lastEmitted, refreshMeta],
+    [emitA.markEmitted, emitB.markEmitted, refreshMeta],
   );
 
   /**
@@ -361,30 +375,32 @@ export function StructuredTextDiffPane({
     if (!merge) return;
     if (beforeAlignRef.current) {
       // Shown by the align effect below; here only the text behind the sorted copy moves on.
-      beforeAlignRef.current.a = followSavedValue(beforeAlignRef.current.a, valueA);
+      followSavedValue(beforeAlignRef.current, 'a', valueA);
       emitA.lastEmitted.current = valueA;
       holdPropSyncARef.current = false;
       return;
     }
     if (syncStructuredTextDocFromProp(merge.a, valueA, emitA.lastEmitted, holdPropSyncARef)) {
+      resetBothHistories();
       refreshMeta();
     }
-  }, [valueA, refreshMeta, emitA.lastEmitted]);
+  }, [valueA, refreshMeta, resetBothHistories, emitA.lastEmitted]);
 
   useEffect(() => {
     const merge = mergeRef.current;
     if (!merge) return;
     if (beforeAlignRef.current) {
       // Shown by the align effect below; here only the text behind the sorted copy moves on.
-      beforeAlignRef.current.b = followSavedValue(beforeAlignRef.current.b, valueB);
+      followSavedValue(beforeAlignRef.current, 'b', valueB);
       emitB.lastEmitted.current = valueB;
       holdPropSyncBRef.current = false;
       return;
     }
     if (syncStructuredTextDocFromProp(merge.b, valueB, emitB.lastEmitted, holdPropSyncBRef)) {
+      resetBothHistories();
       refreshMeta();
     }
-  }, [valueB, refreshMeta, emitB.lastEmitted]);
+  }, [valueB, refreshMeta, resetBothHistories, emitB.lastEmitted]);
 
   useEffect(() => {
     const merge = mergeRef.current;

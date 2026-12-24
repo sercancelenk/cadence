@@ -20,6 +20,7 @@ import {
 } from '../../lib/structuredTextEditorExtensions';
 import {
   replaceStructuredTextDoc,
+  resetUndoHistory,
   syncStructuredTextDocFromProp,
 } from '../../lib/structuredTextEditorSync';
 import { observeStructuredTextHostResize, openStructuredTextSearch } from '../../lib/structuredTextEditorLayout';
@@ -93,7 +94,7 @@ export function StructuredTextEditor({
   const onLanguageChangeRef = useRef(onLanguageChange);
   onLanguageChangeRef.current = onLanguageChange;
 
-  const { lastEmitted, flush: flushEmit, schedule: scheduleEmit } = useDebouncedEmit(
+  const { lastEmitted, flush: flushEmit, markEmitted, schedule: scheduleEmit } = useDebouncedEmit(
     onChangeDebounceMs,
     onChange,
   );
@@ -125,12 +126,12 @@ export function StructuredTextEditor({
   const publishLanguage = useCallback(
     (next: StructuredTextLanguage, text: string) => {
       languageRef.current = next;
-      lastEmitted.current = text;
+      markEmitted(text);
       holdPropSyncRef.current = true;
       pushValidation(text, next);
       onLanguageChangeRef.current?.(next, text);
     },
-    [lastEmitted, pushValidation],
+    [markEmitted, pushValidation],
   );
 
   const baseExtensions = useMemo(() => {
@@ -179,6 +180,7 @@ export function StructuredTextEditor({
     const view = viewRef.current;
     if (!view) return;
     if (syncStructuredTextDocFromProp(view, value, lastEmitted, holdPropSyncRef)) {
+      if (compartmentsRef.current) resetUndoHistory(view, compartmentsRef.current.history);
       pushValidation(value, language);
     }
   }, [value, language, pushValidation, lastEmitted]);

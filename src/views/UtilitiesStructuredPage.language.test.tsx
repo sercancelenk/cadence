@@ -62,10 +62,10 @@ const type = (value: string, index = 0) =>
   });
 const pick = (name: 'JSON' | 'YAML') =>
   act(async () =>
-    void fireEvent.click(within(screen.getByRole('group', { name: 'Language' })).getByRole('button', { name })),
+    void fireEvent.click(within(screen.getByRole('group', { name: 'Language' })).getByText(name)),
   );
 const chosen = () =>
-  within(screen.getByRole('group', { name: 'Language' })).getByRole('button', { pressed: true }).textContent;
+  screen.getByRole('group', { name: 'Language' }).querySelector('[aria-current="true"]')!.textContent;
 /** Undo / redo the way the app does it: through the key binding, which Diff links across both sides. */
 const press = (key: 'z' | 'y', index = 0) =>
   act(() => {
@@ -108,7 +108,8 @@ describe('JSON / YAML language switch', () => {
 
   it('the buttons convert the text, there and back, and there is no Convert button', async () => {
     open({ content: JSON_TEXT });
-    expect(screen.queryByRole('button', { name: /^Convert/ })).toBeNull();
+    const names = within(screen.getByRole('toolbar')).getAllByRole('button', { name: /JSON, |YAML/ });
+    expect(names.map((button) => button.getAttribute('aria-label'))).toEqual(['JSON, current language', 'Convert to YAML']);
     await pick('YAML');
     expect(text()).toBe(YAML_TEXT);
     expect(tab()).toMatchObject({ language: 'yaml', content: YAML_TEXT });
@@ -218,6 +219,22 @@ describe('JSON / YAML language switch', () => {
     type('last: 1\n');
     settle();
     expect(tab()).toMatchObject({ language: 'yaml', content: 'last: 1\n' });
+  });
+
+  it('undo cannot mix the old text into a change from outside', async () => {
+    open({ content: '{"name":"x"}' });
+    await pick('YAML');
+    await click(/^Format YAML/);
+    act(() => store.set(patchStructuredTab(store.data as AppData, 'a', { content: 'other: 2\n' })));
+    for (const key of ['z', 'z', 'z', 'y', 'y'] as const) press(key);
+    settle();
+    expect(text()).toBe('other: 2\n');
+    expect(tab()).toMatchObject({ language: 'yaml', content: 'other: 2\n' });
+    type('mine: 3\n');
+    settle();
+    press('z');
+    settle();
+    expect(tab().content).toBe('other: 2\n');
   });
 
   it('undo after a label correction or an empty switch keeps text and language matched', async () => {
@@ -343,6 +360,18 @@ describe('the language of Diff', () => {
     press('z', 0);
     settle();
     expect(tab()).toMatchObject({ ...DIFF, diffLanguage: 'json' });
+  });
+
+  it.each(['off', 'on'])('undo cannot mix old text into an outside change, with Align keys %s', async (align) => {
+    open(DIFF);
+    await pick('YAML');
+    if (align === 'on') await click('Align keys');
+    act(() => store.set(patchStructuredTab(store.data as AppData, 'a', { diffContentLeft: 'q: 9\n' })));
+    if (align === 'on') await click('Align keys');
+    for (const side of [0, 1, 0, 1]) press('z', side);
+    settle();
+    expect([text(0), text(1)]).toEqual(['q: 9\n', 'a: 2\n']);
+    expect(tab()).toMatchObject({ diffLanguage: 'yaml', diffContentLeft: 'q: 9\n', diffContent: 'a: 2\n' });
   });
 
   it("the app menu's Undo is linked the same way", async () => {
@@ -665,4 +694,74 @@ describe('saved documents, restarts and tab changes', () => {
       cleanup();
     }
   });
+});
+
+describe('any order of actions', () => {
+  setUpEditorTests();
+  // Seeded, so a failure repeats: the message names the walk and the steps that led to it.
+  const random = (seed: number) => () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  const written = (language: string, n: number) => (language === 'json' ? `{"k${n}":[${n}]}` : `k${n}:\n  - ${n}\n`);
+  const fits = (language: string, value: string) => {
+    if (language === 'yaml') return !value.trimStart().startsWith('{');
+    try {
+      JSON.parse(value);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  it.each(Array.from({ length: 12 }, (_, i) => i + 1))('screen, saved text and language agree (walk %i)', async (seed) => {
+    const next = random(seed * 7919);
+    const steps: string[] = [];
+    open(seed % 2 ? {} : { content: '{"start":0}' });
+    const inDiff = () => tab().mode === 'diff';
+    const language = () => (inDiff() ? (tab().diffLanguage ?? tab().language) : tab().language);
+    for (let n = 1; n <= 22; n++) {
+      const side = inDiff() && next() < 0.5 ? 1 : 0;
+      const roll = next();
+      if (roll < 0.25) {
+        steps.push(`type ${side}`);
+        if (!views()[side]!.state.readOnly) type(written(language(), n), side);
+      } else if (roll < 0.45) {
+        const target = language() === 'json' ? 'YAML' : 'JSON';
+        steps.push(`switch ${target}`);
+        await pick(target);
+      } else if (roll < 0.65) {
+        steps.push(`undo ${side}`);
+        press('z', side);
+      } else if (roll < 0.72) {
+        steps.push(`redo ${side}`);
+        press('y', side);
+      } else if (roll < 0.79) {
+        steps.push('format');
+        await click(/^(Pretty-print|Format YAML|Format both)/);
+      } else if (roll < 0.87) {
+        steps.push('mode');
+        fireEvent.click(screen.getByRole('tab', { name: inDiff() ? 'Edit' : 'Diff' }));
+      } else if (roll < 0.94 && inDiff()) {
+        steps.push('align');
+        await click('Align keys');
+      } else {
+        const field = inDiff() ? (side ? 'diffContent' : 'diffContentLeft') : 'content';
+        settle();
+        steps.push(`outside ${field}`);
+        act(() => store.set(patchStructuredTab(store.data as AppData, 'a', { [field]: written(language(), n + 100) })));
+      }
+      if (next() < 0.6) {
+        settle();
+        const where = steps.join(', ');
+        const saved = inDiff() ? [tab().diffContentLeft!, tab().diffContent!] : [tab().content];
+        if (!views()[0]!.state.readOnly) expect(saved.map((_, i) => text(i)), where).toEqual(saved);
+        expect(chosen(), where).toBe(language().toUpperCase());
+        expect(fits(tab().language, tab().content), `${where} → ${tab().language}: ${tab().content}`).toBe(true);
+        for (const value of [tab().diffContentLeft, tab().diffContent]) {
+          if (value !== undefined) expect(fits(tab().diffLanguage ?? tab().language, value), `${where} → ${value}`).toBe(true);
+        }
+      }
+    }
+  }, 20_000);
 });

@@ -1,4 +1,5 @@
-import { Annotation, ChangeSet, Transaction } from '@codemirror/state';
+import { history } from '@codemirror/commands';
+import { Annotation, ChangeSet, Transaction, type Compartment } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { MutableRefObject } from 'react';
 
@@ -32,6 +33,13 @@ export function replaceStructuredTextDoc(
   });
 }
 
+/** Forget every undo step, for text that was replaced from outside: the old steps would insert into it. */
+export function resetUndoHistory(view: EditorView, compartment: Compartment): void {
+  view.dispatch({ effects: compartment.reconfigure([]) });
+  view.dispatch({ effects: compartment.reconfigure(history()) });
+}
+
+/** Take over a value changed from outside. Returns true when it did; the caller then resets undo. */
 export function syncStructuredTextDocFromProp(
   view: EditorView,
   value: string,

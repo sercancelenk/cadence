@@ -63,6 +63,18 @@ describe('useDebouncedEmit', () => {
     expect(onEmit).not.toHaveBeenCalled();
   });
 
+  it('a value the caller published itself is not followed by an older scheduled one', () => {
+    const onEmit = vi.fn();
+    const { result, unmount } = renderHook(() => useDebouncedEmit(150, onEmit));
+    act(() => result.current.schedule('older'));
+    act(() => result.current.markEmitted('published'));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    unmount();
+    expect(onEmit).not.toHaveBeenCalled();
+  });
+
   it('a direct flush replaces a scheduled value instead of being followed by it', () => {
     const onEmit = vi.fn();
     const { result } = renderHook(() => useDebouncedEmit(150, onEmit));
