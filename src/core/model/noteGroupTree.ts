@@ -55,6 +55,14 @@ export function effectiveParentId(groups: readonly GroupLike[], id: string): str
   return effectiveParent(indexGroups(groups), id);
 }
 
+/** Display order of lists under one parent: `sortOrder`, equal values by name. */
+export function compareNoteGroups(
+  a: Pick<NoteGroup, 'sortOrder' | 'name'>,
+  b: Pick<NoteGroup, 'sortOrder' | 'name'>,
+): number {
+  return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
+}
+
 /** Ancestor ids, nearest first. */
 export function groupAncestors(groups: readonly GroupLike[], id: string): string[] {
   const index = indexGroups(groups);

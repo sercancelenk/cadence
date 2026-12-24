@@ -1,6 +1,7 @@
 import type { Note, NoteGroup } from '../../model';
 import {
   MAX_NOTE_GROUP_DEPTH,
+  compareNoteGroups,
   effectiveParentId,
   groupAncestors,
   groupDepth,
@@ -25,9 +26,6 @@ export type GroupNode = {
 };
 
 export type GroupForest = { roots: GroupNode[]; ungrouped: Note[] };
-
-const byOrder = (a: NoteGroup, b: NoteGroup) =>
-  a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
 
 export function buildGroupForest(input: {
   groups: NoteGroup[];
@@ -61,7 +59,7 @@ export function buildGroupForest(input: {
   }
 
   const roots: GroupNode[] = [];
-  for (const g of [...groups].sort(byOrder)) {
+  for (const g of [...groups].sort(compareNoteGroups)) {
     const node = nodes.get(g.id);
     if (!node) continue;
     const ancestors = groupAncestors(groups, g.id);
@@ -91,6 +89,12 @@ export function flattenForestNoteIds(forest: GroupForest): string[] {
   forest.roots.forEach(walk);
   for (const n of forest.ungrouped) out.push(n.id);
   return out;
+}
+
+/** Lists in the order the sidebar draws them: each list, then its sub-lists. */
+export function groupsInSidebarOrder(groups: NoteGroup[]): NoteGroup[] {
+  const walk = (node: GroupNode): NoteGroup[] => [node.group, ...node.children.flatMap(walk)];
+  return buildGroupForest({ groups, notes: [] }).roots.flatMap(walk);
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

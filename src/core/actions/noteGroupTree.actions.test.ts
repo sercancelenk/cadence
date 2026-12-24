@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { emptyData, isNoteEffectivelyArchived, type AppData, type Note, type NoteGroup } from '../model';
-import { addNoteGroup, moveNoteGroup, removeNoteGroup, updateNoteGroup } from './index';
+import {
+  compactAppDataForPersist,
+  emptyData,
+  isNoteEffectivelyArchived,
+  normalizeData,
+  type AppData,
+  type Note,
+  type NoteGroup,
+} from '../model';
+import { addNoteGroup, moveNoteGroup, removeNoteGroup, reorderNoteGroup, updateNoteGroup } from './index';
 
 const TS = '2026-01-01T00:00:00.000Z';
 const grp = (id: string, parentId?: string, extra: Partial<NoteGroup> = {}): NoteGroup => ({
@@ -226,5 +234,106 @@ describe('removeNoteGroup with damaged trees', () => {
     const n = d.notes.find((x) => x.id === 'n')!;
     expect(n.groupId).toBe('top');
     expect(n.archived).toBeUndefined();
+  });
+});
+
+describe('reorderNoteGroup', () => {
+  const at = (sortOrder: number, extra: Partial<NoteGroup> = {}) => ({ sortOrder, ...extra });
+  const orderUnder = (d: AppData, parentId?: string) =>
+    d.noteGroups
+      .filter((g) => g.parentId === parentId)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((g) => g.id);
+  const reload = (d: AppData): AppData =>
+    normalizeData(JSON.parse(JSON.stringify(compactAppDataForPersist(d))));
+  const withoutOrder = (d: AppData) =>
+    d.noteGroups
+      .map(({ sortOrder: _o, ...rest }) => rest)
+      .sort((a, b) => a.id.localeCompare(b.id));
+
+  const tree = () =>
+    withGroups(
+      [
+        grp('a', undefined, at(-3)),
+        grp('b', undefined, at(-2, { pinned: true })),
+        grp('c', undefined, at(-1)),
+        grp('a1', 'a', at(5)),
+        grp('a2', 'a', at(6)),
+      ],
+      [nt('n1', 'a'), nt('n2', 'a2'), nt('n3')],
+    );
+
+  it('places a list before or after a neighbour and survives save and reload', () => {
+    const down = reload(reorderNoteGroup(tree(), 'a', 'b', 'after'));
+    expect(orderUnder(down)).toEqual(['b', 'a', 'c']);
+    const up = reload(reorderNoteGroup(down, 'c', 'b', 'before'));
+    expect(orderUnder(up)).toEqual(['c', 'b', 'a']);
+  });
+
+  it('orders sub-lists inside their own list and leaves every other list untouched', () => {
+    const before = tree();
+    const d = reorderNoteGroup(before, 'a2', 'a1', 'before');
+    expect(orderUnder(reload(d), 'a')).toEqual(['a2', 'a1']);
+    for (const id of ['a', 'b', 'c']) {
+      expect(d.noteGroups.find((g) => g.id === id)).toBe(before.noteGroups.find((g) => g.id === id));
+    }
+  });
+
+  it('changes nothing but sortOrder: same lists, parents, flags, unknown keys and notes', () => {
+    const before = tree();
+    (before.noteGroups[2] as unknown as Record<string, unknown>).color = 'teal';
+    const d = reorderNoteGroup(before, 'c', 'a', 'before');
+    expect(withoutOrder(d)).toEqual(withoutOrder(before));
+    expect(d.notes).toBe(before.notes);
+    const saved = reload(d);
+    expect(withoutOrder(saved)).toEqual(withoutOrder(reload(before)));
+    expect(saved.notes.map((n) => [n.id, n.groupId])).toEqual([
+      ['n1', 'a'],
+      ['n2', 'a2'],
+      ['n3', undefined],
+    ]);
+  });
+
+  it('gives lists that share one sortOrder distinct places, starting from the order on screen (name)', () => {
+    const d = reorderNoteGroup(withGroups([grp('z'), grp('m'), grp('a')]), 'z', 'a', 'before');
+    expect(orderUnder(reload(d))).toEqual(['z', 'a', 'm']);
+    expect(new Set(d.noteGroups.map((g) => g.sortOrder)).size).toBe(3);
+  });
+
+  it('keeps the place of an archived list for when it is restored', () => {
+    const data = withGroups([
+      grp('a', undefined, at(0)),
+      grp('old', undefined, at(1, { archived: true, archivedAt: TS })),
+      grp('b', undefined, at(2)),
+      grp('c', undefined, at(3)),
+    ]);
+    const d = reorderNoteGroup(data, 'c', 'b', 'before');
+    expect(orderUnder(updateNoteGroup(d, 'old', { archived: false }))).toEqual(['a', 'old', 'c', 'b']);
+    expect(d.noteGroups.find((g) => g.id === 'old')).toMatchObject({ archived: true, archivedAt: TS });
+  });
+
+  it('treats a list whose parent is missing as top level, and keeps the stored parentId', () => {
+    const d = reorderNoteGroup(
+      withGroups([grp('a', undefined, at(0)), grp('lost', 'gone', at(1))]),
+      'lost',
+      'a',
+      'before',
+    );
+    expect(d.noteGroups.find((g) => g.id === 'lost')).toMatchObject({ sortOrder: 0, parentId: 'gone' });
+  });
+
+  it('returns the same data for unknown ids, another parent, itself and a no-op', () => {
+    const data = tree();
+    expect(reorderNoteGroup(data, 'nope', 'a', 'before')).toBe(data);
+    expect(reorderNoteGroup(data, 'a', 'nope', 'before')).toBe(data);
+    expect(reorderNoteGroup(data, 'a1', 'b', 'before')).toBe(data);
+    expect(reorderNoteGroup(data, 'a', 'a1', 'after')).toBe(data);
+    expect(reorderNoteGroup(data, 'a', 'a', 'after')).toBe(data);
+    expect(reorderNoteGroup(data, 'a', 'b', 'before')).toBe(data);
+  });
+
+  it('still puts a new list on top after a reorder', () => {
+    const d = addNoteGroup(reorderNoteGroup(tree(), 'c', 'a', 'before'), 'New', 'new');
+    expect(orderUnder(d)[0]).toBe('new');
   });
 });

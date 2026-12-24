@@ -12,6 +12,12 @@ rather than per build number.
 
 ## Unreleased
 
+### Notes: put lists in your own order
+
+- **Drag a list by its grip** to place it before or after its neighbours, or use **Move up** / **Move down** in its right-click menu, or **Alt+↑** / **Alt+↓** on a focused list. Sub-lists are ordered inside their own list, and a list always moves with everything in it. Dragging never puts a list inside another one; **Move to** still does that.
+- **Move to list** on a note now shows the lists in the same order as the sidebar.
+- **Data format:** unchanged. The order is stored in the `sortOrder` every list already has, so older releases show the same order. Archived lists keep their place for when they are restored.
+
 ### Security: dependency updates
 
 - **Shipped dependencies updated for known advisories, without major version bumps.** `npm audit --omit=dev` goes from 28 findings (1 critical, 18 high) to 10 (0 critical, 2 high). Tiptap 2.27.2 → 2.27.3 (the code block extensions from 2.11.5), electron-updater 6.8.3 → 6.8.12, markdown-it 14.2.0 → 14.3.4, mermaid 11.16.0 → 11.16.1, react-router-dom 6.30.4 → 6.30.6, plus in-range transitive updates (prosemirror-view 1.42.9, dompurify 3.5.1 and others).

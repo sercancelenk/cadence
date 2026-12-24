@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Note, NoteGroup } from '../../model';
+import { groupsInSidebarOrder } from './noteGroupForest';
 import type { NotesStickyAction } from './NotesDetailHeader';
 
 export type NotesListContextMenuProps = {
@@ -41,7 +42,7 @@ export function NotesListContextMenu({
   const canPin = targeted.some((n) => !n.pinned);
   const canUnpin = targeted.some((n) => n.pinned);
   const hasLocked = targeted.some((n) => n.locked);
-  const sortedGroups = [...groups].sort((a, b) => a.sortOrder - b.sortOrder);
+  const sortedGroups = groupsInSidebarOrder(groups);
 
   useLayoutEffect(() => {
     const panel = panelRef.current;

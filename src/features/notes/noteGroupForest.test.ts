@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Note, NoteGroup } from '../../model';
 import {
   buildGroupForest,
+  groupsInSidebarOrder,
   describeGroupDeletion,
   flattenForestNoteIds,
   movableGroups,
@@ -245,3 +246,15 @@ describe('noteDestinations', () => {
   });
 });
 
+
+describe('groupsInSidebarOrder', () => {
+  it('lists each list followed by its sub-lists, by their own order', () => {
+    const groups = [
+      g('sub2', { parentId: 'top1', sortOrder: 1 }),
+      g('top2', { sortOrder: 1 }),
+      g('sub1', { parentId: 'top1', sortOrder: 0 }),
+      g('top1', { sortOrder: 0 }),
+    ];
+    expect(groupsInSidebarOrder(groups).map((x) => x.id)).toEqual(['top1', 'sub1', 'sub2', 'top2']);
+  });
+});
