@@ -61,7 +61,17 @@ const type = (value: string, index = 0) =>
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } });
   });
 const pick = (name: 'JSON' | 'YAML') =>
-  fireEvent.click(within(screen.getByRole('group', { name: 'Language' })).getByRole('button', { name }));
+  act(async () =>
+    void fireEvent.click(within(screen.getByRole('group', { name: 'Language' })).getByRole('button', { name })),
+  );
+const chosen = () =>
+  within(screen.getByRole('group', { name: 'Language' })).getByRole('button', { pressed: true }).textContent;
+/** Undo / redo the way the app does it: through the key binding, which Diff links across both sides. */
+const press = (key: 'z' | 'y', index = 0) =>
+  act(() => {
+    const event = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true });
+    views()[index]!.contentDOM.dispatchEvent(event);
+  });
 const settle = () => act(() => void vi.advanceTimersByTime(1000));
 
 function open(over: Partial<UtilityStructuredTab> = {}) {
@@ -92,114 +102,282 @@ function setUpEditorTests() {
 
 describe('JSON / YAML language switch', () => {
   setUpEditorTests();
+  const JSON_TEXT = '{"name":"cadence","tags":["a","b"]}';
+  const YAML_TEXT = 'name: cadence\ntags:\n  - a\n  - b\n';
+  const JSON_PRETTY = '{\n  "name": "cadence",\n  "tags": [\n    "a",\n    "b"\n  ]\n}\n';
 
-  it('an untouched new document follows the language, there and back', () => {
+  it('the buttons convert the text, there and back, and there is no Convert button', async () => {
+    open({ content: JSON_TEXT });
+    expect(screen.queryByRole('button', { name: /^Convert/ })).toBeNull();
+    await pick('YAML');
+    expect(text()).toBe(YAML_TEXT);
+    expect(tab()).toMatchObject({ language: 'yaml', content: YAML_TEXT });
+    expect(screen.getByText('Converted to YAML')).toBeTruthy();
+    await pick('JSON');
+    settle();
+    expect(text()).toBe(JSON_PRETTY);
+    expect(tab()).toMatchObject({ language: 'json', content: JSON_PRETTY });
+    expect(confirmMock).not.toHaveBeenCalled();
+  });
+
+  it('clicking the language that is already chosen does nothing', async () => {
+    open({ content: JSON_TEXT });
+    const before = JSON.stringify(tab());
+    await pick('JSON');
+    settle();
+    expect(JSON.stringify(tab())).toBe(before);
+  });
+
+  it('an untouched new document follows the language, there and back', async () => {
     open();
     expect(text()).toBe(EMPTY_JSON);
-    pick('YAML');
+    await pick('YAML');
     settle();
     expect(text()).toBe('');
     expect(tab()).toMatchObject({ language: 'yaml', content: '' });
-    pick('JSON');
+    await pick('JSON');
     settle();
     expect(text()).toBe(EMPTY_JSON);
     expect(tab()).toMatchObject({ language: 'json', content: EMPTY_JSON });
   });
 
-  it('Convert on an empty document leaves no JSON braces in YAML', () => {
-    open();
-    fireEvent.click(screen.getByRole('button', { name: /Convert to YAML/ }));
-    settle();
-    expect(text()).toBe('');
-    expect(tab()).toMatchObject({ language: 'yaml', content: '' });
-  });
-
-  it('typing after the switch is saved', () => {
-    open();
-    pick('YAML');
-    type('name: cadence\n');
-    settle();
-    expect(text()).toBe('name: cadence\n');
-    expect(tab()).toMatchObject({ language: 'yaml', content: 'name: cadence\n' });
-  });
-
   it.each([
-    ['json', 'YAML', '{\n  "a": 1\n}\n'],
-    ['json', 'YAML', '{ broken'],
-    ['json', 'YAML', '[]'],
-    ['yaml', 'JSON', 'a: 1\n'],
-    ['yaml', 'JSON', '# only a comment\n'],
-    ['yaml', 'JSON', '{}\n'],
-  ] as const)('keeps written text byte for byte (%s to %s: %j)', (language, target, content) => {
+    ['YAML pasted while JSON is chosen', 'json', 'YAML', 'a: 1 # mine\nb:   0644\n'],
+    ['broken YAML pasted while JSON is chosen', 'json', 'YAML', 'a: [1\nb: 2'],
+    ['plain words while JSON is chosen', 'json', 'YAML', 'hello there'],
+    ['compact JSON pasted while YAML is chosen', 'yaml', 'JSON', '{"id":12345678901234567890,"a":1}'],
+    ['broken JSON pasted while YAML is chosen', 'yaml', 'JSON', '{"a": 1,, "b"'],
+  ] as const)('only corrects the label, byte for byte: %s', async (_name, language, target, content) => {
     open({ language, content });
-    pick(target);
+    await pick(target);
+    expect(screen.getByText(/only the label changed/)).toBeTruthy();
     settle();
     expect(text()).toBe(content);
     expect(tab()).toMatchObject({ language: target.toLowerCase(), content });
+    expect(confirmMock).not.toHaveBeenCalled();
   });
 
-  it('keeps text typed a moment ago, while the saved copy still looks empty', () => {
-    open();
-    type('a: 1');
-    expect(tab().content).toBe(EMPTY_JSON);
-    pick('YAML');
+  it.each([
+    ['json', 'YAML', '{\n  "a": 1\n  "b": 2\n}', /Not converted, nothing changed\. .*line 3/i],
+    ['yaml', 'JSON', 'a: 1\n  b: 2\n', /Not converted, nothing changed\. .*line/i],
+    ['yaml', 'JSON', 'a: 1\n---\nb: 2\n', /Not converted, nothing changed\. .*multiple documents/i],
+  ] as const)('broken %s is not relabelled %s, and the reason is shown', async (language, target, content, notice) => {
+    open({ language, content });
+    const before = JSON.stringify(tab());
+    await pick(target);
+    expect(screen.getByText(notice)).toBeTruthy();
+    expect(chosen()).toBe(language.toUpperCase());
     settle();
-    expect(text()).toBe('a: 1');
-    expect(tab()).toMatchObject({ language: 'yaml', content: 'a: 1' });
+    expect(text()).toBe(content);
+    expect(JSON.stringify(tab())).toBe(before);
   });
 
-  it('text erased before the switch can still be brought back with undo', () => {
+  it('almost-JSON with a trailing comma becomes real YAML', async () => {
+    open({ content: '{"a": 1, "b": [true,],}' });
+    await pick('YAML');
+    expect(tab()).toMatchObject({ language: 'yaml', content: 'a: 1\nb:\n  - true\n' });
+  });
+
+  it('converts text typed a moment ago, while the saved copy is still older', async () => {
     open();
     type('{"a":1}');
-    settle(); // a pause, so typing and erasing are two undo steps
-    type('');
-    pick('YAML');
+    expect(tab().content).toBe(EMPTY_JSON);
+    await pick('YAML');
+    expect(tab()).toMatchObject({ language: 'yaml', content: 'a: 1\n' });
     settle();
-    act(() => void undo(views()[0]!));
-    settle();
-    expect(text()).toContain('{"a":1}');
-    expect(tab().content).toBe(text());
+    expect(text()).toBe('a: 1\n');
+    expect(tab()).toMatchObject({ language: 'yaml', content: 'a: 1\n' });
   });
 
-  it('empty Diff sides follow the language in Diff and in Edit mode', () => {
+  it('typing after the switch is saved', async () => {
+    open();
+    await pick('YAML');
+    type('name: cadence\n');
+    settle();
+    expect(tab()).toMatchObject({ language: 'yaml', content: 'name: cadence\n' });
+  });
+
+  it('undo and redo move the text and the language together', async () => {
+    open({ content: JSON_TEXT });
+    await pick('YAML');
+    type(`${YAML_TEXT}more: 1\n`);
+    settle();
+    press('z');
+    expect(tab()).toMatchObject({ language: 'yaml' });
+    expect(text()).toBe(YAML_TEXT);
+    press('z');
+    expect(text()).toBe(JSON_TEXT);
+    expect(tab()).toMatchObject({ language: 'json', content: JSON_TEXT });
+    expect(chosen()).toBe('JSON');
+    settle();
+    expect(tab()).toMatchObject({ language: 'json', content: JSON_TEXT });
+    press('y');
+    settle();
+    expect(text()).toBe(YAML_TEXT);
+    expect(tab()).toMatchObject({ language: 'yaml', content: YAML_TEXT });
+    type('last: 1\n');
+    settle();
+    expect(tab()).toMatchObject({ language: 'yaml', content: 'last: 1\n' });
+  });
+
+  it('undo after a label correction or an empty switch keeps text and language matched', async () => {
+    open({ content: JSON_TEXT });
+    type('a: 1\n');
+    await pick('YAML');
+    press('z');
+    expect(tab()).toMatchObject({ language: 'json', content: 'a: 1\n' });
+    press('z');
+    settle();
+    expect(tab()).toMatchObject({ language: 'json', content: JSON_TEXT });
+    type('');
+    await pick('YAML');
+    press('z');
+    press('z');
+    settle();
+    expect(tab()).toMatchObject({ language: 'json', content: JSON_TEXT });
+  });
+});
+
+describe('the language of Diff', () => {
+  setUpEditorTests();
+  const DIFF = { mode: 'diff', diffContentLeft: '{"b":1,"a":1}', diffContent: '{"a":2}' } as const;
+
+  it('its buttons convert both sides and leave Edit alone', async () => {
+    open({ ...DIFF, content: '{"edit":1}' });
+    await pick('YAML');
+    settle();
+    expect([text(0), text(1)]).toEqual(['b: 1\na: 1\n', 'a: 2\n']);
+    expect(tab()).toMatchObject({
+      content: '{"edit":1}',
+      language: 'json',
+      diffLanguage: 'yaml',
+      diffContentLeft: 'b: 1\na: 1\n',
+      diffContent: 'a: 2\n',
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Edit' }));
+    expect(chosen()).toBe('JSON');
+    expect(text()).toBe('{"edit":1}');
+    fireEvent.click(screen.getByRole('tab', { name: 'Diff' }));
+    expect(chosen()).toBe('YAML');
+  });
+
+  it('switching Edit leaves Diff text in the language it is written in', async () => {
+    open({ ...DIFF, mode: 'edit', content: '{"edit":1}' });
+    await pick('YAML');
+    settle();
+    expect(tab()).toMatchObject({ ...DIFF, mode: 'edit', language: 'yaml', content: 'edit: 1\n', diffLanguage: 'json' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Diff' }));
+    expect(chosen()).toBe('JSON');
+    expect(document.querySelectorAll('.structured-text-diff-pane__label--err')).toHaveLength(0);
+  });
+
+  it('empty buffers follow from either mode', async () => {
     open();
     fireEvent.click(screen.getByRole('tab', { name: 'Diff' }));
     expect([text(0), text(1)]).toEqual([EMPTY_JSON, EMPTY_JSON]);
-    pick('YAML');
+    await pick('YAML');
     settle();
     expect([text(0), text(1)]).toEqual(['', '']);
-    expect(tab()).toMatchObject({ language: 'yaml', content: '', diffContentLeft: '', diffContent: '' });
+    expect(tab()).toMatchObject({ language: 'yaml', diffLanguage: 'yaml', content: '', diffContentLeft: '', diffContent: '' });
     fireEvent.click(screen.getByRole('tab', { name: 'Edit' }));
-    expect(text()).toBe('');
-    pick('JSON');
+    await pick('JSON');
     settle();
-    expect(tab()).toMatchObject({ content: EMPTY_JSON, diffContentLeft: EMPTY_JSON, diffContent: EMPTY_JSON });
+    expect(tab()).toMatchObject({ language: 'json', diffLanguage: 'json', content: EMPTY_JSON, diffContentLeft: EMPTY_JSON, diffContent: EMPTY_JSON });
   });
 
-  it('Diff opened for the first time after a switch still starts from the edit text', () => {
+  it('Diff opened for the first time starts from the edit text and its language', async () => {
     open();
-    pick('YAML');
+    await pick('YAML');
     type('a: 1\n');
     settle();
     fireEvent.click(screen.getByRole('tab', { name: 'Diff' }));
     expect([text(0), text(1)]).toEqual(['a: 1\n', 'a: 1\n']);
+    expect(chosen()).toBe('YAML');
+    expect(tab().diffLanguage).toBe('yaml');
   });
 
-  it('a Diff side with content and an edit buffer with content are not touched', () => {
-    open({ content: '{"edit":1}', diffContentLeft: '{"left":1}', diffContent: EMPTY_JSON, mode: 'diff' });
+  it('switches neither side when one is broken, and names it', async () => {
+    open({ ...DIFF, diffContent: '{"a": ' });
+    const before = JSON.stringify(tab());
+    await pick('YAML');
+    expect(screen.getByText(/Not converted, nothing changed\. Right:/)).toBeTruthy();
+    settle();
+    expect(JSON.stringify(tab())).toBe(before);
+    expect(chosen()).toBe('JSON');
+  });
+
+  it('asks once for both sides, and "no" changes nothing', async () => {
+    confirmMock.mockResolvedValue(false);
+    open({ mode: 'diff', language: 'yaml', diffContentLeft: '# c\na: 1\n', diffContent: 'a: 0644\n' });
+    const before = JSON.stringify(tab());
+    await pick('JSON');
+    settle();
+    expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(confirmMock.mock.calls[0]![0].description).toMatch(/Left: Comments are removed\. Right: Some numbers/);
+    expect(JSON.stringify(tab())).toBe(before);
+    expect([text(0), text(1)]).toEqual(['# c\na: 1\n', 'a: 0644\n']);
+  });
+
+  it('undo and redo take the switch back on both sides at once', async () => {
+    open(DIFF);
+    await pick('YAML');
+    press('z', 1);
+    settle();
+    expect([text(0), text(1)]).toEqual([DIFF.diffContentLeft, DIFF.diffContent]);
+    expect(tab()).toMatchObject({ ...DIFF, diffLanguage: 'json' });
+    expect(chosen()).toBe('JSON');
+    press('y', 0);
+    settle();
+    expect(tab()).toMatchObject({ diffLanguage: 'yaml', diffContentLeft: 'b: 1\na: 1\n', diffContent: 'a: 2\n' });
+  });
+
+  it('does not undo the switch on one side while the other has newer edits', async () => {
+    open(DIFF);
+    await pick('YAML');
+    type('a: 3\n', 1);
+    press('z', 0);
+    settle();
+    expect(screen.getByText(/other side was edited after/)).toBeTruthy();
+    expect(tab()).toMatchObject({ diffLanguage: 'yaml', diffContentLeft: 'b: 1\na: 1\n', diffContent: 'a: 3\n' });
+    press('z', 1);
+    press('z', 0);
+    settle();
+    expect(tab()).toMatchObject({ ...DIFF, diffLanguage: 'json' });
+  });
+
+  it("the app menu's Undo is linked the same way", async () => {
+    open(DIFF);
+    await pick('YAML');
+    act(() => {
+      const event = new InputEvent('beforeinput', { inputType: 'historyUndo', bubbles: true, cancelable: true });
+      views()[0]!.contentDOM.dispatchEvent(event);
+    });
+    settle();
+    expect(tab()).toMatchObject({ ...DIFF, diffLanguage: 'json' });
+  });
+
+  it('with Align keys on, converts the real text and sorts it again', async () => {
+    open(DIFF);
+    await click('Align keys');
+    await pick('YAML');
+    settle();
+    expect(tab()).toMatchObject({ diffLanguage: 'yaml', diffContentLeft: 'b: 1\na: 1\n', diffContent: 'a: 2\n' });
+    expect(text()).toBe('a: 1\nb: 1\n');
+    expect(views().map((view) => view.state.readOnly)).toEqual([true, true]);
+    press('z');
+    expect(text()).toBe('a: 1\nb: 1\n');
+    await click('Align keys');
+    press('z');
+    settle();
+    expect(tab()).toMatchObject({ ...DIFF, diffLanguage: 'json' });
+  });
+
+  it('text typed just before the switch is converted with it', async () => {
+    open(DIFF);
     type('{"left":2}');
-    pick('YAML');
+    await pick('YAML');
     settle();
-    expect([text(0), text(1)]).toEqual(['{"left":2}', '']);
-    expect(tab()).toMatchObject({ content: '{"edit":1}', diffContentLeft: '{"left":2}', diffContent: '' });
-  });
-
-  it('with Align keys on, an empty side is still saved as empty', () => {
-    open({ mode: 'diff' });
-    fireEvent.click(screen.getByRole('button', { name: 'Align keys' }));
-    pick('YAML');
-    settle();
-    expect(tab()).toMatchObject({ language: 'yaml', diffContentLeft: '', diffContent: '' });
+    expect(tab()).toMatchObject({ diffContentLeft: 'left: 2\n', diffContent: 'a: 2\n' });
   });
 });
 
@@ -341,20 +519,12 @@ describe('Align keys is display only', () => {
     expect(tab()).toMatchObject({ diffContentLeft: LEFT, diffContent: 'z: 1 # mine\na: 2\n' });
   });
 
-  it('turns itself off when a side does not parse, also after a language switch', async () => {
+  it('turns itself off when a side does not parse', async () => {
     open({ mode: 'diff', diffContentLeft: '{ bad', diffContent: '{"a":1}' });
     await click('Align keys');
     expect(screen.getByText(/needs valid text on both sides/)).toBeTruthy();
     expect(views().map((view) => view.state.readOnly)).toEqual([false, false]);
     expect(text()).toBe('{ bad');
-    cleanup();
-    open({ mode: 'diff', language: 'yaml', diffContentLeft: LEFT, diffContent: RIGHT });
-    await click('Align keys');
-    pick('JSON');
-    settle();
-    expect([text(0), text(1)]).toEqual([LEFT, RIGHT]);
-    expect(views().map((view) => view.state.readOnly)).toEqual([false, false]);
-    expect(tab()).toMatchObject({ language: 'json', diffContentLeft: LEFT, diffContent: RIGHT });
   });
 
   it('Format while it is on formats the saved text, not the sorted copy', async () => {
@@ -369,14 +539,14 @@ describe('Align keys is display only', () => {
   });
 });
 
-describe('a Convert that would lose something asks first', () => {
+describe('a switch that would lose something asks first', () => {
   setUpEditorTests();
   const YAML = '# note\nmode: 0644\n';
 
   it('changes nothing when the answer is no', async () => {
     confirmMock.mockResolvedValue(false);
     open({ language: 'yaml', content: YAML });
-    await click(/Convert to JSON/);
+    await pick('JSON');
     settle();
     expect(confirmMock.mock.calls[0]![0].description).toMatch(/Comments are removed and some numbers/);
     expect(text()).toBe(YAML);
@@ -385,7 +555,7 @@ describe('a Convert that would lose something asks first', () => {
 
   it('converts when the answer is yes', async () => {
     open({ language: 'yaml', content: YAML });
-    await click(/Convert to JSON/);
+    await pick('JSON');
     settle();
     expect(tab()).toMatchObject({ language: 'json', content: '{\n  "mode": 644\n}\n' });
     expect(text()).toBe(tab().content);
@@ -395,7 +565,7 @@ describe('a Convert that would lose something asks first', () => {
     let answer: (ok: boolean) => void = () => {};
     confirmMock.mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)));
     open({ language: 'yaml', content: YAML });
-    await click(/Convert to JSON/);
+    await pick('JSON');
     type('newer: 1\n');
     await act(async () => answer(true));
     settle();
@@ -404,7 +574,7 @@ describe('a Convert that would lose something asks first', () => {
 
   it('does not ask when nothing is lost', async () => {
     open({ language: 'yaml', content: 'a: 1\n' });
-    await click(/Convert to JSON/);
+    await pick('JSON');
     expect(confirmMock).not.toHaveBeenCalled();
     expect(tab()).toMatchObject({ language: 'json', content: '{\n  "a": 1\n}\n' });
   });
@@ -424,6 +594,7 @@ describe('saved documents, restarts and tab changes', () => {
     ['YAML with comments', { language: 'yaml', content: '# c\nmode: 0644 # why\n' }],
     ['invalid text', { language: 'json', content: '{ "half": ' }],
     ['no mode, language or diff fields', { content: 'plain' }],
+    ['Diff text without its own language', { language: 'yaml', content: 'a: 1', diffContentLeft: 'b: 1', diffContent: '{ c' }],
   ])('opening a document saved by an earlier release changes nothing: %s', (_name, saved) => {
     store.data = normalizeData({
       version: 2,
@@ -441,7 +612,7 @@ describe('saved documents, restarts and tab changes', () => {
 
   it('an empty YAML document and a formatted one come back after a restart', async () => {
     open();
-    pick('YAML');
+    await pick('YAML');
     settle();
     reopen();
     expect(text()).toBe('');
@@ -459,12 +630,12 @@ describe('saved documents, restarts and tab changes', () => {
     await click(/^Pretty-print/);
     act(() => store.set(setActiveStructuredTab(store.data as AppData, 'a')));
     expect(text()).toBe('{"first":1}');
-    type('first: 2');
-    pick('YAML');
+    type('{"first":2}');
+    await pick('YAML');
     act(() => store.set(setActiveStructuredTab(store.data as AppData, 'b')));
     settle();
     const [a, b] = (store.data as AppData).utilityStructuredTabs!;
-    expect(a).toMatchObject({ id: 'a', language: 'yaml', content: 'first: 2' });
+    expect(a).toMatchObject({ id: 'a', language: 'yaml', content: 'first: 2\n' });
     expect(b).toMatchObject({ id: 'b', language: 'json', content: '{\n  "second": 1\n}\n' });
     expect(text()).toBe(b!.content);
   });
@@ -473,7 +644,7 @@ describe('saved documents, restarts and tab changes', () => {
     let answer: (ok: boolean) => void = () => {};
     confirmMock.mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)));
     open({ language: 'yaml', content: 'a: 1 # c\n' });
-    await click(/Convert to JSON/);
+    await pick('JSON');
     act(() => store.set(patchStructuredTab(addStructuredTab(store.data as AppData, 'b'), 'b', { content: '{"b":1}' })));
     await act(async () => answer(true));
     settle();
@@ -485,8 +656,9 @@ describe('saved documents, restarts and tab changes', () => {
   it('invalid text is left alone by every button', async () => {
     for (const [language, content] of [['json', '{ "a": '], ['yaml', 'a: [1\nb: 2']] as const) {
       open({ language, content });
-      const buttons = language === 'json' ? [/^Pretty-print/, /^Compact/, /^Escape as JSON/, /Convert to YAML/] : [/^Format YAML/, /Convert to JSON/];
+      const buttons = language === 'json' ? [/^Pretty-print/, /^Compact/, /^Escape as JSON/] : [/^Format YAML/];
       for (const button of buttons) await click(button);
+      await pick(language === 'json' ? 'YAML' : 'JSON');
       settle();
       expect(text()).toBe(content);
       expect(tab()).toMatchObject({ language, content });

@@ -2,28 +2,33 @@ import type { StructuredTextLanguage } from '../../lib/structuredText';
 
 type StructuredTextLanguageToggleProps = {
   language: StructuredTextLanguage;
-  onLanguageChange?: (language: StructuredTextLanguage) => void;
+  /** Called for the other language only; the pane converts its text and then changes `language`. */
+  onSwitch?: (language: StructuredTextLanguage) => void;
 };
 
-export function StructuredTextLanguageToggle({
-  language,
-  onLanguageChange,
-}: StructuredTextLanguageToggleProps) {
+/** Shows what the text is, and converts it to the other language on click. */
+export function StructuredTextLanguageToggle({ language, onSwitch }: StructuredTextLanguageToggleProps) {
   return (
     <div className="structured-text-editor__lang" role="group" aria-label="Language">
-      {(['json', 'yaml'] as const).map((lang) => (
-        <button
-          key={lang}
-          type="button"
-          className={`structured-text-editor__lang-btn${language === lang ? ' structured-text-editor__lang-btn--active' : ''}`}
-          aria-pressed={language === lang}
-          title={lang.toUpperCase()}
-          disabled={!onLanguageChange}
-          onClick={() => onLanguageChange?.(lang)}
-        >
-          {lang.toUpperCase()}
-        </button>
-      ))}
+      {(['json', 'yaml'] as const).map((lang) => {
+        const active = language === lang;
+        const name = lang.toUpperCase();
+        return (
+          <button
+            key={lang}
+            type="button"
+            className={`structured-text-editor__lang-btn${active ? ' structured-text-editor__lang-btn--active' : ''}`}
+            aria-pressed={active}
+            title={active ? `The text is ${name}` : `Convert to ${name}`}
+            disabled={!onSwitch}
+            onClick={() => {
+              if (!active) onSwitch?.(lang);
+            }}
+          >
+            {name}
+          </button>
+        );
+      })}
     </div>
   );
 }

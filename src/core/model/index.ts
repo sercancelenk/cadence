@@ -732,6 +732,11 @@ export interface UtilityStructuredTab extends ArchiveStamp {
   /** Diff right pane (After). */
   diffContent?: string;
   language: 'json' | 'yaml';
+  /**
+   * Language of the two Diff panes, which are separate from `content`. Optional and additive:
+   * absent (every tab saved before it existed) means the same as `language`.
+   */
+  diffLanguage?: 'json' | 'yaml';
   /** Which pane is shown for this tab. Persisted per-tab. */
   mode: StructuredTextMode;
   updatedAt: string;
@@ -1862,6 +1867,7 @@ function parseUtilityStructuredTab(raw: unknown, index: number): UtilityStructur
     diffContentLeft: typeof o.diffContentLeft === 'string' ? o.diffContentLeft : undefined,
     diffContent: typeof o.diffContent === 'string' ? o.diffContent : undefined,
     language: o.language === 'yaml' ? 'yaml' : 'json',
+    diffLanguage: o.diffLanguage === 'json' || o.diffLanguage === 'yaml' ? o.diffLanguage : undefined,
     mode: o.mode === 'diff' ? 'diff' : 'edit',
     ...parseArchiveStamp(o),
     updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : nowIso(),

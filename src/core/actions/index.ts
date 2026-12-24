@@ -1707,7 +1707,10 @@ export function patchStructuredTab(
   data: AppData,
   id: string,
   patch: Partial<
-    Pick<UtilityStructuredTab, 'content' | 'diffContentLeft' | 'diffContent' | 'language' | 'mode'>
+    Pick<
+      UtilityStructuredTab,
+      'content' | 'diffContentLeft' | 'diffContent' | 'language' | 'diffLanguage' | 'mode'
+    >
   >,
 ): AppData {
   const tabs = data.utilityStructuredTabs ?? [];

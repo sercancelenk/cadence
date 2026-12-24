@@ -443,7 +443,10 @@ type Api = {
   patchStructuredTab: (
     id: string,
     patch: Partial<
-      Pick<UtilityStructuredTab, 'content' | 'diffContentLeft' | 'diffContent' | 'language' | 'mode'>
+      Pick<
+        UtilityStructuredTab,
+        'content' | 'diffContentLeft' | 'diffContent' | 'language' | 'diffLanguage' | 'mode'
+      >
     >,
   ) => void;
   /** Explicit Save for Utilities → ERD. Pass `id` to update; omit to create. */

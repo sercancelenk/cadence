@@ -32,22 +32,6 @@ export function replaceStructuredTextDoc(
   });
 }
 
-/**
- * Record a toolbar-driven local edit whose text the caller hands to the parent itself (convert).
- * It marks the text as already emitted, so a debounced `flush` of it afterwards emits nothing.
- * Prevents syncStructuredTextDocFromProp from reverting the editor on the next render.
- */
-export function commitLocalStructuredTextEdit(
-  view: EditorView,
-  text: string,
-  lastEmitted: MutableRefObject<string | null>,
-  holdPropSync: MutableRefObject<boolean>,
-): void {
-  replaceStructuredTextDoc(view, text);
-  lastEmitted.current = text;
-  holdPropSync.current = true;
-}
-
 export function syncStructuredTextDocFromProp(
   view: EditorView,
   value: string,
