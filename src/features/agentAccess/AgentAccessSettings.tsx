@@ -112,6 +112,8 @@ type PinAsk = {
   detail: string;
   confirmLabel: string;
   run: (pin: string) => Promise<AgentAccessResult>;
+  /** The user confirms the settings as a whole with this PIN. */
+  confirms?: boolean;
   done?: (result: Extract<AgentAccessResult, { ok: true }>) => void;
 };
 
@@ -131,7 +133,7 @@ export function AgentAccessSettings() {
   const [pinAsk, setPinAsk] = useState<PinAsk | null>(null);
   const [setup, setSetup] = useState<{ name: string; steps: { label: string; text: string }[] } | null>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
-  const [activity, setActivity] = useState<{ rows: AgentActivityRow[]; restarted: boolean } | null>(null);
+  const [activity, setActivity] = useState<{ rows: AgentActivityRow[] } | null>(null);
   const [kind, setKind] = useState(AGENTS[0]!.kind);
   const [busy, setBusy] = useState(false);
   /** Main reports every step of a change; the result of the call is the one that counts. */
@@ -166,15 +168,21 @@ export function AgentAccessSettings() {
     };
   }, [load]);
 
-  /** Runs one change and ties the workspace to the settings file it made. */
-  const change = async (run: () => Promise<AgentAccessResult>): Promise<AgentAccessResult> => {
+  /**
+   * Runs one change and ties the workspace to the settings file it made. Settings that did not match the workspace
+   * before stay that way, whatever else was changed in them: only `confirms`, behind the PIN, ends that. Otherwise
+   * disconnecting one agent would also accept the rest of an older settings file someone put back.
+   */
+  const change = async (run: () => Promise<AgentAccessResult>, confirms = false): Promise<AgentAccessResult> => {
     if (isPersistBlocked()) return { ok: false, error: 'Your workspace is not being saved right now, so nothing was changed.' };
     changing.current += 1;
     setBusy(true);
     try {
+      const before = (await api()!.status()).stamp;
+      const matched = before !== null && before === getLatestSnapshot().agentAccessStamp;
       const result = await run();
       if (result.status) {
-        if (result.status.stamp) setAgentAccessStamp(result.status.stamp);
+        if (result.status.stamp && (matched || (confirms && result.ok))) setAgentAccessStamp(result.status.stamp);
         show(result.status);
         await flushPendingSave().catch(() => {
           toast.showError('Not saved yet', 'If Cadence closes now, you will have to confirm agent access again.');
@@ -218,8 +226,11 @@ export function AgentAccessSettings() {
       title: stale ? 'Confirm agent access' : 'Turn on agent access',
       detail: stale
         ? 'Only confirm if the lists and agents below are the ones you want.'
-        : 'Nothing is open until you choose lists and connect an agent.',
+        : openCount > 0
+          ? 'The lists you had open before are open again for the agents you connect.'
+          : 'Nothing is open until you choose lists and connect an agent.',
       confirmLabel: stale ? 'Confirm' : 'Turn on',
+      confirms: true,
       run: (pin) => access.setEnabled({ enabled: true, pin }),
     });
 
@@ -292,6 +303,17 @@ export function AgentAccessSettings() {
   const titleOf = (id: string) => {
     const data = getLatestSnapshot();
     return (data.notes.find((n) => n.id === id) ?? data.todoItems.find((t) => t.id === id))?.title || 'Deleted or untitled';
+  };
+
+  const activityText = (r: AgentActivityRow) => {
+    if (r.action === 'restarted') return 'The record starts here. What was in it before was removed or could not be opened.';
+    if (r.action === 'shortened') return `${r.records} older ${r.records === 1 ? 'line was' : 'lines were'} removed because there were too many.`;
+    const who = AGENTS.find((a) => a.kind === r.kind)?.label ?? status.command.name;
+    const what = r.outcome === 'denied' ? 'You said no' : (ACTIONS[r.action] ?? r.action);
+    const records = r.records === 0 ? '' : ` · ${r.records === 1 ? titleOf(r.ids[0]!) : `${r.records} records`}`;
+    const hidden = r.hidden === 0 ? '' : ` · ${r.hidden} hidden ${r.hidden === 1 ? 'value' : 'values'}`;
+    const times = (r.times ?? 1) > 1 ? ` · ${r.times} times` : '';
+    return `${who}: ${what}${records}${hidden}${times}`;
   };
 
   return (
@@ -467,22 +489,17 @@ export function AgentAccessSettings() {
         <h4>Activity</h4>
         {activity === null ? (
           <div>
-            <Button type="button" variant="secondary" onClick={() => void access.activity().then(setActivity, () => setActivity({ rows: [], restarted: false }))}>
+            <Button type="button" variant="secondary" onClick={() => void access.activity().then(setActivity, () => setActivity({ rows: [] }))}>
               Show what agents read
             </Button>
           </div>
         ) : (
           <div className="agent-access__activity">
-            {activity.restarted ? <p role="note">The earlier record could not be opened. It was kept, and a new one started.</p> : null}
             {activity.rows.length === 0 ? <p className="muted">Nothing in the last 30 days.</p> : null}
             <ul>
               {activity.rows.map((r, i) => (
                 <li key={`${r.at}-${i}`}>
-                  <span className="muted small">{new Date(r.at).toLocaleString()}</span>{' '}
-                  {AGENTS.find((a) => a.kind === r.kind)?.label ?? status.command.name}:{' '}
-                  {r.outcome === 'denied' ? 'You said no' : (ACTIONS[r.action] ?? r.action)}
-                  {r.records > 0 ? ` · ${r.records === 1 ? titleOf(r.ids[0]!) : `${r.records} records`}` : ''}
-                  {r.hidden > 0 ? ` · ${r.hidden} hidden ${r.hidden === 1 ? 'value' : 'values'}` : ''}
+                  <span className="muted small">{new Date(r.at).toLocaleString()}</span> {activityText(r)}
                 </li>
               ))}
             </ul>
@@ -497,7 +514,7 @@ export function AgentAccessSettings() {
           confirmLabel={pinAsk.confirmLabel}
           onCancel={() => setPinAsk(null)}
           onSubmit={async (pin) => {
-            const result = await change(() => pinAsk.run(pin));
+            const result = await change(() => pinAsk.run(pin), pinAsk.confirms);
             if (!result.ok) return result.error;
             setPinAsk(null);
             pinAsk.done?.(result);

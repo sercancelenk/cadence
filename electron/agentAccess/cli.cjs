@@ -21,7 +21,8 @@ const HELP = `Read the notes and tasks you opened for agents in Cadence.
   cadence search <words>        notes and tasks that contain every word
   cadence read <id> [--page n]  one note or task
   cadence tasks [--list id] [--status open|all|todo|in_progress|done|cancelled] [--due days] [--page n]
-  cadence session               do not ask again in this terminal for 15 minutes:
+  cadence session               do not ask again in this terminal for 15 minutes,
+                                unless the output goes into a pipe or a file:
                                 eval "$(cadence session)"
   cadence status                whether Cadence answers
 
@@ -31,8 +32,8 @@ Cadence asks you before each command unless this terminal has a session.
 Values that look like passwords or keys are hidden.
 `;
 
-/** Text from notes must not move the cursor, change colors or rename the window of a terminal. */
-const printable = (text) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, '');
+/** Text from notes must not move the cursor, change colors, rename the window or reorder the text of a terminal. */
+const printable = (text) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, '');
 
 const STATUSES = ['open', 'all', 'todo', 'in_progress', 'done', 'cancelled'];
 const OPTIONS = {
@@ -41,21 +42,21 @@ const OPTIONS = {
 };
 const NUMBERS = { page: { min: 1, max: 100_000 }, dueWithinDays: { min: 0, max: 3_650 } };
 
-/** @returns {{ usage: string } | { command: string; request?: object; json: boolean; label: string }} */
+/** @returns {{ usage: string } | { command: string; request?: object; json: boolean }} */
 function parseCommand(args) {
   const words = args.filter((a) => a !== '--json');
   const json = words.length !== args.length;
   const [command = 'help', ...rest] = words;
-  const plain = (request) => (rest.length ? { usage: `cadence ${command} takes no arguments.` } : { command, request, json, label: command });
+  const plain = (request) => (rest.length ? { usage: `cadence ${command} takes no arguments.` } : { command, request, json });
 
-  if (['help', '--help', '-h'].includes(command)) return { command: 'help', json, label: 'help' };
+  if (['help', '--help', '-h'].includes(command)) return { command: 'help', json };
   if (command === 'today' || command === 'lists') return plain({ tool: command });
   if (command === 'session' || command === 'status') return plain(undefined);
   if (command === 'search') {
     const query = rest.join(' ').trim();
     if (!query) return { usage: 'Usage: cadence search <words>' };
     if (query.length > 200) return { usage: 'The search is too long.' };
-    return { command, request: { tool: 'search', query }, json, label: `search ${query}` };
+    return { command, request: { tool: 'search', query }, json };
   }
   if (command === 'read' || command === 'tasks') {
     const request = { tool: command };
@@ -80,9 +81,9 @@ function parseCommand(args) {
     }
     if (command === 'read') {
       if (names.length !== 1) return { usage: 'Usage: cadence read <id> [--page n]' };
-      return { command, request: { ...request, id: names[0] }, json, label: 'read' };
+      return { command, request: { ...request, id: names[0] }, json };
     }
-    return names.length ? { usage: `Unknown argument: ${names[0]}` } : { command, request, json, label: 'tasks' };
+    return names.length ? { usage: `Unknown argument: ${names[0]}` } : { command, request, json };
   }
   return { usage: `Unknown command: ${command}. Try: cadence help` };
 }
@@ -172,8 +173,10 @@ async function runCommand(call, app) {
     return started.ok ? done(`export CADENCE_SESSION='${started.token}'\n`) : refused(started.error);
   }
   const outcome = await app.handle(parsed.request, {
-    command: printable(parsed.label).replace(/\s+/g, ' ').slice(0, 80),
-    terminalToken: call.token,
+    // The name alone: words an agent chose do not belong in a question to the user.
+    command: parsed.command,
+    // A program that reads the output through a pipe inherits the terminal's environment, so it is asked for.
+    terminalToken: call.terminal ? call.token : undefined,
   });
   if (!outcome.ok) return refused(outcome.error);
   return done(parsed.json ? `${JSON.stringify(outcome.result, null, 2)}\n` : format(parsed.command, outcome.result));
@@ -187,6 +190,8 @@ function serveCli({ stream, app, timeoutMs = LINE_TIMEOUT_MS }) {
   const reply = (value) => {
     if (!stream.destroyed) stream.end(`${JSON.stringify(value)}\n`);
   };
+  // A connection that breaks is over; without a listener it would be an error of the app.
+  stream.on('error', () => {});
   stream.on('close', () => clearTimeout(timer));
   stream.on('data', (chunk) => {
     if (taken) return;

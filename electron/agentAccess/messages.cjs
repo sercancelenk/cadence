@@ -14,6 +14,7 @@ const REFUSALS = Object.freeze({
   confirm_again:
     'The agent access settings in Cadence need to be confirmed again. The user can do it in Settings > Integrations > Agent access.',
   not_ready: 'Cadence is not ready to answer. Try again in a moment.',
+  too_many: 'Too many requests in a short time. Wait a minute, then ask for less.',
   not_found: 'Not found.',
   bad_request: 'The request is not valid.',
   log_failed: 'Cadence could not write its activity record, so it did not answer.',

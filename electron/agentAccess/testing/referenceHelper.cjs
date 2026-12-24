@@ -98,7 +98,7 @@ if (require.main === module) {
     (link) => {
       if (mode === 'cli') {
         const session = process.env.CADENCE_SESSION;
-        link.send(`${JSON.stringify({ v: 1, args: words, session, terminal: process.stdout.isTTY === true })}\n`);
+        link.send(`${JSON.stringify({ v: 1, args: words, session, terminal: process.env.TEST_TERMINAL === '1' })}\n`);
         return;
       }
       process.stdin.on('data', (chunk) => link.send(chunk));

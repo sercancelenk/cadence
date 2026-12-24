@@ -21,6 +21,8 @@ const TERMINAL_MS = 15 * 60_000;
 const PATIENCE_MS = 45_000;
 const BRAKE_WINDOW_MS = 10 * 60_000;
 const BRAKE_RECORDS = 50;
+/** A person's agent does not come near this; one stuck in a loop, or flooding the activity record, does. */
+const MAX_REQUESTS_PER_MINUTE = 60;
 /** Two times no in a row pause a client. */
 const MAX_DENIALS = 2;
 
@@ -56,8 +58,6 @@ function createAgentAccess(deps) {
   let account = null;
   /** @type {ReturnType<typeof deps.store.load> | null} null until the account was unlocked once */
   let loaded = null;
-  /** Until the user resumes it or the app restarts. */
-  let paused = false;
   /** @type {string | null} */
   let channelError = null;
   /** @type {Set<Session>} */
@@ -69,6 +69,8 @@ function createAgentAccess(deps) {
   const brakes = new Map();
   /** @type {Map<string, number>} */
   const denials = new Map();
+  /** @type {Map<string, number[]>} when each client asked, in the last minute */
+  const recent = new Map();
 
   const state = () => (loaded && loaded.status === 'ok' ? loaded.state : null);
   const client = (id) => state()?.clients.find((c) => c.id === id) ?? null;
@@ -87,9 +89,9 @@ function createAgentAccess(deps) {
     sessions.clear();
     brakes.clear();
     denials.clear();
+    recent.clear();
     deps.activity.forget();
     loaded = null;
-    paused = false;
     channelError = null;
   }
 
@@ -132,15 +134,20 @@ function createAgentAccess(deps) {
     if (!deps.pinIsSet()) return 'pin_missing';
     const c = client(clientId);
     if (!c) return 'off';
-    if (paused) return 'paused';
+    if (s.paused) return 'paused';
     if (c.paused) return 'client_paused';
     return deps.gate.contentAllowed() ? null : 'locked';
   }
 
   /** @returns {boolean} whether the line is on disk */
   function writeLine(clientId, action, outcome, answer) {
-    if (account === null) return false;
-    return deps.activity.append(account, {
+    const s = state();
+    if (account === null || !s) return false;
+    // Noted before the first line: a record that is gone later was then deleted, and the screen says so.
+    const expected = s.recorded === true;
+    if (!expected && !deps.store.save(account, { ...s, recorded: true })) return false;
+    s.recorded = true;
+    const line = {
       client: clientId,
       kind: client(clientId)?.kind ?? 'other',
       action,
@@ -148,7 +155,17 @@ function createAgentAccess(deps) {
       records: answer?.recordIds.length ?? 0,
       hidden: answer?.hidden ?? 0,
       ids: answer?.recordIds ?? [],
-    });
+    };
+    return deps.activity.append(account, line, { expected });
+  }
+
+  function tooMany(clientId) {
+    const t = now();
+    const times = (recent.get(clientId) ?? []).filter((at) => t - at < 60_000);
+    recent.set(clientId, times);
+    if (times.length >= MAX_REQUESTS_PER_MINUTE) return true;
+    times.push(t);
+    return false;
   }
 
   function countAnswer(clientId, action, answer) {
@@ -204,7 +221,8 @@ function createAgentAccess(deps) {
           title: how.command === 'session' ? 'Let this terminal read Cadence for 15 minutes?' : `Run “cadence ${how.command}”?`,
           detail:
             `A terminal command wants to read the lists you opened for agents (${openCounts()}). ` +
-            'Say no if you did not type it and no agent of yours did.',
+            'Say no if you did not type it and no agent of yours did.' +
+            (how.command === 'session' ? '\n\nPrograms you start from this terminal in that time can use it too.' : ''),
           yes: 'Allow',
         }
       : {
@@ -252,6 +270,7 @@ function createAgentAccess(deps) {
    */
   async function handle(session, request, options = {}) {
     const refuse = (error) => ({ ok: false, error });
+    if (tooMany(session.clientId)) return refuse('too_many');
     const how = { action: request.tool, ...options };
     let closed = closedReason(session.clientId) ?? (await consent(session, how)) ?? closedReason(session.clientId);
     if (closed) return refuse(closed);
@@ -273,6 +292,7 @@ function createAgentAccess(deps) {
 
   /** `cadence session`: a token that spares one terminal the question for a while. */
   async function startTerminal(session) {
+    if (tooMany(session.clientId)) return { ok: false, error: 'too_many' };
     const closed =
       closedReason(session.clientId) ??
       (await consent(session, { action: 'session', command: 'session' })) ??
@@ -342,7 +362,7 @@ function createAgentAccess(deps) {
     const s = state();
     if (!s) return failure('Agent access is already off.');
     // In force before the disk write: off must hold even when saving fails.
-    const off = { ...s, enabled: false, clients: [] };
+    const off = { ...s, enabled: false, paused: false, clients: [] };
     loaded = { status: 'ok', state: off };
     questions.cancel();
     endConsents();
@@ -413,12 +433,16 @@ function createAgentAccess(deps) {
     return commit({ ...s, clients: s.clients.map((c) => (c.id === clientId ? { ...c, paused: false } : c)) });
   }
 
+  /** Kept on disk, so an agent that restarts Cadence does not undo it. Holds in memory even if the write fails. */
   function setPaused(value) {
-    paused = value === true;
-    if (paused) {
+    const s = state();
+    if (!s) return { ok: false, error: 'Agent access is off.' };
+    s.paused = value === true;
+    if (s.paused) {
       questions.cancel();
       endConsents();
     }
+    if (!deps.store.save(account, s)) log('agent access: the pause could not be saved');
     changed();
     return { ok: true, status: status() };
   }
@@ -436,7 +460,7 @@ function createAgentAccess(deps) {
       /** The account's data has no key here, so its settings could not be sealed. */
       noKey: loaded?.status === 'no-key',
       enabled: s?.enabled === true,
-      paused,
+      paused: s?.paused === true,
       stamp: s?.stamp ?? null,
       grants: s?.grants ?? null,
       problem: channelError,
@@ -452,7 +476,8 @@ function createAgentAccess(deps) {
   }
 
   function activity() {
-    return account !== null && deps.gate.contentAllowed() ? deps.activity.list(account) : { rows: [], restarted: false };
+    if (account === null || !deps.gate.contentAllowed()) return { rows: [] };
+    return deps.activity.list(account, state()?.recorded === true);
   }
 
   return {
@@ -476,7 +501,7 @@ function createAgentAccess(deps) {
     resumeClient,
     setPaused,
     isOn: () => state()?.enabled === true && deps.supported && deps.featureAllowed(),
-    isPaused: () => paused,
+    isPaused: () => state()?.paused === true,
     cancelQuestions: () => questions.cancel(),
     stop: () => {
       questions.cancel();
@@ -485,4 +510,4 @@ function createAgentAccess(deps) {
   };
 }
 
-module.exports = { createAgentAccess, BRAKE_RECORDS, CONSENT_MS, TERMINAL_MS };
+module.exports = { createAgentAccess, BRAKE_RECORDS, MAX_REQUESTS_PER_MINUTE, CONSENT_MS, TERMINAL_MS };

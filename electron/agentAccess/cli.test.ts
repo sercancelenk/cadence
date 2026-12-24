@@ -3,7 +3,7 @@ import { PassThrough, Duplex } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { parseCommand, runCommand, serveCli } = require('./cli.cjs');
+const { parseCommand, printable, runCommand, serveCli } = require('./cli.cjs');
 const { connectSteps } = require('./setup.cjs');
 
 const app = (over = {}) => ({
@@ -85,10 +85,17 @@ describe('cadence command', () => {
     const a = app();
     serveCli({ stream: c.stream, app: a });
     c.toApp.write('{"v":1,"args":["li');
-    c.toApp.write('sts"],"session":"abc"}\n{"v":1,"args":["today"]}\n');
+    c.toApp.write('sts"],"session":"abc","terminal":true}\n{"v":1,"args":["today"]}\n');
     expect(await c.answer()).toMatchObject({ exit: 0 });
     expect(a.handle).toHaveBeenCalledTimes(1);
     expect(a.handle).toHaveBeenCalledWith({ tool: 'lists' }, { command: 'lists', terminalToken: 'abc' });
+  });
+
+  it('ignores a session token when the output does not go to a screen, and puts no words of the caller in a question', async () => {
+    const a = { ...app(), handle: vi.fn(async () => ({ ok: true, result: { results: [] } })) };
+    await runCommand({ args: ['search', 'ada'], token: 'abc', terminal: false }, a);
+    expect(a.handle).toHaveBeenCalledWith({ tool: 'search', query: 'ada' }, { command: 'search', terminalToken: undefined });
+    expect(printable('a\u202eb\u2066c\u2028')).toBe('abc');
   });
 
   it.each(['x\n', '{"v":2,"args":[]}\n', '{"v":1,"args":[1]}\n', 'a'.repeat(70_000)])('refuses what is not a command', async (line) => {

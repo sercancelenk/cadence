@@ -256,7 +256,7 @@ Good to know:
 - **Pause** and **Turn off** work at once, and **Pause** is in the menu bar menu too. What an agent already read stays with it.
 - After restoring a backup, agents get nothing until you confirm the lists again.
 
-**From a terminal:** *Install the cadence command* on the same screen adds `cadence`. `cadence today`, `cadence search kafka`, `cadence tasks --due 7` and `cadence read <id>` show the same open lists, masked the same way. Cadence asks before each command; `eval "$(cadence session)"` stops the questions in that terminal for 15 minutes.
+**From a terminal:** *Install the cadence command* on the same screen adds `cadence`. `cadence today`, `cadence search kafka`, `cadence tasks --due 7` and `cadence read <id>` show the same open lists, masked the same way. Cadence asks before each command; `eval "$(cadence session)"` stops the questions in that terminal for 15 minutes, except for commands whose output goes into a pipe or a file.
 
 On a company-managed install this appears only if your IT administrator has switched it on.
 

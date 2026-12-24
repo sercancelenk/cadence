@@ -69,7 +69,7 @@ beforeEach(() => {
     })),
     setup: vi.fn(async () => ({ ok: true, steps: [{ label: 'Run in a terminal', text: 'claude mcp add cadence' }] })),
     revoke: vi.fn(async () => changed({ clients: [] })),
-    activity: vi.fn(async () => ({ rows: [{ at: AT, client: 'c1', kind: 'claude-code', action: 'read', outcome: 'answered', records: 1, hidden: 1, ids: ['n1'] }], restarted: false })),
+    activity: vi.fn(async () => ({ rows: [{ at: AT, client: 'c1', kind: 'claude-code', action: 'read', outcome: 'answered', records: 1, hidden: 1, ids: ['n1'], times: 3 }, { at: AT, client: '', kind: '', action: 'shortened', outcome: '', records: 4, hidden: 0, ids: [] }] })),
     onChanged: vi.fn(() => () => {}),
   };
   window.cadence = { agentAccess: api, windowChrome: { platform: 'darwin' } } as unknown as typeof window.cadence;
@@ -155,6 +155,24 @@ describe('AgentAccessSettings', () => {
     await waitFor(() => expect(screen.queryByText('Needs you')).toBeNull());
   });
 
+  it('disconnecting an agent does not accept the rest of settings that do not match', async () => {
+    // An older settings file was put back: a list and an agent the user had removed are in it again.
+    store.data = { ...store.data, agentAccessStamp: 'newer' };
+    status = {
+      ...status,
+      grants: { ...EMPTY, noteLists: ['Work'] },
+      clients: [{ id: 'c1', kind: 'codex', name: 'Codex', createdAt: AT, paused: false, connected: false }],
+    };
+    await show();
+    press('Disconnect');
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(api.revoke).toHaveBeenCalled());
+    await waitFor(() => expect(order).toContain('flush'));
+    expect(order).toEqual(['flush']);
+    expect(store.data.agentAccessStamp).toBe('newer');
+    expect(screen.getByText('Needs you')).toBeTruthy();
+  });
+
   it('connects an agent, shows what to run, keeps unsaved list edits, and disconnects', async () => {
     await show();
     fireEvent.click(box('Home'));
@@ -186,6 +204,8 @@ describe('AgentAccessSettings', () => {
   it('shows what agents read by its title in the workspace', async () => {
     await show();
     press('Show what agents read');
-    expect((await screen.findByRole('listitem')).textContent).toContain('Claude Code: Read · Broker · 1 hidden value');
+    const [read, note] = await screen.findAllByRole('listitem');
+    expect(read!.textContent).toContain('Claude Code: Read · Broker · 1 hidden value · 3 times');
+    expect(note!.textContent).toContain('4 older lines were removed');
   });
 });

@@ -464,6 +464,8 @@ export type AgentActivityRow = {
   records: number;
   hidden: number;
   ids: string[];
+  /** How often, when more than once. */
+  times?: number;
 };
 export type AgentAccessApi = {
   status: () => Promise<AgentAccessStatus>;
@@ -475,7 +477,7 @@ export type AgentAccessApi = {
   revoke: (p: { clientId: string }) => Promise<AgentAccessResult>;
   resumeClient: (p: { clientId: string }) => Promise<AgentAccessResult>;
   setPaused: (p: { paused: boolean }) => Promise<AgentAccessResult>;
-  activity: () => Promise<{ rows: AgentActivityRow[]; restarted: boolean }>;
+  activity: () => Promise<{ rows: AgentActivityRow[] }>;
   onChanged: (cb: () => void) => () => void;
   onRequest: (cb: (payload: unknown) => void) => () => void;
   answer: (payload: unknown) => void;
@@ -738,9 +740,15 @@ interface CadenceApi {
       aiGatewayAbort?: (requestId: string) => Promise<boolean>;
       installUpdate: () => Promise<{ ok: boolean; reason?: string; error?: string }>;
       onUpdaterEvent: (cb: (event: UpdaterEvent) => void) => () => void;
-      authStatus: () => Promise<{ enabled: boolean }>;
+      authStatus: () => Promise<{
+        enabled: boolean;
+        /** The saved PIN cannot be read: only the account password gets past the lock screen. */
+        needsAccountPassword?: boolean;
+        /** The PIN file is gone or no longer matches the PIN that applies (an older version, or something else, changed it). */
+        pinFileChanged?: boolean;
+      }>;
       authSetPin: (payload: { pin: string; currentPin?: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
-      authVerify: (payload: { pin: string }) => Promise<{ ok: boolean; lockedOut?: boolean; retryAfterMs?: number; error?: string }>;
+      authVerify: (payload: { pin: string }) => Promise<{ ok: boolean; lockedOut?: boolean; retryAfterMs?: number; needsAccountPassword?: boolean; error?: string }>;
       authClear: (payload: { pin: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
       authResetWithAccountPassword: (payload: { password: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
       accountSession: () => Promise<{

@@ -15,9 +15,10 @@ const path = require('path');
 
 /**
  * @param {string} mainPath absolute path of the main.cjs to load
- * @param {{ userDataDir?: string, legacyHistoryInit?: boolean, extend?: (stub: any) => void }} [options] `legacyHistoryInit`: older builds
- *   initialise the note-history store inside `app.whenReady`, which this stub never fires, so do it here.
- *   `extend`: changes the Electron stub before main loads (a main window, say)
+ * @param {{ userDataDir?: string, legacyHistoryInit?: boolean, safeStorage?: object, extend?: (stub: any) => void }} [options]
+ *   `legacyHistoryInit`: older builds initialise the note-history store inside `app.whenReady`, which this stub never
+ *   fires, so do it here. `safeStorage`: a stand-in for the OS keychain; without one the build behaves as on a machine
+ *   that has none. `extend`: changes the Electron stub before main loads (a main window, say)
  */
 function loadMain(mainPath, options = {}) {
   const appDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-harness-'));
@@ -82,7 +83,7 @@ function loadMain(mainPath, options = {}) {
     protocol: { registerSchemesAsPrivileged: () => undefined, handle: () => undefined },
     shell: { openExternal: async () => undefined, showItemInFolder: () => undefined, openPath: async () => '' },
     session: { defaultSession: { clearCache: async () => undefined, getCacheSize: async () => 0 } },
-    safeStorage: { isEncryptionAvailable: () => false },
+    safeStorage: options.safeStorage ?? { isEncryptionAvailable: () => false },
     nativeImage: { createFromPath: () => ({ isEmpty: () => true }) },
     net: { isOnline: () => false },
     crashReporter: { start: () => undefined },

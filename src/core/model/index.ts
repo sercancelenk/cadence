@@ -1384,6 +1384,13 @@ export function withoutLockedBodySignatures(data: AppData): AppData {
   };
 }
 
+/** For sync between devices: `agentAccessStamp` belongs to one device's settings and is no edit of the workspace. */
+export function withoutDeviceFields(data: AppData): AppData {
+  if (!Object.hasOwn(data, 'agentAccessStamp')) return data;
+  const { agentAccessStamp: _own, ...rest } = data;
+  return rest;
+}
+
 export function compactAppDataForPersist(input: AppData): Record<string, unknown> {
   const data = withoutLockedBodySignatures(input);
   const notes = data.notes.map((n) => {

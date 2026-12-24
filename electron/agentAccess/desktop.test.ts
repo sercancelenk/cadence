@@ -260,10 +260,12 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     stamp = good;
     expect(await read()).toContain('Kafka');
     const gone = new Promise((r) => client.child.on('exit', r));
-    // Deleted from outside while the app runs: the next status check notices.
+    // Deleting the PIN file from outside removes no PIN (pinGuard.cjs): the lock and the PIN questions stay.
     fs.unlinkSync(path.join(dir, 'data', 'auth-lock.json'));
-    expect(await read()).toContain('needs a PIN');
-    await h.invoke('auth:status');
+    expect(await read()).toContain('Kafka');
+    expect(await call('setEnabled', { enabled: true })).toMatchObject({ needsPin: true });
+    expect((await call('setEnabled', { enabled: true, pin: '0000' })).ok).toBe(false);
+    expect((await h.invoke('auth:clear', { pin: '1234' })).ok).toBe(true);
     await gone;
   });
 
@@ -291,11 +293,42 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     await h.invoke('auth:verify', { pin: '1234' });
     h.listeners.get('agent-access:listening')({ sender: win.webContents }, true);
     expect(await call('status')).toMatchObject({ enabled: true, stamp, grants: GRANTS, clients: [{ id }] });
-    expect((await call('activity')).rows).toHaveLength(2);
+    expect((await call('activity')).rows).toMatchObject([{ action: 'lists', times: 2 }]);
     await vi.waitFor(() => expect(fs.existsSync(path.join(dir, 'data', 'agent-access', 'agent.sock'))).toBe(true));
     client = mcp(clientFile(id));
     await client.start();
     expect((await client.tool('cadence_lists')).content[0].text).toContain('Work');
+  });
+
+  it('settings that cannot be carried over never stop a password change', async () => {
+    const id = await connect();
+    await mcp(clientFile(id)).start();
+    const real = fs.renameSync;
+    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (/agent-access-.*\.rekey$/.test(String(to))) throw new Error('disk full');
+      real(from, to);
+    });
+    expect((await h.invoke('account:changePassword', { oldPassword: 'password-1', newPassword: 'password-2' })).ok).toBe(true);
+    vi.mocked(fs.renameSync).mockRestore();
+    appEvents.emit('will-quit');
+    appEvents.removeAllListeners();
+    win = null;
+    await load();
+    await h.invoke('account:login', { email: 'a@example.com', password: 'password-2' });
+    await h.invoke('auth:verify', { pin: '1234' });
+    // Closed, not open: the settings are under the old key.
+    expect(await call('status')).toMatchObject({ enabled: false, unreadable: true });
+    expect(await call('setEnabled', { enabled: true, pin: '1234' })).toMatchObject({ ok: true, status: { grants: { noteLists: [] }, clients: [] } });
+  });
+
+  it('asks nothing while the app is quitting', async () => {
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    let taken = false;
+    appEvents.emit('before-quit', { preventDefault: () => (taken = true) });
+    expect(taken).toBe(true);
+    expect((await client.tool('cadence_lists')).content[0].text).toContain('Nobody answered');
+    expect(questions).toHaveLength(0);
   });
 
   it('signing out disconnects at once', async () => {
@@ -370,10 +403,14 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     it('a session token spares its terminal the question', async () => {
       const { out } = await run(['session']);
       const token = /^export CADENCE_SESSION='([\w-]+)'\n$/.exec(out)![1]!;
-      expect((await run(['lists', '--json'], { CADENCE_SESSION: token })).out).toContain('"Work"');
+      const terminal = { CADENCE_SESSION: token, TEST_TERMINAL: '1' };
+      expect((await run(['lists', '--json'], terminal)).out).toContain('"Work"');
       expect(questions).toHaveLength(1);
-      await run(['lists']);
+      // An agent started from that terminal has the token too, but reads through a pipe.
+      await run(['lists'], { CADENCE_SESSION: token });
       expect(questions).toHaveLength(2);
+      await run(['lists'], { TEST_TERMINAL: '1' });
+      expect(questions).toHaveLength(3);
     });
 
     it('installing again leaves one client, and turning off removes the file', async () => {

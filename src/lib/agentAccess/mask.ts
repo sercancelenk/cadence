@@ -26,7 +26,6 @@ type Span = { start: number; end: number; kind: HiddenKind };
 
 /** Formats that name themselves. */
 const KNOWN: readonly [HiddenKind, RegExp][] = [
-  ['private-key', /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----[\s\S]{0,20000}?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g],
   ['token', /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?/g],
   ['api-key', /\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}\b/g],
   ['api-key', /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|gl[a-z]{2,6}-[A-Za-z0-9_-]{16,})/g],
@@ -43,21 +42,36 @@ const URL_LOGIN = /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@]{0,200}:([^\s@/]{1,300})
 const URL_PARAM = /[?&#][\w.-]{0,30}(?:key|token|secret|sig|signature|password|passwd|pwd|auth|credential|code)[\w.-]{0,20}=([^&\s#)"']{1,2000})/gi;
 
 const NOT_WORD_BEFORE = '(?<![\\p{L}\\p{N}])';
-/** Labels whose value may have spaces: the rest of the line is hidden. */
+/** Labels of a wallet's words, which look like ordinary text. */
+const WORDS_LABEL = [
+  '(?:seed|recovery|mnemonic|wallet|secret)[ _-]?(?:phrase|words?)',
+  'mnemonic',
+  '(?:kurtarma|c[üu]zdan)[ _-]?(?:ifade|kel[iıİ]me|c[üu]mle)\\p{L}{0,8}',
+].join('|');
+/** Labels that stand over a list: with nothing after them on the line, every line under them is hidden. */
+const LIST_LABEL = [
+  'pass(?:words|phrases|codes)',
+  '[şs][iıİ]frel[ea]r\\p{L}{0,8}',
+  'parolal[ae]r\\p{L}{0,8}',
+  '(?:recovery|backup)[ _-]?codes?',
+  '(?:kurtarma|yedek)[ _-]?kod\\p{L}{0,6}',
+  WORDS_LABEL,
+].join('|');
+/** Labels whose value may have spaces: the rest of the line is hidden. "Şifreleme" and "şifreli" name no password. */
 const PASSWORD_LABEL = [
+  LIST_LABEL,
   'pass(?:word|wd|phrase|code)s?',
   `${NOT_WORD_BEFORE}(?:pass|pwd|pin(?:[ _-]?(?:code|kodu))?)(?![\\p{L}\\p{N}])`,
-  '[şs][iıİ]fre\\p{L}{0,8}',
+  '[şs][iıİ]fre(?!lem|lend|len[iıİ]|l[iıİ](?!\\p{L}))\\p{L}{0,8}',
   'parola\\p{L}{0,8}',
   `${NOT_WORD_BEFORE}p[iıİ]n(?:[iıİ]m|[iıİ]n?)(?![\\p{L}\\p{N}])`,
-  '(?:recovery|backup)[ _-]?codes?',
-  '(?:kurtarma|yedek|g[üu]venlik|do[ğg]rulama)[ _-]?kod\\p{L}{0,6}',
+  '(?:g[üu]venlik|do[ğg]rulama)[ _-]?kod\\p{L}{0,6}',
+  'secret(?!ar)(?:[ _-]?(?:access[ _-]?)?key)?s?',
 ].join('|');
-/** Labels whose value is one word. */
+/** Labels whose value ends at a comma, a quote or a bracket. */
 const SECRET_LABEL = [
-  'secret(?:[ _-]?(?:access[ _-]?)?key)?s?',
   `(?:api|access|auth|private|encryption|signing|license)[ _-]?keys?`,
-  `${NOT_WORD_BEFORE}(?:[a-z]{1,20}[ _-]?)?tokens?(?![a-z])`,
+  `(?<!design[ _-]?)${NOT_WORD_BEFORE}(?:(?!design)[a-z]{1,20}[ _-]?)?tokens?(?![a-z])`,
   '(?:g[iıİ]zl[iıİ]|ap[iıİ]|er[iıİ][şs][iıİ]m|[öo]zel)[ _-]?anahtar\\p{L}{0,6}',
   'credentials?',
   `${NOT_WORD_BEFORE}(?:cvv|cvc)(?![\\p{L}\\p{N}])`,
@@ -69,7 +83,13 @@ const PASSWORD_THEN = labelled(PASSWORD_LABEL);
 const SECRET_THEN = labelled(SECRET_LABEL);
 /** "şifre abc123", "password is hunter2": no separator, so the value must look like one. */
 const LOOSE = new RegExp(`(?:${PASSWORD_LABEL}|${SECRET_LABEL})[ \\t]+(?:is[ \\t]+|was[ \\t]+)?(\\S{4,200})`, 'giu');
+/** "Password - hunter", "Şifre (ofis) → kahve": a dash is also plain punctuation, so the value is one word or has a digit. */
+const DASH = new RegExp(`(?:${PASSWORD_LABEL}|${SECRET_LABEL})(?:['’]\\p{L}{1,5})?(?:[ \\t]*\\([^)\\n]{0,40}\\))?[ \\t]*(?:->|[-–—→])[ \\t]+`, 'giu');
+const SHORT_CODE = /(?<![\p{L}\p{N}])(?:cvv2?|cvc2?|pin)[ \t]+(\d{3,8})(?!\d)/giu;
 const ANY_LABEL = new RegExp(`(?:${PASSWORD_LABEL}|${SECRET_LABEL})`, 'iu');
+const ANY_LIST_LABEL = new RegExp(`(?:${LIST_LABEL})`, 'iu');
+const ANY_WORDS_LABEL = new RegExp(`(?:${WORDS_LABEL})`, 'iu');
+const ENDS_WITH_LIST_LABEL = new RegExp(`(?:${LIST_LABEL})$`, 'iu');
 
 const isTableRule = (line: string) => /^\s*\|(?:\s*:?-{2,}:?\s*\|)+\s*$/.test(line);
 
@@ -93,10 +113,38 @@ function trimmedSpan(line: Line, from: number, to: number, kind: HiddenKind): Sp
   return body ? { start: line.start + from + lead, end: line.start + from + lead + body.length, kind } : null;
 }
 
-const firstWord = (span: Span, text: string): Span => {
-  const word = /^["'`]?[^\s"'`,;]+/.exec(text.slice(span.start, span.end))?.[0];
-  return word ? { ...span, end: span.start + word.length } : span;
+const firstPart = (span: Span, text: string): Span => {
+  const part = /^["'`]?[^"'`,;()]+/.exec(text.slice(span.start, span.end))?.[0].trimEnd();
+  return part ? { ...span, end: span.start + part.length } : span;
 };
+
+const LIST_MARK = /^\s*(?:(?:[-*+]|\d{1,3}[.)]) (?:\[[ x]\] )?)?/;
+const MAX_LISTED = 60;
+
+const looksLikeValue = (text: string) => /^\S+$|\d/.test(text);
+const isSentence = (text: string) => /[.!?…]$/.test(text) && text.split(/\s+/).length >= 5;
+
+/**
+ * The lines under a label such as "Recovery codes": up to an empty line that no list item follows, or a heading.
+ * Sentences stay, and so does what `only` turns down.
+ */
+function listedSpans(lines: Line[], from: number, only: (text: string) => boolean = () => true): Span[] {
+  const out: Span[] = [];
+  let i = from;
+  while (i < lines.length && i < from + 3 && lines[i]!.text.trim() === '') i += 1;
+  for (; i < lines.length && out.length < MAX_LISTED; i += 1) {
+    const { text } = lines[i]!;
+    if (/^#{1,6} /.test(text)) break;
+    if (text.trim() === '') {
+      if (LIST_MARK.exec(lines[i + 1]?.text ?? '')![0].trim() === '') break;
+      continue;
+    }
+    const span = trimmedSpan(lines[i]!, LIST_MARK.exec(text)![0].length, text.length, 'password');
+    const value = span ? text.slice(span.start - lines[i]!.start, span.end - lines[i]!.start) : '';
+    if (span && !isSentence(value) && only(value)) out.push(span);
+  }
+  return out;
+}
 
 /** A value that holds nothing yet: YAML block marks, quotes, brackets. */
 const isBlankValue = (value: string) => /^[|>[{("'`+\-\s]*$/.test(value);
@@ -109,14 +157,20 @@ function labelledSpans(lines: Line[], text: string): Span[] {
       for (let m = pattern.exec(line.text); m; m = pattern.exec(line.text)) {
         const from = m.index + m[0].length;
         // In a table row the value is the next cell.
-        const cellEnd = line.text.trimStart().startsWith('|') ? line.text.indexOf('|', from) : -1;
+        const inTable = line.text.trimStart().startsWith('|');
+        const cellEnd = inTable ? line.text.indexOf('|', from) : -1;
         let span = trimmedSpan(line, from, cellEnd === -1 ? line.text.length : cellEnd, 'password');
         if (!span || isBlankValue(text.slice(span.start, span.end))) {
-          // The value may be on the next line that has any text.
-          const next = cellEnd === -1 ? lines.slice(index + 1, index + 4).find((l) => l.text.trim() !== '') : undefined;
-          span = next ? trimmedSpan(next, 0, next.text.length, 'password') : null;
+          span = null;
+          if (!inTable && ANY_LIST_LABEL.test(m[0])) {
+            out.push(...listedSpans(lines, index + 1));
+          } else if (!inTable) {
+            // The value may be on the next line that has any text.
+            const next = lines.slice(index + 1, index + 4).find((l) => l.text.trim() !== '');
+            span = next ? trimmedSpan(next, LIST_MARK.exec(next.text)![0].length, next.text.length, 'password') : null;
+          }
         }
-        if (span) out.push(whole ? span : { ...firstWord(span, text), kind: 'token' });
+        if (span) out.push(whole ? span : { ...firstPart(span, text), kind: 'token' });
       }
     }
     LOOSE.lastIndex = 0;
@@ -126,11 +180,23 @@ function labelledSpans(lines: Line[], text: string): Span[] {
       const end = line.start + m.index + m[0].length;
       out.push({ start: end - value.length, end, kind: 'password' });
     }
-    // A short heading such as "Wifi şifresi", then the bare value on the next line.
+    DASH.lastIndex = 0;
+    for (let m = DASH.exec(line.text); m; m = DASH.exec(line.text)) {
+      const span = trimmedSpan(line, m.index + m[0].length, line.text.length, 'password');
+      if (span && /^\S+$|\d/.test(text.slice(span.start, span.end))) out.push(span);
+    }
+    // A short heading such as "Wifi şifresi", then the bare value on the next line, or a list of them.
     const heading = line.text.trim();
     if (heading.length <= 60 && !/[:=|]/.test(heading) && ANY_LABEL.test(heading)) {
+      const isMarked = heading.startsWith('#');
+      const isItem = LIST_MARK.exec(heading)![0] !== '';
+      if (!isItem && ENDS_WITH_LIST_LABEL.test(heading.replace(/[*_`]|\([^)]*\)/g, '').trim())) {
+        // "Rotate passwords" can be a line of its own among others: without a heading's mark, only what looks like a value.
+        out.push(...listedSpans(lines, index + 1, isMarked || ANY_WORDS_LABEL.test(heading) ? undefined : looksLikeValue));
+        return;
+      }
       const next = lines.slice(index + 1, index + 3).find((l) => l.text.trim() !== '');
-      const mark = next ? /^\s*(?:[-*+] (?:\[[ x]\] )?)?/.exec(next.text)![0].length : 0;
+      const mark = next ? LIST_MARK.exec(next.text)![0].length : 0;
       if (next && /^\S{4,200}$/.test(next.text.slice(mark).trim())) out.push(trimmedSpan(next, mark, next.text.length, 'password')!);
     }
   });
@@ -144,7 +210,8 @@ function tableSpans(lines: Line[]): Span[] {
     if (!isTableRule(lines[i]!.text)) continue;
     const secretColumns = lines[i - 1]!.text.split('|').map((cell) => ANY_LABEL.test(cell));
     if (!secretColumns.some(Boolean)) continue;
-    for (let r = i + 1; r < lines.length && lines[r]!.text.trimStart().startsWith('|'); r += 1) {
+    // A rule further down starts the next table.
+    for (let r = i + 1; r < lines.length && lines[r]!.text.trimStart().startsWith('|') && !isTableRule(lines[r]!.text); r += 1) {
       let at = 0;
       lines[r]!.text.split('|').forEach((cell, column) => {
         const span = secretColumns[column] ? trimmedSpan(lines[r]!, at, at + cell.length, 'password') : null;
@@ -236,20 +303,37 @@ function randomSpans(text: string): Span[] {
   return out;
 }
 
+const MAX_KEY_CHARS = 20_000;
+
+/** From the first line of a private key to its last; without a last line, everything after it up to a limit. */
+function privateKeySpans(text: string): Span[] {
+  const ends = [...text.matchAll(/-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/g)].map((m) => m.index + m[0].length);
+  const out: Span[] = [];
+  let at = 0;
+  let e = 0;
+  for (const m of text.matchAll(/-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/g)) {
+    if (m.index < at) continue;
+    while (e < ends.length && ends[e]! <= m.index) e += 1;
+    const limit = Math.min(text.length, m.index + MAX_KEY_CHARS);
+    at = e < ends.length && ends[e]! <= limit ? ends[e]! : limit;
+    out.push({ start: m.index, end: at, kind: 'private-key' });
+  }
+  return out;
+}
+
 function spansIn(text: string): Span[] {
-  const spans: Span[] = [];
+  const spans = privateKeySpans(text);
   for (const [kind, pattern] of KNOWN) {
     for (const m of text.matchAll(pattern)) spans.push({ start: m.index, end: m.index + m[0].length, kind });
   }
-  for (const pattern of [URL_LOGIN, URL_PARAM]) {
+  for (const pattern of [URL_LOGIN, URL_PARAM, SHORT_CODE]) {
     for (const m of text.matchAll(pattern)) {
       const at = m.index + m[0].lastIndexOf(m[1]!);
       spans.push({ start: at, end: at + m[1]!.length, kind: 'token' });
     }
   }
   const lines = linesOf(text);
-  spans.push(...labelledSpans(lines, text), ...tableSpans(lines), ...numberSpans(text), ...randomSpans(text));
-  return spans;
+  return spans.concat(labelledSpans(lines, text), tableSpans(lines), numberSpans(text), randomSpans(text));
 }
 
 /**

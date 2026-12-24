@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { createAgentAccess, BRAKE_RECORDS, CONSENT_MS, TERMINAL_MS } = require('./controller.cjs');
+const { createAgentAccess, BRAKE_RECORDS, CONSENT_MS, MAX_REQUESTS_PER_MINUTE, TERMINAL_MS } = require('./controller.cjs');
 const { createAccessStore } = require('./accessStore.cjs');
 const { createActivityLog } = require('./activityLog.cjs');
 const { encryptPayload, decryptPayload } = require('../persistence/dataEnvelope.cjs');
@@ -247,13 +247,14 @@ describe('agent access', () => {
     w.answers = [true, false];
     const outcomes = await Promise.all(Array.from({ length: BRAKE_RECORDS + 10 }, () => w.access.handle(session, read)));
     expect(outcomes.filter((o) => o.ok)).toHaveLength(BRAKE_RECORDS);
+    w.time += 60_000;
     expect(w.asked[1].title).toContain('keep reading');
     w.answers = [true];
     expect((await w.access.handle(session, read)).ok).toBe(true);
     expect((await w.access.handle(session, read)).ok).toBe(true);
     expect(w.asked).toHaveLength(3);
     // Another connection of the same client is under the same brake.
-    w.time += 10 * 60_000 - 1;
+    w.time += 9 * 60_000 - 1;
     w.answers = [true, false];
     expect((await w.access.handle(w.access.openSession(session.clientId), read)).ok).toBe(true);
   });
@@ -409,6 +410,45 @@ describe('agent access', () => {
     const { session } = await turnOn();
     w.files.set('log-a', 'broken');
     expect((await w.access.handle(session, read)).ok).toBe(true);
-    expect(w.access.activity()).toMatchObject({ restarted: true, rows: [{ outcome: 'answered' }] });
+    expect(log()).toMatchObject([{ outcome: 'answered' }, { action: 'restarted' }]);
+  });
+
+  it('says so when the record was deleted, and after a restart still', async () => {
+    const { id, session } = await turnOn();
+    expect(log()).toEqual([]);
+    await w.access.handle(session, read);
+    w.files.delete('log-a');
+    await restart();
+    expect(log()).toMatchObject([{ action: 'restarted' }]);
+    await w.access.handle(w.access.openSession(id), read);
+    await restart();
+    expect(log()).toMatchObject([{ action: 'read' }, { action: 'restarted' }]);
+  });
+
+  it('limits how often a client may ask, whatever connection it uses', async () => {
+    const { id, session } = await turnOn();
+    const all = await Promise.all(Array.from({ length: MAX_REQUESTS_PER_MINUTE + 5 }, () => w.access.handle(session, read)));
+    expect(all.filter((r) => r.ok)).toHaveLength(MAX_REQUESTS_PER_MINUTE);
+    expect(await w.access.handle(w.access.openSession(id), read)).toEqual({ ok: false, error: 'too_many' });
+    expect(await w.access.startTerminal(session)).toEqual({ ok: false, error: 'too_many' });
+    // The same request over and over is one line.
+    expect(log()).toMatchObject([{ action: 'read', times: MAX_REQUESTS_PER_MINUTE }]);
+    w.time += 60_000;
+    expect((await w.access.handle(session, read)).ok).toBe(true);
+  });
+
+  it('stays paused over a restart, and works again after a resume', async () => {
+    const { id } = await turnOn();
+    w.access.setPaused(true);
+    await restart();
+    expect(w.access.isPaused()).toBe(true);
+    expect(await w.access.handle(w.access.openSession(id), read)).toEqual({ ok: false, error: 'paused' });
+    w.access.setPaused(false);
+    await restart();
+    expect((await w.access.handle(w.access.openSession(id), read)).ok).toBe(true);
+    // Off and on again starts unpaused.
+    w.access.setPaused(true);
+    await w.access.setEnabled({ enabled: false });
+    expect(w.access.status().paused).toBe(false);
   });
 });

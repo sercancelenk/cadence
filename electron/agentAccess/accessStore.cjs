@@ -40,7 +40,8 @@ const EMPTY_GRANTS = Object.freeze({
 /**
  * @typedef {{ noteLists: string[]; unlistedNotes: boolean; taskLists: string[]; hiddenNotes: string[]; hiddenTasks: string[] }} Grants
  * @typedef {{ id: string; kind: string; secret: string; createdAt: string; paused?: boolean }} Client
- * @typedef {{ enabled: boolean; stamp: string; grants: Grants; clients: Client[] }} AccessState
+ * @typedef {{ enabled: boolean; stamp: string; grants: Grants; clients: Client[]; paused?: boolean; recorded?: boolean }} AccessState
+ *   `recorded`: the activity record has at least one line, so a missing one was deleted
  */
 
 function idList(value) {
@@ -99,7 +100,14 @@ function parseState(text, accountId) {
   if (!grants || !Array.isArray(raw.clients) || raw.clients.length > MAX_CLIENTS) return null;
   const clients = raw.clients.map(parseClient);
   if (clients.includes(null)) return null;
-  return { enabled: raw.enabled, stamp: raw.stamp, grants, clients };
+  return {
+    enabled: raw.enabled,
+    stamp: raw.stamp,
+    grants,
+    clients,
+    paused: raw.paused === true,
+    recorded: raw.recorded === true,
+  };
 }
 
 const newStamp = () => crypto.randomBytes(16).toString('hex');
