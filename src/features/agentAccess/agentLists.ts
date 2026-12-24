@@ -1,25 +1,21 @@
 /** The note and task lists the settings screen offers for agents, and what ticking one does. */
 import type { AppData } from '../../model';
-import { effectivelyArchivedGroupIds, effectiveParentId, groupDescendantIds } from '../../core/model/noteGroupTree';
+import { effectivelyArchivedGroupIds, groupAncestors, groupDescendantIds, noteGroupsInDisplayOrder } from '../../core/model/noteGroupTree';
 import { NO_GRANTS, type AgentGrants } from '../../lib/agentAccess/scope';
 
 export type NoteListRow = { id: string; name: string; depth: number; children: string[] };
 
-/** Lists in tree order: a list, then what is inside it. Archived lists are never open to agents, so not offered. */
+/** Lists in the sidebar's order: a list, then what is inside it. Archived lists are never open to agents, so not offered. */
 export function noteListRows(groups: AppData['noteGroups']): NoteListRow[] {
   const archived = effectivelyArchivedGroupIds(groups);
-  const shown = groups.filter((g) => !archived.has(g.id)).sort((a, b) => a.sortOrder - b.sortOrder);
-  const rows: NoteListRow[] = [];
-  const addInside = (parent: string | undefined, depth: number) => {
-    for (const g of shown) {
-      if (effectiveParentId(groups, g.id) !== parent) continue;
-      const children = groupDescendantIds(groups, g.id).filter((id) => !archived.has(id));
-      rows.push({ id: g.id, name: g.name, depth, children });
-      addInside(g.id, depth + 1);
-    }
-  };
-  addInside(undefined, 0);
-  return rows;
+  return noteGroupsInDisplayOrder(groups)
+    .filter((g) => !archived.has(g.id))
+    .map((g) => ({
+      id: g.id,
+      name: g.name,
+      depth: groupAncestors(groups, g.id).length,
+      children: groupDescendantIds(groups, g.id).filter((id) => !archived.has(id)),
+    }));
 }
 
 /** Opening a list opens the lists inside it now; one made later starts closed. Closing closes them all. */

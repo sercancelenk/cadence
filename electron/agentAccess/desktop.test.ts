@@ -51,6 +51,7 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
   let questions: { message: string }[];
   let answers: number[];
   let stamp: string | undefined;
+  let safeStorage: object | undefined;
   const appEvents = new EventEmitter();
 
   async function load() {
@@ -60,6 +61,7 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     Object.defineProperty(process, 'platform', { value: 'darwin' });
     h = loadMain(path.resolve(__dirname, '../main.cjs'), {
       userDataDir: path.join(dir, 'data'),
+      safeStorage,
       extend: (stub: any) => {
         class Page extends EventEmitter {
           isDestroyed = () => false;
@@ -119,6 +121,10 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     if (r?.status?.stamp) stamp = r.status.stamp;
     return r;
   };
+  const accountKey = (password: string) => {
+    const { users } = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'cadence-accounts.json'), 'utf8'));
+    return crypto.scryptSync(password, Buffer.from(users.find((u: any) => u.id === uid()).encSalt, 'hex'), 32);
+  };
   const uid = () => JSON.parse(fs.readFileSync(path.join(dir, 'data', 'cadence-session.json'), 'utf8')).userId as string;
 
   beforeEach(async () => {
@@ -127,6 +133,7 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     questions = [];
     answers = [];
     stamp = undefined;
+    safeStorage = undefined;
     win = null;
     await load();
     // The helper binary is only built on a Mac; its presence is all main checks.
@@ -324,6 +331,150 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     // Closed, not open: the settings are under the old key.
     expect(await call('status')).toMatchObject({ enabled: false, unreadable: true });
     expect(await call('setEnabled', { enabled: true, pin: '1234' })).toMatchObject({ ok: true, status: { grants: { noteLists: [] }, clients: [] } });
+  });
+
+  /** The app is quit and opened again. With a keychain the user stays signed in and only the PIN stands between. */
+  async function restart() {
+    appEvents.emit('will-quit');
+    appEvents.removeAllListeners();
+    win = null;
+    await load();
+    await h.invoke('account:session');
+    h.listeners.get('agent-access:listening')({ sender: win.webContents }, true);
+  }
+  function fakeKeychain() {
+    const key = crypto.randomBytes(32);
+    return {
+      isEncryptionAvailable: () => true,
+      encryptString: (text: string) => {
+        const iv = crypto.randomBytes(12);
+        const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+        const body = Buffer.concat([c.update(text, 'utf8'), c.final()]);
+        return Buffer.concat([iv, c.getAuthTag(), body]);
+      },
+      decryptString: (bytes: Buffer) => {
+        const d = crypto.createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
+        d.setAuthTag(bytes.subarray(12, 28));
+        return Buffer.concat([d.update(bytes.subarray(28)), d.final()]).toString('utf8');
+      },
+    };
+  }
+  const workspace = (notes: object[], extra: object = {}) => ({
+    version: 3, people: [], teams: [], items: [], todoGroups: [], todoItems: [], noteGroups: [], notes, ...extra,
+  });
+  const save = async (data: object) => {
+    const { writeGeneration } = await h.invoke('data:loadResult');
+    expect(await h.invoke('data:save', data, uid(), writeGeneration)).toMatchObject({ ok: true });
+  };
+  const plainNote = (id: string) => record(id, { title: id, body: id, locked: false });
+
+  describe('the lock an agent meets', () => {
+    // Every way the lock can stand after a start; the PIN file itself decides nothing (pinGuard.cjs).
+    it.each([
+      ['as it was', () => {}],
+      ['missing', (file: string) => fs.unlinkSync(file)],
+      ['damaged', (file: string) => fs.writeFileSync(file, '{')],
+    ])('after a restart with the PIN file %s: nothing before the PIN, everything after it', async (_name, change) => {
+      safeStorage = fakeKeychain();
+      await restart();
+      await h.invoke('account:login', { email: 'a@example.com', password: 'password-1' });
+      await h.invoke('auth:verify', { pin: '1234' });
+      const id = await connect();
+      await save(workspace([plainNote('n')]));
+      change(path.join(dir, 'data', 'auth-lock.json'));
+      await restart();
+      expect(await h.invoke('account:session')).toMatchObject({ user: { email: 'a@example.com' } });
+      expect(await h.invoke('auth:status')).toMatchObject({ enabled: true });
+      expect((await h.invoke('auth:verify', { pin: '1111' })).ok).toBe(false);
+      expect((await call('status')).enabled).toBe(false);
+      await h.invoke('auth:verify', { pin: '1234' });
+      await vi.waitFor(() => expect(fs.existsSync(path.join(dir, 'data', 'agent-access', 'agent.sock'))).toBe(true));
+      const client = mcp(clientFile(id));
+      await client.start();
+      expect((await client.tool('cadence_read', { id: 'n1' })).content[0].text).toContain('Kafka');
+    });
+
+    it('signing in to another account disconnects the agent, and that account has settings of its own', async () => {
+      const id = await connect();
+      const client = mcp(clientFile(id));
+      await client.start();
+      expect((await client.tool('cadence_read', { id: 'n1' })).content[0].text).toContain('Kafka');
+      const gone = new Promise((r) => client.child.on('exit', r));
+      expect((await h.invoke('account:register', { email: 'b@example.com', password: 'password-b' })).ok).toBe(true);
+      await gone;
+      await h.invoke('auth:verify', { pin: '1234' });
+      expect(await call('status')).toMatchObject({ enabled: false, clients: [] });
+      // Back again: the first account's settings are as they were.
+      expect((await h.invoke('account:login', { email: 'a@example.com', password: 'password-1' })).ok).toBe(true);
+      await h.invoke('auth:verify', { pin: '1234' });
+      expect(await call('status')).toMatchObject({ enabled: true, clients: [{ id }], grants: GRANTS });
+    });
+
+    it('a session file changed from outside gives an agent nothing, and no settings can be changed', async () => {
+      const client = mcp(clientFile(await connect()));
+      await client.start();
+      const read = async () => (await client.tool('cadence_read', { id: 'n1' })).content[0].text as string;
+      expect(await read()).toContain('Kafka');
+      const session = path.join(dir, 'data', 'cadence-session.json');
+      const mine = fs.readFileSync(session, 'utf8');
+      fs.writeFileSync(session, JSON.stringify({ userId: '99999999-aaaa-bbbb-cccc-000000000000' }));
+      expect(await read()).not.toContain('Kafka');
+      expect((await call('setGrants', { grants: { ...GRANTS, noteLists: ['open', 'closed'] }, pin: '1234' })).ok).toBe(false);
+      fs.writeFileSync(session, mine);
+      expect(await call('status')).toMatchObject({ grants: GRANTS });
+    });
+
+    it('recovery codes used on the lock screen carry the settings to the new password and open nothing', async () => {
+      const { recoveryCodes } = await h.invoke('account:setupRecovery', { password: 'password-1' });
+      expect((await h.invoke('account:confirmRecoverySetup')).ok).toBe(true);
+      const client = mcp(clientFile(await connect()));
+      await client.start();
+      const read = async () => (await client.tool('cadence_read', { id: 'n1' })).content[0].text as string;
+      expect(await read()).toContain('Kafka');
+      h.listeners.get('auth:reportLocked')({ sender: win.webContents });
+      expect(await h.invoke('account:recoverWithCodes', { email: 'a@example.com', codes: recoveryCodes, newPassword: 'password-3' })).toMatchObject({ ok: true });
+      expect(await read()).toContain('Cadence is locked');
+      await h.invoke('auth:verify', { pin: '1234' });
+      expect(await call('status')).toMatchObject({ enabled: true, unreadable: false, grants: GRANTS });
+      expect(await read()).toContain('Kafka');
+    });
+  });
+
+  it('restoring a backup never reopens a list: the settings file stays, and agents wait for the user to confirm', async () => {
+    const id = await connect();
+    // The backup is from now, with both lists open...
+    await call('setGrants', { grants: { ...GRANTS, noteLists: ['open', 'closed'] }, pin: '1234' });
+    const wide = stamp;
+    await save(workspace(['a', 'b', 'c'].map(plainNote), { agentAccessStamp: wide }));
+    // ...then the user closed one, and the workspace says so.
+    await call('setGrants', { grants: GRANTS });
+    expect(stamp).not.toBe(wide);
+    await save(workspace(['a'].map(plainNote), { agentAccessStamp: stamp }));
+    const file = path.join(dir, 'data', `agent-access-${uid()}.json`);
+    const client = mcp(clientFile(id));
+    await client.start();
+    const read = async (note: string) => (await client.tool('cadence_read', { id: note })).content[0].text as string;
+    expect(await read('n1')).toContain('Kafka');
+
+    const { backups } = await h.invoke('data:listSources');
+    let restored: any;
+    for (const b of backups) {
+      expect((await h.invoke('data:restoreFromSource', { filePath: b.path })).ok).toBe(true);
+      restored = await h.invoke('data:load');
+      if (restored.agentAccessStamp === wide) break;
+    }
+    expect(restored.agentAccessStamp).toBe(wide);
+    stamp = restored.agentAccessStamp;
+    expect(await read('n1')).toContain('confirmed again');
+    expect(JSON.parse(decryptPayload(fs.readFileSync(file, 'utf8'), accountKey('password-1'))).grants).toEqual(GRANTS);
+
+    // An import without any stamp waits for the user as well.
+    stamp = undefined;
+    expect(await read('n1')).toContain('confirmed again');
+    expect(await call('setEnabled', { enabled: true })).toMatchObject({ needsPin: true });
+    expect(await call('setEnabled', { enabled: true, pin: '1234' })).toMatchObject({ ok: true, status: { grants: GRANTS } });
+    expect(await read('n1')).toContain('Kafka');
+    expect(await read('n2')).not.toContain(X);
   });
 
   it('asks nothing while the app is quitting', async () => {
