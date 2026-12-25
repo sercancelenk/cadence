@@ -186,6 +186,7 @@ const {
 } = require('./persistence/monthlyShards.cjs');
 const { initCrashReporting } = require('./crashReporting.cjs');
 const { createQuitSave } = require('./quitSave.cjs');
+const { createImportJournal } = require('./importJournal.cjs');
 const { requirePolicyFeature, requireDataClassPolicy } = require('./ipc/policyGuard.cjs');
 const {
   parseAllowedHosts,
@@ -1670,7 +1671,16 @@ async function exportAttachmentsPortableToDirAsync(userId, destDir) {
  * Portable import: accept plaintext `.bin` (preferred) or legacy encrypted
  * sidecars from an older export, then re-encrypt under the signed-in account.
  */
-function importAttachmentsPortableFromDir(userId, srcDir) {
+function attachmentOpens(userId, attachmentId) {
+  const id = sanitizeAttachmentId(attachmentId);
+  try {
+    return !!id && !!readAttachmentBytes(userId, id)?.length;
+  } catch {
+    return false;
+  }
+}
+
+function importAttachmentsPortableFromDir(userId, srcDir, keep = false) {
   if (!srcDir || !fs.existsSync(srcDir)) return { ok: true, restored: 0, skipped: 0 };
   let restored = 0;
   let skipped = 0;
@@ -1679,6 +1689,10 @@ function importAttachmentsPortableFromDir(userId, srcDir) {
     if (!m) continue;
     const id = sanitizeAttachmentId(m[1]);
     if (!id) continue;
+    if (keep && attachmentOpens(userId, id)) {
+      restored += 1;
+      continue;
+    }
     let raw = null;
     try {
       raw = fs.readFileSync(path.join(srcDir, name));
@@ -3635,6 +3649,83 @@ function setupAutoUpdater() {
 let appQuittingConfirmed = false;
 /** While set, renderer saves are deferred (import/replace on main process). */
 let workspaceImportLockUid = null;
+/** Imports still bringing in images and history; they take a while and must not be cut off. */
+let importsRunning = 0;
+async function whileImporting(run) {
+  importsRunning += 1;
+  try {
+    return await run();
+  } finally {
+    importsRunning -= 1;
+    if (!importsRunning) quitSave.importEnded();
+  }
+}
+
+const importJournal = createImportJournal({
+  fs,
+  fileFor: (uid) => path.join(app.getPath('userData'), `${DATA_FILE_PREFIX}-import-${uid}.json`),
+  writeFile: (file, text) => writeJsonText(file, text),
+});
+
+const IMPORT_NOT_NOTED = {
+  ok: false,
+  error: 'Could not prepare the import, so nothing was changed. Free some disk space and try again.',
+};
+
+/** What identifies a backup on disk: the file, or the `data.json` of a folder. Null when it is not there. */
+function importSource(kind, sourcePath) {
+  try {
+    const st = fs.statSync(kind === 'folder' ? path.join(sourcePath, 'data.json') : sourcePath);
+    return { kind, path: sourcePath, size: st.size, mtimeMs: st.mtimeMs };
+  } catch {
+    return null;
+  }
+}
+
+/** Notes the import, right before the workspace is replaced. @returns {string | null} */
+function beginImport(uid, kind, sourcePath) {
+  const source = importSource(kind, sourcePath);
+  return source && importJournal.begin(uid, { ...source, fromGeneration: currentWriteGeneration(uid) });
+}
+
+/** Images and note history of an exported folder. `keep`: leave an image alone when it is there and opens. */
+function bringFolderSidecars(uid, folder, keep) {
+  const attSrc = path.join(folder, 'attachments');
+  const images = fs.existsSync(attSrc) ? importAttachmentsPortableFromDir(uid, attSrc, keep) : { restored: 0, skipped: 0 };
+  const histSrc = path.join(folder, NOTE_HISTORY_DIRNAME);
+  const history = fs.existsSync(histSrc) ? mergeNoteHistorySafely(uid, histSrc) : { incomplete: false };
+  return { attachmentsRestored: images.restored, attachmentsSkipped: images.skipped ?? 0, historyIncomplete: history.incomplete };
+}
+
+/** Images and note history that belong to a snapshot. */
+function bringSnapshotSidecars(uid, snapshotPath) {
+  const attBackup = pairedAttachmentsBackupDir(snapshotPath);
+  const images = attBackup ? restoreAttachmentsFromBackupDir(uid, attBackup) : { restored: 0, failed: 0 };
+  const histBackup = pairedNoteHistoryBackupDir(snapshotPath);
+  const history = histBackup ? mergeNoteHistorySafely(uid, histBackup) : { incomplete: false };
+  return { attachmentsRestored: images.restored, attachmentsFailed: images.failed, historyIncomplete: history.incomplete };
+}
+
+/** Images and note history of a single-file backup. */
+function bringArchiveSidecars(uid, source, keep) {
+  return applyArchiveSidecars({
+    filePath: source.path,
+    tmpRoot: app.getPath('userData'),
+    expectFile: { size: source.size, mtimeMs: source.mtimeMs },
+    // Without the key an image or version would be stored unencrypted. What is left out here is offered at the next sign-in.
+    importImage: (id, bytes) => {
+      if (!canStillImport(uid)) return 'skipped';
+      return keep && attachmentOpens(uid, id) ? 'restored' : importPortableAttachmentBytes(uid, id, bytes);
+    },
+    mergeHistory: (src) => (canStillImport(uid) ? mergeNoteHistorySafely(uid, src) : { incomplete: true }),
+  });
+}
+
+/** Whether this account can still be written to: a sign-out in the middle takes the key away. */
+function canStillImport(uid) {
+  const account = readAccounts().users.find((x) => x.id === uid);
+  return readSessionUserId() === uid && (!account?.encSalt || dataKeys.has(uid));
+}
 /** Set when finishAppQuit stopped reminder sync, so a cancelled quit can start it again. */
 let reminderSyncStopped = false;
 
@@ -3702,6 +3793,9 @@ const quitSave = createQuitSave({
     // The page may have answered while the window came up.
     return options.signal.aborted ? { response: options.cancelId } : dialog.showMessageBox(win, options);
   },
+  importing: () => importsRunning > 0,
+  // Text can have been typed there while the main window was saving. A page that hangs cannot be asked about its files.
+  holdOthers: (forced) => holdQuitForQuickCapture() || (!forced && holdQuitForExternalFiles()),
   finish: () => finishAppQuit(),
   stay: () => {
     cancelBackgroundQuitting();
@@ -3732,7 +3826,7 @@ app.on('before-quit', (event) => {
     event.preventDefault();
     return;
   }
-  if (mainWindow && !mainWindow.isDestroyed()) {
+  if ((mainWindow && !mainWindow.isDestroyed()) || importsRunning) {
     event.preventDefault();
     quitSave.request();
     return;
@@ -4289,7 +4383,9 @@ ipcMain.handle('data:loadResult', () => {
   const result = readUserDataResult(uid);
   const metaGen = readWriteMeta(writeMetaPathForUser(uid), fs).generation;
   const fileGen = typeof result.writeGeneration === 'number' ? result.writeGeneration : 0;
-  return { ...result, writeGeneration: Math.max(metaGen, fileGen) };
+  const writeGeneration = Math.max(metaGen, fileGen);
+  if (!workspaceImportLockUid) importJournal.settle(uid, writeGeneration);
+  return { ...result, writeGeneration };
 });
 
 // ---------- IPC: Backups & Recovery -----------------------------------------
@@ -4648,6 +4744,8 @@ ipcMain.handle('data:restoreFromSource', (_evt, { filePath } = {}) => {
   // history afterwards, so the set being restored is exempt.
   const safety = snapshotBeforeReplace(uid, 'pre-restore', null, { protectSetKey: backupSnapshotKey(path.basename(resolved)) });
   if (!safety.ok) return safety;
+  const noted = beginImport(uid, 'snapshot', resolved);
+  if (!noted) return IMPORT_NOT_NOTED;
   workspaceImportLockUid = uid;
   try {
     // Commit the workspace FIRST. `writeUserData` preflights the data version
@@ -4657,21 +4755,16 @@ ipcMain.handle('data:restoreFromSource', (_evt, { filePath } = {}) => {
     // commit failure would strand new attachments/history against the old
     // workspace (dangling refs / orphaned blobs).
     const w = commitUserData(uid, payload, { allowOverwriteUnreadable: true });
-    if (!w.ok) return w;
+    if (!w.ok) {
+      importJournal.end(uid, noted);
+      return w;
+    }
+    importJournal.replaced(uid, noted, true);
 
     // The workspace is already replaced, so a problem past this point is a gap to report, not a failure.
-    const attBackup = pairedAttachmentsBackupDir(resolved);
-    const images = attBackup ? restoreAttachmentsFromBackupDir(uid, attBackup) : { restored: 0, failed: 0 };
-    const histBackup = pairedNoteHistoryBackupDir(resolved);
-    const history = histBackup ? mergeNoteHistorySafely(uid, histBackup) : { incomplete: false };
-    return {
-      ok: true,
-      restoredFrom: path.basename(resolved),
-      writeGeneration: w.writeGeneration,
-      attachmentsRestored: images.restored,
-      attachmentsFailed: images.failed,
-      historyIncomplete: history.incomplete,
-    };
+    const sidecars = bringSnapshotSidecars(uid, resolved);
+    importJournal.end(uid, noted);
+    return { ok: true, restoredFrom: path.basename(resolved), writeGeneration: w.writeGeneration, ...sidecars };
   } finally {
     workspaceImportLockUid = null;
   }
@@ -5352,23 +5445,92 @@ ipcMain.handle('backupArchive:apply', async (_evt, { token, workspace: payload, 
   }
   const safety = snapshotBeforeReplace(uid, 'pre-import');
   if (!safety.ok) return safety;
+  const noted = beginImport(uid, 'zip', opened.filePath);
+  if (!noted) return IMPORT_NOT_NOTED;
   workspaceImportLockUid = uid;
   try {
     const w = commitUserData(uid, payload, { allowOverwriteUnreadable: true });
-    if (!w.ok) return w;
+    if (!w.ok) {
+      importJournal.end(uid, noted);
+      return w;
+    }
+    importJournal.replaced(uid, noted, mode === 'replace');
     openedBackups.delete(token);
     // The workspace is in; a problem past here is a gap to report, not a failure.
-    const sidecars = await applyArchiveSidecars({
-      filePath: opened.filePath,
-      tmpRoot: app.getPath('userData'),
-      expectFile: { size: opened.size, mtimeMs: opened.mtimeMs },
-      importImage: (id, bytes) => importPortableAttachmentBytes(uid, id, bytes),
-      mergeHistory: (src) => mergeNoteHistorySafely(uid, src),
-    });
+    const source = { path: opened.filePath, size: opened.size, mtimeMs: opened.mtimeMs };
+    const sidecars = await whileImporting(() => bringArchiveSidecars(uid, source, false));
+    if (canStillImport(uid)) importJournal.end(uid, noted);
     return { ok: true, writeGeneration: w.writeGeneration, ...sidecars };
   } finally {
     workspaceImportLockUid = null;
   }
+});
+
+/** An import that did not get to its end, for the banner that offers to finish it. File names only, no paths. */
+ipcMain.handle('backupImport:unfinished', () => {
+  const uid = readSessionUserId();
+  if (!uid || !lockGate.contentAllowed() || importsRunning) return { imports: [] };
+  const allowed = !requirePolicyFeature('dataExport', isFeatureAllowed);
+  return {
+    imports: importJournal
+      .unfinished(uid)
+      .filter((e) => allowed || e.kind === 'snapshot')
+      .map(({ id, kind, path: p, startedAt }) => ({ id, kind, name: path.basename(p), startedAt })),
+  };
+});
+
+/**
+ * Brings in what an interrupted import still misses. The workspace is not touched, and an image that is there and opens
+ * is left alone, so it can be repeated any time. `choose`: the backup is no longer where it was; the user points to it.
+ */
+ipcMain.handle('backupImport:finish', async (_evt, { id, choose } = {}) => {
+  const uid = readSessionUserId();
+  if (!uid || !lockGate.contentAllowed()) return { ok: false, error: 'Unlock Cadence first.' };
+  if (importsRunning) return { ok: false, error: 'Another import is still running.' };
+  const entry = importJournal.unfinished(uid).find((e) => e.id === id);
+  if (!entry) return { ok: false, error: 'There is nothing left to finish.' };
+  const { kind } = entry;
+  if (kind === 'snapshot') {
+    if (!isPathInside(app.getPath('userData'), entry.path) || !fs.existsSync(entry.path)) {
+      return { ok: false, reason: 'gone', error: 'The snapshot is no longer there. Choose another one under Settings → Backup & recovery.' };
+    }
+    const sidecars = bringSnapshotSidecars(uid, entry.path);
+    importJournal.end(uid, id);
+    return { ok: true, ...sidecars };
+  }
+  const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
+  if (blocked) return blocked;
+  let from = entry.path;
+  if (choose === true) {
+    const pick = await dialog.showOpenDialog(mainWindow, {
+      title: `Choose ${path.basename(entry.path)}`,
+      properties: [kind === 'folder' ? 'openDirectory' : 'openFile'],
+      ...(kind === 'zip' ? { filters: [{ name: 'Cadence backup', extensions: ['zip'] }] } : {}),
+    });
+    if (pick.canceled || !pick.filePaths?.[0]) return { ok: false, canceled: true };
+    from = pick.filePaths[0];
+  }
+  const source = importSource(kind, from);
+  // A copy has another time, so for a file the user points to only the size is compared.
+  const same = source && source.size === entry.size && (choose === true || source.mtimeMs === entry.mtimeMs);
+  if (!same) {
+    return {
+      ok: false,
+      reason: 'file',
+      error: choose === true ? 'This is not the backup the import started from. Nothing was changed.' : 'The backup is no longer where it was, or it has changed.',
+    };
+  }
+  // The dialog was open for a while.
+  if (!canStillImport(uid) || !lockGate.contentAllowed()) return { ok: false, error: 'Unlock Cadence first.' };
+  const sidecars = await whileImporting(async () => (kind === 'folder' ? bringFolderSidecars(uid, from, true) : bringArchiveSidecars(uid, source, true)));
+  if (canStillImport(uid)) importJournal.end(uid, id);
+  return { ok: true, ...sidecars };
+});
+
+/** The user does not want the rest. */
+ipcMain.handle('backupImport:forget', (_evt, { id } = {}) => {
+  const uid = readSessionUserId();
+  return { ok: !!uid && lockGate.contentAllowed() && importJournal.end(uid, id) };
 });
 
 /**
@@ -5476,6 +5638,8 @@ ipcMain.handle('data:importBundle', async () => {
   }
   const safety = snapshotBeforeReplace(uid, 'pre-import');
   if (!safety.ok) return safety;
+  const noted = beginImport(uid, 'folder', folder);
+  if (!noted) return IMPORT_NOT_NOTED;
   workspaceImportLockUid = uid;
   try {
     // Commit the workspace FIRST (version-preflighted + atomic). Only after it
@@ -5483,22 +5647,14 @@ ipcMain.handle('data:importBundle', async () => {
     // failed/refused commit can't leave new sidecars paired with the old
     // workspace.
     const w = commitUserData(uid, payload, { allowOverwriteUnreadable: true });
-    if (!w.ok) return w;
-
-    const attSrc = path.join(folder, 'attachments');
-    const attResult = fs.existsSync(attSrc)
-      ? importAttachmentsPortableFromDir(uid, attSrc)
-      : { restored: 0, skipped: 0 };
-    const histSrc = path.join(folder, NOTE_HISTORY_DIRNAME);
-    const history = fs.existsSync(histSrc) ? mergeNoteHistorySafely(uid, histSrc) : { incomplete: false };
-    return {
-      ok: true,
-      importedFrom: path.basename(folder),
-      writeGeneration: w.writeGeneration,
-      attachmentsRestored: attResult.restored,
-      attachmentsSkipped: attResult.skipped ?? 0,
-      historyIncomplete: history.incomplete,
-    };
+    if (!w.ok) {
+      importJournal.end(uid, noted);
+      return w;
+    }
+    importJournal.replaced(uid, noted, true);
+    const sidecars = bringFolderSidecars(uid, folder, false);
+    importJournal.end(uid, noted);
+    return { ok: true, importedFrom: path.basename(folder), writeGeneration: w.writeGeneration, ...sidecars };
   } finally {
     workspaceImportLockUid = null;
   }
@@ -5633,15 +5789,19 @@ ipcMain.handle('app:installUpdate', async () => {
   if (blocked) return blocked;
   const u = getAutoUpdater();
   if (!u) return { ok: false, error: 'updater unavailable' };
-  // quitAndInstall closes every window before `before-quit` (Electron autoUpdater docs), so the quick
-  // capture window could not ask first and its text would be lost. Ask the user to finish it instead.
-  if (quickCapture.hasUnsavedText()) {
+  // quitAndInstall closes every window before `before-quit` (Electron autoUpdater docs), so nothing could be held or
+  // asked there: an import would be cut off and the quick capture window's text lost. The user finishes them first.
+  const unfinished = () => {
+    if (importsRunning) return { ok: false, error: 'A backup is still being imported. Install the update when it is done.' };
+    if (!quickCapture.hasUnsavedText()) return null;
     quickCapture.bringToFront();
     return {
       ok: false,
       error: 'The quick capture window has text that is not saved. Save or discard it, then install the update.',
     };
-  }
+  };
+  const before = unfinished();
+  if (before) return before;
   // Same for a file open in file mode: quitAndInstall would close the window before it could ask, so the
   // renderer is asked first (Save / Don't save / Cancel).
   if (!(await externalFiles.confirmBeforeExit())) {
@@ -5650,6 +5810,9 @@ ipcMain.handle('app:installUpdate', async () => {
       error: 'A file open in Cadence has changes that are not saved. Nothing was installed yet; save or discard them, then install the update.',
     };
   }
+  // That question may have been open for a while.
+  const after = unfinished();
+  if (after) return after;
   // Defer so this IPC can return its result before the app quits.
   setImmediate(() => {
     try {

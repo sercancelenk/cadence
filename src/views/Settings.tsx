@@ -14,7 +14,8 @@ import { HostedProvidersOff, NO_DEFAULT_META } from '../components/settings/Host
 import { ConnectionForm } from '../components/settings/ConnectionForm';
 import { AiConnectionsSettings } from '../components/settings/AiConnectionsSettings';
 import { APP_SLUG } from '../lib/appBranding';
-import { isPersistBlockedError } from '../lib/pendingSaveFlush';
+import { isPersistBlockedError, trackUserOperation } from '../lib/pendingSaveFlush';
+import { replacingWorkspace, withoutAgentWrites } from '../lib/agentAccess/hold';
 import { formatAppVersion } from '../lib/appVersionLabel';
 import { resolveAppProfileLabel } from '../lib/appProfileLabel';
 import { MAX_AI_CONNECTIONS, appDataToPersistJson, compactAppDataForPersist, normalizeData } from '../model';
@@ -308,6 +309,10 @@ export function Settings() {
       return;
     }
     setImportBusy(true);
+    await withoutAgentWrites(importFolder);
+  };
+
+  const importFolder = async () => {
     try {
       // Main takes its safety copy of the current workspace as the import starts, and the refresh that
       // follows drops whatever is still pending: everything typed so far must be on disk first.
@@ -324,9 +329,10 @@ export function Settings() {
         return;
       }
       const keysBefore = getLatestSnapshot();
-      const r = await window.cadence.importDataBundle();
+      const r = await window.cadence!.importDataBundle!();
       if (r?.canceled) return;
-      if (r?.ok) {
+      // From here until the new workspace is on screen with its AI keys, a quit waits.
+      if (r?.ok) await trackUserOperation(async () => {
         await syncFromDisk({ afterExternalReplace: true });
         // The refresh could not open what was just imported: memory holds an empty scaffold, and putting AI keys
         // back would commit that scaffold over the imported data. The imported file on disk is left as it is.
@@ -351,9 +357,8 @@ export function Settings() {
         noteIfNotesRecoveryForeign();
         if (outcome.incomplete) toast.showWarning('Backup imported, but incomplete', detail);
         else toast.showSuccess('Backup imported', detail);
-        return;
-      }
-      toast.showError('Import failed', r?.error ?? 'Could not read backup folder.');
+      });
+      else toast.showError('Import failed', r?.error ?? 'Could not read backup folder.');
     } catch (err) {
       toast.showError('Import failed', err instanceof Error ? err.message : 'Could not read backup folder.');
     } finally {
@@ -1164,6 +1169,10 @@ export function BackupsRecoverySection({
     setBusy(true);
     onSetImportBusy?.(true);
     setMsg(null);
+    await replacingWorkspace(() => runRestore(filePath, label));
+  };
+
+  const runRestore = async (filePath: string, label: string) => {
     // Capture the *target snapshot's* counts before we run the restore so
     // we can tell the user exactly what they'll see after reload. This
     // turns the previously silent "I clicked restore and nothing visibly

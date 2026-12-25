@@ -1459,7 +1459,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     // (electron/quitSave.cjs).
     const saveForQuit = async () => {
       let drafts = 0;
-      const flush = () => flushNow({ onlyIfPending: false, exiting: true, onDrafts: (n) => (drafts = n) });
+      // Skipped when nothing changed: during an import what is on screen is the workspace from before it.
+      const flush = () => flushNow({ onlyIfPending: false, exiting: true, skipIfSaved: true, onDrafts: (n) => (drafts = n) });
       const settled = () => userOperationsInFlight() === 0 && pendingSave.current === null;
       await flush();
       // An image being stored or a note being encrypted changes the workspace only when it is done.

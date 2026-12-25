@@ -1,6 +1,7 @@
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuickCaptureCreateRequest } from '../../vite-env';
+import { replacingWorkspace } from '../../lib/agentAccess/hold';
 
 const session = { phase: 'open' as 'open' | 'locked' | 'loading' };
 const persist = { ready: true };
@@ -66,6 +67,19 @@ describe('DesktopBackgroundBridge quick capture', () => {
     persist.ready = false;
     render(<DesktopBackgroundBridge />);
     expect(deliver).toBeNull();
+  });
+
+  it('does not add to a workspace that a backup is replacing; the text stays in its window', async () => {
+    render(<DesktopBackgroundBridge />);
+    let imported = () => {};
+    const running = replacingWorkspace(() => new Promise<void>((resolve) => (imported = resolve)));
+    deliver!({ requestId: 'r1', captureId: 'capture-c1', mode: 'note', text: 'typed during the import' });
+    await waitFor(() => expect(result).toHaveBeenCalledWith({ requestId: 'r1', ok: false, error: 'not-ready' }));
+    expect(actions.addNote).not.toHaveBeenCalled();
+    imported();
+    await running;
+    deliver!({ requestId: 'r2', captureId: 'capture-c1', mode: 'note', text: 'typed during the import' });
+    await waitFor(() => expect(actions.addNote).toHaveBeenCalledTimes(1));
   });
 
   it('refuses with "locked" and creates nothing when the app locks while a request is in flight', async () => {

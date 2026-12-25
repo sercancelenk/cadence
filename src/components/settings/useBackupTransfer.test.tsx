@@ -1,7 +1,8 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeData, type AppData } from '../../model';
-import { PersistBlockedError, PersistWriteError } from '../../lib/pendingSaveFlush';
+import { PersistBlockedError, PersistWriteError, userOperationsInFlight } from '../../lib/pendingSaveFlush';
+import { agentWritesHeld } from '../../lib/agentAccess/hold';
 
 const TS = '2026-06-01T12:00:00.000Z';
 const note = (id: string, title: string) => ({ id, title, body: '', createdAt: TS, updatedAt: TS });
@@ -88,6 +89,20 @@ describe('importing on the desktop app', () => {
     await act(() => result.current.startImport());
     expect(result.current.dialog).toBeNull();
     expect(h.toast.showError).not.toHaveBeenCalled();
+  });
+
+  it.each(['merge', 'replace'] as const)('%s: nothing else is added and a quit waits until the new workspace is on screen', async (mode) => {
+    const during: [boolean, number][] = [];
+    const look = () => void during.push([agentWritesHeld(), userOperationsInFlight()]);
+    cad.backupArchiveOpen!.mockResolvedValue(openedOk());
+    cad.backupArchiveApply!.mockImplementation(async () => (look(), { ok: true, attachmentsRestored: 1 }));
+    h.sync.mockImplementation(async () => void look());
+    const { result } = setup();
+    await act(() => result.current.startImport());
+    look();
+    await act(async () => void (await result.current.confirmImport(mode)));
+    look();
+    expect(during).toEqual([[false, 0], [true, 1], [true, 1], [false, 0]]);
   });
 
   it('explains a file that cannot be used and opens no dialog', async () => {

@@ -456,6 +456,7 @@ export type AgentAccessStatus = {
   misplaced: boolean;
   command: { name: string; installed: boolean; path: string };
 };
+export type UnfinishedImport = { id: string; kind: 'zip' | 'folder' | 'snapshot'; name: string; startedAt: string };
 export type AgentAccessResult =
   /** `byHand`: entries the user has to delete from an agent's settings. */
   | { ok: true; status: AgentAccessStatus; clientId?: string; byHand?: { agent: string; where: string; text: string }[] }
@@ -730,6 +731,13 @@ interface CadenceApi {
         mode: 'merge' | 'replace';
         expectedGeneration?: number;
       }) => Promise<BackupArchiveApplyResult>;
+      /** Imports that were cut off: the notes are in, some images, files or history may not be. */
+      backupImportUnfinished?: () => Promise<{ imports: UnfinishedImport[] }>;
+      /** `reason: 'file'`: ask again with `choose`, which lets the user point to the backup. */
+      backupImportFinish?: (payload: { id: string; choose?: boolean }) => Promise<
+        import('./lib/backupOutcome').RestoreCounts & { ok: boolean; canceled?: boolean; reason?: 'file' | 'gone'; error?: string }
+      >;
+      backupImportForget?: (payload: { id: string }) => Promise<{ ok: boolean }>;
       saveToolFile?: (payload: {
         suggestedName: string;
         defaultExt: string;

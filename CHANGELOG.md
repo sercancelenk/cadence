@@ -12,6 +12,15 @@ rather than per build number.
 
 ## Unreleased
 
+### Quitting, and imports that were cut off (desktop)
+
+- **Quitting waits for an import.** Images, files and version history of a backup or snapshot could be left out when Cadence was closed while they were still coming in. Now it finishes first and says so; *Quit anyway* is there if you cannot wait. An update is not installed in the middle either.
+- **An import that was cut off anyway** (a crash, a power cut) is noticed at the next start. *Finish the import* brings in what is missing and leaves everything you wrote since as it is. If the backup was moved, Cadence asks where it is.
+- **Text in the quick note window or in an open file** that you typed while Cadence was taking long to quit is asked about, like before a normal quit.
+- **Quitting never drops a change it could not save.** It asks, and waits as long as you want. The sign-in and lock screens quit at once instead of after 8 seconds.
+- **Signing out during an import** no longer lets the remaining images be stored unencrypted.
+- **Data format:** unchanged. New small file next to the workspace while an import runs, `cadence-import-<account>.json`, without content; earlier versions ignore it.
+
 ### Agent access: one permission, Planning, and changes you allow
 
 - **No more questions for each chat.** Connecting an assistant with your PIN is the permission, until you disconnect it. One connected with an earlier version is asked about once more. Pause, lock and disconnect stop it at once, as before.

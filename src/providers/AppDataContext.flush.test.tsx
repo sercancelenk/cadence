@@ -8,6 +8,7 @@
  * that `update` publishes its result synchronously.
  */
 
+import { replacingWorkspace } from '../lib/agentAccess/hold';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeData, type AppData } from '../core/model';
@@ -980,6 +981,41 @@ describe('AppDataProvider write gates', () => {
     expect(payload.lastTeamId).toBe('in-editor-buffer-at-quit');
     expect(notifyFlushDone).toHaveBeenCalledTimes(1);
     expect(saved).toHaveLength(0);
+  });
+
+  it('a quit during an import waits for it and does not write the workspace from before it', async () => {
+    installCadence(healthy());
+    let requestFlush: (() => void) | undefined;
+    const notifyFlushDone = vi.fn();
+    const cadence = (window as unknown as { cadence: Record<string, unknown> }).cadence;
+    const sync = vi.fn(() => ({ ok: true }));
+    Object.assign(cadence, {
+      flushPendingSaveSync: sync,
+      notifyFlushDone,
+      onRequestFlush: (cb: () => void) => {
+        requestFlush = cb;
+        return () => undefined;
+      },
+    });
+    await mountReady();
+    await act(async () => void (await api.flushPendingSave()));
+    sync.mockClear();
+    const before = saved.length;
+    let imported = () => {};
+    const running = replacingWorkspace(() => new Promise<void>((resolve) => (imported = resolve)));
+    await act(async () => {
+      requestFlush!();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(notifyFlushDone).not.toHaveBeenCalled();
+    await act(async () => {
+      imported();
+      await running;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(notifyFlushDone).toHaveBeenCalledWith({ saved: true });
+    expect(sync).not.toHaveBeenCalled();
+    expect(saved).toHaveLength(before);
   });
 
   it('keeps the latest edit in browser storage when the page is hidden', async () => {

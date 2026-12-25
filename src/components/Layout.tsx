@@ -14,6 +14,7 @@ import { PATH_SETTINGS } from '../lib/routes';
 import { isElectronApp } from '../lib/runtime';
 import { ErrorBoundary } from './ErrorBoundary';
 import { UpdateReadyNotice } from './UpdateReadyNotice';
+import { UnfinishedImportBanner } from './UnfinishedImportBanner';
 import { WayBackReminder } from './WayBackReminder';
 import { pageLabelForPath, usePageTitle } from './pageTitle';
 
@@ -173,6 +174,7 @@ export function Layout() {
       />
       <SaveErrorBanner />
       <DataIntegrityBanner />
+      <UnfinishedImportBanner />
       <WayBackReminder />
       <div className="app-shell__body">
         <AppSidebar

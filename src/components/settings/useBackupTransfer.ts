@@ -14,6 +14,7 @@ import { prepareForRemoteApply } from '../../lib/syncApplyGuard';
 import { isPersistBlockedError, isPersistWriteError } from '../../lib/pendingSaveFlush';
 import { WORKSPACE_UNREADABLE_DETAIL, WORKSPACE_UNREADABLE_TITLE } from '../../lib/workspaceUnreadableCopy';
 import { isElectronApp } from '../../lib/runtime';
+import { replacingWorkspace } from '../../lib/agentAccess/hold';
 import { recordBackupExport } from '../../lib/storageDurability';
 import type { BackupImportMode } from './BackupImportDialog';
 
@@ -269,7 +270,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
 
   /** Step two: add the backup to what is here, or replace what is here. */
   const confirmImport = useCallback(
-    async (mode: BackupImportMode) => {
+    (mode: BackupImportMode) => replacingWorkspace(async () => {
       const current = openedRef.current;
       if (!current || busyRef.current) return;
       busyRef.current = true;
@@ -324,7 +325,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
         busyRef.current = false;
         setBusy(false);
       }
-    },
+    }),
     [flush, onReplaced, readCurrent, syncFromDisk, toast],
   );
 
