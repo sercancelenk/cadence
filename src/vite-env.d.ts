@@ -745,6 +745,7 @@ interface CadenceApi {
           headers: Record<string, string>;
           body: string;
           dataClass?: 'content' | 'people';
+          connectionKind?: 'hosted' | 'gateway';
         },
         onChunk: (piece: string) => void,
       ) => Promise<{ ok: true; status: number; text: string } | { ok: false; error: string; aborted?: boolean }>;
@@ -763,6 +764,8 @@ interface CadenceApi {
         body: string;
         /** `people` additionally requires the `aiPeople` policy flag in the main process. */
         dataClass?: 'content' | 'people';
+        /** `hosted` additionally requires the `aiHostedProviders` policy flag in the main process. */
+        connectionKind?: 'hosted' | 'gateway';
       }) => Promise<
         | { ok: true; status: number; text: string }
         | { ok: false; error: string; aborted?: boolean; reason?: string }

@@ -71,7 +71,13 @@ export async function runAiTask<In, Out>(args: RunTaskArgs<In, Out>): Promise<Ru
   }
 
   const resolved = resolveConnection(args.settings, dataClass, task.id);
-  if (!resolved.ok) return fail('not-configured', 'AI is not set up yet. Connect a provider in Settings.');
+  if (!resolved.ok && resolved.reason === 'provider-off') {
+    return fail(
+      'not-configured',
+      `Nothing was sent. “${resolved.name}” is the connection for this, and it is turned off. Choose your own gateway in Settings → AI Assistant.`,
+    );
+  }
+  if (!resolved.ok) return fail('not-configured', 'AI is not set up yet. Connect it in Settings → AI Assistant.');
   const { connection, fellBack } = resolved;
 
   if (dataClass === 'people' && !connection.allowsPeopleData) {

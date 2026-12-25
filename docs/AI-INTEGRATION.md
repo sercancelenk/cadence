@@ -22,6 +22,17 @@ device straight to the address you chose; there is no Cadence server in between.
 
 ## Providers
 
+**As shipped, only Custom gateway is available.** The three hosted choices below are in the code but turned off by
+`features.aiHostedProviders: false` in `electron/defaultPolicy.json`; that value, or the same key in an organization's
+`policy.json`, turns them on. While they are off:
+
+- they are not shown, and neither are the provider list and the templates;
+- a hosted connection saved earlier stays in the workspace with its key. Settings says it is turned off and offers to
+  remove it. Saving a gateway as the main connection moves it to the extra connections instead of overwriting it;
+- a task whose chosen connection (its route, or the default) is a turned-off one is refused by name. It never goes to
+  another connection instead;
+- the renderer engine and the desktop main process both refuse requests for them.
+
 | Choice | Address | API format | Authentication |
 |---|---|---|---|
 | Anthropic Claude | `https://api.anthropic.com/v1` | Anthropic Messages | `x-api-key` |
@@ -50,8 +61,8 @@ local servers and most gateways understand).
 
 ## Custom gateway
 
-Fields: base URL, model, API key (optional), API format, and under *Advanced*
-the auth header name, how the key is written (Bearer / the key alone / no
+Fields: gateway address, model, API key (optional), and under *More options*
+the API format, the auth header name, how the key is written (Bearer / the key alone / no
 header), extra headers (`Name: value` per line) and the request path.
 
 | API format | Default request path | Default auth header |
@@ -74,12 +85,12 @@ OpenCode show which provider type they use for the same gateway; pick the matchi
 ## Connections and routing
 
 You can keep several connections (for example a company gateway and a local Ollama) and choose
-which one each kind of task uses. The connection edited in **Settings → AI Assistant → Default
-connection** is the default; extra ones are added under **Connections**.
+which one each kind of task uses. The connection edited at the top of **Settings → AI Assistant** is the main one
+(the default); extra ones are added under **Use more than one gateway**.
 
-- **Feature routing** has two choices: *Notes and tasks* and *People data*. Anything not
+- **Which one to use** has two choices: *Notes and tasks* and *1:1 notes, feedback and tasks of a person* (people data). Anything not
   routed uses the default. If a routed connection is deleted, tasks fall back to the default.
-- **JSON replies**: *Test connection* also checks whether the connection returns reliable JSON.
+- **Structured (JSON) replies**: *Test connection* also checks whether the connection returns reliable JSON.
   Tasks that need JSON (task extraction) are refused on a connection that was tested and found
   unreliable, with the reason and a pointer to Settings; an untested connection may try.
 - **Images and live replies**: *Check images* and *Check live replies* on a connection send one tiny test
@@ -91,8 +102,8 @@ connection** is the default; extra ones are added under **Connections**.
   keyword matches by meaning. It then sends your question and the title and excerpt of up to 24 matches to that
   connection's embeddings endpoint (`/embeddings` for OpenAI formats, `batchEmbedContents` for Gemini). Nothing is
   stored; if the request fails, the keyword order is used. Anthropic has no embeddings API.
-- **People data** (1:1 notes, feedback, and Ask AI on a person's own tasks and goals) only goes to a connection you allowed with the *Allow
-  people data* switch. A model on this computer (`localhost`, `127.x`, `::1`) is allowed by
+- **People data** (1:1 notes, feedback, and Ask AI on a person's own tasks and goals) only goes to a connection you allowed with the *AI may read
+  1:1 notes and feedback* switch. A model on this computer (`localhost`, `127.x`, `::1`) is allowed by
   default (if that address is a router that forwards to another provider, switch the permission
   off for it); a LAN host, a company gateway and the hosted providers are not. There is no
   per-use pop-up. An organization can turn this class off (`features.aiPeople`).
@@ -108,7 +119,7 @@ connection** is the default; extra ones are added under **Connections**.
   duplicate or reserved id, more than 20) are kept aside as they are (`unreadConnections`) and
   written back, so opening the workspace in this version never costs a newer one its connections.
 - When the JSON check finds a connection unreliable, tasks that need structured replies are
-  blocked on it. *Use for JSON tasks anyway* lets you override that for a connection you trust;
+  blocked on it. *Use it for tools such as Extract tasks although the test failed* lets you override that for a connection you trust;
   the override is cleared if its provider, address, model or API format changes.
 
 ## Prompts
@@ -120,7 +131,7 @@ every reply is checked against the task's expected shape; anything that does not
 discarded (after one automatic retry) and nothing is applied.
 
 Older versions let you type instructions. They are not deleted: **Settings → AI Assistant →
-Privacy → Previous instructions** shows them with Copy and Remove, and they are still applied as
+Previous instructions** shows them with Copy and Remove, and they are still applied as
 a short focus note (plain text, 200 characters, lowest priority, can only change emphasis) for
 Ask AI and Extract tasks, unless the organization turned focus notes off (`features.aiFocusNote`).
 
@@ -200,11 +211,11 @@ against the task's schema and discards anything that does not fit.
 
 ## Organization policy
 
-`features.ai: false` turns AI off. `features.aiPeople` and `features.aiFocusNote` (booleans) switch off people data and the focus note separately; when absent they follow `features.ai`. `features.aiAllowedHosts` restricts requests
+`features.ai: false` turns AI off. `features.aiPeople` and `features.aiFocusNote` (booleans) switch off people data and the focus note separately; when absent they follow `features.ai`. `features.aiHostedProviders` switches the hosted providers on or off; when absent the shipped value applies (off). `features.aiAllowedHosts` restricts requests
 to the listed host names (see [ENTERPRISE.md](./ENTERPRISE.md)); a list with no
 valid entry allows nothing. `features.ai` and `features.aiAllowedHosts` are enforced in the desktop
-app's main process for every request, and `features.aiPeople` for every request the app labels as
-people data (the main process sees that label, not the text itself). `features.aiFocusNote` is
+app's main process for every request, and `features.aiPeople` and `features.aiHostedProviders` for every request the app labels as
+people data or as coming from a hosted provider (the main process sees that label, not the text itself). `features.aiFocusNote` is
 applied by the app. The web build enforces none of them in a main process.
 
 Boundary to know: the renderer asks the main process to make the request and states the address, so

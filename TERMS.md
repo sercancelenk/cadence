@@ -28,7 +28,7 @@ You retain ownership of every byte of data you create in Cadence. Cadence never 
 When you enable the optional integrations, you also accept the terms of the third-party services involved:
 
 - **Google Drive (cloud sync)** — Google's Terms of Service and Google Drive API Terms of Service apply to the OAuth interaction and the storage of your encrypted snapshot. See <https://developers.google.com/terms> and <https://policies.google.com/terms>.
-- **Anthropic / OpenAI / Google Gemini (AI assistant)** — the terms of whichever provider you configured apply to the text you send. You are responsible for the contents of the prompts you submit.
+- **Your AI gateway, and any AI provider behind it, such as Anthropic, OpenAI or Google (AI assistant)** — their terms apply to the text you send. You are responsible for the contents of the prompts you submit.
 
 Cadence is not affiliated with or endorsed by Google, Anthropic, OpenAI, or Microsoft.
 

@@ -1,0 +1,6 @@
+{
+  "$comment": "Policy that ships inside every install and applies when policy.json does not set the same key. Read by the main process and the window. aiHostedProviders: true brings back Anthropic, OpenAI and Gemini next to the custom gateway.",
+  "features": {
+    "aiHostedProviders": false
+  }
+}

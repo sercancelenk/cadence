@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { parseAllowedHosts, isAiHostAllowed, requireAiHost, parseAiPolicyFlags, parseGamesPolicyFlag, resolveAiSubFlag, guardAiGatewayRequest } = require('./aiHostPolicy.cjs');
+const { parseAllowedHosts, isAiHostAllowed, requireAiHost, parseAiPolicyFlags, parseGamesPolicyFlag, resolveAiSubFlag, guardAiGatewayRequest, resolveHostedProviders } = require('./aiHostPolicy.cjs');
 
 describe('parseAllowedHosts', () => {
   it('lower-cases and trims valid entries and drops the rest', () => {
@@ -113,7 +113,7 @@ describe('resolveAiSubFlag', () => {
 
 describe('guardAiGatewayRequest (used by the chat and the stream handler alike)', () => {
   const allowAll = () => true;
-  const req = { baseUrl: 'https://api.openai.com/v1', dataClass: 'content' };
+  const req = { baseUrl: 'https://api.openai.com/v1', dataClass: 'content', connectionKind: 'hosted' };
 
   it('lets an allowed request through', () => {
     expect(guardAiGatewayRequest(req, { isFeatureAllowed: allowAll, allowedHosts: undefined })).toBeNull();
@@ -133,5 +133,32 @@ describe('guardAiGatewayRequest (used by the chat and the stream handler alike)'
     const noPeople = (f: string) => f !== 'aiPeople';
     expect(guardAiGatewayRequest({ ...req, dataClass: 'people' }, { isFeatureAllowed: noPeople, allowedHosts: undefined })).toMatchObject({ ok: false });
     expect(guardAiGatewayRequest({ baseUrl: req.baseUrl }, { isFeatureAllowed: allowAll, allowedHosts: undefined })).toMatchObject({ ok: false, reason: 'invalid-request' });
+  });
+
+  it('with hosted providers off: refuses a hosted request and one that does not say, lets the gateway through', () => {
+    const noHosted = (f: string) => f !== 'aiHostedProviders';
+    const ask = (connectionKind: unknown) => guardAiGatewayRequest({ ...req, connectionKind }, { isFeatureAllowed: noHosted, allowedHosts: undefined });
+    expect(ask('hosted')).toMatchObject({ ok: false, reason: 'policy-disabled' });
+    expect(ask('hosted').error).toContain('your own gateway');
+    expect(ask(undefined)).toMatchObject({ ok: false, reason: 'invalid-request' });
+    expect(ask('GATEWAY')).toMatchObject({ ok: false, reason: 'invalid-request' });
+    expect(ask('gateway')).toBeNull();
+  });
+
+  it('an allowed gateway still has to pass the host list and the people flag', () => {
+    const gw = { ...req, connectionKind: 'gateway' };
+    expect(guardAiGatewayRequest(gw, { isFeatureAllowed: allowAll, allowedHosts: ['x.example.com'] })).toMatchObject({ ok: false });
+    expect(guardAiGatewayRequest({ ...gw, dataClass: 'people' }, { isFeatureAllowed: (f: string) => f !== 'aiPeople', allowedHosts: undefined })).toMatchObject({ ok: false });
+  });
+});
+
+describe('resolveHostedProviders', () => {
+  it('the policy value wins, else what ships, and a damaged shipped file means off', () => {
+    expect(resolveHostedProviders(undefined)).toBe(false);
+    expect(resolveHostedProviders(true)).toBe(true);
+    expect(resolveHostedProviders(false, { features: { aiHostedProviders: true } })).toBe(false);
+    expect(resolveHostedProviders(undefined, { features: { aiHostedProviders: true } })).toBe(true);
+    expect(resolveHostedProviders(undefined, { features: { aiHostedProviders: 'true' } })).toBe(false);
+    expect(resolveHostedProviders(undefined, {})).toBe(false);
   });
 });

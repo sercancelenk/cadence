@@ -8,15 +8,16 @@ import { useSession } from '../AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmProvider';
 import { AppModal, AppModalActions } from '../components/ui/AppModal';
-import { isAIConfigured } from '../lib/ai';
-import { hasUsableConnection } from '../lib/ai/connections';
+import { isDefaultTurnedOff, resolveConnection, turnedOffDefaultAsExtra } from '../lib/ai/connections';
+import { hostedProvidersAllowed } from '../lib/ai/hostedProviders';
+import { HostedProvidersOff, NO_DEFAULT_META } from '../components/settings/HostedProvidersOff';
 import { ConnectionForm } from '../components/settings/ConnectionForm';
 import { AiConnectionsSettings } from '../components/settings/AiConnectionsSettings';
 import { APP_SLUG } from '../lib/appBranding';
 import { isPersistBlockedError } from '../lib/pendingSaveFlush';
 import { formatAppVersion } from '../lib/appVersionLabel';
 import { resolveAppProfileLabel } from '../lib/appProfileLabel';
-import { AI_PROVIDER_OPTIONS, appDataToPersistJson, compactAppDataForPersist, normalizeData } from '../model';
+import { MAX_AI_CONNECTIONS, appDataToPersistJson, compactAppDataForPersist, normalizeData } from '../model';
 import { restoreAiSecrets, stripAiSecrets } from '../lib/ai/secrets';
 import type {
   CacheBreakdownEntry,
@@ -948,13 +949,23 @@ export function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () =>
 
 /**
  * Bring-your-own-key AI settings. The key lives in AppData (encrypted at rest
- * in Electron, plaintext in PWA localStorage — we say so explicitly). All API
- * calls run from the renderer; we never proxy through any of our own servers.
+ * in Electron, plaintext in PWA localStorage — we say so explicitly). We never
+ * proxy through any of our own servers.
  */
 export function AISettingsSection() {
   const { data, updateAISettings } = useAppData();
   const ai = data.aiSettings;
   const isDesktop = typeof window !== 'undefined' && !!window.cadence;
+  const hostedAllowed = hostedProvidersAllowed();
+  const defaultOff = isDefaultTurnedOff(ai);
+  // Without hosted providers the form is for a gateway only. A key and model saved for anything else are not shown in
+  // it, so they cannot be sent to the gateway by mistake.
+  const formSaved =
+    ai && !hostedAllowed && ai.provider !== 'gateway'
+      ? { ...ai, provider: undefined, apiKey: undefined, model: undefined, embeddingModel: undefined }
+      : ai;
+  const extrasFull = defaultOff && (ai?.connections?.length ?? 0) >= MAX_AI_CONNECTIONS;
+  const resolved = resolveConnection(ai, 'content', '');
   return (
     <CollapsibleCard
       id="ai"
@@ -964,30 +975,19 @@ export function AISettingsSection() {
         </>
       }
       defaultOpen={false}
-      badge={
-        isAIConfigured(ai)
-          ? `Configured · ${AI_PROVIDER_OPTIONS.find((o) => o.value === ai.provider)?.label ?? ai.provider}`
-          : hasUsableConnection(ai)
-            ? 'Configured · extra connections'
-            : 'Not configured'
-      }
+      badge={resolved.ok ? 'Connected' : resolved.reason === 'provider-off' ? 'Turned off' : 'Not connected'}
     >
       <p className="muted">
-        Connect a provider here and AI shows up where you work: Ask AI and Break down on a task, Extract tasks,
-        Visualize and Challenge my idea in a note, and a feedback rewrite in a person's feedback log. Each one uses your
-        own API key, shows what it will read, and changes nothing until you press its button. We never proxy these
-        requests — they go straight from this device to the provider you choose. To use your own router or proxy,
-        pick "Custom gateway" and enter its base URL.
+        {hostedAllowed ? 'Connect an AI provider or your own AI gateway' : 'Connect your own AI gateway'} and AI buttons
+        appear on your notes and tasks. Nothing is sent until you press one.
       </p>
-      <p className="muted small">
-        {isDesktop
-          ? 'Desktop build: your API key is stored inside the encrypted data file (AES-256-GCM, derived from your account password).'
-          : 'Web build: your API key is stored in this browser only (localStorage, not encrypted). Use a low-budget key with usage limits.'}
-      </p>
-      <h4 className="ai-section-title">Default connection</h4>
+      <HostedProvidersOff />
       <ConnectionForm
-        saved={ai}
-        savedCapabilities={ai?.defaultMeta?.capabilities}
+        saved={formSaved}
+        savedCapabilities={defaultOff ? undefined : ai?.defaultMeta?.capabilities}
+        // The turned-off connection has its own Remove above; this form never removes it.
+        canRemove={defaultOff ? false : ai?.apiKey ? true : undefined}
+        saveBlocked={extrasFull}
         onSave={(patch) => {
           // Permission to receive people data and a probe result describe a destination. A new
           // provider or address is a different destination; a new model or format invalidates
@@ -998,12 +998,16 @@ export function AISettingsSection() {
           const formatChanged = 'gatewayFormat' in patch && (patch.gatewayFormat ?? '') !== (ai?.gatewayFormat ?? '');
           const destinationChanged = providerChanged || addressChanged;
           const probeStale = destinationChanged || modelChanged || formatChanged;
+          // A hosted connection that is turned off keeps its key: it moves to the extra connections.
+          const kept = turnedOffDefaultAsExtra(ai, globalThis.crypto.randomUUID());
           updateAISettings({
             ...patch,
+            ...(kept ? { connections: [...(ai?.connections ?? []), kept] } : {}),
             ...(probeStale
               ? {
                   defaultMeta: {
                     ...(destinationChanged ? { allowPeopleData: undefined } : {}),
+                    ...(kept ? { name: undefined } : {}),
                     capabilities: [],
                     probedAt: undefined,
                     jsonOverride: undefined,
@@ -1019,12 +1023,20 @@ export function AISettingsSection() {
             // every extra connection. While extras exist, keep the (default) API format as a marker.
             ...(ai?.connections?.length ? { gatewayFormat: 'openai-chat' as const } : {}),
             // The default connection's own metadata goes with it; extra connections stay.
-            defaultMeta: { name: undefined, capabilities: [], probedAt: undefined, allowPeopleData: undefined, jsonOverride: undefined },
+            defaultMeta: NO_DEFAULT_META,
           })
         }
         onProbed={(meta) => updateAISettings({ defaultMeta: meta })}
       />
+      {extrasFull ? (
+        <p className="small">You have the most connections Cadence keeps ({MAX_AI_CONNECTIONS}). Remove one to add your gateway.</p>
+      ) : null}
       <AiConnectionsSettings />
+      <p className="muted small">
+        {isDesktop
+          ? 'Your key is stored encrypted on this device.'
+          : 'Your key is stored in this browser, not encrypted. Use one with a low spending limit.'}
+      </p>
     </CollapsibleCard>
   );
 }
@@ -2470,7 +2482,7 @@ function FeatureGrid({
     {
       label: 'AI assistant',
       on: features.ai,
-      hint: 'Bring-your-own-key calls to OpenAI / Anthropic from the renderer.',
+      hint: 'AI requests you start, sent straight to the connection you set up.',
     },
     {
       label: 'Data export',

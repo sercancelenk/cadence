@@ -5,13 +5,14 @@
   "$comment_preset": "One of: 'personal' (everything on), 'work-standard' (no sync), 'work-strict' (no sync, no AI, no export). Acts as the base; the optional 'features' block overrides individual flags.",
   "preset": "work-standard",
 
-  "$comment_features": "Granular overrides. Anything you omit inherits from the preset. Anything you include wins over the preset.",
+  "$comment_features": "Granular overrides. Anything you omit inherits from the preset. Anything you include wins over the preset. aiHostedProviders (Anthropic, OpenAI, Gemini next to the custom gateway) does not follow the preset: omitted means the value shipped with the app, which is off.",
   "features": {
     "sync": {
       "lan": false,
       "cloud": false
     },
     "ai": true,
+    "aiHostedProviders": false,
     "dataExport": true,
     "updateCheck": true
   }
