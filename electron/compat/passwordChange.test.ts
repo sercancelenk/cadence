@@ -194,6 +194,19 @@ describe.each(cases)('updating with %s', (name) => {
     expect(await t.pass()).toEqual({ removed: 0, kept: 1 });
   });
 
+  it('puts the salt of the current key on record at sign-in, also when no copy is left to remove', async () => {
+    const t = await open(name);
+    const file = path.join(t.h.userDataDir, 'key-salts', `${t.uid}.json`);
+    const current = () => JSON.parse(fs.readFileSync(path.join(t.h.userDataDir, 'cadence-accounts.json'), 'utf8')).users[0].encSalt;
+    const recorded = () => JSON.parse(fs.readFileSync(file, 'utf8')).salts.map((s: { salt: string }) => s.salt);
+    expect(recorded()).toEqual([current()]);
+    // Signed in for weeks without a new sign-in: the pass does it as well.
+    fs.rmSync(file);
+    t.browser.dbs.clear();
+    expect(await t.pass()).toEqual({ removed: 0, kept: 0 });
+    expect(recorded()).toEqual([current()]);
+  });
+
   it('lists the versions and automatic snapshots 2026.12.96 lists, and opens the same ones', async () => {
     const t = await open(name);
     const { backups } = await t.h.invoke('data:listSources');

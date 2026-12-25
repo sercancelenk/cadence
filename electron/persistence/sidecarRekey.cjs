@@ -125,6 +125,8 @@ function commitStaged(files, toKey, codec) {
   return result;
 }
 
+const hasStaged = (files) => files.some((file) => fs.existsSync(stagedPath(file)));
+
 function discardStaged(files) {
   for (const file of files) {
     try {
@@ -170,4 +172,4 @@ function finalizeStaged(files, key, codec) {
   return result;
 }
 
-module.exports = { STAGE_SUFFIX, stageRekey, commitStaged, discardStaged, finalizeStaged };
+module.exports = { STAGE_SUFFIX, stageRekey, commitStaged, discardStaged, finalizeStaged, hasStaged };

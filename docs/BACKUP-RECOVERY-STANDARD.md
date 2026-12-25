@@ -169,10 +169,13 @@ Desktop versions up to 2026.12.97 also kept every image in the window's IndexedD
   still be restored mentions it or a locked version does not say which images it uses.
 - An image that was put back or repaired is listed in `attachments/<userId>/repaired-images.json`: a snapshot may use it
   without holding it in a form that opens, so the clean-up leaves it alone until no snapshot mentions it.
-- No copy goes before the salt of the current key is on record (`key-salts/<userId>.json`, `electron/keySalts.cjs`: salts and
-  scrypt settings, no key, no password). 2026.10.82 to 2026.10.84 leave images behind under the old key when the password is
-  changed there; with this record the earlier password still opens them. A password change made here drops the replaced salt
-  once every file was carried over. Never clean this file up on a guess, and never leave it out of a move of the data folder.
+- No copy goes before the current key is on record (`key-salts/<userId>.json`, `electron/keySalts.cjs`): its salt, the scrypt settings
+  and the envelope its recovery codes open, all of which `accounts.json` holds for the current key anyway. No password, no key in the clear.
+  2026.10.82 to 2026.10.84 leave images behind under the old key when the password is changed or reset there; with this
+  record the earlier password or codes still open them. While an entry is there they also open snapshots of that time, so entries
+  do not linger: new codes replace the envelope at once, and a password change made here drops the replaced entry once every
+  file was carried over (it stays when one did not open). Never clean this file up on a guess, and never leave it out of a
+  move of the data folder.
 The browser version keeps its images in IndexedDB.
 Enforced by: `plainImageCopies.test.ts`, `src/lib/retirePlainImageCopies.test.ts`, `keySalts.test.ts`, `compat/passwordChange.test.ts`
 (data of people who changed the password in those releases), `downgrade-check.mjs` (a repaired image; a password changed there).

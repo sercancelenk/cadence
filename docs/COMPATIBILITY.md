@@ -70,9 +70,11 @@ new thing must exist in every fixture from now on) for anything new that older d
   and tasks again and leave images, attached files and versions under the old password, whose key they do not keep.
   Their own images still showed because of the unencrypted copy. After this build removed it, the images and files stay on
   disk but no longer open, there or here. Every later release carries them along. Notes and tasks are unaffected.
-  The earlier password still opens them, because this build records the salt it needs before it removes a copy
-  (`electron/keySalts.cjs`; `downgrade-check.mjs` proves it with each release). **A screen that asks for the earlier password
-  is still to be built, before the next stable release** (owner's go-ahead, 2026-12-25).
+  The earlier password, or the recovery codes of that time, still open them, because this build records what they need before it
+  removes a copy (`electron/keySalts.cjs`; `downgrade-check.mjs` proves both with each release). **A screen that asks for them
+  is still to be built, before the next stable release** (owner's go-ahead, 2026-12-25). What it cannot help: going back in two
+  steps, with a password change in a release between 2026.10.86 and 2026.12.97 and another one in 2026.10.82 to 2026.10.84.
+  Nobody recorded the key in between.
 - **People who changed the password in those three releases before they update are not affected**: their images are written
   again under the new key from the unencrypted copy, then the copy goes (`electron/compat/passwordChange.test.ts`). Two things were
   already lost there and stay so: images restored from a **folder** backup, which never had a second copy, and automatic

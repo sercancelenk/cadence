@@ -16,7 +16,7 @@ rather than per build number.
 
 - **The desktop app no longer keeps a second, unencrypted copy of images.** Until now every image was also stored in the window's own database, which is not encrypted. New images go only to the encrypted store.
 - **Existing copies are removed in the background**, each one only after its encrypted image was read back and holds the same picture. A missing or damaged encrypted image is first put back from the copy. When that cannot be shown, the copy stays and Cadence tries again later. Nothing changes in your notes. The browser version is not affected.
-- **Images that a password change in 2026.10.82, 2026.10.83 or 2026.10.84 left under the old password are repaired** the same way: Cadence encrypts them again under your current password.
+- **If you changed your password in 2026.10.82, 2026.10.83 or 2026.10.84 before this update,** your images were left under the old password. Cadence now encrypts them again under your current one. Do not go back to one of those three versions to change the password: images and files would not open afterwards.
 - **A removed image now waits at least 7 days** before it is deleted, like attached files, so an undo or a cut and paste between notes keeps it.
 
 ### Notes: attach files

@@ -1,16 +1,17 @@
 'use strict';
 
 /**
- * Remembers which salt the account's data key was derived with: `key-salts/<uid>.json`.
+ * Remembers what the account's data key can be made from again: `key-salts/<uid>.json`.
  *
- * 2026.10.82 to 2026.10.84 encrypt only the notes and tasks again when the password is changed there. Images,
- * attached files and versions stay under the earlier password, and the account record forgets its salt. With this
- * record the earlier password still opens them (`openWithEarlierPassword` in scripts/compat/downgrade-check.mjs does it). Those releases do
- * not know the file and never clean it up.
+ * 2026.10.82 to 2026.10.84 encrypt only the notes and tasks again when the password is changed or reset there.
+ * Images, attached files and versions stay under the earlier key, and the account record forgets that key's salt and
+ * its recovery envelope. With this record the earlier password, or the recovery codes of that time, still open them
+ * (scripts/compat/downgrade-check.mjs does both). Those releases do not know the file and never clean it up.
  *
- * It holds salts and the scrypt settings only: no key, no password, no hash. The current salt is in accounts.json
- * anyway. A password change made here carries every file along, so the replaced salt is dropped once that finished:
- * an earlier password must not stay useful for longer than something still needs it.
+ * Per key it holds what accounts.json holds for the current one anyway: the salt with the scrypt settings and, when
+ * recovery codes are set up, the envelope only those codes open. No password, no hash, no key in the clear. As long
+ * as an entry is here the password or codes of that time also open snapshots made then, so an entry goes as soon as
+ * nothing needs it: replaced codes at once, a salt replaced by a password change here when every file was carried over.
  */
 
 const fs = require('fs');
@@ -27,58 +28,85 @@ const isSalt = (s) => typeof s === 'string' && /^[0-9a-f]{16,}$/i.test(s);
 function createKeySalts({ dir, writeFile, now = () => new Date() }) {
   const fileFor = (uid) => path.join(dir(), `${uid}.json`);
 
-  /** Every salt on record, oldest first. Throws when the file is there but cannot be read just now. */
+  /** The file as it is, unknown fields and entries included. Throws when it is there but cannot be read just now. */
   function read(uid) {
     let text;
     try {
       text = fs.readFileSync(fileFor(uid), 'utf8');
     } catch (err) {
-      if (err?.code === 'ENOENT') return { salts: [], damaged: false };
+      if (err?.code === 'ENOENT') return { version: 1, salts: [] };
       throw err;
     }
+    let record = null;
     try {
-      const { salts } = JSON.parse(text);
-      if (Array.isArray(salts)) return { salts: salts.filter((s) => s && isSalt(s.salt)), damaged: false };
+      record = JSON.parse(text);
     } catch {
-      /* damaged */
-    }
-    return { salts: [], damaged: true };
-  }
-
-  const list = (uid) => read(uid).salts;
-
-  function save(uid, salts) {
-    return writeFile(fileFor(uid), Buffer.from(JSON.stringify({ version: 1, salts }, null, 2), 'utf8'));
-  }
-
-  /** @returns {boolean} whether the salt is on disk, read back */
-  function remember(uid, salt) {
-    if (!isSalt(salt)) return false;
-    try {
-      const { salts, damaged } = read(uid);
-      if (salts.some((s) => s.salt === salt)) return true;
       // Never write over a damaged list: it may still show a salt to someone who looks.
-      if (damaged) fs.renameSync(fileFor(uid), `${fileFor(uid)}.unreadable-${now().getTime()}`);
-      if (!save(uid, [...salts, { salt, kdf: KDF, since: now().toISOString() }])) return false;
-      return list(uid).some((s) => s.salt === salt);
+      fs.renameSync(fileFor(uid), `${fileFor(uid)}.unreadable-${now().getTime()}`);
+      return { version: 1, salts: [] };
+    }
+    // Something a later version wrote. Not ours to change.
+    if (!Array.isArray(record?.salts)) throw new Error('key salt record in an unknown form');
+    return record;
+  }
+
+  const save = (uid, record) => writeFile(fileFor(uid), Buffer.from(JSON.stringify(record, null, 2), 'utf8'));
+  const find = (record, salt) => record.salts.find((s) => s?.salt === salt);
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+  function attempt(what, run) {
+    try {
+      return run();
     } catch (err) {
-      console.warn('[cadence] could not record the key salt', err?.code || err?.message);
+      console.warn(`[cadence] could not ${what}`, err?.code || err?.message);
       return false;
     }
   }
 
-  /** After every file under that salt's key was carried to the next one. */
-  function forget(uid, salt) {
-    try {
-      const salts = list(uid);
-      const left = salts.filter((s) => s.salt !== salt);
-      if (left.length !== salts.length && left.length > 0) save(uid, left);
-    } catch (err) {
-      console.warn('[cadence] could not drop a replaced key salt', err?.code || err?.message);
-    }
+  /**
+   * Puts the current key's salt on record, with its recovery envelope as it is now (none when no codes are set up).
+   * @returns {boolean} whether both are on disk, read back
+   */
+  function remember(uid, salt, recoveryEnvelope = null) {
+    if (!isSalt(salt)) return false;
+    return attempt('record the key salt', () => {
+      const record = read(uid);
+      const known = find(record, salt);
+      if (known && same(known.recoveryEnvelope, recoveryEnvelope)) return true;
+      const entry = known ?? { salt, kdf: KDF, since: now().toISOString() };
+      if (recoveryEnvelope) entry.recoveryEnvelope = recoveryEnvelope;
+      else delete entry.recoveryEnvelope;
+      if (!known) record.salts.push(entry);
+      if (!save(uid, record)) return false;
+      const written = find(read(uid), salt);
+      return !!written && same(written.recoveryEnvelope, recoveryEnvelope);
+    });
   }
 
-  return { list, remember, forget };
+  /** Before the account record names the new salt. The old entry stays until `dropReplaced`. */
+  function markReplaced(uid, oldSalt, newSalt) {
+    return attempt('mark a replaced key salt', () => {
+      const record = read(uid);
+      const old = find(record, oldSalt);
+      if (!old) return true;
+      old.replacedBy = newSalt;
+      return save(uid, record);
+    });
+  }
+
+  const hasReplaced = (uid, currentSalt) => attempt('read the key salts', () => read(uid).salts.some((s) => s?.replacedBy === currentSalt));
+
+  /** Once every file is under the key of `currentSalt`: drops the entries that key replaced. */
+  function dropReplaced(uid, currentSalt) {
+    return attempt('drop a replaced key salt', () => {
+      const record = read(uid);
+      if (!isSalt(currentSalt) || !find(record, currentSalt)) return false;
+      const left = record.salts.filter((s) => s?.replacedBy !== currentSalt);
+      return left.length === record.salts.length || save(uid, { ...record, salts: left });
+    });
+  }
+
+  return { remember, markReplaced, hasReplaced, dropReplaced };
 }
 
 module.exports = { createKeySalts, KDF };

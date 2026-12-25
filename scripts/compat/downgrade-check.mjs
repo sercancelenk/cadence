@@ -16,7 +16,7 @@
  * (ids, order, content: exit code 1 otherwise). Note history, the archive flags and the active tab ids are only
  * reported: docs/COMPATIBILITY.md lists what an older build is known to hide or replace. The second scenario has
  * every Document and JSON/YAML tab archived. A third one changes the password in the older build: images and files
- * must then open here, either directly or with the earlier password and the salt on record (electron/keySalts.cjs).
+ * must then open here, either directly or with the earlier password or codes and the record in electron/keySalts.cjs.
  */
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -36,12 +36,22 @@ if (!ref) {
   process.exit(1);
 }
 const { loadMain } = require(path.join(root, 'electron', 'testing', 'mainHarness.cjs'));
+const { unwrapRecoverySecret } = require(path.join(root, 'electron', 'accountRecovery.cjs'));
 const { decryptBuffer } = require(path.join(root, 'electron', 'persistence', 'dataEnvelope.cjs'));
 /** What a screen asking for the earlier password would do with electron/keySalts.cjs. */
 function openWithEarlierPassword(text, password, salts) {
   for (const { salt, kdf } of salts) {
     const key = crypto.scryptSync(password, Buffer.from(salt, 'hex'), kdf.keyLength, { N: kdf.N, r: kdf.r, p: kdf.p });
     const bytes = decryptBuffer(text, key);
+    if (bytes) return bytes;
+  }
+  return null;
+}
+/** The same for someone who only has the recovery codes of that time. */
+function openWithEarlierCodes(text, codes, salts) {
+  for (const { recoveryEnvelope } of salts) {
+    const key = recoveryEnvelope ? unwrapRecoverySecret(recoveryEnvelope, codes) : null;
+    const bytes = key ? decryptBuffer(text, key) : null;
     if (bytes) return bytes;
   }
   return null;
@@ -172,8 +182,8 @@ async function scenario(name, { allTabs }, ctx) {
 }
 
 /** Someone goes back to the older release and changes the password there, then comes back. */
-async function passwordChangedThere(ctx) {
-  console.log(`\n== the password is changed in the older build (${commit.slice(0, 7)})`);
+async function passwordChangedThere(ctx, how) {
+  console.log(`\n== the password is ${how} in the older build (${commit.slice(0, 7)})`);
   const currentMain = path.join(root, 'electron', 'main.cjs');
   const open = [];
   const start = (...args) => {
@@ -183,7 +193,7 @@ async function passwordChangedThere(ctx) {
   };
   try {
     const first = start(currentMain);
-    const { uid } = await seed(first);
+    const { uid, recoveryCodes } = await seed(first);
     await seedArchive(first, uid, ctx.current, { allTabs: false });
     const before = await readBack(first);
     const a = await readArchive(first);
@@ -195,7 +205,7 @@ async function passwordChangedThere(ctx) {
     const images = await read(first);
     if (Object.values(images).some((v) => !v)) fail('an image is missing before the older build runs');
     await wait(800);
-    const copy = path.join(scratch, 'userData-password-there');
+    const copy = path.join(scratch, `userData-there-${how.split(' ')[0]}`);
     fs.cpSync(first.userDataDir, copy, { recursive: true });
     const record = path.join(copy, 'key-salts', `${uid}.json`);
     const recorded = fs.readFileSync(record);
@@ -203,13 +213,18 @@ async function passwordChangedThere(ctx) {
     // The older build: change the password, save, let its clean-up run, quit, sign in again, save again.
     const mainJs = fs.readFileSync(path.join(worktree, 'electron', 'main.cjs'), 'utf8');
     const options = { userDataDir: copy, legacyHistoryInit: !mainJs.includes("initNoteHistory(() => app.getPath('userData'), (uid)") };
-    for (const password of [PASSWORD, NEW_PASSWORD]) {
+    const withCodes = how !== 'changed';
+    for (const run of ['change', 'later']) {
       const older = start(path.join(worktree, 'electron', 'main.cjs'), options);
-      const login = await older.invoke('account:login', { email: EMAIL, password });
-      if (!login.ok) throw new Error(`the older build cannot sign in: ${login.error}`);
-      if (password === PASSWORD) {
-        const changed = await older.invoke('account:changePassword', { oldPassword: PASSWORD, newPassword: NEW_PASSWORD });
-        if (!changed.ok) throw new Error(`password change failed: ${changed.error}`);
+      const must = async (...args) => {
+        const r = await older.invoke(...args);
+        if (!r.ok) throw new Error(`${args[0]} failed in the older build: ${r.error}`);
+      };
+      if (run === 'later') await must('account:login', { email: EMAIL, password: NEW_PASSWORD });
+      else if (withCodes) await must('account:recoverWithCodes', { email: EMAIL, codes: recoveryCodes, newPassword: NEW_PASSWORD });
+      else {
+        await must('account:login', { email: EMAIL, password: PASSWORD });
+        await must('account:changePassword', { oldPassword: PASSWORD, newPassword: NEW_PASSWORD });
       }
       await rendererSave(older, ctx.older, uid, (d) => d);
       await older.invoke('attachment:gc', {});
@@ -229,12 +244,17 @@ async function passwordChangedThere(ctx) {
     for (const id of ids) {
       if (direct[id] === images[id]) continue;
       const sealed = path.join(copy, 'attachments', uid, `${id}.cadenc`);
-      const bytes = openWithEarlierPassword(fs.readFileSync(sealed, 'utf8'), PASSWORD, JSON.parse(fs.readFileSync(record, 'utf8')).salts);
-      if (bytes?.toString('base64') === images[id]) withRecord += 1;
-      else fail(`image or file ${id} opens neither directly nor with the earlier password`);
-      if (openWithEarlierPassword(fs.readFileSync(sealed, 'utf8'), 'some-other-password', JSON.parse(fs.readFileSync(record, 'utf8')).salts)) fail('opened with a wrong password');
+      const text = fs.readFileSync(sealed, 'utf8');
+      const { salts } = JSON.parse(fs.readFileSync(record, 'utf8'));
+      const opened = [openWithEarlierPassword(text, PASSWORD, salts), openWithEarlierCodes(text, recoveryCodes, salts)];
+      if (opened.every((bytes) => bytes?.toString('base64') === images[id])) withRecord += 1;
+      else fail(`image or file ${id} opens neither directly nor with the earlier password and the earlier codes`);
+      if (openWithEarlierPassword(text, 'some-other-password', salts)) fail('opened with a wrong password');
     }
-    console.log(`✓ of ${ids.length} images and files ${ids.length - withRecord} open here directly, ${withRecord} with the earlier password and the salt on record`);
+    // Guards the check itself: these three releases do leave the images behind, the later ones do not.
+    const leavesBehind = !mainJs.includes('stageUserSidecars');
+    if (withRecord !== (leavesBehind ? ids.length : 0)) fail(`${withRecord} images and files needed the record`);
+    console.log(`✓ of ${ids.length} images and files ${ids.length - withRecord} open here directly, ${withRecord} with the earlier password or recovery codes and the record`);
   } catch (err) {
     fail(err instanceof Error ? err.stack ?? err.message : String(err));
   } finally {
@@ -253,7 +273,8 @@ try {
   else console.log(`✓ the editor of ${commit.slice(0, 7)} keeps an attached file (name, description, id) and counts it as used`);
   await scenario('mixed: archived and plain records', { allTabs: false }, ctx);
   await scenario('every Document and JSON/YAML tab archived', { allTabs: true }, ctx);
-  await passwordChangedThere(ctx);
+  await passwordChangedThere(ctx, 'changed');
+  await passwordChangedThere(ctx, 'reset with the recovery codes');
 } catch (err) {
   fail(err instanceof Error ? err.stack ?? err.message : String(err));
 } finally {

@@ -146,7 +146,7 @@ const {
   encryptBuffer,
   decryptBuffer,
 } = require('./persistence/dataEnvelope.cjs');
-const { stageRekey, commitStaged, discardStaged, finalizeStaged } = require('./persistence/sidecarRekey.cjs');
+const { stageRekey, commitStaged, discardStaged, finalizeStaged, hasStaged } = require('./persistence/sidecarRekey.cjs');
 const {
   readPreviousKeys,
   stagePreviousKey,
@@ -2026,14 +2026,19 @@ function writeAttachmentBytes(userId, attachmentId, buffer, mimeType) {
 
 const keySalts = createKeySalts({ dir: () => path.join(app.getPath('userData'), 'key-salts'), writeFile: writeBinaryFile });
 
-/** Records the salt behind the key in use (keySalts.cjs). False when it is not on disk. */
+/** Puts the salt of the key in use on record (keySalts.cjs). False when it is not on disk. */
 function rememberKeySalt(userId) {
-  return keySalts.remember(userId, readAccounts().users.find((u) => u.id === userId)?.encSalt);
+  const account = readAccounts().users.find((u) => u.id === userId);
+  return keySalts.remember(userId, account?.encSalt, account?.recoveryEnvelope ?? null);
 }
 
-/** After a password change here: the new salt goes on record, the old one only goes once nothing is left under it. */
-function replaceKeySalt(userId, oldSalt, newSalt, allCarriedOver) {
-  if (keySalts.remember(userId, newSalt) && allCarriedOver && typeof oldSalt === 'string') keySalts.forget(userId, oldSalt);
+/**
+ * Before the account record names the new salt: a crash right after must find it here. The old one may go later only
+ * if every image and version was prepared for the new key; one that opened under no key may still be under the old one.
+ */
+function recordSaltChange(userId, oldSalt, newSalt, staged) {
+  keySalts.remember(userId, newSalt);
+  if (staged?.ok && staged.images.unreadable + staged.history.unreadable === 0) keySalts.markReplaced(userId, oldSalt, newSalt);
 }
 
 // Images and note history are sealed under the password-derived key, so a flow that rotates that
@@ -2107,10 +2112,15 @@ function finalizeUserSidecars(userId, key) {
   } catch (err) {
     console.warn('[cadence] key history finalize failed', err);
   }
+  rememberKeySalt(userId);
   try {
     finalizeStaged(listAttachmentFiles(userId), key, ATTACHMENT_CODEC);
     finalizeStaged(listNoteHistoryFiles(userId), key, HISTORY_CODEC);
     finalizeStaged(agentAccessFilesFor(userId), key, HISTORY_CODEC);
+    const salt = readAccounts().users.find((u) => u.id === userId)?.encSalt;
+    if (salt && keySalts.hasReplaced(userId, salt) && !hasStaged([...listAttachmentFiles(userId), ...listNoteHistoryFiles(userId)])) {
+      keySalts.dropReplaced(userId, salt);
+    }
   } catch (err) {
     console.warn('[cadence] sidecar finalize failed', err);
   }
@@ -6373,6 +6383,7 @@ ipcMain.handle('account:register', (_evt, { email, password, migrateLegacy, disp
   } catch (err) {
     console.warn('[cadence] recovery envelope setup failed at register', err);
   }
+  rememberKeySalt(id);
 
   const userPath = dataPathForUser(id);
   if (migrateLegacy === true) {
@@ -6608,8 +6619,9 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
   const preChangeSnapshot = safetyBeforeChange.path;
   // Images and note history are carried to the new key as copies first; the live files are not
   // touched until the new password is safely on disk.
+  let staged = null;
   if (previousKey) {
-    const staged = stageUserSidecars(uid, previousKey, newKey);
+    staged = stageUserSidecars(uid, previousKey, newKey);
     if (!staged.ok) {
       discardUserSidecars(uid);
       return {
@@ -6643,7 +6655,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
 
   u.salt = newSalt;
   u.hash = newHash;
-  const oldEncSalt = u.encSalt;
+  recordSaltChange(uid, u.encSalt, newEncSalt, staged);
   u.encSalt = newEncSalt;
   u.passwordChangedAt = new Date().toISOString();
   if (u.recoveryEnvelope) {
@@ -6666,7 +6678,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
 
   commitKeyHistory(uid);
   // The new password is on disk: now the copies replace the live files.
-  replaceKeySalt(uid, oldEncSalt, newEncSalt, commitUserSidecars(uid, newKey));
+  if (commitUserSidecars(uid, newKey)) keySalts.dropReplaced(uid, newEncSalt);
 
   if (getUserRememberMe(u)) {
     persistDataKey(uid, newKey);
@@ -6826,7 +6838,7 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
 
   u.salt = newSalt;
   u.hash = newHash;
-  const oldEncSalt = u.encSalt;
+  recordSaltChange(u.id, u.encSalt, newEncSalt, stagedForRecovery);
   u.encSalt = newEncSalt;
   u.passwordChangedAt = new Date().toISOString();
   delete u.recoveryEnvelope;
@@ -6847,7 +6859,7 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
   dataKeys.set(u.id, newKey);
   commitKeyHistory(u.id);
   // The new password is on disk: now the copies replace the live files.
-  replaceKeySalt(u.id, oldEncSalt, newEncSalt, commitUserSidecars(u.id, newKey));
+  if (commitUserSidecars(u.id, newKey)) keySalts.dropReplaced(u.id, newEncSalt);
 
   pinGuard.onAccountPasswordAccepted(u.id);
   if (getUserRememberMe(u)) {
@@ -6937,6 +6949,8 @@ ipcMain.handle('account:confirmRecoverySetup', () => {
     return { ok: false, error: 'Could not save recovery codes to disk. Try again.' };
   }
   pendingRecoveryEnvelopes.delete(uid);
+  // The codes before these must not open anything any more, here either.
+  rememberKeySalt(uid);
   return { ok: true };
 });
 

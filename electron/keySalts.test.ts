@@ -31,7 +31,9 @@ function store() {
       return state.writes;
     },
   });
-  return { dir, state, salts, file: path.join(dir, 'u1.json'), values: () => salts.list('u1').map((s: any) => s.salt) };
+  const file = path.join(dir, 'u1.json');
+  const entries = () => JSON.parse(fs.readFileSync(file, 'utf8')).salts as { salt: string; kdf: unknown }[];
+  return { dir, state, salts, file, entries, values: () => entries().map((s) => s.salt) };
 }
 
 describe('the list of salts', () => {
@@ -43,33 +45,66 @@ describe('the list of salts', () => {
     expect(fs.readFileSync(s.file, 'utf8')).toBe(written);
     expect(s.salts.remember('u1', B)).toBe(true);
     expect(s.values()).toEqual([A, B]);
-    expect(s.salts.list('u1')[0].kdf).toEqual({ name: 'scrypt', N: 16384, r: 8, p: 1, keyLength: 32 });
+    expect(s.entries()[0]!.kdf).toEqual({ name: 'scrypt', N: 16384, r: 8, p: 1, keyLength: 32 });
   });
 
   it('says no when the salt is not on disk, and refuses anything that is not a salt', () => {
     const s = store();
+    for (const bad of [undefined, '', 'not hex', 'ab']) expect(s.salts.remember('u1', bad)).toBe(false);
+    expect(fs.existsSync(s.file)).toBe(false);
     s.state.writes = false;
     expect(s.salts.remember('u1', A)).toBe(false);
-    for (const bad of [undefined, '', 'not hex', 'ab']) expect(s.salts.remember('u1', bad)).toBe(false);
   });
 
   it('sets a damaged list aside instead of writing over it', () => {
     const s = store();
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     fs.writeFileSync(s.file, `{"salts":[{"salt":"${A}"`);
     expect(s.salts.remember('u1', B)).toBe(true);
     const aside = fs.readdirSync(s.dir).find((n) => n.includes('.unreadable-'))!;
     expect(fs.readFileSync(path.join(s.dir, aside), 'utf8')).toContain(A);
   });
 
-  it('never drops the last one', () => {
+  it('keeps what a later version may add, and leaves a form it does not know alone', () => {
+    const s = store();
+    const later = { version: 2, note: 'x', salts: [{ salt: 'base64+/==', kdf: { name: 'argon2id' } }, 7] };
+    fs.writeFileSync(s.file, JSON.stringify(later));
+    expect(s.salts.remember('u1', A)).toBe(true);
+    s.salts.markReplaced('u1', A, B);
+    s.salts.remember('u1', B);
+    expect(s.salts.dropReplaced('u1', B)).toBe(true);
+    const now = JSON.parse(fs.readFileSync(s.file, 'utf8'));
+    expect({ ...now, salts: now.salts.slice(0, 2) }).toEqual(later);
+    expect(now.salts[2].salt).toBe(B);
+
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    fs.writeFileSync(s.file, '{"version":3,"keys":{}}');
+    expect(s.salts.remember('u1', A)).toBe(false);
+    expect(fs.readFileSync(s.file, 'utf8')).toBe('{"version":3,"keys":{}}');
+  });
+
+  it('follows the recovery codes: new ones replace the envelope, so the ones before open nothing', () => {
+    const s = store();
+    s.salts.remember('u1', A, { ct: 'first' });
+    s.salts.remember('u1', A, { ct: 'second' });
+    expect(s.entries()).toMatchObject([{ salt: A, recoveryEnvelope: { ct: 'second' } }]);
+    s.salts.remember('u1', A);
+    expect(s.entries()[0]).not.toHaveProperty('recoveryEnvelope');
+  });
+
+  it('drops only what the current salt replaced, and nothing while that one is not on record', () => {
     const s = store();
     s.salts.remember('u1', A);
-    s.salts.forget('u1', A);
+    s.salts.markReplaced('u1', A, B);
+    expect(s.salts.dropReplaced('u1', B)).toBe(false);
     expect(s.values()).toEqual([A]);
     s.salts.remember('u1', B);
-    s.salts.forget('u1', A);
-    expect(s.values()).toEqual([B]);
+    const C = 'cc'.repeat(16);
+    s.salts.remember('u1', C);
+    expect(s.salts.dropReplaced('u1', C)).toBe(true);
+    expect(s.values()).toEqual([A, B, C]);
+    expect(s.salts.hasReplaced('u1', B)).toBe(true);
+    s.salts.dropReplaced('u1', B);
+    expect(s.values()).toEqual([B, C]);
   });
 });
 
@@ -88,10 +123,11 @@ describe('in the app', () => {
       const r = await h.invoke('account:changePassword', { oldPassword, newPassword });
       expect(r.ok, r.error).toBe(true);
     };
-    const current = () => JSON.parse(fs.readFileSync(path.join(h.userDataDir, 'cadence-accounts.json'), 'utf8')).users[0].encSalt as string;
+    const user = () => JSON.parse(fs.readFileSync(path.join(h.userDataDir, 'cadence-accounts.json'), 'utf8')).users[0];
+    const current = () => user().encSalt as string;
     const recorded = () => (JSON.parse(fs.readFileSync(file, 'utf8')).salts as { salt: string }[]).map((s) => s.salt);
     const sealed = () => fs.readFileSync(path.join(h.userDataDir, 'attachments', uid, `${ID}.cadenc`), 'utf8');
-    return { h, uid, file, write, change, current, recorded, sealed, recoveryCodes: reg.recoveryCodes as string[] };
+    return { h, uid, file, write, change, user, current, recorded, sealed, recoveryCodes: reg.recoveryCodes as string[] };
   }
 
   it('is written with the first image and opens it together with the password; nothing secret is in it', async () => {
@@ -99,7 +135,8 @@ describe('in the app', () => {
     await a.write();
     const { salts } = JSON.parse(fs.readFileSync(a.file, 'utf8'));
     expect(salts).toHaveLength(1);
-    expect(Object.keys(salts[0]).sort()).toEqual(['kdf', 'salt', 'since']);
+    expect(Object.keys(salts[0]).sort()).toEqual(['kdf', 'recoveryEnvelope', 'salt', 'since']);
+    expect(salts[0].recoveryEnvelope).toEqual(a.user().recoveryEnvelope);
     const { salt, kdf } = salts[0];
     const key = crypto.scryptSync('first-password-1', Buffer.from(salt, 'hex'), kdf.keyLength, { N: kdf.N, r: kdf.r, p: kdf.p });
     expect(decryptBuffer(a.sealed(), key).equals(IMAGE)).toBe(true);
@@ -134,11 +171,50 @@ describe('in the app', () => {
     await a.change('first-password-1', 'second-password-2');
     spy.mockRestore();
     expect(a.recorded()).toEqual([first, a.current()]);
+    // The next sign-in finishes the swap, and then the old salt goes too.
+    expect((await a.h.invoke('account:login', { email: 'salts@example.com', password: 'second-password-2' })).ok).toBe(true);
+    expect(a.recorded()).toEqual([a.current()]);
+  });
+
+  it('keeps the old salt for good when an image did not open during the change', async () => {
+    const a = await account();
+    await a.write();
+    const first = a.current();
+    const text = a.sealed();
+    fs.writeFileSync(path.join(a.h.userDataDir, 'attachments', a.uid, `${ID}.cadenc`), `${text.slice(0, -40)}${'A'.repeat(20)}${text.slice(-20)}`);
+    await a.change('first-password-1', 'second-password-2');
+    await a.h.invoke('account:login', { email: 'salts@example.com', password: 'second-password-2' });
+    expect(a.recorded()).toEqual([first, a.current()]);
+  });
+
+  it('is there before the account record names the new salt', async () => {
+    const a = await account();
+    await a.write();
+    const order: string[] = [];
+    const rename = fs.renameSync;
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      rename(from, to);
+      if (String(to) === a.file) order.push('record');
+      if (String(to).endsWith('cadence-accounts.json')) order.push('account');
+    });
+    await a.change('first-password-1', 'second-password-2');
+    spy.mockRestore();
+    expect(order.indexOf('record')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('record')).toBeLessThan(order.indexOf('account'));
+  });
+
+  it('follows new recovery codes at once', async () => {
+    const a = await account();
+    const before = a.user().recoveryEnvelope;
+    await a.h.invoke('account:setupRecovery', { password: 'first-password-1' });
+    await a.h.invoke('account:confirmRecoverySetup');
+    expect(a.user().recoveryEnvelope).not.toEqual(before);
+    expect(JSON.parse(fs.readFileSync(a.file, 'utf8')).salts).toMatchObject([{ recoveryEnvelope: a.user().recoveryEnvelope }]);
   });
 
   it('no unencrypted copy goes while the salt cannot be recorded, and the image itself is saved all the same', async () => {
     const a = await account();
-    fs.mkdirSync(path.dirname(a.file), { recursive: true });
+    fs.rmSync(a.file);
     fs.mkdirSync(a.file);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     expect((await a.write()).ok).toBe(true);
