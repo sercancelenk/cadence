@@ -119,6 +119,21 @@ describe('recovery codes kept on this Mac', () => {
     expect(await keptFor(h)).toBe(true);
   });
 
+  it('never come from memory: macOS is asked for every reset, right after they were kept too', async () => {
+    const h = start();
+    const { codes } = await signUp(h);
+    await h.invoke('account:keepCodes', { codes });
+    expect(mac.asked).toHaveLength(1);
+    mac.confirms = false;
+    for (let n = 2; n <= 3; n += 1) {
+      expect((await recover(h)).ok).toBe(false);
+      expect(mac.asked).toHaveLength(n);
+    }
+    mac.confirms = true;
+    expect((await recover(h)).ok).toBe(true);
+    expect(mac.asked).toHaveLength(4);
+  });
+
   it('are not said to be kept when this Mac could not give them back', async () => {
     const h = start();
     const { uid, codes } = await signUp(h);
