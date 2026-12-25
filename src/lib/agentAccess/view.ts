@@ -3,11 +3,19 @@
  * `agentScope`, is masked before it is searched or cut, and a closed record answers exactly like a missing one.
  */
 import { isTodoOpen, type Note, type TodoItem, type TodoStatus } from '../../core/model';
-import { filterFocusTodayItems, isTodoDueWithinLocalDays } from '../planningMatrix';
+import {
+  filterFocusTodayItems,
+  filterPlanningHubItems,
+  groupPlanningItemsByQuadrant,
+  isPlanningHubItem,
+  isTodoDueWithinLocalDays,
+  planningQuadrantFromItem,
+  type PlanningQuadrant,
+} from '../planningMatrix';
 import type { RichTextBodyFields } from '../richTextBody';
 import { maskText } from './mask';
 import { agentPlainText } from './plainText';
-import { agentScope, type AgentGrants, type AgentScope, type AgentScopeData } from './scope';
+import { agentScope, NO_WRITE, type AgentGrants, type AgentScope, type AgentScopeData } from './scope';
 
 export const AGENT_SEARCH_MAX = 20;
 export const AGENT_TASKS_MAX = 50;
@@ -20,7 +28,18 @@ export type AgentRequest =
   | { tool: 'search'; query?: string; listId?: string }
   | { tool: 'read'; id: string; page?: number }
   | { tool: 'tasks'; listId?: string; status?: TodoStatus | 'open' | 'all'; dueWithinDays?: number; page?: number }
-  | { tool: 'today' };
+  | { tool: 'today' }
+  | { tool: 'planning' };
+
+/** The five boxes of Planning as agents name them. */
+export const AGENT_BOXES = ['do_first', 'schedule', 'delegate', 'eliminate', 'unsorted'] as const;
+export type AgentBox = (typeof AGENT_BOXES)[number];
+export const quadrantOfBox = (box: AgentBox): PlanningQuadrant => (box === 'do_first' ? 'do' : box);
+const boxOfQuadrant = (quadrant: PlanningQuadrant): AgentBox => (quadrant === 'do' ? 'do_first' : quadrant);
+
+/** Notes and tasks an agent made carry this in front of their capture id (`write.ts`). */
+export const AGENT_MARK = 'agent-';
+const madeByAgent = (record: Note | TodoItem) => (record.quickCaptureId?.startsWith(AGENT_MARK) ? { createdBy: 'agent' } : {});
 
 export type AgentAnswer = {
   /** What the agent receives. */
@@ -60,7 +79,7 @@ function numberMasks(value: unknown, next: { n: number }): unknown {
   return value;
 }
 
-function answer(result: Record<string, unknown>, recordIds: string[]): AgentAnswer {
+export function answer(result: Record<string, unknown>, recordIds: string[]): AgentAnswer {
   const next = { n: 0 };
   return { result: numberMasks(result, next) as Record<string, unknown>, recordIds, hidden: next.n };
 }
@@ -89,15 +108,19 @@ const isPage = (page: unknown): page is number | undefined =>
   page === undefined || (typeof page === 'number' && Number.isInteger(page) && page >= 1 && page <= 100_000);
 
 function lists(scope: AgentScope, grants: AgentGrants): AgentAnswer {
+  const write = grants.write ?? NO_WRITE;
+  const writable = (yes: boolean) => (yes ? { canWrite: true } : {});
   const inList = (id: string | undefined) => scope.notes.filter((n) => (n.groupId || undefined) === id).length;
   return answer(
     {
-      noteLists: scope.noteLists.map((g) => ({ id: g.id, name: listName(g.name), notes: inList(g.id) })),
+      noteLists: scope.noteLists.map((g) => ({ id: g.id, name: listName(g.name), notes: inList(g.id), ...writable(write.noteLists.includes(g.id)) })),
       ...(grants.unlistedNotes ? { notesInNoList: inList(undefined) } : {}),
+      ...(write.unlistedNotes ? { canAddNotesInNoList: true } : {}),
       taskLists: scope.taskLists.map((g) => ({
         id: g.id,
         name: listName(g.name),
         openTasks: scope.tasks.filter((t) => t.groupId === g.id && isTodoOpen(t.status)).length,
+        ...writable(write.taskLists.includes(g.id)),
       })),
     },
     [],
@@ -131,7 +154,7 @@ function search(scope: AgentScope, query: string | undefined, listId: string | u
   return answer({ results: shown, more: hits.length > shown.length }, shown.map((h) => h.id));
 }
 
-function taskRow(task: TodoItem) {
+export function taskRow(task: TodoItem) {
   return {
     id: task.id,
     listId: task.groupId,
@@ -139,6 +162,10 @@ function taskRow(task: TodoItem) {
     status: task.status,
     ...(task.dueAt ? { dueAt: task.dueAt } : {}),
     ...(task.priority ? { priority: task.priority } : {}),
+    ...(isPlanningHubItem(task) && isTodoOpen(task.status)
+      ? { planning: boxOfQuadrant(planningQuadrantFromItem(task)), ...(task.planFocusToday ? { focusToday: true } : {}) }
+      : {}),
+    ...madeByAgent(task),
   };
 }
 
@@ -157,7 +184,7 @@ function read(scope: AgentScope, id: string, page = 1): AgentAnswer {
   }
   return answer(
     {
-      ...(task ? { type: 'task', ...taskRow(task) } : { type: 'note', id, title, listId: note?.groupId || null }),
+      ...(task ? { type: 'task', ...taskRow(task) } : { type: 'note', id, title, listId: note?.groupId || null, ...madeByAgent(record) }),
       text: body.slice(from, to),
       page,
       more: to < body.length,
@@ -201,6 +228,16 @@ function today(scope: AgentScope, now: Date): AgentAnswer {
   );
 }
 
+/** Planning as it is on screen, without the tasks of closed lists. At most 20 tasks are in it. */
+function planning(scope: AgentScope): AgentAnswer {
+  const hub = filterPlanningHubItems(scope.tasks);
+  const boxes = groupPlanningItemsByQuadrant(hub);
+  return answer(
+    Object.fromEntries(AGENT_BOXES.map((box) => [box, boxes[quadrantOfBox(box)].map(taskRow)])),
+    hub.map((t) => t.id),
+  );
+}
+
 export type AgentPreviewRow = { id: string; title: string; text: string; hidden: number; hiddenFromAgents: boolean };
 
 /** One list as an agent would read it, for the settings screen. Records the user hid are included and marked. */
@@ -240,6 +277,8 @@ export function answerAgent(data: AgentScopeData, grants: AgentGrants, request: 
       return isPage(request.page) ? tasks(scope, request, now) : refusal('bad_request');
     case 'today':
       return today(scope, now);
+    case 'planning':
+      return planning(scope);
     default:
       return refusal('bad_request');
   }

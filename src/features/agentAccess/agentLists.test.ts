@@ -3,7 +3,7 @@ import { reorderNoteGroup } from '../../core/actions';
 import { emptyData, type NoteGroup } from '../../core/model';
 import { agentScope } from '../../lib/agentAccess/scope';
 import { buildGroupForest, type GroupNode } from '../notes/noteGroupForest';
-import { noteListRows, sameGrants, toggleNoteList, withoutGoneLists } from './agentLists';
+import { noteListRows, onlyOpenIn, sameGrants, toggleNoteList, toggleNoteListWrite, withoutGoneLists, withWrite } from './agentLists';
 
 const g = (id: string, parentId?: string, extra: Partial<NoteGroup> = {}) => ({ id, name: id, sortOrder: 0, createdAt: '', updatedAt: '', parentId, ...extra }) as NoteGroup;
 const none = { noteLists: [], unlistedNotes: false, taskLists: [], hiddenNotes: [], hiddenTasks: [] };
@@ -34,6 +34,22 @@ it('offers the lists in the order the user dragged them into, the same one the s
     expect(noteListRows(order).map((r) => r.id)).toEqual(sidebar(order));
     expect(noteListRows(order).map((r) => r.id)).toEqual(agent(order));
   }
+});
+
+it('writing follows reading: only inside open lists, gone when they close, and part of what counts as a change', () => {
+  const row = { id: 'a', name: 'a', depth: 0, children: ['a1', 'a2'] };
+  const open = { ...none, noteLists: ['a', 'a1', 'z'], taskLists: ['t'] };
+  const writing = toggleNoteListWrite(open, row, true);
+  expect(writing.write).toEqual({ noteLists: ['a', 'a1'], unlistedNotes: false, taskLists: [] });
+  expect(sameGrants(writing, open)).toBe(false);
+  expect(toggleNoteListWrite(writing, row, false)).toEqual(open);
+  expect(toggleNoteList(writing, row, false)).toEqual({ ...open, noteLists: ['z'] });
+  // Opening the list again does not bring writing back.
+  expect(toggleNoteList(toggleNoteList(writing, row, false), row, true).write).toBeUndefined();
+  expect(withoutGoneLists(writing, { noteGroups: [g('a1')], todoGroups: [] })).toEqual({ ...none, noteLists: ['a1'], write: { noteLists: ['a1'], unlistedNotes: false, taskLists: [] } });
+  // Leaving the wizard: neither a list nor writing opened on the way stays.
+  expect(onlyOpenIn(writing, open)).toEqual(open);
+  expect(onlyOpenIn(withWrite(open, { noteLists: ['a', 'z'], unlistedNotes: true, taskLists: ['t'] }), writing).write).toEqual({ noteLists: ['a'], unlistedNotes: false, taskLists: [] });
 });
 
 it('opens and closes a branch, and drops lists that are gone', () => {

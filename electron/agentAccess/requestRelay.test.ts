@@ -65,4 +65,27 @@ describe('agent request relay', () => {
     closed.relay.setReady(true);
     expect(await closed.relay.ask({})).toEqual({ ok: false, error: 'not_ready' });
   });
+
+  it('says of a change that was sent and not answered that it is not known, and still takes the late answer once', async () => {
+    const { relay, setAccount } = setup();
+    const undo = { kind: 'plan' };
+    const onLate = vi.fn();
+    // Never sent: nothing can have happened.
+    expect(await relay.ask({}, { onLate })).toEqual({ ok: false, error: 'not_ready' });
+    relay.setReady(true);
+    expect(await relay.ask({}, { onLate })).toEqual({ ok: false, error: 'unconfirmed' });
+    const locked = relay.ask({}, { onLate });
+    relay.failAll('locked');
+    expect(await locked).toEqual({ ok: false, error: 'unconfirmed' });
+    relay.handleAnswer({ requestId: 'r1', ok: true, answer: good, undo });
+    expect(onLate).not.toHaveBeenCalled();
+    relay.handleAnswer({ requestId: 'r2', ok: true, answer: good, undo });
+    relay.handleAnswer({ requestId: 'r2', ok: true, answer: good, undo });
+    expect(onLate.mock.calls).toEqual([[{ ok: true, answer: good, undo }]]);
+    const switched = relay.ask({}, { onLate });
+    setAccount('b');
+    relay.handleAnswer({ requestId: 'r4', ok: true, answer: good, undo: 'x' });
+    expect(await switched).toEqual({ ok: false, error: 'unconfirmed' });
+    expect(onLate).toHaveBeenLastCalledWith({ ok: true, answer: good });
+  });
 });

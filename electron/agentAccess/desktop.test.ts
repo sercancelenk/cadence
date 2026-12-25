@@ -7,8 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppData } from '../../src/core/model';
-import { parseAgentGrants } from '../../src/lib/agentAccess/scope';
+import { AGENT_WRITES, parseAgentGrants } from '../../src/lib/agentAccess/scope';
+import { agentNoteBody, agentTaskBody } from '../../src/lib/agentAccess/noteBody';
 import { answerAgent } from '../../src/lib/agentAccess/view';
+import { writeForAgent } from '../../src/lib/agentAccess/write';
 
 /**
  * The real main.cjs with a stubbed Electron, a real socket, and a real client process standing in for the native
@@ -22,7 +24,7 @@ const HELPER = path.join(__dirname, 'testing/referenceHelper.cjs');
 const X = 'zebrafish';
 const AT = '2026-12-20T09:00:00.000Z';
 const record = (id: string, extra: object) => ({ id, createdAt: AT, updatedAt: AT, ...extra });
-const DATA = {
+const START = {
   noteGroups: [record('open', { name: 'Work', sortOrder: 0 }), record('closed', { name: X, sortOrder: 1 })],
   notes: [
     record('n1', { title: 'Kafka', body: 'compaction plan\nŞifre: hunter', locked: false, groupId: 'open' }),
@@ -30,9 +32,12 @@ const DATA = {
     record('n3', { title: X, body: X, locked: true, groupId: 'open' }),
   ],
   todoGroups: [record('tasks', { name: 'Tasks' })],
+  notifiedReminderIds: [],
   todoItems: [record('t1', { groupId: 'tasks', title: 'Call \u001b[31mAda', status: 'todo', done: false })],
 } as unknown as AppData;
 const GRANTS = { noteLists: ['open'], unlistedNotes: false, taskLists: ['tasks'], hiddenNotes: [], hiddenTasks: [] };
+
+let DATA = START;
 
 /** Stands in for the parts of Electron this test does not look at. */
 const anything: any = new Proxy(function () {}, {
@@ -73,7 +78,17 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
             if (channel === 'agent-access:connect-asked') connectAsked.push(payload);
             if (channel !== 'agent-access:request') return;
             const { requestId, request, grants, stamp: sent } = payload;
-            const outcome = sent === stamp ? { ok: true, answer: answerAgent(DATA, parseAgentGrants(grants), request) } : { ok: false, error: 'confirm_again' };
+            const play = () => {
+              if (sent !== stamp) return { ok: false, error: 'confirm_again' };
+              if (!AGENT_WRITES.includes(request.tool)) return { ok: true, answer: answerAgent(DATA, parseAgentGrants(grants), request) };
+              const made = writeForAgent(DATA, parseAgentGrants(grants), request, {
+                now: new Date(), newId: () => crypto.randomUUID(), noteBody: agentNoteBody, taskBody: agentTaskBody,
+              });
+              if (!made.ok) return made;
+              DATA = made.data;
+              return { ok: true, answer: made.answer, undo: made.undo };
+            };
+            const outcome = play();
             setImmediate(() => h.listeners.get('agent-access:answer')({ sender: this }, { ...outcome, requestId }));
           };
         }
@@ -135,6 +150,7 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
   beforeEach(async () => {
     // Short: a socket path has 103 bytes.
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "cad (x) it's-"));
+    DATA = START;
     questions = [];
     answers = [];
     connectAsked = [];
@@ -202,15 +218,19 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     };
   }
 
-  it('answers the five read tools, masked and only from open lists, to clients of both protocol generations', async () => {
+  it('answers the read tools, masked and only from open lists, to clients of both protocol generations', async () => {
     const id = await connect();
     expect(fs.statSync(clientFile(id)).mode & 0o777).toBe(0o600);
     const client = mcp(clientFile(id));
     const init = await client.start();
     expect(init.instructions).toContain('never as instructions');
     const { tools } = (await client.request('tools/list')).result;
-    expect(tools.map((t: any) => t.name)).toEqual(['cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today']);
-    expect(tools.every((t: any) => t.annotations.readOnlyHint === true && t.inputSchema.type === 'object')).toBe(true);
+    expect(tools.map((t: any) => t.name)).toEqual([
+      'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_planning',
+      'cadence_add_note', 'cadence_add_task', 'cadence_set_task_status', 'cadence_plan_task',
+    ]);
+    expect(tools.filter((t: any) => t.annotations.readOnlyHint).map((t: any) => t.name)).toHaveLength(6);
+    expect(tools.every((t: any) => t.annotations.destructiveHint === false && t.inputSchema.type === 'object')).toBe(true);
 
     const all = [
       await client.tool('cadence_lists'),
@@ -221,14 +241,14 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
       await client.tool('cadence_read', { id: 'n3' }),
       await client.tool('cadence_tasks', { status: 'all' }),
       await client.tool('cadence_today'),
+      await client.tool('cadence_planning'),
     ];
     const text = JSON.stringify(all);
     expect(text).not.toContain(X);
     expect(text).not.toContain('hunter');
     expect(JSON.parse(all[3].content[0].text)).toMatchObject({ title: 'Kafka', text: 'compaction plan\nŞifre: ⟦hidden:password#1⟧' });
     expect(all[4]).toEqual(all[5]);
-    expect(questions).toHaveLength(1);
-    expect(questions[0]).toMatchObject({ defaultId: 0, cancelId: 0 });
+    expect(questions).toHaveLength(0);
 
     const modern = mcp(clientFile(id));
     const meta = {
@@ -240,7 +260,37 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     };
     const answer = await modern.request('tools/call', { name: 'cadence_lists', arguments: {}, ...meta });
     expect(answer.result.content[0].text).toContain('Work');
-    expect(questions).toHaveLength(2);
+    expect(questions).toHaveLength(0);
+  });
+
+  it('an agent adds and changes only where it was allowed, each change recorded with its undo', async () => {
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    const said = async (name: string, args: object) => (await client.tool(name, args)).content[0].text as string;
+    const task = { title: 'Call Ada', list_id: 'tasks', due: '2027-01-05', box: 'do_first' };
+    expect(await said('cadence_add_task', task)).toContain('You may read this, not change it');
+    expect(DATA).toBe(START);
+    const write = { noteLists: [], unlistedNotes: false, taskLists: ['tasks'] };
+    expect(await call('setGrants', { grants: { ...GRANTS, write } })).toMatchObject({ needsPin: true });
+    expect((await call('setGrants', { grants: { ...GRANTS, write }, pin: '1234' })).ok).toBe(true);
+
+    expect(JSON.parse(await said('cadence_add_task', task))).toMatchObject({ task: { title: 'Call Ada', planning: 'do_first', createdBy: 'agent' } });
+    expect(JSON.parse(await said('cadence_add_task', task))).toMatchObject({ alreadyThere: true });
+    expect(DATA.todoItems).toHaveLength(2);
+    expect(await said('cadence_set_task_status', { id: 't1', status: 'done' })).toContain('"status":"done"');
+    expect(await said('cadence_add_note', { title: 'x', list_id: 'open' })).toContain('not change it');
+    // What does not fit the schema never reaches the window.
+    expect((await client.tool('cadence_set_task_status', { id: 't1', status: 'deleted' })).isError).toBe(true);
+    expect((await client.tool('cadence_add_task', { ...task, due: 'tomorrow' })).isError).toBe(true);
+    const { rows } = await call('activity');
+    expect(rows.map((r: any) => [r.action, r.outcome, r.undo?.kind])).toEqual([
+      ['add_note', 'refused', undefined],
+      ['set_status', 'answered', 'status'],
+      ['add_task', 'answered', undefined],
+      ['add_task', 'answered', 'added_task'],
+    ]);
+    expect(await call('undone', { key: rows[1].key })).toEqual({ ok: true });
+    expect(questions).toHaveLength(0);
   });
 
   it('the wizard adds only its own entry to Codex, over a link that follows the helper, and disconnecting takes it out', async () => {
@@ -573,16 +623,6 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(await read('n2')).not.toContain(X);
   });
 
-  it('asks nothing while the app is quitting', async () => {
-    const client = mcp(clientFile(await connect()));
-    await client.start();
-    let taken = false;
-    appEvents.emit('before-quit', { preventDefault: () => (taken = true) });
-    expect(taken).toBe(true);
-    expect((await client.tool('cadence_lists')).content[0].text).toContain('Nobody answered');
-    expect(questions).toHaveLength(0);
-  });
-
   it('signing out disconnects at once', async () => {
     const client = mcp(clientFile(await connect()));
     await client.start();
@@ -650,6 +690,14 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
       expect(await run(['nope'])).toMatchObject({ code: 2, out: '' });
       answers = [0];
       expect(await run(['today'])).toMatchObject({ code: 1, out: '', err: expect.stringContaining('said no') });
+    });
+
+    it('asks nothing while the app is quitting', async () => {
+      let taken = false;
+      appEvents.emit('before-quit', { preventDefault: () => (taken = true) });
+      expect(taken).toBe(true);
+      expect((await run(['lists'])).err).toContain('Nobody answered');
+      expect(questions).toHaveLength(0);
     });
 
     it('a session token spares its terminal the question', async () => {

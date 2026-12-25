@@ -2,26 +2,35 @@
 
 /**
  * Agent access on the desktop: who may connect, when an answer may leave, and what the settings screen changes.
- * The main window reads and masks (src/lib/agentAccess/); this side decides whether it may be asked at all.
+ * The main window reads, masks and writes (src/lib/agentAccess/); this side decides whether it may be asked at all.
  *
  * Every request passes the same checks before it is sent and again before its answer leaves: allowed by policy, on,
- * not paused, a PIN set, a known client, unlocked, the same account, and the user's yes for this session. The line in
- * the activity record is on disk first. No Electron import, so all of it is unit tested.
+ * not paused, a PIN set, a known client, unlocked, the same account, and the user's yes. That yes comes with the PIN
+ * when an agent is connected and holds until it is removed; the `cadence` command asks each time. The line in the
+ * activity record is on disk before an answer leaves, and before a change is made. No Electron import, so all of it
+ * is unit tested.
  */
 
 const crypto = require('crypto');
 const { CLIENT_KINDS, MAX_CLIENTS, parseGrants, opensMore, emptyState, newClient, newStamp } = require('./accessStore.cjs');
 const { createQuestions } = require('./questions.cjs');
 
-/** A yes ends after this long, whatever the connection does. */
+/** A yes that could not be kept with the client ends after this long, whatever the connection does. */
 const CONSENT_MS = 12 * 60 * 60_000;
 /** `cadence session`: how long one terminal is not asked again. */
 const TERMINAL_MS = 15 * 60_000;
 /** Codex gives a tool call 60 seconds. Past this, the call says the question is open and the question stays. */
 const PATIENCE_MS = 45_000;
 const BRAKE_WINDOW_MS = 10 * 60_000;
-/** Room for one plan of the week: a page of tasks, the notes changed last and a few read in full. */
-const BRAKE_RECORDS = 100;
+/**
+ * Nothing else asks once an agent is let in, so these are what notices one that is stuck, or a stolen key: far more
+ * than planning a week takes, in ten minutes. A yes lasts an hour.
+ */
+const BRAKE_RECORDS = 300;
+const BRAKE_CHANGES = 50;
+const BRAKE_YES_MS = 60 * 60_000;
+/** What changes the workspace. The same as `AGENT_WRITES` in src/lib/agentAccess/scope.ts. */
+const WRITES = Object.freeze(['add_note', 'add_task', 'set_status', 'plan']);
 /** A person's agent does not come near this; one stuck in a loop, or flooding the activity record, does. */
 const MAX_REQUESTS_PER_MINUTE = 60;
 /** Two times no in a row pause a client. */
@@ -40,7 +49,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  *   verifyPin: (pin: unknown) => { ok: true } | { ok: false; error: string };
  *   store: ReturnType<typeof import('./accessStore.cjs').createAccessStore>;
  *   activity: ReturnType<typeof import('./activityLog.cjs').createActivityLog>;
- *   relay: { ask: (body: object) => Promise<import('./requestRelay.cjs').RelayOutcome>; failAll: (error: string) => void };
+ *   relay: { ask: (body: object, options?: { onLate?: (o: import('./requestRelay.cjs').RelayOutcome) => void }) => Promise<import('./requestRelay.cjs').RelayOutcome>; failAll: (error: string) => void };
  *   channel: { start: () => Promise<{ ok: boolean; error?: string }>; stop: () => void; disconnect: (id?: string) => void; connectedClients: () => string[] };
  *   clientFiles: { write: (client: { id: string; secret: string }) => string; remove: (id: string) => void };
  *   showQuestion: (question: object, signal: AbortSignal) => Promise<boolean | null>;
@@ -145,8 +154,8 @@ function createAgentAccess(deps) {
     return deps.gate.contentAllowed() ? null : 'locked';
   }
 
-  /** @returns {boolean} whether the line is on disk */
-  function writeLine(clientId, action, outcome, answer) {
+  /** @param {string} [key] of a change, whose line is completed later. @returns {boolean} whether the line is on disk */
+  function writeLine(clientId, action, outcome, answer, key) {
     const s = state();
     if (account === null || !s) return false;
     // Noted before the first line: a record that is gone later was then deleted, and the screen says so.
@@ -161,6 +170,7 @@ function createAgentAccess(deps) {
       records: answer?.recordIds.length ?? 0,
       hidden: answer?.hidden ?? 0,
       ids: answer?.recordIds ?? [],
+      ...(key ? { key } : {}),
     };
     return deps.activity.append(account, line, { expected });
   }
@@ -228,10 +238,18 @@ function createAgentAccess(deps) {
     return deps.gate.contentAllowed() ? 'no_answer' : 'locked';
   }
 
-  function openCounts() {
-    const g = state().grants;
+  function openCounts(g = state().grants) {
     const notes = g.noteLists.length + (g.unlistedNotes ? 1 : 0);
     return `${count(notes, 'note list', 'note lists')} and ${count(g.taskLists.length, 'task list', 'task lists')}`;
+  }
+
+  /** The user's yes, kept with the client until it is removed. When it cannot be saved, it holds for this session. */
+  function letIn(clientId) {
+    const s = state();
+    if (!s || client(clientId)?.kind === 'cli') return;
+    const next = { ...s, clients: s.clients.map((c) => (c.id === clientId ? { ...c, allowed: true } : c)) };
+    if (deps.store.save(account, next)) loaded = { status: 'ok', state: next };
+    changed();
   }
 
   /**
@@ -241,6 +259,7 @@ function createAgentAccess(deps) {
    */
   async function consent(session, how) {
     const t = now();
+    if (client(session.clientId).allowed) return null;
     if (session.allowedAt !== null && t - session.allowedAt < CONSENT_MS) return null;
     if (how.terminalToken && (terminals.get(how.terminalToken) ?? 0) > t) return null;
     const name = CLIENT_KINDS[client(session.clientId).kind];
@@ -256,39 +275,49 @@ function createAgentAccess(deps) {
       : {
           title: `Let ${name} read Cadence?`,
           detail:
-            `A program connected as “${name}” wants to read the lists you opened for agents (${openCounts()}). ` +
+            `A program connected as “${name}” wants to read the lists you opened for agents (${openCounts()})` +
+            `${state().grants.write ? ` and to change ${openCounts(state().grants.write)} of them` : ''}. ` +
             'Cadence cannot verify the name. Say no if you did not just start it.\n\n' +
-            'Your yes ends when it disconnects, when Cadence locks, or after 12 hours.',
+            'You are asked once: your yes lasts until you disconnect it in Settings. It reads nothing while Cadence is locked.',
           yes: 'Allow',
         };
     const asked = questions.ask(`${session.clientId}|session|${session.serial}`, question, (answer) => {
       countAnswer(session.clientId, how.action, answer);
-      if (answer === 'yes' && sessions.has(session)) session.allowedAt = now();
+      if (answer !== 'yes' || !sessions.has(session)) return;
+      session.allowedAt = now();
+      letIn(session.clientId);
     });
     return refusalFor(await answerFor(asked, Boolean(how.command)));
   }
 
-  /** Stops a client that read many different records in a short time until the user says to go on. */
-  async function brake(session, how, recordIds) {
-    let b = brakes.get(session.clientId);
-    if (!b) brakes.set(session.clientId, (b = { seen: new Map(), freeUntil: 0 }));
+  /**
+   * Stops a client that read many different records, or made many changes, in a short time until the user says to go on.
+   * @param {'read' | 'write'} what `ids`: of the records, or of the changes
+   */
+  async function brake(session, how, ids, what = 'read') {
+    const limit = what === 'read' ? BRAKE_RECORDS : BRAKE_CHANGES;
+    let b = brakes.get(`${session.clientId}|${what}`);
+    if (!b) brakes.set(`${session.clientId}|${what}`, (b = { seen: new Map(), freeUntil: 0 }));
     const t = now();
     for (const [id, at] of b.seen) if (t - at >= BRAKE_WINDOW_MS) b.seen.delete(id);
-    if (b.freeUntil <= t && b.seen.size >= BRAKE_RECORDS && recordIds.some((id) => !b.seen.has(id))) {
+    if (b.freeUntil <= t && b.seen.size >= limit && ids.some((id) => !b.seen.has(id))) {
       const name = CLIENT_KINDS[client(session.clientId).kind];
       const question = {
-        title: `Let ${name} keep reading?`,
-        detail: `It has read ${b.seen.size} different notes and tasks in the last 10 minutes. Your yes lasts 10 minutes.`,
-        yes: 'Keep reading',
+        title: what === 'read' ? `Let ${name} keep reading?` : `Let ${name} keep making changes?`,
+        detail:
+          what === 'read'
+            ? `It has read ${b.seen.size} different notes and tasks in the last 10 minutes. Your yes lasts an hour.`
+            : `It has made ${b.seen.size} changes in the last 10 minutes. Your yes lasts an hour.`,
+        yes: what === 'read' ? 'Keep reading' : 'Keep going',
       };
-      const asked = questions.ask(`${session.clientId}|brake`, question, (answer) => {
+      const asked = questions.ask(`${session.clientId}|brake|${what}`, question, (answer) => {
         countAnswer(session.clientId, how.action, answer);
-        if (answer === 'yes') b.freeUntil = now() + BRAKE_WINDOW_MS;
+        if (answer === 'yes') b.freeUntil = now() + BRAKE_YES_MS;
       });
       const refused = refusalFor(await answerFor(asked, Boolean(how.command)));
       if (refused) return refused;
     }
-    for (const id of recordIds) b.seen.set(id, now());
+    for (const id of ids) b.seen.set(id, now());
     return null;
   }
 
@@ -302,6 +331,7 @@ function createAgentAccess(deps) {
     const how = { action: request.tool, ...options };
     let closed = closedReason(session.clientId) ?? (await consent(session, how)) ?? closedReason(session.clientId);
     if (closed) return refuse(closed);
+    if (WRITES.includes(request.tool)) return change(session, request, how);
 
     const { grants, stamp } = state();
     const outcome = await deps.relay.ask({ request, grants, stamp });
@@ -315,6 +345,43 @@ function createAgentAccess(deps) {
     // A list closed while a question stood on screen must not leave with the answer made before it.
     if (state().stamp !== stamp || !sessions.has(session)) return refuse('not_ready');
     if (!writeLine(session.clientId, request.tool, 'answered', outcome.answer)) return refuse('log_failed');
+    return { ok: true, result: outcome.answer.result };
+  }
+
+  /**
+   * One change of a client that was let in. Its line is on disk before the main window is asked, and is completed with
+   * how to undo it, also when the answer comes too late for the agent.
+   */
+  async function change(session, request, how) {
+    const refuse = (error) => ({ ok: false, error });
+    const { clientId } = session;
+    // Only over MCP: anything on the computer can run the `cadence` command.
+    if (client(clientId).kind === 'cli' || !state().grants.write) return refuse('read_only');
+    const key = crypto.randomUUID();
+    const closed = (await brake(session, how, [key], 'write')) ?? closedReason(clientId);
+    if (closed) return refuse(closed);
+    if (!sessions.has(session)) return refuse('not_ready');
+
+    const { grants, stamp } = state();
+    const owner = account;
+    const target = typeof request.id === 'string' ? [request.id.slice(0, 200)] : [];
+    if (!writeLine(clientId, request.tool, 'started', { recordIds: target, hidden: 0 }, key)) return refuse('log_failed');
+    let known = false;
+    const complete = (outcome) => {
+      const unconfirmed = !outcome.ok && ['unconfirmed', 'failed'].includes(outcome.error);
+      // The real answer may have come in between: it stays.
+      if (known && unconfirmed) return;
+      known = !unconfirmed;
+      const patch = outcome.ok
+        ? { outcome: 'answered', ids: outcome.answer.recordIds, undo: outcome.undo }
+        : { outcome: unconfirmed ? 'unconfirmed' : 'refused' };
+      if (!deps.activity.amend(owner, key, patch)) log('agent access: a change could not be completed in the record');
+    };
+    const outcome = await deps.relay.ask({ request, grants, stamp }, { onLate: complete });
+    complete(outcome);
+    if (!outcome.ok) return refuse(outcome.error);
+    // Made, but locked, paused or closed meanwhile: nothing about it leaves.
+    if (closedReason(clientId) || state().stamp !== stamp || !sessions.has(session)) return refuse('unconfirmed');
     return { ok: true, result: outcome.answer.result };
   }
 
@@ -437,7 +504,7 @@ function createAgentAccess(deps) {
     if (s.clients.length + (s.laterClients?.length ?? 0) >= MAX_CLIENTS) return failure('Remove an agent before you connect another.');
     const pinOk = checkPin(pin);
     if (!pinOk.ok) return pinOk;
-    const added = { ...newClient(kind, new Date(now())), ...(entryName ? { entry: 'pending', entryName } : {}) };
+    const added = { ...newClient(kind, new Date(now())), ...(kind === 'cli' ? {} : { allowed: true }), ...(entryName ? { entry: 'pending', entryName } : {}) };
     try {
       deps.clientFiles.write(added);
     } catch {
@@ -528,6 +595,12 @@ function createAgentAccess(deps) {
     return deps.activity.list(account, state()?.recorded === true);
   }
 
+  /** The user took a change back in the settings screen; the workspace has it already. */
+  function undone({ key } = {}) {
+    if (account === null || !deps.gate.contentAllowed() || deps.currentAccount() !== account) return failure('Unlock Cadence first.');
+    return typeof key === 'string' && deps.activity.amend(account, key, { undone: true }) ? { ok: true } : failure('The record could not be updated.');
+  }
+
   return {
     refresh,
     handle,
@@ -542,6 +615,7 @@ function createAgentAccess(deps) {
     },
     status,
     activity,
+    undone,
     setEnabled,
     setGrants,
     connect,
@@ -560,4 +634,4 @@ function createAgentAccess(deps) {
   };
 }
 
-module.exports = { createAgentAccess, BRAKE_RECORDS, MAX_REQUESTS_PER_MINUTE, CONSENT_MS, TERMINAL_MS };
+module.exports = { createAgentAccess, WRITES, BRAKE_RECORDS, BRAKE_CHANGES, BRAKE_YES_MS, MAX_REQUESTS_PER_MINUTE, CONSENT_MS, TERMINAL_MS };

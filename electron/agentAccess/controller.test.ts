@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AGENT_WRITES } from '../../src/lib/agentAccess/scope';
 
 const require = createRequire(import.meta.url);
-const { createAgentAccess, BRAKE_RECORDS, CONSENT_MS, MAX_REQUESTS_PER_MINUTE, TERMINAL_MS } = require('./controller.cjs');
+const { createAgentAccess, BRAKE_CHANGES, BRAKE_RECORDS, BRAKE_YES_MS, WRITES, CONSENT_MS, MAX_REQUESTS_PER_MINUTE, TERMINAL_MS } = require('./controller.cjs');
 const { createAccessStore } = require('./accessStore.cjs');
 const { createActivityLog } = require('./activityLog.cjs');
 const { encryptPayload, decryptPayload } = require('../persistence/dataEnvelope.cjs');
@@ -27,6 +28,7 @@ function setup() {
     asked: [] as { title: string; detail: string }[],
     answers: [] as (boolean | null | Promise<boolean | null>)[],
     relayed: [] as any[],
+    late: null as ((o: any) => void) | null,
     reply: { ok: true, answer: { result: { text: 'x' }, recordIds: ['r1'], hidden: 0 } } as any,
     clientFiles: new Set<string>(),
     listening: false,
@@ -52,8 +54,9 @@ function setup() {
       store: createAccessStore(sealed('access-')),
       activity: createActivityLog({ ...sealed('log-'), setAside: (id: string) => files.delete('log-' + id), now: () => new Date(w.time) }),
       relay: {
-        ask: async (body: unknown) => {
+        ask: async (body: unknown, options?: { onLate?: (o: any) => void }) => {
           w.relayed.push(body);
+          w.late = options?.onLate ?? null;
           return typeof w.reply === 'function' ? w.reply(body) : w.reply;
         },
         failAll: () => {},
@@ -95,6 +98,16 @@ describe('agent access', () => {
     expect(added.ok).toBe(true);
     return { id: added.clientId!, session: w.access.openSession(added.clientId) };
   }
+  /** An agent connected by a version that asked at each session. */
+  async function turnOnBefore() {
+    const { id } = await turnOn();
+    const saved = JSON.parse(decryptPayload(w.files.get('access-a')!, KEY)!);
+    expect(saved.clients[0].allowed).toBe(true);
+    delete saved.clients[0].allowed;
+    w.files.set('access-a', encryptPayload(JSON.stringify(saved), KEY));
+    await restart();
+    return { id, session: w.access.openSession(id) };
+  }
   const log = () => w.access.activity().rows as { outcome: string; action: string; records: number }[];
 
   it('keeps a client of a kind only a later version knows, and lets it in nowhere', () => {
@@ -118,17 +131,52 @@ describe('agent access', () => {
     expect(store.load('a').status).toBe('unreadable');
   });
 
-  it('is off until turned on, and then answers only after a yes', async () => {
+  it('asks nothing once an agent was connected with the PIN: not in a new session, after a lock, a day or a restart', async () => {
     expect(w.listening).toBe(false);
-    const { session } = await turnOn();
+    const { id, session } = await turnOn();
     expect(w.listening).toBe(true);
+    expect((await w.access.handle(session, read)).ok).toBe(true);
+    w.unlocked = false;
+    await w.access.refresh();
+    expect((await w.access.handle(session, read)).error).toBe('locked');
+    w.unlocked = true;
+    w.time += 2 * CONSENT_MS;
+    await w.access.refresh();
+    expect((await w.access.handle(w.access.openSession(id), read)).ok).toBe(true);
+    await restart();
+    const again = w.access.openSession(id);
+    expect((await w.access.handle(again, read)).ok).toBe(true);
+    expect(w.asked).toEqual([]);
+    await w.access.revoke({ clientId: id });
+    expect((await w.access.handle(again, read)).error).toBe('off');
+  });
+
+  it('asks an agent connected before that once, and keeps the yes with it', async () => {
+    const { id, session } = await turnOnBefore();
     expect(await w.access.handle(session, read)).toEqual({ ok: true, result: { text: 'x' } });
     expect(w.asked).toHaveLength(1);
     expect(w.asked[0].detail).toContain('1 note list and 1 task list');
     expect(w.relayed[0]).toMatchObject({ request: read, grants: GRANTS, stamp: w.access.status().stamp });
     expect(log()).toMatchObject([{ outcome: 'answered', action: 'read', records: 1 }]);
+    await restart();
+    await w.access.handle(w.access.openSession(id), read);
+    expect(w.asked).toHaveLength(1);
+  });
+
+  it('a yes that cannot be saved holds for the session only', async () => {
+    const { id, session } = await turnOnBefore();
+    // The record of what was read has to be on disk, so only the settings file refuses.
+    const { set } = w.files;
+    w.files.set = function (key, value) {
+      return key.startsWith('access-') ? (undefined as never) : set.call(this, key, value);
+    };
+    await w.access.handle(session, read);
+    w.files.set = set;
     await w.access.handle(session, read);
     expect(w.asked).toHaveLength(1);
+    await restart();
+    await w.access.handle(w.access.openSession(id), read);
+    expect(w.asked).toHaveLength(2);
   });
 
   it('needs the right PIN to turn on, open lists or connect, and none to close', async () => {
@@ -140,6 +188,8 @@ describe('agent access', () => {
       { ...GRANTS, noteLists: ['n', 'm'] },
       { ...GRANTS, taskLists: ['t', 'u'] },
       { ...GRANTS, unlistedNotes: true },
+      { ...GRANTS, write: { noteLists: ['n'], unlistedNotes: false, taskLists: [] } },
+      { ...GRANTS, write: { noteLists: [], unlistedNotes: false, taskLists: ['t'] } },
     ]) {
       expect(await w.access.setGrants({ grants })).toMatchObject({ ok: false, needsPin: true });
     }
@@ -230,24 +280,8 @@ describe('agent access', () => {
     await expectClosed('off');
   });
 
-  it('asks again after a lock, after 12 hours and in a new session', async () => {
-    const { id, session } = await turnOn();
-    await w.access.handle(session, read);
-    w.unlocked = false;
-    await w.access.refresh();
-    w.unlocked = true;
-    await w.access.refresh();
-    await w.access.handle(session, read);
-    expect(w.asked).toHaveLength(2);
-    w.time += CONSENT_MS;
-    await w.access.handle(session, read);
-    expect(w.asked).toHaveLength(3);
-    await w.access.handle(w.access.openSession(id), read);
-    expect(w.asked).toHaveLength(4);
-  });
-
   it('a no is final for that request, and a second one pauses the client until resumed, restarts included', async () => {
-    const { id, session } = await turnOn();
+    const { id, session } = await turnOnBefore();
     w.answers = [false, false];
     expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'denied' });
     expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'denied' });
@@ -262,7 +296,7 @@ describe('agent access', () => {
   });
 
   it('one question serves requests made at once, and counts one no', async () => {
-    const { session } = await turnOn();
+    const { session } = await turnOnBefore();
     w.answers = [false];
     const outcomes = await Promise.all([1, 2, 3].map(() => w.access.handle(session, read)));
     expect(outcomes.every((o) => o.error === 'denied')).toBe(true);
@@ -271,7 +305,7 @@ describe('agent access', () => {
   });
 
   it('does not keep an AI client waiting for the answer; a later yes still counts', async () => {
-    const { session } = await turnOn();
+    const { session } = await turnOnBefore();
     let say!: (v: boolean) => void;
     w.answers = [new Promise((r) => (say = r))];
     expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'waiting' });
@@ -281,7 +315,7 @@ describe('agent access', () => {
   });
 
   it('takes the question down on lock, and that is no answer', async () => {
-    const { session } = await turnOn();
+    const { session } = await turnOnBefore();
     w.answers = [new Promise(() => {})];
     const pending = w.access.handle(session, read, { command: 'today' });
     await vi.waitFor(() => expect(w.asked).toHaveLength(1));
@@ -315,7 +349,7 @@ describe('agent access', () => {
     const { session } = await turnOn();
     let n = 0;
     w.reply = () => ({ ok: true, answer: { result: {}, recordIds: [`id${(n += 1)}`], hidden: 0 } });
-    w.answers = [true, false];
+    w.answers = [false];
     const outcomes: Result[] = [];
     for (let left = BRAKE_RECORDS + 10; left > 0; left -= MAX_REQUESTS_PER_MINUTE) {
       const now = Math.min(left, MAX_REQUESTS_PER_MINUTE);
@@ -323,15 +357,16 @@ describe('agent access', () => {
       w.time += 60_000;
     }
     expect(outcomes.filter((o) => o.ok)).toHaveLength(BRAKE_RECORDS);
-    expect(w.asked[1].title).toContain('keep reading');
+    expect(w.asked[0].title).toContain('keep reading');
     w.answers = [true];
     expect((await w.access.handle(session, read)).ok).toBe(true);
     expect((await w.access.handle(session, read)).ok).toBe(true);
-    expect(w.asked).toHaveLength(3);
-    // Another connection of the same client is under the same brake.
-    w.time += 9 * 60_000 - 1;
-    w.answers = [true, false];
+    expect(w.asked).toHaveLength(2);
+    // Another connection of the same client is under the same brake, and the yes covers it for an hour.
     expect((await w.access.handle(w.access.openSession(session.clientId), read)).ok).toBe(true);
+    w.time += BRAKE_YES_MS;
+    expect((await w.access.handle(session, read)).ok).toBe(true);
+    expect(w.asked).toHaveLength(2);
   });
 
   it('a command asks every time, except in a terminal with a session', async () => {
@@ -461,14 +496,109 @@ describe('agent access', () => {
     expect(w.access.activity().rows).toEqual([]);
   });
 
-  it('pausing stops every answer and forgets the yes', async () => {
+  it('pausing stops every answer until the user resumes', async () => {
     const { session } = await turnOn();
     await w.access.handle(session, read);
     w.access.setPaused(true);
     expect((await w.access.handle(session, read)).error).toBe('paused');
     w.access.setPaused(false);
-    await w.access.handle(session, read);
-    expect(w.asked).toHaveLength(2);
+    expect((await w.access.handle(session, read)).ok).toBe(true);
+    expect(w.asked).toHaveLength(0);
+  });
+
+  describe('changes', () => {
+    const WRITE = { ...GRANTS, write: { noteLists: [], unlistedNotes: false, taskLists: ['t'] } };
+    const add = { tool: 'add_task', title: 'zebrafish', listId: 't' };
+    const undo = { kind: 'added_task', id: 'new', updatedAt: 'x' };
+    const made = { ok: true, answer: { result: { task: { id: 'new' } }, recordIds: ['new'], hidden: 0 }, undo };
+    async function turnOnWriting() {
+      const on = await turnOn();
+      expect((await w.access.setGrants({ grants: WRITE, pin: '1234' })).ok).toBe(true);
+      w.reply = made;
+      return on;
+    }
+
+    it('knows the same ones as the main window', () => {
+      expect(WRITES).toEqual(AGENT_WRITES);
+    });
+
+    it('go to the window only when a list is open for writing, and never from the command', async () => {
+      const { session } = await turnOn();
+      expect(await w.access.handle(session, add)).toEqual({ ok: false, error: 'read_only' });
+      expect((await w.access.setGrants({ grants: WRITE, pin: '1234' })).ok).toBe(true);
+      const cli = await w.access.connect({ kind: 'cli', pin: '1234' });
+      expect(await w.access.handle(w.access.openSession(cli.clientId), add, { command: 'add' })).toEqual({ ok: false, error: 'read_only' });
+      expect(w.relayed).toEqual([]);
+      expect(log()).toEqual([]);
+    });
+
+    it('have a line before they are made, completed with how to undo them, without words', async () => {
+      const { session } = await turnOnWriting();
+      let before: unknown;
+      w.reply = () => ((before = log()), made);
+      expect(await w.access.handle(session, add)).toEqual({ ok: true, result: { task: { id: 'new' } } });
+      expect(before).toMatchObject([{ action: 'add_task', outcome: 'started', records: 0, key: expect.any(String) }]);
+      expect(log()).toMatchObject([{ outcome: 'answered', ids: ['new'], undo }]);
+      await w.access.handle(session, add);
+      expect(log()).toHaveLength(2);
+      expect(decryptPayload(w.files.get('log-a')!, KEY)).not.toContain('zebrafish');
+      const { key } = w.access.activity().rows[0];
+      expect(w.access.undone({ key })).toEqual({ ok: true });
+      await restart();
+      expect(log()).toMatchObject([{ undone: true, undo }, { outcome: 'answered' }]);
+      expect(w.access.undone({ key: 'nope' }).ok).toBe(false);
+      w.unlocked = false;
+      expect(w.access.undone({ key }).ok).toBe(false);
+    });
+
+    it('are not made when the record cannot be written', async () => {
+      const { session } = await turnOnWriting();
+      w.writes = false;
+      expect(await w.access.handle(session, add)).toEqual({ ok: false, error: 'log_failed' });
+      expect(w.relayed).toEqual([]);
+    });
+
+    it('that the window refuses say so', async () => {
+      const { session } = await turnOnWriting();
+      w.reply = { ok: false, error: 'planning_full' };
+      expect(await w.access.handle(session, { tool: 'plan', id: 't1', box: 'schedule' })).toEqual({ ok: false, error: 'planning_full' });
+      expect(log()).toMatchObject([{ outcome: 'refused', ids: ['t1'] }]);
+    });
+
+    it('answered too late end up right in the record', async () => {
+      const { session } = await turnOnWriting();
+      w.reply = { ok: false, error: 'unconfirmed' };
+      expect(await w.access.handle(session, add)).toEqual({ ok: false, error: 'unconfirmed' });
+      expect(log()).toMatchObject([{ outcome: 'unconfirmed' }]);
+      w.late!(made);
+      expect(log()).toMatchObject([{ outcome: 'answered', undo }]);
+      // The other order, as after a switch of accounts.
+      w.reply = () => (w.late!(made), { ok: false, error: 'unconfirmed' });
+      await w.access.handle(session, add);
+      expect(log()).toMatchObject([{ outcome: 'answered', undo }, {}]);
+    });
+
+    it.each([
+      ['locks', async () => void (w.unlocked = false)],
+      ['is paused', async () => void w.access.setPaused(true)],
+      ['closes the list', async () => void (await w.access.setGrants({ grants: GRANTS }))],
+    ])('made while the app %s are recorded, and the agent learns nothing', async (_name, event) => {
+      const { session } = await turnOnWriting();
+      w.reply = async () => (await event(), made);
+      expect(await w.access.handle(session, add)).toEqual({ ok: false, error: 'unconfirmed' });
+      w.unlocked = true;
+      expect(log()).toMatchObject([{ outcome: 'answered', undo }]);
+    });
+
+    it('stop after many in a short time until the user says to go on', async () => {
+      const { session } = await turnOnWriting();
+      w.answers = [false];
+      const outcomes = await Promise.all(Array.from({ length: BRAKE_CHANGES + 1 }, () => w.access.handle(session, add)));
+      expect(outcomes.filter((o) => o.ok)).toHaveLength(BRAKE_CHANGES);
+      expect(outcomes.at(-1)).toEqual({ ok: false, error: 'denied' });
+      expect(w.asked[0]!.title).toContain('keep making changes');
+      expect(w.relayed).toHaveLength(BRAKE_CHANGES);
+    });
   });
 
   it('writes no title, text or search word to the record, and nothing readable to disk', async () => {
