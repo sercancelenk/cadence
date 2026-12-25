@@ -20,6 +20,15 @@ describe('note content look', () => {
   });
 });
 
+describe('language picker of a code block', () => {
+  it('has one look: the dark rule for native selects leaves it alone, without weighing more than before', () => {
+    const polish = readFileSync('src/styles/polish.css', 'utf8');
+    const selectors = [...polish.matchAll(/([^{}]*)\{([^}]*)\}/g)].filter(([, , body]) => /background|border/.test(body!)).flatMap(([, s]) => s!.split(','));
+    expect(selectors.filter((s) => /\sselect$/.test(s.trimEnd()))).toEqual([]);
+    expect(polish).toContain('select:where(:not(.rich-editor-codeblock__lang-select)),');
+  });
+});
+
 describe('note list tile', () => {
   it('uses tones that exist', () => {
     for (const tone of NOTE_LIST_TONES) expect(components, tone).toContain(`[data-tone='${tone}']`);
