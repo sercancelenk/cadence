@@ -14,18 +14,25 @@ const execFileAsync = promisify(execFile);
 let agentProc = null;
 /** @type {((url: string) => void) | null} */
 let onClickHandler = null;
-let agentStopping = false;
-/** Stop respawning the agent after a crash (loose binary outside .app always crashes). */
+/**
+ * The helper ended before it answered anything: macOS gives it no notification center (see `helperPath`), and every
+ * further call would end the same way. Each such end used to be a crash, and Cadence's crash folder got one report
+ * for every reminder at every start. Off until the next start; reminders still fire while Cadence runs.
+ */
+let helperUnusable = false;
+/** The agent stopped after it had worked: not started again until the next start. */
 let agentDisabled = false;
+let agentAnswered = false;
 /** @type {Map<number, { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void }>} */
 const pendingAgent = new Map();
 let nextReqId = 0;
 let stdoutBuffer = '';
 
 /**
- * UNUserNotificationCenter only works when the helper runs inside a real
- * `.app/Contents/MacOS/` bundle. A dev-built binary in electron/reminder/native/
- * crashes with `bundleProxyForCurrentProcess is nil`.
+ * UNUserNotificationCenter only works for a program that macOS counts as part of an app. Without that it crashes with
+ * `bundleProxyForCurrentProcess is nil`; main.swift checks first and leaves with an answer. macOS looks for the app
+ * only when the program lies directly in `Contents/MacOS/` (CoreFoundation, _CFBundleCopyBundleURLForExecutablePath),
+ * so in `helpers/`, where signing needs it, it most likely finds none.
  */
 function helperPath() {
   if (process.resourcesPath) {
@@ -38,7 +45,7 @@ function helperPath() {
 }
 
 function canUseOsHelper() {
-  return !!helperPath();
+  return !helperUnusable && !!helperPath();
 }
 
 function agentRunning() {
@@ -54,6 +61,7 @@ function handleAgentLine(line) {
     return;
   }
   if (!msg) return;
+  if (typeof msg._reqId === 'number') agentAnswered = true;
   if (msg.event === 'click' && typeof msg.url === 'string') {
     onClickHandler?.(msg.url);
     return;
@@ -91,12 +99,16 @@ function sendAgent(obj) {
  * @param {(url: string) => void} onClick
  */
 function startAgent(onClick) {
-  if (agentDisabled || agentRunning()) return false;
+  if (helperUnusable || agentDisabled || agentRunning()) return false;
   const bin = helperPath();
   if (!bin) return false;
   onClickHandler = onClick;
   stdoutBuffer = '';
-  agentProc = spawn(bin, ['agent'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  agentAnswered = false;
+  const proc = spawn(bin, ['agent'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  agentProc = proc;
+  // A write to an agent that has just ended; its exit is handled below.
+  proc.stdin?.on('error', () => undefined);
   agentProc.stdout?.on('data', (chunk) => {
     stdoutBuffer += chunk.toString();
     const lines = stdoutBuffer.split('\n');
@@ -110,34 +122,36 @@ function startAgent(onClick) {
     const text = chunk.toString().trim();
     if (text) console.warn('[cadence] reminder agent stderr:', text);
   });
-  agentProc.on('exit', (code) => {
+  agentProc.on('exit', (code, signal) => {
+    // Stopped by us (`stopAgent`), and maybe already followed by a new one.
+    if (agentProc !== proc) return;
     agentProc = null;
+    agentDisabled = true;
+    helperUnusable = !agentAnswered;
     for (const { reject } of pendingAgent.values()) {
       reject(new Error('agent-exited'));
     }
     pendingAgent.clear();
-    if (!agentStopping) {
-      agentDisabled = true;
-      console.warn(
-        `[cadence] reminder agent exited (code ${code ?? '?'}); OS quit-after-fire disabled until app restart`,
-      );
-    }
-    agentStopping = false;
+    console.warn(
+      `[cadence] reminder agent exited (${signal ?? `code ${code ?? '?'}`}); ` +
+        (helperUnusable ? 'reminders fire only while Cadence runs' : 'clicks on reminders are not followed until app restart'),
+    );
   });
   agentProc.on('error', (err) => {
+    if (agentProc !== proc) return;
     agentProc = null;
-    agentDisabled = true;
+    helperUnusable = true;
     console.warn('[cadence] reminder agent failed to start', err?.message || err);
   });
   return true;
 }
 
 function stopAgent() {
-  agentStopping = true;
-  if (agentProc && !agentProc.killed) {
-    agentProc.kill();
-  }
+  const proc = agentProc;
   agentProc = null;
+  if (proc && !proc.killed) {
+    proc.kill();
+  }
   onClickHandler = null;
   for (const { reject } of pendingAgent.values()) {
     reject(new Error('agent-stopped'));
