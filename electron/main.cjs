@@ -1719,7 +1719,11 @@ function importPortableAttachmentBytes(userId, attachmentId, raw) {
     const asText = raw.toString('utf8');
     if (isEncryptedEnvelope(asText)) {
       const key = dataKeys.get(userId);
-      plain = key ? decryptBuffer(asText, key) : null;
+      // An older export of this account can be from before a password change.
+      for (const k of key ? [key, ...previousKeysFor(userId)] : []) {
+        plain = decryptBuffer(asText, k);
+        if (plain != null) break;
+      }
     } else {
       plain = raw;
     }
@@ -2450,12 +2454,17 @@ function restoreWorkspaceAfterFailedKeyChange(userId, snapshotPath, inMemoryWork
  * long-standing 50 routine sets, restore points kept apart). Best-effort.
  */
 function pruneBackups(userId, dir, protect = []) {
+  // A restore that was cut off still needs its snapshot.
+  const neededToFinish = importJournal
+    .unfinished(userId)
+    .filter((e) => e.kind === 'snapshot')
+    .map((e) => backupSnapshotKey(path.basename(e.path)));
   try {
     pruneSnapshotDir({
       fs,
       path,
       dir,
-      limits: { routineKeep: readSnapshotPrefs(retentionDeps(userId)).routineKeep, protect },
+      limits: { routineKeep: readSnapshotPrefs(retentionDeps(userId)).routineKeep, protect: [...protect, ...neededToFinish] },
     });
   } catch (err) {
     console.warn('[cadence] prune backups failed', err);
@@ -3706,19 +3715,26 @@ function bringSnapshotSidecars(uid, snapshotPath) {
   return { attachmentsRestored: images.restored, attachmentsFailed: images.failed, historyIncomplete: history.incomplete };
 }
 
-/** Images and note history of a single-file backup. */
-function bringArchiveSidecars(uid, source, keep) {
-  return applyArchiveSidecars({
+/** Images and note history of a single-file backup. `signedOut`: some were left out because the account was. */
+async function bringArchiveSidecars(uid, source, keep) {
+  let signedOut = false;
+  const gone = () => {
+    if (canStillImport(uid)) return false;
+    signedOut = true;
+    return true;
+  };
+  const sidecars = await applyArchiveSidecars({
     filePath: source.path,
     tmpRoot: app.getPath('userData'),
     expectFile: { size: source.size, mtimeMs: source.mtimeMs },
     // Without the key an image or version would be stored unencrypted. What is left out here is offered at the next sign-in.
     importImage: (id, bytes) => {
-      if (!canStillImport(uid)) return 'skipped';
+      if (gone()) return 'skipped';
       return keep && attachmentOpens(uid, id) ? 'restored' : importPortableAttachmentBytes(uid, id, bytes);
     },
-    mergeHistory: (src) => (canStillImport(uid) ? mergeNoteHistorySafely(uid, src) : { incomplete: true }),
+    mergeHistory: (src) => (gone() ? { incomplete: true } : mergeNoteHistorySafely(uid, src)),
   });
+  return { sidecars, signedOut };
 }
 
 /** Whether this account can still be written to: a sign-out in the middle takes the key away. */
@@ -3789,7 +3805,9 @@ const quitSave = createQuitSave({
   showWindow: () => showMainWindow(),
   ask: async (options) => {
     const win = mainWindow;
-    if (!win || !(await bringUpForQuestion(win))) throw new Error('the window did not come up');
+    // Its window was closed while an import goes on: ask without one, or nothing would show why Cadence is still open.
+    if (!win || win.isDestroyed()) return dialog.showMessageBox(options);
+    if (!(await bringUpForQuestion(win))) throw new Error('the window did not come up');
     // The page may have answered while the window came up.
     return options.signal.aborted ? { response: options.cancelId } : dialog.showMessageBox(win, options);
   },
@@ -3968,11 +3986,8 @@ function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRende
   const resolvedGeneration = Math.max(meta.generation, storedGeneration);
 
   if (workspaceImportLockUid && workspaceImportLockUid === uid) {
-    return reject({
-      ok: false,
-      reason: 'import-in-progress',
-      writeGeneration: resolvedGeneration,
-    });
+    // Without the generation: a window that took it over could then save the workspace from before the import over it.
+    return reject({ ok: false, reason: 'import-in-progress' });
   }
 
   if (!canCommitWriteGeneration(expectedGeneration, resolvedGeneration)) {
@@ -5458,8 +5473,8 @@ ipcMain.handle('backupArchive:apply', async (_evt, { token, workspace: payload, 
     openedBackups.delete(token);
     // The workspace is in; a problem past here is a gap to report, not a failure.
     const source = { path: opened.filePath, size: opened.size, mtimeMs: opened.mtimeMs };
-    const sidecars = await whileImporting(() => bringArchiveSidecars(uid, source, false));
-    if (canStillImport(uid)) importJournal.end(uid, noted);
+    const { sidecars, signedOut } = await whileImporting(() => bringArchiveSidecars(uid, source, false));
+    if (!signedOut) importJournal.end(uid, noted);
     return { ok: true, writeGeneration: w.writeGeneration, ...sidecars };
   } finally {
     workspaceImportLockUid = null;
@@ -5522,8 +5537,10 @@ ipcMain.handle('backupImport:finish', async (_evt, { id, choose } = {}) => {
   }
   // The dialog was open for a while.
   if (!canStillImport(uid) || !lockGate.contentAllowed()) return { ok: false, error: 'Unlock Cadence first.' };
-  const sidecars = await whileImporting(async () => (kind === 'folder' ? bringFolderSidecars(uid, from, true) : bringArchiveSidecars(uid, source, true)));
-  if (canStillImport(uid)) importJournal.end(uid, id);
+  const { sidecars, signedOut } = await whileImporting(async () =>
+    kind === 'folder' ? { sidecars: bringFolderSidecars(uid, from, true), signedOut: false } : bringArchiveSidecars(uid, source, true),
+  );
+  if (!signedOut) importJournal.end(uid, id);
   return { ok: true, ...sidecars };
 });
 

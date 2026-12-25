@@ -12,11 +12,7 @@ import { IcAlertTriangle } from './icons';
  * maybe not everything they show. This offers to bring in the rest; what was added since stays (electron/importJournal.cjs).
  */
 export function UnfinishedImportBanner() {
-  const { syncFromDisk } = useAppDataActions();
-  const { confirm } = useConfirm();
-  const toast = useToast();
   const [left, setLeft] = useState<UnfinishedImport[]>([]);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let gone = false;
@@ -33,8 +29,16 @@ export function UnfinishedImportBanner() {
 
   const current = left[0];
   if (!current) return null;
-  const restore = current.kind === 'snapshot';
   const done = () => setLeft((all) => all.filter((x) => x.id !== current.id));
+  return <Offer key={current.id} current={current} done={done} later={() => setLeft([])} />;
+}
+
+function Offer({ current, done, later }: { current: UnfinishedImport; done: () => void; later: () => void }) {
+  const { syncFromDisk } = useAppDataActions();
+  const { confirm } = useConfirm();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const restore = current.kind === 'snapshot';
 
   const finish = async () => {
     setBusy(true);
@@ -94,7 +98,7 @@ export function UnfinishedImportBanner() {
         <button type="button" className="data-integrity-banner__btn data-integrity-banner__btn--primary" disabled={busy} onClick={() => void finish()}>
           {busy ? 'Finishing…' : restore ? 'Finish the restore' : 'Finish the import'}
         </button>
-        <button type="button" className="data-integrity-banner__btn" disabled={busy} title="Ask again the next time Cadence opens" onClick={() => setLeft([])}>
+        <button type="button" className="data-integrity-banner__btn" disabled={busy} title="Ask again the next time Cadence opens" onClick={later}>
           Later
         </button>
         <button type="button" className="data-integrity-banner__btn" disabled={busy} onClick={() => void forget()}>

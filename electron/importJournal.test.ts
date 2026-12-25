@@ -233,6 +233,40 @@ describe('an import that was cut off', () => {
     expect(fs.existsSync(journalFile(dirOf('data')))).toBe(false);
   });
 
+  it('finishes from an older export with encrypted images after the password was changed', async () => {
+    const { next } = await crashInTheMiddle();
+    const uid = uidIn(dirOf('crashed'));
+    const live = path.join(dirOf('crashed'), 'attachments', uid);
+    const folder = path.join(root, 'export');
+    const sealed = 'attachment-own-0001.cadenc';
+    fs.mkdirSync(path.join(folder, 'attachments'), { recursive: true });
+    fs.writeFileSync(path.join(folder, 'data.json'), JSON.stringify(workspace('imported')));
+    fs.copyFileSync(path.join(live, sealed), path.join(folder, 'attachments', sealed));
+    expect((await next.invoke('account:changePassword', { oldPassword: PASSWORD, newPassword: 'account-password-2' })).ok).toBe(true);
+    fs.rmSync(path.join(live, sealed));
+    const { size, mtimeMs } = fs.statSync(path.join(folder, 'data.json'));
+    const line = { id: 'f', kind: 'folder', path: folder, size, mtimeMs, fromGeneration: 0, replaced: true, startedAt: AT };
+    fs.writeFileSync(journalFile(dirOf('crashed')), JSON.stringify({ v: 1, imports: [line] }));
+    expect(await next.invoke('backupImport:finish', { id: 'f' })).toMatchObject({ ok: true, attachmentsRestored: 1, attachmentsSkipped: 0 });
+    expect((await next.invoke('attachment:read', { attachmentId: 'attachment-own-0001' })).dataBase64).toBe(PNG.toString('base64'));
+  });
+
+  it('keeps the snapshot it still needs, however many newer ones there are', async () => {
+    const { next } = await crashInTheMiddle();
+    const { backups } = await next.invoke('data:listSources');
+    const needed = backups.find((b: { path: string }) => b.path.includes('pre-import')).path;
+    const old = path.join(path.dirname(needed), 'data-launch-2020-01-01T00-00-00-000Z.json');
+    const newer = (i: number) => path.join(path.dirname(needed), `data-launch-2026-12-01T00-00-${String(i).padStart(2, '0')}-000Z.json`);
+    const spare = old.replace('2020', '2019');
+    for (const file of [old, spare, ...Array.from({ length: 59 }, (_, i) => newer(i))]) fs.copyFileSync(needed, file);
+    const line = { id: 's', kind: 'snapshot', path: old, size: 1, mtimeMs: 1, fromGeneration: 0, replaced: true, startedAt: AT };
+    fs.writeFileSync(journalFile(dirOf('crashed')), JSON.stringify({ v: 1, imports: [line] }));
+    await next.invoke('account:logout');
+    await next.invoke('account:login', { email: EMAIL, password: PASSWORD });
+    await vi.waitFor(() => expect(fs.existsSync(spare)).toBe(false));
+    expect(fs.existsSync(old)).toBe(true);
+  });
+
   it('works for a restored snapshot and an imported folder too', async () => {
     const { next } = await crashInTheMiddle();
     const uid = uidIn(dirOf('crashed'));
@@ -261,6 +295,31 @@ describe('an import that was cut off', () => {
 });
 
 describe('quitting while a backup is imported', () => {
+  it('a sign-out and sign-in in the middle keeps the offer, because images were left out', async () => {
+    const { a, apply } = await prepare();
+    const attachments = path.join(dirOf('data'), 'attachments', uidIn(dirOf('data')));
+    const running = apply();
+    await vi.waitFor(() => expect(fs.readdirSync(attachments).length).toBeGreaterThan(3), { interval: 0 });
+    await a.invoke('account:logout');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await a.invoke('account:login', { email: EMAIL, password: PASSWORD });
+    await a.invoke('auth:status');
+    const { attachmentsSkipped } = await running;
+    expect((await unfinished(a)).length).toBe(1);
+    expect(attachmentsSkipped).toBeGreaterThan(0);
+  });
+
+  it('a save refused in the middle does not tell the window the new generation', async () => {
+    const { a, apply } = await prepare();
+    const running = apply();
+    const refused = await a.h.invoke('data:save', workspace('mine', 'edited'), uidIn(dirOf('data')), 1);
+    expect(refused).toMatchObject({ ok: false, reason: 'import-in-progress' });
+    expect(refused.writeGeneration).toBeUndefined();
+    await running;
+    expect(await titles(a)).toEqual(['imported']);
+  });
+
   it('waits for every image, however often Quit is chosen, and then quits', async () => {
     const { a, apply } = await prepare();
     a.say('app:flush-ready', true);

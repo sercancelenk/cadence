@@ -186,7 +186,8 @@ The workspace is one atomic write; its images, files and history follow (B3), so
   after the last file. An import that cannot be noted does not start. Any new way to replace the workspace from a backup
   does the same (`beginImport` … `importJournal.end`).
 - A line whose workspace write never happened is dropped at the next load, by its write generation (`settle`): nothing was changed.
-- Finishing brings in sidecars only. It never touches the workspace, and leaves an image that is there and opens alone.
+- Finishing brings in sidecars only and never touches the workspace. An image that is there and opens is not replaced by one from a
+  backup file; from a snapshot the same image is put back, as a restore does. Clean-up keeps a snapshot that is still needed for this.
   It uses the same backup: same size, and same time unless the user pointed to a copy.
 - The file holds a path, a size and times, no content. Older builds ignore it. Losing it costs the offer, never data.
 - A quit waits for a running import (`quitSave.cjs`), an update install is refused, and after a sign-out in the middle nothing more
