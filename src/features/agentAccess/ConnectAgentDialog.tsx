@@ -48,18 +48,20 @@ function failureText(reason: string, agent: string): { title: string; text: stri
  * asked before anything exists that could connect. Leaving before the end deletes the key made on the way.
  * @param resume a client whose entry was not added yet
  */
-export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
+export function ConnectAgentDialog({ api, status, change, resume, asked, onClose }: {
   api: AgentAccessApi;
   status: AgentAccessStatus;
   change: (run: () => Promise<AgentAccessResult>, confirms?: boolean) => Promise<AgentAccessResult>;
   resume?: { id: string; kind: string; entryName: string | null };
+  /** The agent a link from outside named: chosen already, everything else is still the user's. */
+  asked?: string;
   /** `result`: of disconnecting what was not finished */
   onClose: (result?: AgentAccessResult) => void;
 }) {
   const { getLatestSnapshot } = useAppDataActions();
   const { refresh } = useSession();
-  const [step, setStep] = useState<Step>({ at: 'agent' });
-  const [kind, setKind] = useState(resume?.kind ?? '');
+  const [step, setStep] = useState<Step>(asked ? { at: status.pinSet ? 'lists' : 'pin' } : { at: 'agent' });
+  const [kind, setKind] = useState(resume?.kind ?? asked ?? '');
   const [found, setFound] = useState<string[] | null>(null);
   const [grants, setGrants] = useState<AgentGrants>(status.grants ?? NO_GRANTS);
   const [pin, setPin] = useState('');
@@ -404,6 +406,9 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
   return (
     <AppModal title={title} onClose={() => void (step.at === 'done' ? onClose() : step.at === 'adding' ? api.cancelEntry() : close())} size="md" closeOnBackdrop={false} footer={<div className="agent-access__actions">{footer}</div>}>
       <div className="stack agent-access">
+        {asked && (step.at === 'pin' || step.at === 'lists') ? (
+          <p role="note">A link from outside Cadence opened this window. Continue only if you asked {agent} to connect.</p>
+        ) : null}
         {body}
         {error ? <p role="alert">{error}</p> : null}
       </div>

@@ -50,6 +50,8 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
   let win: any;
   let questions: { message: string }[];
   let answers: number[];
+  let connectAsked: string[];
+  let shown: number;
   let stamp: string | undefined;
   let safeStorage: object | undefined;
   const appEvents = new EventEmitter();
@@ -68,6 +70,7 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
           setWindowOpenHandler = () => {};
           isLoading = () => false;
           send = (channel: string, payload: any) => {
+            if (channel === 'agent-access:connect-asked') connectAsked.push(payload);
             if (channel !== 'agent-access:request') return;
             const { requestId, request, grants, stamp: sent } = payload;
             const outcome = sent === stamp ? { ok: true, answer: answerAgent(DATA, parseAgentGrants(grants), request) } : { ok: false, error: 'confirm_again' };
@@ -86,7 +89,9 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
           isVisible = () => true;
           isMinimized = () => false;
           isFullScreen = () => false;
-          show() {}
+          show() {
+            shown += 1;
+          }
           hide() {}
           focus() {}
           loadFile() {}
@@ -132,6 +137,8 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "cad (x) it's-"));
     questions = [];
     answers = [];
+    connectAsked = [];
+    shown = 0;
     stamp = undefined;
     safeStorage = undefined;
     win = null;
@@ -297,6 +304,32 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(off).toMatchObject({ ok: true, byHand: [{ agent: 'Codex', text: `[mcp_servers.${otherName}]` }] });
     expect(fs.readFileSync(config, 'utf8')).toBe(broken);
     expect(fs.existsSync(clientFile(clientId))).toBe(false);
+  });
+
+  it('a connect link only shows the window and names the agent: not again and again, not while locked, no key, no entry', async () => {
+    const open = (url: string) => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' });
+      (appEvents.emit as any)('open-url', { preventDefault: () => {} }, url);
+      Object.defineProperty(process, 'platform', platform);
+    };
+    const later = (ms: number) => vi.spyOn(performance, 'now').mockReturnValue(performance.now() + ms);
+    h.listeners.get('auth:reportLocked')({ sender: win.webContents });
+    const before = shown;
+    open('cadence://connect?agent=codex');
+    await vi.waitFor(() => expect(shown).toBeGreaterThan(before));
+    expect(connectAsked).toEqual([]);
+    await h.invoke('auth:verify', { pin: '1234' });
+    // Not kept for after the unlock, and a second one so soon does nothing at all.
+    const now = shown;
+    open('cadence://connect?agent=codex');
+    expect([connectAsked, shown]).toEqual([[], now]);
+    later(31_000);
+    open('cadence://connect?agent=nobody');
+    open('cadence://connect?agent=codex');
+    open('cadence://connect?agent=cursor');
+    expect(connectAsked).toEqual(['codex']);
+    expect(await call('status')).toMatchObject({ enabled: false, clients: [] });
+    expect(fs.existsSync(path.join(dir, 'data', 'agent-access', 'clients'))).toBe(false);
   });
 
   it('refuses arguments the tools do not have', async () => {

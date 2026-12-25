@@ -12,6 +12,7 @@ import { AGENTS } from './agents';
 import { sameGrants, toggleId, withoutGoneLists } from './agentLists';
 import { AgentListPicker } from './AgentListPicker';
 import { ConnectAgentDialog } from './ConnectAgentDialog';
+import { onConnectRequest, takeConnectRequest } from './connectRequest';
 import { SetupSteps, type SetupStep } from './SetupSteps';
 import { AgentPreviewDialog, type PreviewTarget } from './AgentPreviewDialog';
 
@@ -90,6 +91,10 @@ type PinAsk = {
 
 const selectStamp = (d: AppData) => d.agentAccessStamp;
 
+const isStale = (status: AgentAccessStatus, stamp: string | undefined) => status.enabled && status.stamp !== stamp;
+const canConnect = (status: AgentAccessStatus, stamp: string | undefined) =>
+  !status.noKey && !status.helperMissing && !status.misplaced && !isStale(status, stamp);
+
 export function AgentAccessSettings() {
   const toast = useToast();
   const { confirm } = useConfirm();
@@ -101,7 +106,9 @@ export function AgentAccessSettings() {
   const [setup, setSetup] = useState<{ title: string; note: string; steps: SetupStep[] } | null>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [activity, setActivity] = useState<{ rows: AgentActivityRow[] } | null>(null);
-  const [connecting, setConnecting] = useState<{ resume?: AgentAccessClient } | null>(null);
+  const [connecting, setConnecting] = useState<{ resume?: AgentAccessClient; asked?: string } | null>(null);
+  /** An agent's link asked for the wizard. Shown once the settings are known, and never over another window. */
+  const [asked, setAsked] = useState(takeConnectRequest);
   const [busy, setBusy] = useState(false);
   /** Main reports every step of a change; the result of the call is the one that counts. */
   const changing = useRef(0);
@@ -170,10 +177,17 @@ export function AgentAccessSettings() {
     return result;
   };
 
+  useEffect(() => onConnectRequest(() => setAsked(takeConnectRequest())), []);
+  useEffect(() => {
+    if (!asked || !status) return;
+    setAsked(null);
+    if (canConnect(status, stamp)) setConnecting((open) => open ?? { asked });
+  }, [asked, status, stamp]);
+
   const access = api();
   if (!access || !status) return null;
 
-  const stale = status.enabled && status.stamp !== stamp;
+  const stale = isStale(status, stamp);
   const dirty = !sameGrants(draft, status.grants);
   const openCount = (status.grants?.noteLists.length ?? 0) + (status.grants?.taskLists.length ?? 0) + (status.grants?.unlistedNotes ? 1 : 0);
   const badge = !status.enabled ? 'Off' : stale ? 'Needs you' : status.paused ? 'Paused' : 'On';
@@ -448,6 +462,7 @@ export function AgentAccessSettings() {
           status={status}
           change={change}
           resume={connecting.resume}
+          asked={connecting.asked}
           onClose={(result) => {
             setConnecting(null);
             if (result) showLeftOver(result);

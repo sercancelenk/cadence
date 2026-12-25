@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeData } from '../../core/model';
 import type { AppData } from '../../model';
@@ -32,6 +32,7 @@ const session = { refresh: vi.fn(async () => {}) };
 vi.mock('../../providers/AuthContext', () => ({ useSession: () => session }));
 
 import { AgentAccessSettings, agentAccessAvailable } from './AgentAccessSettings';
+import { askToConnect } from './connectRequest';
 
 const AT = '2026-12-20T09:00:00.000Z';
 const group = (id: string, parentId?: string, extra = {}) => ({ id, name: id, sortOrder: 0, createdAt: AT, updatedAt: AT, parentId, ...extra });
@@ -331,6 +332,27 @@ describe('AgentAccessSettings', () => {
       await click('Cancel');
       await screen.findByText('[mcp_servers.cadence]');
       expect(api.revoke).not.toHaveBeenCalled();
+    });
+
+    it('an agent’s link opens the wizard for that agent, says it came from outside, and leaves the rest to the user', async () => {
+      askToConnect('nobody');
+      askToConnect('codex');
+      await show();
+      expect((await dialog()).textContent).toContain('A link from outside Cadence opened this window');
+      expect(within(await dialog()).getByLabelText('PIN')).toBeTruthy();
+      expect(api.connect).not.toHaveBeenCalled();
+      // Another one neither replaces nor changes the open wizard.
+      act(() => askToConnect('cursor'));
+      expect((await dialog()).textContent).toContain('asked Codex to connect');
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      await click('Cancel');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(api.revoke).not.toHaveBeenCalled();
+      cleanup();
+      store.data = { ...store.data, agentAccessStamp: 'other' };
+      askToConnect('codex');
+      await show();
+      expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it('says where a connection works, and that an extension in the Claude app is uninstalled there', async () => {

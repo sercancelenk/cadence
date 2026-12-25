@@ -15,6 +15,7 @@ import { AiLauncher } from './components/AiLauncher';
 import { NotesUnlockProvider } from './providers/NotesUnlockContext';
 import { WelcomeTour } from './components/WelcomeTour';
 import { useAppDeepLink } from './hooks/useAppDeepLink';
+import { useConnectLink } from './features/agentAccess/useConnectLink';
 import { FeaturesProvider } from './lib/features';
 import { BreakReminderCard } from './features/breakReminder/BreakReminderCard';
 import { DesktopBackgroundBridge } from './features/desktopBackground/DesktopBackgroundBridge';
@@ -249,6 +250,7 @@ function Boot() {
 
 function AppRoutes() {
   useAppDeepLink();
+  useConnectLink();
   useAppCommands();
   useElectronReminderBridge();
   usePwaReminderBridge();
