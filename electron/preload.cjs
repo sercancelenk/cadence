@@ -106,7 +106,10 @@ const api = {
     ipcRenderer.on('app:request-flush', listener);
     return () => ipcRenderer.removeListener('app:request-flush', listener);
   },
-  notifyFlushDone: () => ipcRenderer.send('app:flush-done'),
+  /** `saved: false`: something the user wrote is not on disk, so main asks before it quits. */
+  notifyFlushDone: (answer) => ipcRenderer.send('app:flush-done', answer),
+  /** Whether this page answers `app:request-flush`; until it says so, a quit waits for nothing. */
+  notifyFlushReady: (ready) => ipcRenderer.send('app:flush-ready', ready),
   dataListSources: () => ipcRenderer.invoke('data:listSources'),
   dataPreviewSource: (payload) => ipcRenderer.invoke('data:previewSource', payload),
   dataRestoreFromSource: (payload) => ipcRenderer.invoke('data:restoreFromSource', payload),

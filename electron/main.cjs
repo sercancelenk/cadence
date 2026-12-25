@@ -185,6 +185,7 @@ const {
   mergeWorkspaceFromBackupParts,
 } = require('./persistence/monthlyShards.cjs');
 const { initCrashReporting } = require('./crashReporting.cjs');
+const { createQuitSave } = require('./quitSave.cjs');
 const { requirePolicyFeature, requireDataClassPolicy } = require('./ipc/policyGuard.cjs');
 const {
   parseAllowedHosts,
@@ -3141,6 +3142,7 @@ function createWindow(options = {}) {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    quitSave.setReady(false);
     captureRelay.setReady(false);
     captureRelay.failAll('unavailable');
     agentAccess.relay.setReady(false);
@@ -3153,6 +3155,7 @@ function createWindow(options = {}) {
   // A new document (first load, reload) starts on the renderer's lock screen when a PIN is set; it must
   // also say again that it listens for quick capture.
   mainWindow.webContents.on('did-navigate', () => {
+    quitSave.setReady(false);
     captureRelay.setReady(false);
     // The old document may have created what it was sent before it went away: never resend, never claim.
     captureRelay.failSent();
@@ -3236,6 +3239,7 @@ function createWindow(options = {}) {
   // A crashed page took its open files with it: file mode forgets them. Their backups stay until the file's
   // next close, sign-out, quit or start-up (a 'recovered' copy may hold text nobody was asked about).
   mainWindow.webContents.on('render-process-gone', () => {
+    quitSave.setReady(false);
     externalFiles.onMainRendererReset('crashed');
   });
 
@@ -3623,18 +3627,12 @@ function setupAutoUpdater() {
 let appQuittingConfirmed = false;
 /** While set, renderer saves are deferred (import/replace on main process). */
 let workspaceImportLockUid = null;
-/** @type {ReturnType<typeof setTimeout> | null} */
-let pendingQuitFlushTimeout = null;
 /** Set when finishAppQuit stopped reminder sync, so a cancelled quit can start it again. */
 let reminderSyncStopped = false;
 
 function finishAppQuit() {
   if (appQuittingConfirmed) return;
   appQuittingConfirmed = true;
-  if (pendingQuitFlushTimeout) {
-    clearTimeout(pendingQuitFlushTimeout);
-    pendingQuitFlushTimeout = null;
-  }
   if (updateCheckTimer) {
     clearInterval(updateCheckTimer);
     updateCheckTimer = null;
@@ -3670,10 +3668,7 @@ function startReminderSync() {
 /** Undo `finishAppQuit` / `markQuitting` after a cancelled quit, so the app keeps working in the background. */
 function cancelAppQuit() {
   appQuittingConfirmed = false;
-  if (pendingQuitFlushTimeout) {
-    clearTimeout(pendingQuitFlushTimeout);
-    pendingQuitFlushTimeout = null;
-  }
+  quitSave.cancel();
   const tornDown = reminderSyncStopped;
   // A later save spawns a new bridge. Dispose first: when the quit came from an update install,
   // finishAppQuit never ran and the bridge is still live.
@@ -3690,23 +3685,25 @@ function cancelAppQuit() {
   }
 }
 
-function requestRendererFlushBeforeQuit() {
-  if (appQuittingConfirmed) return;
-  try {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('app:request-flush');
-    }
-  } catch (err) {
-    console.warn('[cadence] app:request-flush failed', err);
-    finishAppQuit();
-    return;
-  }
-  if (pendingQuitFlushTimeout) clearTimeout(pendingQuitFlushTimeout);
-  pendingQuitFlushTimeout = setTimeout(() => finishAppQuit(), 8000);
-}
+const quitSave = createQuitSave({
+  getWindow: () => mainWindow,
+  showWindow: () => showMainWindow(),
+  ask: (options) => dialog.showMessageBox(mainWindow, options),
+  finish: () => finishAppQuit(),
+  stay: () => {
+    cancelBackgroundQuitting();
+    showMainWindow();
+  },
+  isFinishing: () => appQuittingConfirmed,
+});
 
-ipcMain.on('app:flush-done', () => {
-  finishAppQuit();
+/** The page answers `app:request-flush` from now on (true), or its app has been taken down (false). */
+ipcMain.on('app:flush-ready', (event, ready) => {
+  if (isMainWindowSender(event.sender)) quitSave.setReady(ready === true);
+});
+
+ipcMain.on('app:flush-done', (event, answer) => {
+  if (isMainWindowSender(event.sender)) quitSave.answered(answer);
 });
 
 app.on('before-quit', (event) => {
@@ -3714,17 +3711,17 @@ app.on('before-quit', (event) => {
   // An open question is a sheet on the main window and would keep it from closing.
   agentAccess.cancelQuestions();
   // Before the flush (it needs the main renderer alive to save the capture), and never once it started.
-  if (!pendingQuitFlushTimeout && holdQuitForQuickCapture()) {
+  if (!quitSave.isWaiting() && holdQuitForQuickCapture()) {
     event.preventDefault();
     return;
   }
-  if (!pendingQuitFlushTimeout && holdQuitForExternalFiles()) {
+  if (!quitSave.isWaiting() && holdQuitForExternalFiles()) {
     event.preventDefault();
     return;
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
     event.preventDefault();
-    requestRendererFlushBeforeQuit();
+    quitSave.request();
     return;
   }
   finishAppQuit();

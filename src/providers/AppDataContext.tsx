@@ -1251,12 +1251,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
    *    drains or writes: the edits it was asked to land did not land, so it
    *    rejects and callers that go on to something destructive must stop.
    */
-  const flushNow = useCallback(async (opts: { onlyIfPending: boolean; exiting?: boolean; skipIfSaved?: boolean }) => {
+  const flushNow = useCallback(async (opts: {
+    onlyIfPending: boolean;
+    exiting?: boolean;
+    skipIfSaved?: boolean;
+    /** How many editors still hold a draft they could not hand over. */
+    onDrafts?: (unsaved: number) => void;
+  }) => {
     // Recorded BEFORE the hooks run: a block that was already there is the quiet case below, a
     // block that appears while a hook awaits (a concurrent write conflicts) means the hook's edit
     // was refused and this flush did not land what it was asked to.
     const blockedAtStart = persistBlockedRef.current;
-    await runBeforeFlushHooks();
+    const { unsaved } = await runBeforeFlushHooksReporting();
+    opts.onDrafts?.(unsaved);
     clearSaveTimer();
     // Never flush an empty/failed scaffold over disk while persist is blocked
     // (pagehide, syncFromDisk, visibilitychange, effect cleanup).
@@ -1322,7 +1329,16 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           uid,
           writeGenerationRef.current,
         );
-        applyPersistOutcome(uid, next, parseSaveDataResult(raw));
+        const result = parseSaveDataResult(raw);
+        applyPersistOutcome(uid, next, result);
+        if (!result.ok && shouldSurfacePersistError(result.reason)) {
+          if (persistBlockedRef.current) throw new PersistBlockedError();
+          // Cadence may stay open after this (the user is asked): keep the edit waiting for the next save.
+          pendingSave.current ??= next;
+          pendingSaveUid.current ??= uid;
+          setHasPendingSave(true);
+          throw new PersistWriteError(result.error ?? `Your latest changes could not be saved (${result.reason}).`);
+        }
       } finally {
         setSaving(false);
       }
@@ -1439,14 +1455,27 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    // Quit: main waits for the answer. After 8 s, or when it says that something is not saved, main asks the user
+    // (electron/quitSave.cjs).
+    const saveForQuit = async () => {
+      let drafts = 0;
+      const flush = () => flushNow({ onlyIfPending: false, exiting: true, onDrafts: (n) => (drafts = n) });
+      const settled = () => userOperationsInFlight() === 0 && pendingSave.current === null;
+      await flush();
+      // An image being stored or a note being encrypted changes the workspace only when it is done.
+      for (let pass = 1; !settled() && pass < SIGN_OUT_SEAL_MAX_PASSES; pass += 1) {
+        await whenUserOperationsIdle();
+        await flush();
+      }
+      return { saved: settled() && drafts === 0 };
+    };
     const off = window.cadence?.onRequestFlush?.(() => {
-      // Quit / update install: the main process waits for `notifyFlushDone`
-      // (8 s cap) and then exits, so keep the blocking write here.
-      void flushNow({ onlyIfPending: false, exiting: true })
-        .catch(logBackgroundFlushFailure)
-        .finally(() => {
-          window.cadence?.notifyFlushDone?.();
-        });
+      void saveForQuit()
+        .catch((err: unknown) => {
+          logBackgroundFlushFailure(err);
+          return { saved: false };
+        })
+        .then((answer) => window.cadence?.notifyFlushDone?.(answer));
     });
     return () => {
       off?.();
@@ -1493,7 +1522,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
     const onPageHide = () => {
       syncLocalStorageBestEffort();
-      void flushNow({ onlyIfPending: false, exiting: true }).catch(logBackgroundFlushFailure);
+      // A quit has just written everything; closing the window need not write it twice more.
+      void flushNow({ onlyIfPending: false, exiting: true, skipIfSaved: true }).catch(logBackgroundFlushFailure);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {

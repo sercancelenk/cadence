@@ -70,6 +70,11 @@ export function unregisterFlushPendingSave(): void {
   flushFn = null;
 }
 
+/** Whether a workspace is mounted. On the sign-in, sign-up and reset screens there is none. */
+export function hasWorkspaceToFlush(): boolean {
+  return flushFn !== null;
+}
+
 /** Module-local editors (e.g. locked notes) register async commit hooks here. */
 export function registerBeforeFlushHook(
   fn: FlushHook,

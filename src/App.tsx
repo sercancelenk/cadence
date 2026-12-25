@@ -15,6 +15,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { AiLauncher } from './components/AiLauncher';
 import { NotesUnlockProvider } from './providers/NotesUnlockContext';
 import { WelcomeTour } from './components/WelcomeTour';
+import { useAnswerQuitSave } from './hooks/useAnswerQuitSave';
 import { useAppDeepLink } from './hooks/useAppDeepLink';
 import { useConnectLink } from './features/agentAccess/useConnectLink';
 import { FeaturesProvider } from './lib/features';
@@ -203,6 +204,7 @@ function MobileStartRedirect({ children }: { children: ReactElement }) {
 }
 
 export default function App() {
+  useAnswerQuitSave();
   return (
     <HistoryRouter basename={routerBasename}>
       <ThemeProvider>
