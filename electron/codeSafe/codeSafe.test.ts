@@ -14,7 +14,8 @@ const Module = require('node:module') as { _load: (request: string, ...rest: unk
 type Reply = Record<string, unknown> & { ok?: boolean };
 type Harness = { invoke: (channel: string, payload?: unknown, ...rest: unknown[]) => Promise<Reply>; dispose: () => void; listeners: Map<string, () => void> };
 const { loadMain } = require('../testing/mainHarness.cjs') as { loadMain: (main: string, options: object) => Harness };
-const { runHelper } = require('./codeSafe.cjs') as {
+const { createCodeSafe, runHelper } = require('./codeSafe.cjs') as {
+  createCodeSafe: (deps: object) => { available: () => Promise<boolean> };
   runHelper: (file: string, command: string, request: object | null, timeoutMs: number) => Promise<Reply>;
 };
 const MAIN = path.join(__dirname, '..', 'main.cjs');
@@ -284,6 +285,15 @@ describe('runHelper', () => {
     ['never answers', 'setInterval(()=>{},1000)', 'timeout'],
   ])('a helper that %s is a failure, not a hang', async (_what, body, reason) => {
     expect(await runHelper(script(body), 'open', {}, reason === 'timeout' ? 300 : 10_000)).toEqual({ ok: false, reason });
+  });
+
+  it('a helper that was never built turns the option off, without starting anything', async () => {
+    const run = vi.fn();
+    const safe = createCodeSafe({
+      fs, platform: 'darwin', helperPath: () => path.join(dir, 'nope'), fileFor: () => path.join(dir, 'none.json'), writeFile: () => ({ ok: true }), run,
+    });
+    expect(await safe.available()).toBe(false);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('a missing helper is a failure', async () => {
