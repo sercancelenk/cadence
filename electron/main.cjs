@@ -148,7 +148,7 @@ const {
   encryptBuffer,
   decryptBuffer,
 } = require('./persistence/dataEnvelope.cjs');
-const { stageRekey, commitStaged, discardStaged, finalizeStaged } = require('./persistence/sidecarRekey.cjs');
+const { stageRekey, commitStaged, discardStaged, finalizeStaged, hasStaged } = require('./persistence/sidecarRekey.cjs');
 const {
   readPreviousKeys,
   stagePreviousKey,
@@ -212,6 +212,7 @@ const {
   createFileCopies,
 } = require('./fileAttachments.cjs');
 const { createPlainImageCopies } = require('./plainImageCopies.cjs');
+const { createKeySalts } = require('./keySalts.cjs');
 const {
   checkOpenableNoteFile,
   checkSaveTargetFree,
@@ -2036,12 +2037,30 @@ function readAttachmentBytes(userId, attachmentId) {
 
 function writeAttachmentBytes(userId, attachmentId, buffer, mimeType) {
   const key = dataKeys.get(userId);
+  if (key) rememberKeySalt(userId);
   const filePath = attachmentPathForUser(userId, attachmentId, !!key);
   if (!filePath) return { ok: false, error: 'Invalid attachment id.' };
   const out = key ? Buffer.from(encryptBuffer(buffer, key), 'utf8') : buffer;
   const ok = writeBinaryFile(filePath, out);
   if (!ok) return { ok: false, error: 'Could not write attachment file.' };
   return { ok: true, mimeType: mimeType || 'application/octet-stream' };
+}
+
+const keySalts = createKeySalts({ dir: () => path.join(app.getPath('userData'), 'key-salts'), writeFile: writeBinaryFile });
+
+/** Puts the salt of the key in use on record (keySalts.cjs). False when it is not on disk. */
+function rememberKeySalt(userId) {
+  const account = readAccounts().users.find((u) => u.id === userId);
+  return keySalts.remember(userId, account?.encSalt, account?.recoveryEnvelope ?? null);
+}
+
+/**
+ * Before the account record names the new salt: a crash right after must find it here. The old one may go later only
+ * if every image and version was prepared for the new key; one that opened under no key may still be under the old one.
+ */
+function recordSaltChange(userId, oldSalt, newSalt, staged) {
+  keySalts.remember(userId, newSalt);
+  if (staged?.ok && staged.images.unreadable + staged.history.unreadable === 0) keySalts.markReplaced(userId, oldSalt, newSalt);
 }
 
 // Images and note history are sealed under the password-derived key, so a flow that rotates that
@@ -2082,7 +2101,7 @@ function stageUserSidecars(userId, fromKey, toKey) {
   }
 }
 
-/** Step 3: swap the copies in. Anything left over is finished at the next sign-in. */
+/** Step 3: swap the copies in. Anything left over is finished at the next sign-in. @returns {boolean} all of them */
 function commitUserSidecars(userId, toKey) {
   try {
     const images = commitStaged(listAttachmentFiles(userId), toKey, ATTACHMENT_CODEC);
@@ -2091,8 +2110,10 @@ function commitUserSidecars(userId, toKey) {
     if (!images.ok || !history.ok || !agent.ok) {
       console.warn('[cadence] some re-keyed files were not swapped in; they are finished at the next sign-in');
     }
+    return images.ok && history.ok;
   } catch (err) {
     console.error('[cadence] sidecar commit threw', err);
+    return false;
   }
 }
 
@@ -2113,10 +2134,15 @@ function finalizeUserSidecars(userId, key) {
   } catch (err) {
     console.warn('[cadence] key history finalize failed', err);
   }
+  rememberKeySalt(userId);
   try {
     finalizeStaged(listAttachmentFiles(userId), key, ATTACHMENT_CODEC);
     finalizeStaged(listNoteHistoryFiles(userId), key, HISTORY_CODEC);
     finalizeStaged(agentAccessFilesFor(userId), key, HISTORY_CODEC);
+    const salt = readAccounts().users.find((u) => u.id === userId)?.encSalt;
+    if (salt && keySalts.hasReplaced(userId, salt) && !hasStaged([...listAttachmentFiles(userId), ...listNoteHistoryFiles(userId)])) {
+      keySalts.dropReplaced(userId, salt);
+    }
   } catch (err) {
     console.warn('[cadence] sidecar finalize failed', err);
   }
@@ -4972,6 +4998,7 @@ function attachedFileRequest(payload) {
 const plainImageCopies = createPlainImageCopies({
   fs,
   keyFor: (uid) => dataKeys.get(uid) ?? null,
+  rememberSalt: rememberKeySalt,
   earlierKeysFor: (uid) => previousKeysFor(uid),
   pathFor: attachmentPathForUser,
   recordPathFor: (uid, name) => path.join(attachmentsDirForUser(uid), name),
@@ -6389,6 +6416,7 @@ ipcMain.handle('account:register', (_evt, { email, password, migrateLegacy, disp
   } catch (err) {
     console.warn('[cadence] recovery envelope setup failed at register', err);
   }
+  rememberKeySalt(id);
 
   const userPath = dataPathForUser(id);
   if (migrateLegacy === true) {
@@ -6624,8 +6652,9 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
   const preChangeSnapshot = safetyBeforeChange.path;
   // Images and note history are carried to the new key as copies first; the live files are not
   // touched until the new password is safely on disk.
+  let staged = null;
   if (previousKey) {
-    const staged = stageUserSidecars(uid, previousKey, newKey);
+    staged = stageUserSidecars(uid, previousKey, newKey);
     if (!staged.ok) {
       discardUserSidecars(uid);
       return {
@@ -6659,6 +6688,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
 
   u.salt = newSalt;
   u.hash = newHash;
+  recordSaltChange(uid, u.encSalt, newEncSalt, staged);
   u.encSalt = newEncSalt;
   u.passwordChangedAt = new Date().toISOString();
   if (u.recoveryEnvelope) {
@@ -6681,7 +6711,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
 
   commitKeyHistory(uid);
   // The new password is on disk: now the copies replace the live files.
-  commitUserSidecars(uid, newKey);
+  if (commitUserSidecars(uid, newKey)) keySalts.dropReplaced(uid, newEncSalt);
   // Codes for the old password open nothing any more.
   codeSafe.remove(uid);
 
@@ -6740,6 +6770,12 @@ function recoverBucket(email) {
 
 /** Pending recovery envelopes — not persisted until user confirms they saved codes. */
 const pendingRecoveryEnvelopes = new Map();
+
+/** The waiting envelope of this account, or null when its password was changed since: that one opens an old key only. */
+function pendingRecoveryEnvelope(account) {
+  const pending = pendingRecoveryEnvelopes.get(account?.id);
+  return pending && pending.encSalt === account.encSalt ? pending.envelope : null;
+}
 
 ipcMain.handle('account:recoverWithCodes', (_evt, request) => recoverAccountWithCodes(request));
 
@@ -6845,6 +6881,7 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
 
   u.salt = newSalt;
   u.hash = newHash;
+  recordSaltChange(u.id, u.encSalt, newEncSalt, stagedForRecovery);
   u.encSalt = newEncSalt;
   u.passwordChangedAt = new Date().toISOString();
   delete u.recoveryEnvelope;
@@ -6865,7 +6902,7 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
   dataKeys.set(u.id, newKey);
   commitKeyHistory(u.id);
   // The new password is on disk: now the copies replace the live files.
-  commitUserSidecars(u.id, newKey);
+  if (commitUserSidecars(u.id, newKey)) keySalts.dropReplaced(u.id, newEncSalt);
   codeSafe.remove(u.id);
 
   pinGuard.onAccountPasswordAccepted(u.id);
@@ -6949,20 +6986,19 @@ ipcMain.handle('account:keepCodes', async (_evt, { codes } = {}) => {
   if (!Array.isArray(codes) || codes.length !== RECOVERY_CODE_COUNT || codes.some((c) => typeof c !== 'string')) {
     return { ok: false, error: 'All recovery codes are required.' };
   }
-  const saved = () => readAccounts().users.find((x) => x.id === uid)?.recoveryEnvelope;
-  const pending = pendingRecoveryEnvelopes.get(uid);
-  const envelope = [pending, saved()].find((e) => isRecoveryEnvelope(e) && unwrapRecoverySecret(e, codes));
+  const account = () => readAccounts().users.find((x) => x.id === uid);
+  const envelope = [pendingRecoveryEnvelope(account()), account()?.recoveryEnvelope].find((e) => isRecoveryEnvelope(e) && unwrapRecoverySecret(e, codes));
   if (!envelope) return { ok: false, error: 'These are not the current recovery codes. Create a new set and try again.' };
 
   const sealed = await codeSafe.prepare(uid, codes, envelope);
   if (!sealed.ok) return { ok: false, error: keptCodesError(sealed.reason, 'The codes were not kept on this Mac.') };
   // macOS may have asked for a while: the account and its codes can have changed meanwhile.
-  if (pendingRecoveryEnvelopes.get(uid) === envelope) {
+  if (pendingRecoveryEnvelope(account()) === envelope) {
     keptForPending.set(envelope, sealed.record);
     return { ok: true };
   }
   // Codes that were waiting and got confirmed while macOS asked are the current ones now.
-  if (readSessionUserId() !== uid || saved()?.ctB64 !== envelope.ctB64) {
+  if (readSessionUserId() !== uid || account()?.recoveryEnvelope?.ctB64 !== envelope.ctB64) {
     return { ok: false, error: 'These codes were replaced meanwhile.' };
   }
   return codeSafe.store(uid, sealed.record) ? { ok: true } : { ok: false, error: 'Could not save to this Mac. Try again.' };
@@ -7040,7 +7076,7 @@ ipcMain.handle('account:setupRecovery', (_evt, { password } = {}) => {
   try {
     const codes = generateRecoveryCodes();
     const envelope = wrapRecoverySecret(dataKey, codes);
-    pendingRecoveryEnvelopes.set(uid, envelope);
+    pendingRecoveryEnvelopes.set(uid, { envelope, encSalt: u.encSalt });
     return { ok: true, recoveryCodes: codes };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Could not create recovery codes.' };
@@ -7050,14 +7086,16 @@ ipcMain.handle('account:setupRecovery', (_evt, { password } = {}) => {
 ipcMain.handle('account:confirmRecoverySetup', () => {
   const uid = readSessionUserId();
   if (!uid) return { ok: false, error: 'Not signed in.' };
-  const envelope = pendingRecoveryEnvelopes.get(uid);
-  if (!envelope || !isRecoveryEnvelope(envelope)) {
-    return { ok: false, error: 'No pending recovery setup. Generate codes again.' };
-  }
-
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
   if (!u) return { ok: false, error: 'Account not found.' };
+  const envelope = pendingRecoveryEnvelope(u);
+  if (!envelope && pendingRecoveryEnvelopes.delete(uid)) {
+    return { ok: false, outdated: true, error: 'Your password changed after these codes were made, so they do not work. Create a new set.' };
+  }
+  if (!envelope || !isRecoveryEnvelope(envelope)) {
+    return { ok: false, error: 'No pending recovery setup. Generate codes again.' };
+  }
 
   u.recoveryEnvelope = envelope;
   u.recoveryConfiguredAt = new Date().toISOString();
@@ -7065,6 +7103,8 @@ ipcMain.handle('account:confirmRecoverySetup', () => {
     return { ok: false, error: 'Could not save recovery codes to disk. Try again.' };
   }
   pendingRecoveryEnvelopes.delete(uid);
+  // The codes before these must not open anything any more, in the key salt record either.
+  rememberKeySalt(uid);
   wayBack.codesSaved(uid);
   // The old codes stopped working just now; so does their copy on this Mac.
   const kept = keptForPending.get(envelope);

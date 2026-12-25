@@ -11,7 +11,7 @@ export const PIN = '1234';
 export const NOTE_IDS_WITH_HISTORY = ['note-compat-0001', 'note-compat-0002', 'note-compat-0003'];
 
 // Distinct bytes per image so a swapped or damaged image is noticed.
-const png = (n) => Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.from(`image-${n}-`.repeat(40))]);
+export const png = (n) => Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.from(`image-${n}-`.repeat(40))]);
 export const IMAGES = { 'attachment-compat-0001': png(1), 'attachment-compat-0002': png(2) };
 export const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));

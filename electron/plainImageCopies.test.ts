@@ -139,6 +139,7 @@ describe('when the disk or the key does not play along', () => {
     const copies = createPlainImageCopies({
       fs,
       keyFor: () => KEY,
+      rememberSalt: () => true,
       earlierKeysFor: () => [OLD_KEY],
       pathFor,
       recordPathFor: (_uid: string, name: string) => path.join(dir, name),

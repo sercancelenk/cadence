@@ -186,6 +186,80 @@ describe('recovery codes kept on this Mac', () => {
     expect(mac.asked).toHaveLength(asked);
   });
 
+  describe('new codes that were still waiting when the password changed', () => {
+    const waiting = async (h: Harness) => {
+      const { uid } = await signUp(h);
+      const fresh = (await h.invoke('account:setupRecovery', { password: PASSWORD })).recoveryCodes as string[];
+      expect((await h.invoke('account:keepCodes', { codes: fresh })).ok).toBe(true);
+      return { uid, fresh };
+    };
+    const change = (h: Harness) => h.invoke('account:changePassword', { oldPassword: PASSWORD, newPassword: NEW_PASSWORD });
+
+    it('are not saved as if they worked, and a new set works', async () => {
+      const h = start();
+      const { uid, fresh } = await waiting(h);
+      expect((await change(h)).ok).toBe(true);
+
+      expect(await h.invoke('account:confirmRecoverySetup')).toMatchObject({ ok: false, outdated: true, error: expect.stringContaining('Create a new set') });
+      expect(await h.invoke('account:getRecoveryStatus')).toMatchObject({ configured: false, keptOnThisMac: false });
+      expect((await h.invoke('account:keepCodes', { codes: fresh })).ok).toBe(false);
+      expect(fs.existsSync(safeFile(uid))).toBe(false);
+
+      const next = (await h.invoke('account:setupRecovery', { password: NEW_PASSWORD })).recoveryCodes as string[];
+      expect(await h.invoke('account:confirmRecoverySetup')).toMatchObject({ ok: true });
+      const third = 'third-password-3';
+      expect(await h.invoke('account:recoverWithCodes', { email: EMAIL, codes: next, newPassword: third })).toMatchObject({ ok: true });
+      expect(await titles(h)).toEqual([`Note of ${EMAIL}`]);
+    });
+
+    it('are not kept on this Mac when it changed while macOS was asking', async () => {
+      const h = start();
+      const { uid } = await signUp(h);
+      const fresh = (await h.invoke('account:setupRecovery', { password: PASSWORD })).recoveryCodes as string[];
+      mac.beforeAnswer = () => change(h);
+      expect((await h.invoke('account:keepCodes', { codes: fresh })).ok).toBe(false);
+      expect(fs.existsSync(safeFile(uid))).toBe(false);
+    });
+
+    it('are not saved after a reset with the earlier codes either', async () => {
+      const h = start();
+      const { codes } = await signUp(h);
+      await h.invoke('account:setupRecovery', { password: PASSWORD });
+      expect((await h.invoke('account:recoverWithCodes', { email: EMAIL, codes, newPassword: NEW_PASSWORD })).ok).toBe(true);
+      expect(await h.invoke('account:confirmRecoverySetup')).toMatchObject({ ok: false, outdated: true });
+    });
+
+    it('stay good when the password change failed', async () => {
+      const h = start();
+      const { fresh } = await waiting(h);
+      expect((await h.invoke('account:changePassword', { oldPassword: 'wrong-password', newPassword: NEW_PASSWORD })).ok).toBe(false);
+      expect(await h.invoke('account:confirmRecoverySetup')).toMatchObject({ ok: true, keptOnThisMac: true });
+      expect((await h.invoke('account:recoverWithCodes', { email: EMAIL, codes: fresh, newPassword: NEW_PASSWORD })).ok).toBe(true);
+    });
+  });
+
+  it('confirmed new codes replace the earlier ones in the key salt record too, and a password change clears it', async () => {
+    const h = start();
+    const { uid } = await signUp(h);
+    const saltFile = () => JSON.parse(fs.readFileSync(path.join(dir, 'key-salts', `${uid}.json`), 'utf8')) as { salts: { salt: string; recoveryEnvelope?: { ctB64: string } }[] };
+    const account = () => (JSON.parse(fs.readFileSync(path.join(dir, 'cadence-accounts.json'), 'utf8')) as { users: { encSalt: string; recoveryEnvelope?: { ctB64: string } }[] }).users[0]!;
+    const first = account().recoveryEnvelope!.ctB64;
+    expect(saltFile().salts.map((s) => s.recoveryEnvelope?.ctB64)).toEqual([first]);
+
+    const fresh = (await h.invoke('account:setupRecovery', { password: PASSWORD })).recoveryCodes as string[];
+    await h.invoke('account:keepCodes', { codes: fresh });
+    await h.invoke('account:confirmRecoverySetup');
+    expect(account().recoveryEnvelope!.ctB64).not.toBe(first);
+    expect(saltFile().salts.map((s) => s.recoveryEnvelope?.ctB64)).toEqual([account().recoveryEnvelope!.ctB64]);
+    expect(fs.readFileSync(path.join(dir, 'key-salts', `${uid}.json`), 'utf8')).not.toContain(first);
+
+    // The kept codes reset the password; nothing of the earlier key stays on record.
+    expect(await recover(h)).toMatchObject({ ok: true });
+    expect(saltFile().salts).toMatchObject([{ salt: account().encSalt }]);
+    expect(saltFile().salts[0]).not.toHaveProperty('recoveryEnvelope');
+    expect(fs.existsSync(safeFile(uid))).toBe(false);
+  });
+
   it('of one account never open another', async () => {
     const h = start();
     const a = await signUp(h, 'a@example.com');

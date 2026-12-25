@@ -31,6 +31,7 @@ function isStoredImage(bytes) {
  * @param {{
  *   fs: typeof import('fs');
  *   keyFor: (uid: string) => Buffer | null;
+ *   rememberSalt: (uid: string) => boolean;
  *   earlierKeysFor: (uid: string) => Buffer[];
  *   pathFor: (uid: string, id: string, sealed: boolean) => string | null;
  *   recordPathFor: (uid: string, name: string) => string;
@@ -41,7 +42,7 @@ function isStoredImage(bytes) {
  *   usedIds: (uid: string) => Set<string> | null;
  *   usedBySnapshots: (uid: string, ids: string[]) => Promise<Set<string>>;
  * }} deps
- *   writeFile: atomic and durable. usedIds: every id the workspace on disk and its versions use; null when that
+ *   rememberSalt: whether the salt of the current key is on record. writeFile: atomic and durable. usedIds: every id the workspace on disk and its versions use; null when that
  *   cannot be said for sure. usedBySnapshots: which of these the automatic snapshots mention; slow, so only asked
  *   about ids that would otherwise go.
  */
@@ -81,6 +82,8 @@ function createPlainImageCopies(deps) {
    */
   async function sort(uid, ids, now) {
     if (!deps.keyFor(uid)) return { ok: false, reason: 'no-key' };
+    // Without it a password change in 2026.10.82 to 84 would leave the images unopenable for good (keySalts.cjs).
+    if (!deps.rememberSalt(uid)) return { ok: false, reason: 'no-salt-record' };
     const used = deps.usedIds(uid);
     const check = [];
     const unused = [];
@@ -128,6 +131,7 @@ function createPlainImageCopies(deps) {
     const plainPath = deps.pathFor(uid, id, false);
     const keep = (reason) => ({ removable: false, reason });
     if (!key || !sealedPath || !plainPath) return keep('no-key');
+    if (!deps.rememberSalt(uid)) return keep('no-salt-record');
     if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) return keep('unusable-copy');
 
     const onDisk = () => {

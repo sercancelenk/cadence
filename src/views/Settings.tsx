@@ -2140,6 +2140,8 @@ function AccountRecoverySection() {
               const r = await confirmRecoverySetup();
               if (!r.ok) {
                 toast.showError('Could not save recovery codes', r.error);
+                // Codes that open nothing must not stay on screen as if they did.
+                if (r.outdated) setNewCodes(null);
                 return;
               }
               setNewCodes(null);

@@ -71,7 +71,7 @@ type Ctx = {
   }) => Promise<{ ok: boolean; error?: string; needsRecoverySetup?: boolean }>;
   setupRecovery: (password: string) => Promise<{ ok: boolean; error?: string; recoveryCodes?: string[] }>;
   /** Persist recovery envelope after the user confirms they saved the codes. */
-  confirmRecoverySetup: () => Promise<{ ok: boolean; error?: string; keepFailed?: boolean }>;
+  confirmRecoverySetup: () => Promise<{ ok: boolean; error?: string; keepFailed?: boolean; outdated?: boolean }>;
   getRecoveryStatus: () => Promise<{ configured: boolean; configuredAt?: string; keptOnThisMac?: boolean }>;
   hasElectronAccounts: boolean;
   hasLegacyData: boolean;
@@ -578,7 +578,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const r = await window.cadence.accountConfirmRecoverySetup();
       return r?.ok
         ? { ok: true as const, keepFailed: !!r.keepFailed }
-        : { ok: false as const, error: r?.error ?? 'Could not save recovery codes.' };
+        : { ok: false as const, error: r?.error ?? 'Could not save recovery codes.', outdated: r?.outdated };
     }
     if (!user) return { ok: false as const, error: 'Not signed in.' };
     const envelope = readPendingRecoveryEnvelope();

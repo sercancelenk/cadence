@@ -49,6 +49,7 @@ rather than per build number.
 
 - **The desktop app no longer keeps a second, unencrypted copy of images.** Until now every image was also stored in the window's own database, which is not encrypted. New images go only to the encrypted store.
 - **Existing copies are removed in the background**, each one only after its encrypted image was read back and holds the same picture. A missing or damaged encrypted image is first put back from the copy. When that cannot be shown, the copy stays and Cadence tries again later. Nothing changes in your notes. The browser version is not affected.
+- **If you changed your password in 2026.10.82, 2026.10.83 or 2026.10.84 before this update,** your images were left under the old password. Cadence now encrypts them again under your current one. Do not go back to one of those three versions to change the password: images and files would not open afterwards.
 - **A removed image now waits at least 7 days** before it is deleted, like attached files, so an undo or a cut and paste between notes keeps it.
 
 ### Notes: attach files
@@ -66,6 +67,7 @@ rather than per build number.
 - **Keep recovery codes on this Mac (optional).** When codes are shown, at sign-up or in Settings, *Keep on this Mac* locks a copy with the Secure Enclave. The recovery page can use it after Touch ID or the Mac password, which macOS asks for every time. Needs Apple silicon or a T2 chip.
 - **Codes from sign-up count as saved only once you confirmed them**, for accounts created from this version on.
 - **Fixed documentation:** the README's advice for a forgotten password could not work and is replaced; the privacy policy now says that exported backups are not encrypted.
+- **Fixed: new recovery codes that did not work.** Codes made before a password change and confirmed after it were saved as if they were good. Cadence now says that they are out of date and asks for a new set.
 - **Data format:** the workspace and the account record are unchanged. Two new small files per account (`cadence-wayback-*`, `cadence-codesafe-*`); older releases ignore them.
 - New native helper `cadence-keysafe` in the macOS app.
 

@@ -846,6 +846,8 @@ interface CadenceApi {
         keptOnThisMac?: boolean;
         /** The user asked to keep the codes on this Mac and that could not be written. */
         keepFailed?: boolean;
+        /** The password changed after these codes were made; they were not saved and open nothing. */
+        outdated?: boolean;
       }>;
       accountGetRecoveryStatus: () => Promise<{
         signedIn?: boolean;
