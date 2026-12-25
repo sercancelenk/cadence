@@ -275,7 +275,7 @@ export function ConnectAgentDialog({ api, status, change, resume, asked, onClose
           }}
         >
           <p className="muted">
-            Choose what {agent} may read. What it reads goes to its provider. Values that look like passwords or keys are
+            Choose what {agent} may read, and where it may also add or change things. What it reads goes to its provider. Values that look like passwords or keys are
             hidden, but Cadence cannot recognize every one.
             {status.clients.length > 0 ? ' All connected assistants share these lists.' : ''}
           </p>
@@ -385,10 +385,11 @@ export function ConnectAgentDialog({ api, status, change, resume, asked, onClose
           <ul>
             <li>Make me a plan for today from my Cadence notes and tasks.</li>
             <li>What is due this week in Cadence?</li>
+            {status.grants?.write ? <li>Add these as tasks in Cadence and put the urgent ones into Do first.</li> : null}
           </ul>
           {kind === 'codex' ? <p className="muted">In the ChatGPT app, ask in Work with this computer selected, or in Codex. Ordinary Chat and work that runs in the cloud may not offer Cadence.</p> : null}
           <p className="muted">
-            Cadence asks you before it reads anything.
+            Cadence does not ask you again. You can change the lists, pause it or disconnect it in Settings at any time.
             {connected ? '' : ' If it does not find Cadence, close its open sessions and start a new one.'}
           </p>
         </div>

@@ -241,12 +241,12 @@ Cadence has no sync service. Live LAN pairing and Google Drive sync were retired
 
 ## AI agents on your Mac (optional)
 
-An AI assistant on your Mac, such as the ChatGPT app, Codex, Claude Code, Cursor or OpenCode, can read the notes and tasks you choose. It cannot change anything. This is off until you turn it on, and it needs a PIN.
+An AI assistant on your Mac, such as the ChatGPT app, Codex, Claude Code, Cursor or OpenCode, can read the notes and tasks you choose, see them in Planning, and add to the lists where you allow it. It can never delete anything or rewrite your text. This is off until you turn it on, and it needs a PIN.
 
 1. Open **Settings → Integrations → Agent access**, press **Connect an assistant** and pick yours.
-2. Tick the note and task lists it may read and enter your PIN. If you have no PIN yet, you set one here with your account password.
+2. Tick the note and task lists it may read, and next to a list whether it may also add or change things there, and enter your PIN. If you have no PIN yet, you set one here with your account password.
 3. Cadence shows the one entry it adds to the agent's own settings. Press **Connect**. Cursor asks you once more in its own window. For OpenCode and other agents, or if you prefer, Cadence shows what to add yourself.
-4. Quit the ChatGPT app and open it again, or start a new session of your agent. Then ask something, for example "make me a plan for today from my Cadence notes and tasks". Cadence asks you once for each new session.
+4. Quit the ChatGPT app and open it again, or start a new session of your agent. Then ask something, for example "make me a plan for today from my Cadence notes and tasks". Cadence does not ask again: your PIN was the permission, until you disconnect the assistant. One you connected with an earlier version is asked about once more.
 
 | Choose | And use Cadence in |
 |---|---|
@@ -259,12 +259,15 @@ An AI assistant on your Mac, such as the ChatGPT app, Codex, Claude Code, Cursor
 Good to know:
 
 - All connected agents share the same open lists. **Change**, under *What they can see*, opens them; **Preview** next to a list shows it exactly as an agent sees it, and lets you hide single notes and tasks.
+- **What an assistant may change:** in a note list with *Can add notes*, add new notes. In a task list with *Can add and change tasks*, add tasks, mark them to do, in progress, done or cancelled, and move them between the boxes of Planning. You open this per list, with your PIN; every connected assistant gets it.
+- **Undo:** *Show what assistants did*, under *More*, lists every change for 30 days. **Undo** moves an added note or task to the archive, and puts a status or a place in Planning back as long as you have not changed it since.
+- The assistant's own app may still ask you before it changes something; that question comes from the app, not from Cadence.
 - **Disconnect**, in the ⋯ menu next to an assistant, deletes the agent's key and takes only Cadence's own entry out of its settings. Entries you or other programs made are never changed. Before it changes a settings file itself, Cadence keeps a copy of it in its own data folder.
 - What an agent reads goes to the AI provider that agent uses. Open only the lists it needs.
 - Values that look like passwords, keys, card numbers, IBANs or Turkish ID numbers are replaced with `⟦hidden:…⟧`. Cadence cannot recognize every secret, so look at the preview first.
 - Locked and archived notes, people, teams, images and version history are never given. Agents get nothing while Cadence is locked.
 - A note or task you move into an open list becomes readable. A list you make inside an open one starts closed.
-- If you say no twice, that agent is paused until you resume it. After many different notes in a short time, Cadence asks again.
+- If you say no twice, that agent is paused until you resume it. After very many notes or changes in a short time, Cadence asks before it goes on.
 - **Pause all** and **Turn off agent access**, under *More*, work at once, and **Pause** is in the menu bar menu too. What an agent already read stays with it.
 - After restoring a backup, agents get nothing until you confirm the lists again.
 

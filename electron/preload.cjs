@@ -298,6 +298,7 @@ const api = {
     resumeClient: (payload) => ipcRenderer.invoke('agentAccess:resumeClient', payload),
     setPaused: (payload) => ipcRenderer.invoke('agentAccess:setPaused', payload),
     activity: () => ipcRenderer.invoke('agentAccess:activity'),
+    undone: (payload) => ipcRenderer.invoke('agentAccess:undone', payload),
     onChanged: (cb) => {
       const listener = () => cb();
       ipcRenderer.on('agent-access:changed', listener);

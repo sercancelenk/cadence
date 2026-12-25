@@ -157,6 +157,24 @@ export const archiveRecords = () => ({
   ],
 });
 
+/** A note and a task as an AI agent adds them (src/lib/agentAccess/write.ts). */
+const agentRecords = () => {
+  const text = (value) => ({ type: 'paragraph', content: [{ type: 'text', text: value }] });
+  const box = (value, checked) => ({ type: 'taskItem', attrs: { checked }, content: [text(value)] });
+  const body = JSON.stringify({
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Plan by an agent' }] },
+      { type: 'taskList', content: [box('Call Dana', false), box('Mail', true)] },
+    ],
+  });
+  const base = { bodyFormat: 'prosemirror', createdAt: T, updatedAt: T };
+  return {
+    note: { ...base, id: 'note-agent-0001', title: 'Plan by an agent', body, bodyPlainText: 'Plan by an agent\nCall Dana\nMail', groupId: 'ng-arch-0001', locked: false, pinned: false, quickCaptureId: 'agent-note-0001' },
+    task: { ...base, id: 'td-agent-0001', title: 'Task by an agent', body, bodyPlainText: 'Plan by an agent', groupId: 'tg-arch-0001', status: 'todo', done: false, dueAt: '2027-01-05T09:00:00.000Z', priority: 'high', planInHub: true, planImportant: true, planUrgent: true, planOrder: 1024, quickCaptureId: 'agent-task-0001' },
+  };
+};
+
 /** What the archive actions are applied to. `allTabs`: the second scenario, where no visible Document / JSON tab is left. */
 export const ARCHIVE_TARGETS = (actions, allTabs) => [
   (d) => actions.setDocumentTabArchived(d, 'doc-arch-0001', true),
@@ -181,9 +199,9 @@ export function withArchiveRecords(d) {
     people: [...d.people, ...extra.people],
     items: [...d.items, ...extra.items],
     noteGroups: [...d.noteGroups, ...extra.noteGroups],
-    notes: [...d.notes, ...extra.notes],
+    notes: [...d.notes, ...extra.notes, agentRecords().note],
     todoGroups: [...d.todoGroups, ...extra.todoGroups],
-    todoItems: [...d.todoItems, ...extra.todoItems],
+    todoItems: [...d.todoItems, ...extra.todoItems, agentRecords().task],
     utilityDocumentTabs: extra.utilityDocumentTabs,
     activeDocumentTabId: 'doc-active-0001',
     utilityDocument: { body: 'Legacy single document', updatedAt: T },

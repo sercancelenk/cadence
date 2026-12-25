@@ -378,7 +378,7 @@ async function agentScenario(run, lists, userData) {
   const found = await helper(file, ['mcp', clientFile], hello + call(2, search, { query: 'Smoke' }), (o) => /"id":2\b/.test(o));
   check(found.out.includes('Smoke open note') && !found.out.includes('Smoke closed note'), 'an agent finds the open note and not the closed one', found.err || found.out);
   check(!found.out.includes('kedi1234'), 'the password never reaches the agent');
-  check((await app.evaluate(() => globalThis.__asked)).some((m) => /read Cadence/.test(m)), 'the user was asked first');
+  check((await app.evaluate(() => globalThis.__asked)).length === 0, 'the PIN was the permission: no question for each chat');
 
   if (process.env.CI) {
     await realAgents(page, startWizard);
@@ -428,7 +428,7 @@ async function awayAndBack(run, file, clientFile, { hello, rpc, call }, userData
   await until('the helper connects again', async () => out.includes('list_changed'), 20_000);
   child.stdin.write(rpc(4, 'tools/list', {}) + call(5, 'cadence_search'));
   await until('answers after Cadence came back', async () => answer(4) && answer(5));
-  check(answer(4).result.tools.length === 5 && answer(5).result.content[0].text.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
+  check(answer(4).result.tools.length === 10 && answer(5).result.content[0].text.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
   child.stdin.end();
   return next;
 }

@@ -162,12 +162,12 @@ function createDesktopAgentAccess(deps) {
     }
     // Loaded only when an agent connects: most launches never need the MCP package.
     const { serveMcp } = require('./mcpSession.cjs');
-    const { INSTRUCTIONS, registerReadTools } = require('./tools.cjs');
+    const { INSTRUCTIONS, registerTools } = require('./tools.cjs');
     serveMcp({
       stream,
       version: deps.version(),
       instructions: INSTRUCTIONS,
-      registerTools: (server) => registerReadTools(server, (request) => access.handle(session, request)),
+      registerTools: (server) => registerTools(server, (request) => access.handle(session, request)),
       onError: (err) => log(`agent access: ${err.message}`),
     });
   }
@@ -353,6 +353,7 @@ function createDesktopAgentAccess(deps) {
       resumeClient: async (r) => withStatus(await access.resumeClient(r ?? {})),
       setPaused: (r) => withStatus(access.setPaused(r?.paused === true)),
       activity: access.activity,
+      undone: (r) => access.undone(r ?? {}),
     },
   };
 }

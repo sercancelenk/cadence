@@ -33,13 +33,11 @@ function upgradeTaskListHtml(html: string): string {
 // schema below, which only emits known node/mark types (unknown or unsafe tags
 // such as <script> are discarded), so this preserves content without widening
 // the attack surface of the local-first editor.
-const md = new MarkdownIt('default', {
-  html: true,
-  linkify: true,
-  breaks: true,
-})
-  .enable(['table', 'strikethrough'])
-  .use(markdownItTaskLists, { enabled: true, label: true });
+const createMarkdownIt = (html: boolean) =>
+  new MarkdownIt('default', { html, linkify: true, breaks: true }).enable(['table', 'strikethrough']);
+const md = createMarkdownIt(true).use(markdownItTaskLists, { enabled: true, label: true });
+/** For markdown a program wrote: `<` stays text, so `List<String>` loses no word, and so does `[ ]`. */
+const mdTextOnly = createMarkdownIt(false);
 
 /** Extensions frozen for import — placeholder text doesn't affect parse output. */
 const importExtensions = createRichTextExtensions('');
@@ -49,10 +47,10 @@ const importExtensions = createRichTextExtensions('');
  * ProseMirror JSON for the rich editor. HTML is an intermediate step only
  * and is never persisted.
  */
-export function markdownToRichDoc(markdown: string): RichTextDoc {
+export function markdownToRichDoc(markdown: string, { textOnly = false }: { textOnly?: boolean } = {}): RichTextDoc {
   const trimmed = markdown.trim();
   if (!trimmed) return EMPTY_RICH_DOC;
-  const html = upgradeTaskListHtml(md.render(trimmed));
+  const html = textOnly ? mdTextOnly.render(trimmed) : upgradeTaskListHtml(md.render(trimmed));
   const doc = generateJSON(html, importExtensions) as RichTextDoc;
   if (doc?.type === 'doc') return doc;
   return EMPTY_RICH_DOC;

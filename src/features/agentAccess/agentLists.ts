@@ -1,7 +1,7 @@
 /** The note and task lists the settings screen offers for agents, and what ticking one does. */
 import type { AppData } from '../../model';
 import { effectivelyArchivedGroupIds, groupAncestors, groupDescendantIds, noteGroupsInDisplayOrder } from '../../core/model/noteGroupTree';
-import { NO_GRANTS, type AgentGrants } from '../../lib/agentAccess/scope';
+import { NO_GRANTS, NO_WRITE, writeWithin, type AgentGrants, type AgentWriteGrants } from '../../lib/agentAccess/scope';
 
 export type NoteListRow = { id: string; name: string; depth: number; children: string[] };
 
@@ -22,7 +22,22 @@ export function noteListRows(groups: AppData['noteGroups']): NoteListRow[] {
 export function toggleNoteList(grants: AgentGrants, row: NoteListRow, open: boolean): AgentGrants {
   const ids = new Set([row.id, ...row.children]);
   const rest = grants.noteLists.filter((id) => !ids.has(id));
-  return { ...grants, noteLists: open ? [...rest, ...ids] : rest };
+  return withWrite({ ...grants, noteLists: open ? [...rest, ...ids] : rest }, grants.write);
+}
+
+/** `grants` with these lists open for writing, as far as they are open for reading. */
+export function withWrite(grants: AgentGrants, write: AgentWriteGrants | undefined): AgentGrants {
+  const { write: _before, ...read } = grants;
+  const next = writeWithin(grants, write);
+  return next ? { ...read, write: next } : read;
+}
+
+/** Letting agents add to a list goes for the open lists inside it too, like opening it. */
+export function toggleNoteListWrite(grants: AgentGrants, row: NoteListRow, on: boolean): AgentGrants {
+  const write = grants.write ?? NO_WRITE;
+  const ids = new Set([row.id, ...row.children]);
+  const rest = write.noteLists.filter((id) => !ids.has(id));
+  return withWrite(grants, { ...write, noteLists: on ? [...rest, ...ids] : rest });
 }
 
 export function toggleId(ids: readonly string[], id: string, on: boolean): string[] {
@@ -34,21 +49,23 @@ export function toggleId(ids: readonly string[], id: string, on: boolean): strin
 export function withoutGoneLists(grants: AgentGrants, data: Pick<AppData, 'noteGroups' | 'todoGroups'>): AgentGrants {
   const notes = new Set(data.noteGroups.map((g) => g.id));
   const tasks = new Set(data.todoGroups.map((g) => g.id));
-  return {
+  const left = {
     ...grants,
     noteLists: grants.noteLists.filter((id) => notes.has(id)),
     taskLists: grants.taskLists.filter((id) => tasks.has(id)),
   };
+  return withWrite(left, grants.write);
 }
 
 /** `grants` without what `before` did not open. */
 export function onlyOpenIn(grants: AgentGrants, before: AgentGrants): AgentGrants {
-  return {
-    ...grants,
-    unlistedNotes: grants.unlistedNotes && before.unlistedNotes,
-    noteLists: grants.noteLists.filter((id) => before.noteLists.includes(id)),
-    taskLists: grants.taskLists.filter((id) => before.taskLists.includes(id)),
-  };
+  const common = <T extends AgentWriteGrants>(now: T, then: AgentWriteGrants): T => ({
+    ...now,
+    unlistedNotes: now.unlistedNotes && then.unlistedNotes,
+    noteLists: now.noteLists.filter((id) => then.noteLists.includes(id)),
+    taskLists: now.taskLists.filter((id) => then.taskLists.includes(id)),
+  });
+  return withWrite(common(grants, before), common(grants.write ?? NO_WRITE, before.write ?? NO_WRITE));
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
@@ -56,17 +73,18 @@ const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.l
 export function sameGrants(a: AgentGrants | null, b: AgentGrants | null): boolean {
   const x = a ?? NO_GRANTS;
   const y = b ?? NO_GRANTS;
+  const sameLists = (p: AgentWriteGrants, q: AgentWriteGrants) =>
+    p.unlistedNotes === q.unlistedNotes && sameIds(p.noteLists, q.noteLists) && sameIds(p.taskLists, q.taskLists);
   return (
-    x.unlistedNotes === y.unlistedNotes &&
-    sameIds(x.noteLists, y.noteLists) &&
-    sameIds(x.taskLists, y.taskLists) &&
+    sameLists(x, y) &&
+    sameLists(x.write ?? NO_WRITE, y.write ?? NO_WRITE) &&
     sameIds(x.hiddenNotes, y.hiddenNotes) &&
     sameIds(x.hiddenTasks, y.hiddenTasks)
   );
 }
 
 /** What is open, by name and in the order of the picker. */
-export function openListNames(grants: AgentGrants, noteGroups: AppData['noteGroups'], todoGroups: AppData['todoGroups']): string[] {
+export function openListNames(grants: AgentWriteGrants, noteGroups: AppData['noteGroups'], todoGroups: AppData['todoGroups']): string[] {
   return [
     ...noteListRows(noteGroups).filter((r) => grants.noteLists.includes(r.id)).map((r) => r.name),
     ...(grants.unlistedNotes ? ['Notes in no list'] : []),

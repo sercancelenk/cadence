@@ -461,6 +461,10 @@
 .agent-access__list > button {
   margin-inline-start: auto;
 }
+.agent-access__list > .agent-access__write {
+  flex-shrink: 0;
+  color: var(--muted);
+}
 .agent-access__client {
   padding-block: 4px;
 }
