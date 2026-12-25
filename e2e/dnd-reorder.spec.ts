@@ -46,7 +46,23 @@ test('todos: drag handle reorders down and up under Manual sort', async ({ page 
   await expect.poll(() => orderedTodoTitles(page, stamp)).toEqual([b, a]);
 });
 
-test('notes: drag handle reorders down and up (auto-switches to Manual)', async ({ page }) => {
+/** The notes sidebar drags with the pointer (dnd-kit), so the mouse has to travel: `dragTo` jumps in one move. */
+async function mouseDrag(
+  page: import('@playwright/test').Page,
+  from: import('@playwright/test').Locator,
+  to: import('@playwright/test').Locator,
+) {
+  const [a, b] = [await from.boundingBox(), await to.boundingBox()];
+  if (!a || !b) throw new Error('missing row box');
+  const start = { x: a.x + a.width / 2, y: a.y + a.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 4, start.y + 8, { steps: 4 });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+  await page.mouse.up();
+}
+
+test('notes: a note dragged by its row reorders down and up (auto-switches to Manual)', async ({ page }) => {
   await registerSmokeUser(page);
   await page.goto(route('/notes'));
   await completeOnboarding(page);
@@ -85,27 +101,13 @@ test('notes: drag handle reorders down and up (auto-switches to Manual)', async 
   const before = await titles();
   expect(before.length).toBe(2);
 
-  // Drag whichever is second onto the first's bottom half → should swap.
   const second = before[1]!;
   const first = before[0]!;
-  const rowSecond = page.locator('.notes-page__list-row', { hasText: second });
-  const rowFirst = page.locator('.notes-page__list-row', { hasText: first });
+  const row = (title: string) => page.locator('.notes-page__list-row', { hasText: title });
 
-  await rowSecond.locator('.notes-page__drag-handle').dragTo(rowFirst, {
-    targetPosition: { x: 40, y: 4 },
-  });
+  await mouseDrag(page, row(second), row(first));
   await expect.poll(titles).toEqual([second, first]);
-
-  // And back down onto the neighbour's bottom half. Measured, not assumed: a
-  // hard-coded y lands in the top half as soon as the row grows (wrapped
-  // title, larger font) and silently turns this into a no-op "move down" —
-  // the exact bug the placement logic exists to fix.
-  const firstRow = page.locator('.notes-page__list-row', { hasText: first });
-  const firstBox = await firstRow.boundingBox();
-  if (!firstBox) throw new Error('missing first note row box');
-  await rowSecond.locator('.notes-page__drag-handle').dragTo(firstRow, {
-    targetPosition: { x: 40, y: firstBox.height - 4 },
-  });
+  await mouseDrag(page, row(second), row(first));
   await expect.poll(titles).toEqual([first, second]);
 
   // Dragging under default sort must have flipped the dropdown to Manual.
@@ -122,7 +124,7 @@ test('notes: drag handle reorders down and up (auto-switches to Manual)', async 
   await expect(page.getByRole('button', { name: /sort notes by/i })).toBeFocused();
 });
 
-test('notes: lists reorder by their grip and by keyboard, and keep the order after a reload', async ({ page }) => {
+test('notes: lists reorder by dragging and by keyboard, and keep the order after a reload', async ({ page }) => {
   await registerSmokeUser(page);
   await page.goto(route('/notes'));
   await completeOnboarding(page);
@@ -139,16 +141,10 @@ test('notes: lists reorder by their grip and by keyboard, and keep the order aft
   expect(await names()).toEqual(['List A', 'List B', 'List C']);
 
   const head = (name: string) => page.locator('.notes-page__group-head', { hasText: name });
-  const grip = (name: string) => head(name).locator('.notes-page__group-grip');
 
-  // Down past the last list: bottom half of its row, measured.
-  const box = await head('List C').boundingBox();
-  if (!box) throw new Error('missing list row box');
-  await grip('List A').dragTo(head('List C'), { targetPosition: { x: 60, y: box.height - 4 } });
+  await mouseDrag(page, head('List A'), head('List C'));
   await expect.poll(names).toEqual(['List B', 'List C', 'List A']);
-
-  // Back up onto the first list: top half of its row.
-  await grip('List A').dragTo(head('List B'), { targetPosition: { x: 60, y: 4 } });
+  await mouseDrag(page, head('List A'), head('List B'));
   await expect.poll(names).toEqual(['List A', 'List B', 'List C']);
 
   const toggleC = head('List C').locator('.notes-page__group-toggle');

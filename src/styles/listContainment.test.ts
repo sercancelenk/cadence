@@ -1,6 +1,6 @@
 /**
- * Note and todo rows participate in HTML5 drag-and-drop (the whole note row is
- * `draggable`; todo rows are the setDragImage source and the drop target).
+ * Todo rows take part in HTML5 drag-and-drop (setDragImage source and drop target); note rows are dragged
+ * with dnd-kit, which measures every row, and a skipped row has no real height.
  * `content-visibility: auto` turns on layout + paint containment, which in
  * Chromium/Electron silently breaks drag image generation and dragover
  * hit-testing — the grip looks live but drops do nothing.
@@ -33,12 +33,12 @@ describe('notes sidebar rows', () => {
     expect(rule).not.toMatch(/content-visibility\s*:/);
   });
 
-  it('keeps the drop indicator inside the row box for before and after', () => {
-    const base = ruleBody(notesCss, '.notes-page__list-row--drop-target::after');
-    expect(base).toContain('height: 2px');
-    expect(notesCss).toMatch(/\.notes-page__list-row--drop-before::after/);
-    expect(notesCss).toMatch(/\.notes-page__list-row--drop-after::after/);
-    expect(base).not.toMatch(/bottom: -/);
+  it('marks a held row without taking its place away, so the rows around it can be measured', () => {
+    for (const selector of ['.notes-page__list-row--dragging .notes-page__list-item', '.notes-page__group-holder--dragging']) {
+      const rule = ruleBody(notesCss, selector);
+      expect(rule, selector).toMatch(/opacity: 0\.\d+/);
+      expect(rule, selector).not.toMatch(/display|visibility|height/);
+    }
   });
 });
 

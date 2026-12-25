@@ -1,3 +1,4 @@
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { FormEvent, memo, useCallback, useMemo, useState } from 'react';
 import {
   IcArrowUpDown,
@@ -13,6 +14,9 @@ import { NotesHeaderMenu, type NotesHeaderMenuItem } from './NotesHeaderMenu';
 import { NotesIconButton } from './NotesIconButton';
 import { NotesGroupTree } from './NotesGroupTree';
 import { NotesListRow } from './NotesListRow';
+import { NotesSidebarDrag } from './NotesSidebarDrag';
+import { noteDragId } from './sidebarDragRules';
+import type { NoteDrop } from './useNotesSidebarDnD';
 import { describeGroupDeletion, type GroupForest } from './noteGroupForest';
 import { SORT_OPTIONS, type NoteSortMode } from './notePreferences';
 
@@ -47,17 +51,8 @@ export type NotesSidebarProps = {
   onOpenAddRecovery: () => void;
   onOpenDisableLocking: () => void;
   decrypted: ({ noteId: string } & RichTextBodyFields) | null;
-  draggingId: string | null;
-  dropTargetId: string | null;
-  dropPlacement?: 'before' | 'after';
-  dropTargetGroupId: string | null;
-  onNoteDragStart: (e: React.DragEvent<HTMLElement>, noteId: string) => void;
-  onNoteDragOver: (e: React.DragEvent<HTMLElement>, noteId: string) => void;
-  onNoteDragEnter?: (e: React.DragEvent<HTMLElement>, noteId: string) => void;
-  onNoteDrop: (e: React.DragEvent<HTMLElement>, noteId: string) => void;
-  onGroupDragOver: (e: React.DragEvent<HTMLLIElement>, groupId: string) => void;
-  onGroupDrop: (e: React.DragEvent<HTMLLIElement>, groupId: string) => void;
-  onDragEnd: () => void;
+  /** A dragged note was let go in its own list (reorder) or on another one (move). */
+  onNoteDrop: (drop: NoteDrop) => void;
   onCollapseSidebar?: () => void;
 };
 
@@ -92,17 +87,7 @@ export const NotesSidebar = memo(function NotesSidebar({
   onOpenAddRecovery,
   onOpenDisableLocking,
   decrypted,
-  draggingId,
-  dropTargetId,
-  dropPlacement = 'before',
-  dropTargetGroupId,
-  onNoteDragStart,
-  onNoteDragOver,
-  onNoteDragEnter,
   onNoteDrop,
-  onGroupDragOver,
-  onGroupDrop,
-  onDragEnd,
   onCollapseSidebar,
 }: NotesSidebarProps) {
   const { confirm } = useConfirm();
@@ -182,26 +167,8 @@ export const NotesSidebar = memo(function NotesSidebar({
       onNoteContextMenu,
       decrypted,
       isManual,
-      dropPlacement,
-      onDragStart: onNoteDragStart,
-      onDragOver: onNoteDragOver,
-      onDragEnter: onNoteDragEnter,
-      onDrop: onNoteDrop,
-      onDragEnd,
     }),
-    [
-      selectedId,
-      onNoteClick,
-      onNoteContextMenu,
-      decrypted,
-      isManual,
-      dropPlacement,
-      onNoteDragStart,
-      onNoteDragOver,
-      onNoteDragEnter,
-      onNoteDrop,
-      onDragEnd,
-    ],
+    [selectedId, onNoteClick, onNoteContextMenu, decrypted, isManual],
   );
 
   return (
@@ -300,49 +267,58 @@ export const NotesSidebar = memo(function NotesSidebar({
           </button>
         </div>
       ) : (
-        <ul className="notes-page__list">
-          <NotesGroupTree
-            nodes={forest.roots}
-            allGroups={groups}
-            isExpanded={isGroupExpanded}
-            onToggle={onToggleGroup}
-            onExpand={onExpandGroup}
-            renderNote={(n) => (
-              <NotesListRow
-                key={n.id}
-                note={n}
-                nested
-                bulkSelected={bulkSelectedIds.has(n.id)}
-                bulkSelectionSize={bulkSelectedIds.size}
-                isDragging={draggingId === n.id}
-                isDropTarget={dropTargetId === n.id}
-                {...rowProps}
+        <NotesSidebarDrag
+          forest={forest}
+          groups={groups}
+          decrypted={decrypted}
+          onReorderGroup={onReorderGroup}
+          onNoteDrop={onNoteDrop}
+        >
+          {({ panelRef, dropTargetGroupId }) => (
+            <ul className="notes-page__list" ref={panelRef}>
+              <NotesGroupTree
+                nodes={forest.roots}
+                allGroups={groups}
+                isExpanded={isGroupExpanded}
+                onToggle={onToggleGroup}
+                onExpand={onExpandGroup}
+                renderNote={(n) => (
+                  <NotesListRow
+                    key={n.id}
+                    note={n}
+                    nested
+                    bulkSelected={bulkSelectedIds.has(n.id)}
+                    bulkSelectionSize={bulkSelectedIds.size}
+                    {...rowProps}
+                  />
+                )}
+                onCreateNote={onCreateNote}
+                onCreateSubGroup={(parentId, name) => onCreateGroup(name, parentId)}
+                onRename={onRenameGroup}
+                onSetArchived={onSetGroupArchived}
+                onMove={onMoveGroup}
+                onReorder={onReorderGroup}
+                onRequestDelete={(id) => void requestDeleteGroup(id)}
+                dropTargetGroupId={dropTargetGroupId}
               />
-            )}
-            onCreateNote={onCreateNote}
-            onCreateSubGroup={(parentId, name) => onCreateGroup(name, parentId)}
-            onRename={onRenameGroup}
-            onSetArchived={onSetGroupArchived}
-            onMove={onMoveGroup}
-            onReorder={onReorderGroup}
-            onRequestDelete={(id) => void requestDeleteGroup(id)}
-            dropTargetGroupId={dropTargetGroupId}
-            onGroupDragOver={onGroupDragOver}
-            onGroupDrop={onGroupDrop}
-          />
 
-          {forest.ungrouped.map((n) => (
-            <NotesListRow
-              key={n.id}
-              note={n}
-              bulkSelected={bulkSelectedIds.has(n.id)}
-              bulkSelectionSize={bulkSelectedIds.size}
-              isDragging={draggingId === n.id}
-              isDropTarget={dropTargetId === n.id}
-              {...rowProps}
-            />
-          ))}
-        </ul>
+              <SortableContext
+                items={forest.ungrouped.map((n) => noteDragId(n.id))}
+                strategy={verticalListSortingStrategy}
+              >
+                {forest.ungrouped.map((n) => (
+                  <NotesListRow
+                    key={n.id}
+                    note={n}
+                    bulkSelected={bulkSelectedIds.has(n.id)}
+                    bulkSelectionSize={bulkSelectedIds.size}
+                    {...rowProps}
+                  />
+                ))}
+              </SortableContext>
+            </ul>
+          )}
+        </NotesSidebarDrag>
       )}
     </aside>
   );

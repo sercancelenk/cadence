@@ -367,11 +367,11 @@
   min-height: 0;
 }
 
-/* `<li>` wrapper around the drag handle + list-item button. Drop targets
-   live on the <li>; the grip is the only drag source (see NotesListRow).
+/* `<li>` wrapper around the grip + list-item button. The <li> is both what is dragged and
+   where a drop lands (see NotesSidebarDrag).
 
-   Do NOT put `content-visibility: auto` on this row — Chromium's layout/
-   paint containment from that property breaks HTML5 dragover hit-testing. */
+   Do NOT put `content-visibility: auto` on this row: a row that is skipped has no
+   real height, and dragging measures every row. */
 .notes-page__list-row {
   position: relative;
 }
@@ -380,34 +380,8 @@
   opacity: 0.45;
 }
 
-/* Sky-blue line that shows where the dragged row will land. Top edge =
-   insert before; bottom edge = insert after. Kept inside the row box so
-   it stays visible regardless of overflow clipping on the scroll parent. */
-.notes-page__list-row--drop-target::after {
-  content: '';
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  height: 2px;
-  background: var(--accent);
-  border-radius: 1px;
-  pointer-events: none;
-}
-
-.notes-page__list-row--drop-before::after {
-  top: 0;
-  bottom: auto;
-}
-
-.notes-page__list-row--drop-after::after,
-.notes-page__list-row--drop-target:not(.notes-page__list-row--drop-before)::after {
-  top: auto;
-  bottom: 0;
-}
-
-/* Real HTML5 drag source (not a decoration). Must receive pointer events —
-   a previous `pointer-events: none` + draggable <li> under a <button> meant
-   Chromium never started a drag at all. */
+/* The whole row can be dragged; the grip shows it, and is the only part a finger can drag
+   (`touch-action: none`, so it never scrolls). */
 .notes-page__drag-handle {
   position: absolute;
   z-index: 1;
@@ -423,7 +397,6 @@
   opacity: 0.55;
   cursor: grab;
   user-select: none;
-  -webkit-user-drag: element;
   touch-action: none;
   transition: opacity 0.16s ease, color 0.16s ease;
 }
@@ -2282,30 +2255,37 @@
   position: relative;
 }
 
-/* Where a dragged list will land: the same line note rows use. */
-.notes-page__group-holder--drop-before::after,
-.notes-page__group-holder--drop-after::after {
-  content: '';
-  position: absolute;
-  left: 4px;
-  right: 8px;
-  z-index: 2;
-  height: 2px;
-  background: var(--accent);
-  border-radius: 1px;
-  pointer-events: none;
-}
-
-.notes-page__group-holder--drop-before::after {
-  top: 0;
-}
-
-.notes-page__group-holder--drop-after::after {
-  bottom: 0;
-}
-
 .notes-page__group-holder--dragging {
-  opacity: 0.45;
+  opacity: 0.42;
+}
+
+/* What is under the pointer while a list or note is dragged: the row lifted off the panel, like a Planning card. */
+.notes-drag-overlay {
+  /* Portaled to <body>, outside the zoomed page. */
+  zoom: var(--ui-scale, 1);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--modal-surface);
+  box-shadow: 0 14px 34px color-mix(in srgb, #000 24%, transparent);
+  color: var(--text);
+  cursor: grabbing;
+}
+
+.notes-drag-overlay__list {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.notes-drag-overlay__title {
+  font-size: 13.5px;
+  font-weight: 600;
 }
 
 /* Overlays the left edge of the row's button, so the row itself does not move. */
@@ -2323,7 +2303,7 @@
   opacity: 0.25;
   cursor: grab;
   user-select: none;
-  -webkit-user-drag: element;
+  touch-action: none;
   transition: opacity 0.16s ease, color 0.16s ease;
 }
 
@@ -2535,11 +2515,6 @@
 
 /* No hover on touch: keep the actions visible, compact and dimmed, in flow. */
 @media (hover: none) {
-  /* HTML5 drag needs a mouse; "Move up" / "Move down" are in the list's menu. */
-  .notes-page__group-grip {
-    display: none;
-  }
-
   .notes-page__group-tools {
     position: static;
     transform: none;
@@ -2660,11 +2635,6 @@
 
 .notes-page__list-row--nested .notes-page__drag-handle {
   left: 4px;
-}
-
-.notes-page__list-row--nested.notes-page__list-row--drop-target::after {
-  left: 4px;
-  right: 8px;
 }
 
 /* Ungrouped notes stay flush; slightly denser than before for hierarchy contrast */

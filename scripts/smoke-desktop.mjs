@@ -191,7 +191,7 @@ async function workspaceScenario() {
   await page.mouse.up();
   const wanted = [names[2], names[0], names[1]];
   await until('drag moves the list', async () => String(await listNames(page)) === String(wanted), 5000).catch(() => undefined);
-  check(String(await listNames(page)) === String(wanted), 'dragging the grip moves a list to the top', `${await listNames(page)} instead of ${wanted}`);
+  check(String(await listNames(page)) === String(wanted), 'dragging moves a list to the top', `${await listNames(page)} instead of ${wanted}`);
   const order = await listNames(page);
 
   // JSON / YAML.
