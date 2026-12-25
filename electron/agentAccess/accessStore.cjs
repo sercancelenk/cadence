@@ -23,7 +23,7 @@ const ENTRY_NAME_RE = /^[a-z][a-z0-9-]{0,40}$/;
 const MAX_IDS = 10_000;
 const CLIENT_KINDS = Object.freeze({
   'claude-code': 'Claude Code',
-  codex: 'Codex',
+  codex: 'ChatGPT or Codex',
   cursor: 'Cursor',
   opencode: 'OpenCode',
   other: 'Another agent',
@@ -42,7 +42,7 @@ const EMPTY_GRANTS = Object.freeze({
  * @typedef {{ noteLists: string[]; unlistedNotes: boolean; taskLists: string[]; hiddenNotes: string[]; hiddenTasks: string[] }} Grants
  * @typedef {{ id: string; kind: string; secret: string; createdAt: string; paused?: boolean; entry?: 'pending' | 'added'; entryName?: string }} Client
  *   `entry`: the line Cadence puts into the agent's settings itself, and its name there. Without it the user does that.
- * @typedef {{ enabled: boolean; stamp: string; grants: Grants; clients: Client[]; paused?: boolean; recorded?: boolean }} AccessState
+ * @typedef {{ enabled: boolean; stamp: string; grants: Grants; clients: Client[]; paused?: boolean; recorded?: boolean; laterClients?: object[] }} AccessState laterClients: of kinds only a later version knows; they cannot connect here and are kept as they are
  *   `recorded`: the activity record has at least one line, so a missing one was deleted
  */
 
@@ -103,13 +103,16 @@ function parseState(text, accountId) {
   if (typeof raw.enabled !== 'boolean' || typeof raw.stamp !== 'string' || !raw.stamp) return null;
   const grants = parseGrants(raw.grants);
   if (!grants || !Array.isArray(raw.clients) || raw.clients.length > MAX_CLIENTS) return null;
-  const clients = raw.clients.map(parseClient);
+  const isLater = (c) => typeof c?.kind === 'string' && !Object.hasOwn(CLIENT_KINDS, c.kind) && CLIENT_ID_RE.test(String(c.id));
+  const laterClients = raw.clients.filter(isLater);
+  const clients = raw.clients.filter((c) => !isLater(c)).map(parseClient);
   if (clients.includes(null)) return null;
   return {
     enabled: raw.enabled,
     stamp: raw.stamp,
     grants,
     clients,
+    ...(laterClients.length > 0 ? { laterClients } : {}),
     paused: raw.paused === true,
     recorded: raw.recorded === true,
   };
@@ -161,7 +164,8 @@ function createAccessStore(deps) {
     const key = deps.getKey(accountId);
     if (!key) return false;
     try {
-      const text = JSON.stringify({ purpose: PURPOSE, v: VERSION, account: accountId, ...state });
+      const { laterClients = [], ...known } = state;
+      const text = JSON.stringify({ purpose: PURPOSE, v: VERSION, account: accountId, ...known, clients: [...state.clients, ...laterClients] });
       return deps.writeText(accountId, deps.seal(text, key)) === true;
     } catch {
       return false;

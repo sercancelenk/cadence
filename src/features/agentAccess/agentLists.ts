@@ -64,3 +64,12 @@ export function sameGrants(a: AgentGrants | null, b: AgentGrants | null): boolea
     sameIds(x.hiddenTasks, y.hiddenTasks)
   );
 }
+
+/** What is open, by name and in the order of the picker. */
+export function openListNames(grants: AgentGrants, noteGroups: AppData['noteGroups'], todoGroups: AppData['todoGroups']): string[] {
+  return [
+    ...noteListRows(noteGroups).filter((r) => grants.noteLists.includes(r.id)).map((r) => r.name),
+    ...(grants.unlistedNotes ? ['Notes in no list'] : []),
+    ...todoGroups.filter((g) => !g.archived && grants.taskLists.includes(g.id)).map((g) => g.name),
+  ];
+}

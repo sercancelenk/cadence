@@ -9,7 +9,7 @@ import type { PreviewTarget } from './AgentPreviewDialog';
 const selectNoteGroups = (d: AppData) => d.noteGroups;
 const selectTodoGroups = (d: AppData) => d.todoGroups;
 
-/** The note and task lists as checkboxes: ticked ones can be read by agents. */
+/** The note and task lists as checkboxes: ticked ones can be read by assistants. */
 export function AgentListPicker({ grants, onChange, onPreview, disabled }: {
   grants: AgentGrants;
   onChange: (next: AgentGrants) => void;
@@ -22,7 +22,7 @@ export function AgentListPicker({ grants, onChange, onPreview, disabled }: {
   const taskLists = useMemo(() => todoGroups.filter((g) => !g.archived), [todoGroups]);
   const preview = (label: string, target: PreviewTarget) =>
     onPreview ? (
-      <Button type="button" variant="ghost" aria-label={`Preview ${label} as an agent`} onClick={() => onPreview(target)}>
+      <Button type="button" variant="ghost" aria-label={`Preview ${label} as an assistant`} onClick={() => onPreview(target)}>
         Preview
       </Button>
     ) : null;
@@ -30,7 +30,7 @@ export function AgentListPicker({ grants, onChange, onPreview, disabled }: {
   return (
     <>
       <fieldset className="agent-access__lists" disabled={disabled}>
-        <legend>Note lists agents can read</legend>
+        <legend>Note lists</legend>
         {rows.map((row) => {
           const open = grants.noteLists.includes(row.id);
           const closedInside = open ? row.children.filter((c) => !grants.noteLists.includes(c)).length : 0;
@@ -57,7 +57,7 @@ export function AgentListPicker({ grants, onChange, onPreview, disabled }: {
       </fieldset>
 
       <fieldset className="agent-access__lists" disabled={disabled}>
-        <legend>Task lists agents can read</legend>
+        <legend>Task lists</legend>
         {taskLists.map((g) => (
           <div key={g.id} className="agent-access__list">
             <label>

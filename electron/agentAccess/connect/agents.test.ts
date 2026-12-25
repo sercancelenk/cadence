@@ -39,7 +39,7 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
       ourCommands: () => [server.command],
       openLink: async (url: string) => void links.push(url),
       appDirs: [at('Apps')],
-      cursorWaitMs: 60,
+      userWaitMs: 60,
       pollMs: 5,
       claude: {
         present: () => true,
@@ -334,7 +334,7 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
         const config = JSON.parse(Buffer.from(u.searchParams.get('config')!, 'base64').toString());
         setTimeout(() => put('.cursor/mcp.json', JSON.stringify({ mcpServers: { ...others, [u.searchParams.get('name')!]: config } }, null, 2)), 15);
       };
-      const c = make({ openLink, cursorWaitMs: 2_000 });
+      const c = make({ openLink, userWaitMs: 2_000 });
       expect(await c.add('cursor', NAME, server)).toEqual({ ok: true });
       expect(await c.remove('cursor', NAME)).toEqual({ ok: true });
       expect(json('.cursor/mcp.json')).toEqual({ mcpServers: others });

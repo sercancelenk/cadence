@@ -259,7 +259,7 @@ async function workspaceScenario() {
   await sleep(500);
   check((await editorText(page)) === yaml && (await chosen(page)) === 'YAML', 'the converted document survives restarts');
 
-  if (isMac) await agentScenario(run, order);
+  if (isMac) run = await agentScenario(run, order, userData);
   else await agentAccessAbsent(page);
   check(run.problems.length === 0, 'no page error', run.problems.join(' | '));
   await run.stop();
@@ -300,7 +300,8 @@ function helper(file, args, input, done) {
   });
 }
 
-async function agentScenario({ app, page }, lists) {
+async function agentScenario(run, lists, userData) {
+  const { app, page } = run;
   const [openList, closedList] = lists;
   // One note with a secret in the list that will be opened, one in a list that stays closed.
   await goto(page, '#/notes');
@@ -326,7 +327,7 @@ async function agentScenario({ app, page }, lists) {
     };
   });
 
-  const connectButton = page.getByRole('button', { name: 'Connect an agent' });
+  const connectButton = page.getByRole('button', { name: /^Connect (an assistant|another)$/ });
   const pinDialog = async (confirm) => {
     const dialog = page.getByRole('dialog').last();
     await dialog.getByLabel('PIN', { exact: true }).fill(PIN);
@@ -343,19 +344,21 @@ async function agentScenario({ app, page }, lists) {
     return dialog;
   };
   await openCard(page, /^Integrations/, /^Agent access/, connectButton);
-  const manual = await startWizard(/^Another agent/);
+  const manual = await startWizard(/^Another assistant/);
   const settings = await manual.locator('.agent-access__code').first().innerText();
   await manual.getByRole('button', { name: 'I added it' }).click();
   await manual.getByRole('button', { name: 'Done' }).click();
   check(true, 'the wizard opens one list with the PIN and connects an agent');
 
-  await page.getByRole('button', { name: `Preview ${openList} as an agent` }).click();
+  await page.getByRole('button', { name: 'Change what assistants can see' }).click();
+  await page.getByRole('button', { name: `Preview ${openList} as an assistant` }).click();
   const preview = page.getByRole('dialog').last();
   await preview.getByText('Smoke open note').first().click();
   await until('preview text', async () => /⟦hidden:password⟧/.test(await preview.innerText()), 5000).catch(() => undefined);
   const shown = await preview.innerText();
   check(shown.includes('⟦hidden:password') && !shown.includes('kedi1234'), 'the preview masks the password', shown);
   await page.keyboard.press('Escape');
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Cancel' }).click();
 
   const [entry] = Object.values(JSON.parse(settings).mcpServers);
   const file = entry.command;
@@ -379,6 +382,7 @@ async function agentScenario({ app, page }, lists) {
 
   if (process.env.CI) {
     await realAgents(page, startWizard);
+    await page.locator('.agent-access__more > summary').click();
     await page.getByRole('button', { name: /^Install the cadence(-dev)? command$/ }).click();
     await pinDialog('Install');
     const cli = path.join(os.homedir(), '.local/bin', executablePath ? 'cadence' : 'cadence-dev');
@@ -394,6 +398,39 @@ async function agentScenario({ app, page }, lists) {
     await unlock(page, PIN);
     await signedIn(page).waitFor();
   }
+  if (process.env.CI) {
+    await goto(page, '#/notes');
+    await helper('/usr/bin/open', ['cadence://connect?agent=chatgpt']);
+    const asked = await until('wizard from a link', async () => /asked ChatGPT and Codex to connect/.test(await page.getByRole('dialog').last().innerText()), 10_000).catch(() => false);
+    check(asked, 'an agent’s link opens the wizard');
+    if (asked) await page.getByRole('dialog').last().getByRole('button', { name: 'Cancel' }).click();
+  }
+  return awayAndBack(run, file, clientFile, { hello, rpc, call }, userData);
+}
+
+/** Desktop apps start the helper once and keep it: Cadence may be closed then, and be opened only later. */
+async function awayAndBack(run, file, clientFile, { hello, rpc, call }, userData) {
+  await run.stop();
+  const child = spawn(file, ['mcp', clientFile], { stdio: ['pipe', 'pipe', 'inherit'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  const answer = (id) => out.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((m) => m?.id === id);
+  child.stdin.write(hello + rpc(2, 'tools/list', {}) + call(3, 'cadence_today'));
+  await until('answers while Cadence is closed', async () => answer(1) && answer(2) && answer(3));
+  check(answer(1).result?.capabilities && answer(3).result?.isError && /not open/.test(answer(3).result.content[0].text), 'the helper answers for itself while Cadence is closed', out);
+  const next = await launch(userData);
+  await signInIfAsked(next.page);
+  await next.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async (...a) => ({ response: (a.at(-1).buttons ?? []).indexOf('Allow') });
+  });
+  await unlock(next.page, PIN);
+  await signedIn(next.page).waitFor();
+  await until('the helper connects again', async () => out.includes('list_changed'), 20_000);
+  child.stdin.write(rpc(4, 'tools/list', {}) + call(5, 'cadence_search'));
+  await until('answers after Cadence came back', async () => answer(4) && answer(5));
+  check(answer(4).result.tools.length === 5 && answer(5).result.content[0].text.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
+  child.stdin.end();
+  return next;
 }
 
 /**
@@ -406,7 +443,7 @@ async function realAgents(page, startWizard) {
   const claude = path.join(home, '.local/bin/claude');
   const claudeServers = () => JSON.stringify(JSON.parse(read(path.join(home, '.claude.json')) ?? '{}').mcpServers ?? {});
   const agents = [
-    { label: 'Codex', program: 'codex', settings: () => read(path.join(home, '.codex/config.toml')), sees: (o) => o.includes('cadence-agent') },
+    { label: 'ChatGPT and Codex', program: 'codex', settings: () => read(path.join(home, '.codex/config.toml')), sees: (o) => o.includes('cadence-agent') },
     // Claude Code starts the server to see whether it answers.
     { label: 'Claude Code', program: claude, settings: claudeServers, sees: (o) => o.includes('cadence-agent') && /connected/i.test(o) },
   ];
@@ -430,7 +467,8 @@ async function realAgents(page, startWizard) {
     const got = await helper(program, ['mcp', 'get', 'cadence']);
     check(got.code === 0 && sees(got.out), `${label} sees Cadence`, got.err || got.out);
     const row = page.locator('.agent-access__client', { hasText: label });
-    await row.getByRole('button', { name: 'Disconnect' }).click();
+    await row.getByRole('button', { name: `More for ${label}` }).click();
+    await page.getByRole('menuitem', { name: 'Disconnect' }).click();
     await page.getByRole('dialog').last().getByRole('button', { name: 'Disconnect' }).click();
     await row.waitFor({ state: 'detached' });
     check(settings() === before, `disconnecting leaves the settings of ${label} as they were`, JSON.stringify([before, settings()]));

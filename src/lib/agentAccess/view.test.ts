@@ -114,6 +114,18 @@ describe('answers', () => {
     for (const query of ['hunter', 'hun', 'password', 'hidden']) expect(ask({ tool: 'search', query }).result.results).toEqual([]);
   });
 
+  it('without a query gives the notes changed last, masked and only from open lists; a list narrows it', () => {
+    const d = { ...data, notes: [...data.notes, note('n0', 'open', 'older', { updatedAt: '2026-12-01T00:00:00.000Z' })] };
+    const latest = ask({ tool: 'search' }, grants, d);
+    expect(ids(latest.result.results)).toEqual(['n1', 'n0']);
+    expect(latest.recordIds).toEqual(['n1', 'n0']);
+    expect(JSON.stringify(latest.result)).not.toMatch(/hunter|zebrafish/);
+    expect(ids(ask({ tool: 'search', listId: 'open' }, grants, d).result.results)).toEqual(['n1', 'n0']);
+    expect(ids(ask({ tool: 'search', listId: 'work' }, grants, d).result.results).sort()).toEqual(['t1', 't2', 't3']);
+    expect(ids(ask({ tool: 'search', listId: 'work', query: 'kafka' }, grants, d).result.results)).toEqual([]);
+    for (const listId of ['parent', 'home', 'gone', '']) expect(ask({ tool: 'search', listId }, grants, d).result).toEqual({ error: 'not_found' });
+  });
+
   it('finds Turkish text in either case, newest first, up to the limit', () => {
     const many = Array.from({ length: AGENT_SEARCH_MAX + 1 }, (_, i) => note(`m${i}`, 'open', 'IŞIK İZİ', { updatedAt: `2026-12-${String(i + 1).padStart(2, '0')}` }));
     const { result } = ask({ tool: 'search', query: 'ışık izi' }, grants, { ...data, notes: many });
@@ -148,7 +160,7 @@ describe('answers', () => {
   });
 
   it('refuses malformed requests', () => {
-    const bad = [{ tool: 'delete' }, { tool: 'search' }, { tool: 'search', query: ' ' }, { tool: 'read', id: 1 }, { tool: 'read', id: 'n1', page: 0 }, { tool: 'tasks', status: 'x' }, { tool: 'tasks', dueWithinDays: -1 }];
+    const bad = [{ tool: 'delete' }, { tool: 'search', query: 1 }, { tool: 'search', listId: 1 }, { tool: 'search', query: ' ' }, { tool: 'read', id: 1 }, { tool: 'read', id: 'n1', page: 0 }, { tool: 'tasks', status: 'x' }, { tool: 'tasks', dueWithinDays: -1 }];
     for (const request of bad) expect(ask(request as unknown as AgentRequest).result).toEqual({ error: 'bad_request' });
   });
 });

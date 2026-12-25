@@ -97,6 +97,27 @@ describe('agent access', () => {
   }
   const log = () => w.access.activity().rows as { outcome: string; action: string; records: number }[];
 
+  it('keeps a client of a kind only a later version knows, and lets it in nowhere', () => {
+    const files = new Map<string, string>();
+    const store = createAccessStore({
+      readText: (id: string) => files.get(id) ?? null,
+      writeText: (id: string, text: string) => !!files.set(id, text),
+      getKey: () => KEY,
+      seal: encryptPayload,
+      open: decryptPayload,
+    });
+    const known = { id: 'codex-1', kind: 'codex', secret: randomBytes(32).toString('base64'), createdAt: 'x' };
+    const later = { id: 'claude-app-1', kind: 'claude-app', secret: 's', createdAt: 'x', extra: 1 };
+    store.save('a', { enabled: true, stamp: 's', grants: GRANTS, clients: [known, later] });
+    const { state } = store.load('a');
+    expect(state.clients).toEqual([known]);
+    store.save('a', { ...state, clients: [] });
+    expect(JSON.parse(decryptPayload(files.get('a')!, KEY)!).clients).toEqual([later]);
+    // Anything else out of shape is still not guessed at.
+    store.save('a', { ...state, clients: [{ ...known, secret: 'short' }] });
+    expect(store.load('a').status).toBe('unreadable');
+  });
+
   it('is off until turned on, and then answers only after a yes', async () => {
     expect(w.listening).toBe(false);
     const { session } = await turnOn();
@@ -295,9 +316,13 @@ describe('agent access', () => {
     let n = 0;
     w.reply = () => ({ ok: true, answer: { result: {}, recordIds: [`id${(n += 1)}`], hidden: 0 } });
     w.answers = [true, false];
-    const outcomes = await Promise.all(Array.from({ length: BRAKE_RECORDS + 10 }, () => w.access.handle(session, read)));
+    const outcomes: Result[] = [];
+    for (let left = BRAKE_RECORDS + 10; left > 0; left -= MAX_REQUESTS_PER_MINUTE) {
+      const now = Math.min(left, MAX_REQUESTS_PER_MINUTE);
+      outcomes.push(...(await Promise.all(Array.from({ length: now }, () => w.access.handle(session, read)))));
+      w.time += 60_000;
+    }
     expect(outcomes.filter((o) => o.ok)).toHaveLength(BRAKE_RECORDS);
-    w.time += 60_000;
     expect(w.asked[1].title).toContain('keep reading');
     w.answers = [true];
     expect((await w.access.handle(session, read)).ok).toBe(true);

@@ -17,7 +17,7 @@ const SNIPPET_CHARS = 200;
 
 export type AgentRequest =
   | { tool: 'lists' }
-  | { tool: 'search'; query: string }
+  | { tool: 'search'; query?: string; listId?: string }
   | { tool: 'read'; id: string; page?: number }
   | { tool: 'tasks'; listId?: string; status?: TodoStatus | 'open' | 'all'; dueWithinDays?: number; page?: number }
   | { tool: 'today' };
@@ -104,24 +104,28 @@ function lists(scope: AgentScope, grants: AgentGrants): AgentAnswer {
   );
 }
 
-function search(scope: AgentScope, query: string): AgentAnswer {
-  const wanted = fold(query.trim());
-  if (!wanted || wanted.length > AGENT_QUERY_MAX || wanted.includes('\u0000')) return refusal('bad_request');
-  const words = wanted.split(/\s+/);
+/** Without a query: the most recently changed notes, which is how an agent finds out what is there. */
+function search(scope: AgentScope, query: string | undefined, listId: string | undefined): AgentAnswer {
+  const wanted = fold((query ?? '').trim());
+  if ((query !== undefined && !wanted) || wanted.length > AGENT_QUERY_MAX || wanted.includes('\u0000')) return refusal('bad_request');
+  if (listId !== undefined && ![...scope.noteLists, ...scope.taskLists].some((g) => g.id === listId)) return refusal('not_found');
+  const words = wanted ? wanted.split(/\s+/) : [];
   const hits: { type: 'note' | 'task'; id: string; title: string; snippet: string; updatedAt: string }[] = [];
   const consider = (type: 'note' | 'task', record: Note | TodoItem) => {
+    if (listId !== undefined && record.groupId !== listId) return;
     const { title, body } = maskedRecord(record);
     const inTitle = searchable(title);
     const inBody = searchable(body);
     if (!words.every((w) => inTitle.includes(w) || inBody.includes(w))) return;
-    const at = Math.max(0, inBody.indexOf(words.find((w) => inBody.includes(w)) ?? ''));
+    const first = words.find((w) => inBody.includes(w));
+    const at = first ? inBody.indexOf(first) : 0;
     const from = safeCut(body, Math.max(0, at - 60));
     const to = safeCut(body, from + SNIPPET_CHARS);
     const snippet = `${from > 0 ? '…' : ''}${body.slice(from, to)}${to < body.length ? '…' : ''}`;
     hits.push({ type, id: record.id, title, snippet, updatedAt: record.updatedAt });
   };
   for (const note of scope.notes) consider('note', note);
-  for (const task of scope.tasks) consider('task', task);
+  if (words.length || listId !== undefined) for (const task of scope.tasks) consider('task', task);
   hits.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
   const shown = hits.slice(0, AGENT_SEARCH_MAX);
   return answer({ results: shown, more: hits.length > shown.length }, shown.map((h) => h.id));
@@ -227,7 +231,9 @@ export function answerAgent(data: AgentScopeData, grants: AgentGrants, request: 
     case 'lists':
       return lists(scope, grants);
     case 'search':
-      return typeof request.query === 'string' ? search(scope, request.query) : refusal('bad_request');
+      return [request.query, request.listId].every((v) => v === undefined || typeof v === 'string')
+        ? search(scope, request.query, request.listId)
+        : refusal('bad_request');
     case 'read':
       return typeof request.id === 'string' && isPage(request.page) ? read(scope, request.id, request.page) : refusal('bad_request');
     case 'tasks':

@@ -432,7 +432,10 @@
 
 /* ─── Agent access ─────────────────────────────────────────────────── */
 .agent-access h4 {
-  margin: 8px 0 0;
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
 }
 .agent-access__lists {
   border: 1px solid var(--border);
@@ -458,9 +461,15 @@
 .agent-access__list > button {
   margin-inline-start: auto;
 }
-.agent-access__client > .stack {
+.agent-access__client {
+  padding-block: 4px;
+}
+.agent-access__who {
+  display: grid;
   flex: 1;
+  gap: 2px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .agent-access__code {
   margin: 0;
@@ -488,6 +497,14 @@
   text-align: start;
   cursor: pointer;
 }
+.agent-access__choice + .agent-access__choice {
+  margin-block-start: 8px;
+}
+.agent-access__choice-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
 .agent-access__choice:hover {
   background: var(--surface-hover);
 }
@@ -500,6 +517,27 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
+}
+.agent-access__more {
+  margin-block-start: 8px;
+}
+.agent-access__more > summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+.agent-access__more > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.agent-access__more > .stack,
+.agent-access__more > .agent-access__activity {
+  margin-block-start: 12px;
+}
+.agent-access__more ul {
+  margin: 0;
+  padding-inline-start: 18px;
 }
 .agent-access__activity {
   max-height: 260px;

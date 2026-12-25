@@ -939,9 +939,30 @@ function deliverDeepLinkPath(path) {
   pendingDeepLinkPath = path;
 }
 
+const CONNECT_LINK_PAUSE_MS = 30_000;
+let lastConnectLinkAt = -Infinity;
+
+/**
+ * `cadence://connect?agent=codex`: an agent asked for the connect wizard. Any website or program can open this link,
+ * so it only shows the window and names one known agent. Nothing is kept for later: while Cadence starts or is locked,
+ * the user sees that and no more. Opened again and again, it does nothing for a while.
+ */
+function offerAgentConnection(agent) {
+  if (process.platform !== 'darwin' || !mainWindow || mainWindow.isDestroyed() || !isFeatureAllowed('agentAccess')) return;
+  const at = performance.now();
+  if (at - lastConnectLinkAt < CONNECT_LINK_PAUSE_MS) return;
+  lastConnectLinkAt = at;
+  showMainWindow();
+  if (lockGate.contentAllowed()) mainWindow.webContents.send('agent-access:connect-asked', agent);
+}
+
 function deliverDeepLink(url) {
   const parsed = parseCadenceDeepLink(url);
   if (!parsed) return;
+  if (parsed.kind === 'connect') {
+    offerAgentConnection(parsed.agent);
+    return;
+  }
   const uid = readSessionUserId();
   const data = uid ? readUserData(uid) : null;
   const path = deepLinkToRendererPath(parsed, data);

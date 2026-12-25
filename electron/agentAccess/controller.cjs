@@ -20,7 +20,8 @@ const TERMINAL_MS = 15 * 60_000;
 /** Codex gives a tool call 60 seconds. Past this, the call says the question is open and the question stays. */
 const PATIENCE_MS = 45_000;
 const BRAKE_WINDOW_MS = 10 * 60_000;
-const BRAKE_RECORDS = 50;
+/** Room for one plan of the week: a page of tasks, the notes changed last and a few read in full. */
+const BRAKE_RECORDS = 100;
 /** A person's agent does not come near this; one stuck in a loop, or flooding the activity record, does. */
 const MAX_REQUESTS_PER_MINUTE = 60;
 /** Two times no in a row pause a client. */
@@ -390,7 +391,7 @@ function createAgentAccess(deps) {
     const s = state();
     if (!s) return failure('Agent access is already off.');
     // In force before the disk write: off must hold even when saving fails.
-    const off = { ...s, enabled: false, paused: false, clients: [] };
+    const off = { ...s, enabled: false, paused: false, clients: [], laterClients: [] };
     loaded = { status: 'ok', state: off };
     questions.cancel();
     endConsents();
@@ -433,7 +434,7 @@ function createAgentAccess(deps) {
     if (!chosen) return failure('The lists could not be saved.');
     if (!s.enabled && grants === undefined) return failure('Turn agent access on first.');
     if (typeof kind !== 'string' || !Object.hasOwn(CLIENT_KINDS, kind)) return failure('Unknown agent.');
-    if (s.clients.length >= MAX_CLIENTS) return failure('Remove an agent before you connect another.');
+    if (s.clients.length + (s.laterClients?.length ?? 0) >= MAX_CLIENTS) return failure('Remove an agent before you connect another.');
     const pinOk = checkPin(pin);
     if (!pinOk.ok) return pinOk;
     const added = { ...newClient(kind, new Date(now())), ...(entryName ? { entry: 'pending', entryName } : {}) };

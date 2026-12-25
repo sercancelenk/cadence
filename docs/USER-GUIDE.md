@@ -241,26 +241,34 @@ Cadence has no sync service. Live LAN pairing and Google Drive sync were retired
 
 ## AI agents on your Mac (optional)
 
-An AI agent you run on your Mac, such as Claude Code, Codex, Cursor or OpenCode, can read the notes and tasks you choose. It cannot change anything. This is off until you turn it on, and it needs a PIN.
+An AI assistant on your Mac, such as the ChatGPT app, Codex, Claude Code, Cursor or OpenCode, can read the notes and tasks you choose. It cannot change anything. This is off until you turn it on, and it needs a PIN.
 
-1. Open **Settings → Integrations → Agent access**, press **Connect an agent** and pick yours.
+1. Open **Settings → Integrations → Agent access**, press **Connect an assistant** and pick yours.
 2. Tick the note and task lists it may read and enter your PIN. If you have no PIN yet, you set one here with your account password.
 3. Cadence shows the one entry it adds to the agent's own settings. Press **Connect**. Cursor asks you once more in its own window. For OpenCode and other agents, or if you prefer, Cadence shows what to add yourself.
-4. Open a new session of the agent and ask something, for example "what is on my plate today in Cadence?". Cadence asks you once for each new session.
+4. Quit the ChatGPT app and open it again, or start a new session of your agent. Then ask something, for example "make me a plan for today from my Cadence notes and tasks". Cadence asks you once for each new session.
+
+| Choose | And use Cadence in |
+|---|---|
+| Claude Code | the terminal, and the Code tab of the Claude app (a new local session) |
+| ChatGPT and Codex | the ChatGPT app on this Mac (Work with this computer selected, and Codex), the terminal and your editor. Ordinary Chat, work that runs in the cloud and ChatGPT on the web may not offer Cadence |
+| Cursor | the Cursor app and its terminal agent |
+
+**Start from the chat instead.** An assistant that can run commands on your Mac can open the same window for you. Paste this into ChatGPT (Work on this computer, or Codex): *Connect Cadence: run `open "cadence://connect?agent=chatgpt"`*. In Claude Code: *Connect Cadence: run `open "cadence://connect?agent=claude-code"`*. Cadence must be open and unlocked. The command only opens the window; you choose the lists and enter the PIN yourself.
 
 Good to know:
 
-- All connected agents share the same open lists. **Preview** next to a list in Settings shows it exactly as an agent sees it, and lets you hide single notes and tasks.
-- **Disconnect** deletes the agent's key and takes only Cadence's own entry out of its settings. Entries you or other programs made are never changed. Before it changes a settings file itself, Cadence keeps a copy of it in its own data folder.
+- All connected agents share the same open lists. **Change**, under *What they can see*, opens them; **Preview** next to a list shows it exactly as an agent sees it, and lets you hide single notes and tasks.
+- **Disconnect**, in the ⋯ menu next to an assistant, deletes the agent's key and takes only Cadence's own entry out of its settings. Entries you or other programs made are never changed. Before it changes a settings file itself, Cadence keeps a copy of it in its own data folder.
 - What an agent reads goes to the AI provider that agent uses. Open only the lists it needs.
 - Values that look like passwords, keys, card numbers, IBANs or Turkish ID numbers are replaced with `⟦hidden:…⟧`. Cadence cannot recognize every secret, so look at the preview first.
 - Locked and archived notes, people, teams, images and version history are never given. Agents get nothing while Cadence is locked.
 - A note or task you move into an open list becomes readable. A list you make inside an open one starts closed.
 - If you say no twice, that agent is paused until you resume it. After many different notes in a short time, Cadence asks again.
-- **Pause** and **Turn off** work at once, and **Pause** is in the menu bar menu too. What an agent already read stays with it.
+- **Pause all** and **Turn off agent access**, under *More*, work at once, and **Pause** is in the menu bar menu too. What an agent already read stays with it.
 - After restoring a backup, agents get nothing until you confirm the lists again.
 
-**From a terminal:** *Install the cadence command* on the same screen adds `cadence`. `cadence today`, `cadence search kafka`, `cadence tasks --due 7` and `cadence read <id>` show the same open lists, masked the same way. Cadence asks before each command; `eval "$(cadence session)"` stops the questions in that terminal for 15 minutes, except for commands whose output goes into a pipe or a file.
+**From a terminal:** *Install the cadence command*, under *More* on the same screen, adds `cadence`. `cadence today`, `cadence search kafka`, `cadence tasks --due 7` and `cadence read <id>` show the same open lists, masked the same way. Cadence asks before each command; `eval "$(cadence session)"` stops the questions in that terminal for 15 minutes, except for commands whose output goes into a pipe or a file.
 
 On a company-managed install this appears only if your IT administrator has switched it on.
 
