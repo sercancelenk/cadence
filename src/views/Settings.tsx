@@ -518,7 +518,13 @@ export function Settings() {
             <>
               <BackupsRecoverySection
                 canExport={features.dataExport}
-                exportOffBy={managed ? 'your organization' : `the app profile (${resolveAppProfileLabel(features, managed, source).label})`}
+                exportOffBy={
+                  features.dataExport
+                    ? undefined
+                    : managed
+                      ? 'your organization'
+                      : `the app profile (${resolveAppProfileLabel(features, managed, source).label})`
+                }
                 importBusy={importBusy || transfer.busy}
                 onSetImportBusy={setImportBusy}
                 onExportBackup={() => void transfer.exportBackup()}

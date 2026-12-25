@@ -681,6 +681,19 @@ lockGate.subscribe(() => externalFiles.onGateChange());
 // masks; main checks the lock, the PIN and the user's yes before and after. Nothing here writes workspace data.
 
 /**
+ * Shows the main window for a question on it. A sheet needs its window on screen: without one, macOS message boxes
+ * block the app and cannot be taken down.
+ * @returns {Promise<boolean>} whether it is on screen
+ */
+async function bringUpForQuestion(win) {
+  showMainWindow();
+  for (let i = 0; i < 30 && !win.isDestroyed() && !win.isVisible(); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return !win.isDestroyed() && win.isVisible();
+}
+
+/**
  * A yes/no question as a sheet on the main window. "Don't allow" is the default button, so a key pressed in another
  * app at that moment allows nothing.
  * @returns {Promise<boolean | null>} null when it could not be shown
@@ -688,15 +701,10 @@ lockGate.subscribe(() => externalFiles.onGateChange());
 async function askAboutAgent(question, signal) {
   if (!mainWindow || mainWindow.isDestroyed()) return null;
   // Quitting: the window is saving its last edits and must be free to close.
-  if (appQuittingConfirmed || pendingQuitFlushTimeout) return null;
+  if (appQuittingConfirmed || quitSave.isWaiting()) return null;
   const win = mainWindow;
   const wasHidden = !win.isVisible() || win.isMinimized();
-  showMainWindow();
-  // A sheet needs its window on screen: without one, macOS message boxes block the app and cannot be taken down.
-  for (let i = 0; i < 30 && !win.isDestroyed() && !win.isVisible(); i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  if (signal.aborted || win.isDestroyed() || !win.isVisible()) return null;
+  if (!(await bringUpForQuestion(win)) || signal.aborted) return null;
   const { response } = await dialog.showMessageBox(win, {
     type: 'question',
     message: question.title,
@@ -3688,7 +3696,12 @@ function cancelAppQuit() {
 const quitSave = createQuitSave({
   getWindow: () => mainWindow,
   showWindow: () => showMainWindow(),
-  ask: (options) => dialog.showMessageBox(mainWindow, options),
+  ask: async (options) => {
+    const win = mainWindow;
+    if (!win || !(await bringUpForQuestion(win))) throw new Error('the window did not come up');
+    // The page may have answered while the window came up.
+    return options.signal.aborted ? { response: options.cancelId } : dialog.showMessageBox(win, options);
+  },
   finish: () => finishAppQuit(),
   stay: () => {
     cancelBackgroundQuitting();

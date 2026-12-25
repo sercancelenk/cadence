@@ -83,7 +83,7 @@ describe('the last save before a quit', () => {
     expect(questions).toHaveLength(1);
     expect(deps.finish).not.toHaveBeenCalled();
     quit.request();
-    expect(deps.showWindow).toHaveBeenCalledTimes(2);
+    expect(deps.showWindow).toHaveBeenCalledTimes(1);
     expect(questions).toHaveLength(1);
   });
 
@@ -181,6 +181,8 @@ describe('quitting the real main.cjs', () => {
   let h: any;
   let win: any;
   let quits: number;
+  let visible: boolean;
+  let boxes: string[];
   const appEvents = new EventEmitter();
   /** What macOS and the menu do: `before-quit`, which main may hold. */
   const quit = () => {
@@ -195,6 +197,8 @@ describe('quitting the real main.cjs', () => {
     process.removeAllListeners('unhandledRejection');
     win = null;
     quits = 0;
+    visible = true;
+    boxes = [];
     h = loadMain(path.resolve(__dirname, 'main.cjs'), {
       extend: (stub: any) => {
         class Page extends EventEmitter {
@@ -214,7 +218,7 @@ describe('quitting the real main.cjs', () => {
             win = this;
           }
           isDestroyed = () => false;
-          isVisible = () => true;
+          isVisible = () => visible;
           isMinimized = () => false;
           isFullScreen = () => false;
           show() {}
@@ -225,6 +229,10 @@ describe('quitting the real main.cjs', () => {
         };
         stub.app.on = (event: string, cb: () => void) => appEvents.on(event, cb);
         stub.app.quit = () => void (quits += 1);
+        stub.dialog.showMessageBox = async (_win: unknown, o: { message: string }) => {
+          boxes.push(o.message);
+          return { response: 0 };
+        };
         stub.app.getAppPath = () => __dirname;
         stub.app.whenReady = async () => {};
         stub.Tray = anything;
@@ -256,6 +264,18 @@ describe('quitting the real main.cjs', () => {
     win.webContents.emit('did-navigate');
     quit();
     expect(quits).toBe(1);
+  });
+
+  it('asks on a window that is on screen, never on one still hidden in the menu bar', async () => {
+    visible = false;
+    say('app:flush-ready', true);
+    quit();
+    say('app:flush-done', { saved: false });
+    await new Promise((r) => setTimeout(r, 250));
+    expect(boxes).toEqual([]);
+    visible = true;
+    await vi.waitFor(() => expect(boxes).toEqual(['Your last changes could not be saved']));
+    expect(quits).toBe(0);
   });
 
   it('an answer nobody waits for does not quit Cadence', () => {

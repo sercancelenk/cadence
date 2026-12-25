@@ -34,7 +34,7 @@ const QUESTIONS = {
  * @param {{
  *   getWindow: () => import('electron').BrowserWindow | null;
  *   showWindow: () => void;
- *   ask: (options: import('electron').MessageBoxOptions) => Promise<{ response: number }>;
+ *   ask: (options: import('electron').MessageBoxOptions) => Promise<{ response: number }>; // brings the window up first
  *   finish: () => void;
  *   stay: () => void;
  *   isFinishing: () => boolean;
@@ -75,7 +75,6 @@ function createQuitSave(deps) {
     current.question = open;
     let response = 0;
     try {
-      deps.showWindow();
       const options = { type: 'warning', message, detail, buttons: [stay, 'Quit anyway'], defaultId: 0, cancelId: 0, signal: open.signal };
       response = (await deps.ask(options)).response;
     } catch (err) {
