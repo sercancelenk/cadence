@@ -1057,7 +1057,13 @@ The service worker uses network-first for navigation, so a second visit when onl
 <details>
 <summary><strong>I forgot my account password</strong></summary>
 
-Passwords are not recoverable (they're stored as salted scrypt hashes locally). You can edit `cadence-accounts.json` in `~/Library/Application Support/Cadence/` and remove the user entry, then sign up again. Your workspace JSON file is named `cadence-data-<userId>.json` — keep it if you want to import it into the new account.
+Nobody can reset it for you: your notes are encrypted with a key made from your password, and that key never leaves your device. In the desktop app, use the first of these that fits:
+
+1. **You have your recovery codes.** On the sign-in screen (or the PIN lock screen) open *Recover with codes* and set a new password. Your notes stay as they are. If you chose to keep the codes on this Mac, the same page can use them after Touch ID or your Mac password.
+2. **Cadence is still open or signed in.** Do not sign out: signing out deletes the key this computer remembers. Go to *Settings → Data & backup → Export backup*, which does not ask for the password, and check that the `.zip` is there. Then sign out, create a new account with a different email, and import the file.
+3. **You have an exported backup or a daily backup folder.** Create a new account with a different email and import it. These files are not encrypted, so no password is needed.
+
+Without any of these the notes cannot be opened again, by you or by us. The automatic snapshots inside the app do not help, because they are encrypted with the same password. Do not delete or edit `cadence-accounts.json` or `cadence-data-<userId>.json`: a data file imported into a new account cannot be opened, and recovery codes need the account record.
 
 </details>
 

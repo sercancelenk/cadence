@@ -64,10 +64,15 @@ type Ctx = {
     codes: string[];
     newPassword: string;
   }) => Promise<{ ok: boolean; error?: string; needsRecoverySetup?: boolean }>;
+  /** The same reset with the codes kept on this Mac; macOS asks for Touch ID or the Mac password. */
+  recoverWithKeptCodes: (opts: {
+    email: string;
+    newPassword: string;
+  }) => Promise<{ ok: boolean; error?: string; needsRecoverySetup?: boolean }>;
   setupRecovery: (password: string) => Promise<{ ok: boolean; error?: string; recoveryCodes?: string[] }>;
   /** Persist recovery envelope after the user confirms they saved the codes. */
-  confirmRecoverySetup: () => Promise<{ ok: boolean; error?: string }>;
-  getRecoveryStatus: () => Promise<{ configured: boolean; configuredAt?: string }>;
+  confirmRecoverySetup: () => Promise<{ ok: boolean; error?: string; keepFailed?: boolean }>;
+  getRecoveryStatus: () => Promise<{ configured: boolean; configuredAt?: string; keptOnThisMac?: boolean }>;
   hasElectronAccounts: boolean;
   hasLegacyData: boolean;
   refreshLegacyHint: () => Promise<void>;
@@ -519,6 +524,22 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const recoverWithKeptCodes = useCallback(async ({ email, newPassword }: { email: string; newPassword: string }) => {
+    if (!window.cadence?.accountRecoverWithKeptCodes) {
+      return { ok: false as const, error: 'This device keeps no recovery codes.' };
+    }
+    try {
+      await flushPendingSaveGlobal();
+    } catch {
+      return { ok: false as const, error: 'Your latest changes could not be saved, so recovery was not started. Try again.' };
+    }
+    const r = await window.cadence.accountRecoverWithKeptCodes({ email, newPassword });
+    if (!r?.ok || !r.user) return { ok: false as const, error: r?.error ?? 'Recovery failed.' };
+    setUser(r.user);
+    primeRichTextAttachmentUserId(r.user.id);
+    return { ok: true as const, needsRecoverySetup: r.needsRecoverySetup };
+  }, []);
+
   const setupRecovery = useCallback(
     async (password: string) => {
       if (typeof password !== 'string' || !password) {
@@ -555,7 +576,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const confirmRecoverySetup = useCallback(async () => {
     if (window.cadence?.accountConfirmRecoverySetup) {
       const r = await window.cadence.accountConfirmRecoverySetup();
-      return r?.ok ? { ok: true as const } : { ok: false as const, error: r?.error ?? 'Could not save recovery codes.' };
+      return r?.ok
+        ? { ok: true as const, keepFailed: !!r.keepFailed }
+        : { ok: false as const, error: r?.error ?? 'Could not save recovery codes.' };
     }
     if (!user) return { ok: false as const, error: 'Not signed in.' };
     const envelope = readPendingRecoveryEnvelope();
@@ -581,6 +604,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       return {
         configured: !!r?.configured,
         configuredAt: typeof r?.configuredAt === 'string' ? r.configuredAt : undefined,
+        keptOnThisMac: !!r?.keptOnThisMac,
       };
     }
     if (!user) return { configured: false };
@@ -637,6 +661,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       changePassword,
       verifyPassword,
       recoverWithCodes,
+      recoverWithKeptCodes,
       setupRecovery,
       confirmRecoverySetup,
       getRecoveryStatus,

@@ -14,6 +14,7 @@ import { PATH_SETTINGS } from '../lib/routes';
 import { isElectronApp } from '../lib/runtime';
 import { ErrorBoundary } from './ErrorBoundary';
 import { UpdateReadyNotice } from './UpdateReadyNotice';
+import { WayBackReminder } from './WayBackReminder';
 import { pageLabelForPath, usePageTitle } from './pageTitle';
 
 const MOBILE_BREAKPOINT = 700;
@@ -172,6 +173,7 @@ export function Layout() {
       />
       <SaveErrorBanner />
       <DataIntegrityBanner />
+      <WayBackReminder />
       <div className="app-shell__body">
         <AppSidebar
           collapsed={navCollapsed && !isMobile}

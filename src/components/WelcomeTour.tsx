@@ -31,6 +31,7 @@ import {
   clearPendingRecoveryCodes,
   readPendingRecoveryCodes,
 } from '../lib/pendingRecoveryCodes';
+import { reportRecoveryCodesSaved } from '../lib/wayBack';
 import { PRESET_LABELS, useFeatures, type PresetName } from '../lib/features';
 
 const COMPLETED_KEY = 'cadence.tour.completed.v1';
@@ -290,6 +291,7 @@ export function WelcomeTour() {
 
   const advance = () => {
     if (cur.isRecovery) {
+      reportRecoveryCodesSaved();
       clearPendingRecoveryCodes();
       setRecoveryDone(true);
       setRecoveryAcknowledged(false);
@@ -299,6 +301,7 @@ export function WelcomeTour() {
 
   const finish = () => {
     if (cur.isRecovery) {
+      reportRecoveryCodesSaved();
       clearPendingRecoveryCodes();
       setRecoveryDone(true);
     }

@@ -809,11 +809,34 @@ interface CadenceApi {
       accountSetupRecovery: (payload: {
         password: string;
       }) => Promise<{ ok: boolean; recoveryCodes?: string[]; error?: string }>;
-      accountConfirmRecoverySetup: () => Promise<{ ok: boolean; error?: string }>;
+      accountConfirmRecoverySetup: () => Promise<{
+        ok: boolean;
+        error?: string;
+        keptOnThisMac?: boolean;
+        /** The user asked to keep the codes on this Mac and that could not be written. */
+        keepFailed?: boolean;
+      }>;
       accountGetRecoveryStatus: () => Promise<{
         signedIn?: boolean;
         configured: boolean;
         configuredAt?: string;
+        /** This Mac can keep the codes behind Touch ID or its password (electron/codeSafe). */
+        canKeep?: boolean;
+        keptOnThisMac?: boolean;
+      }>;
+      accountRecoverWithKeptCodes?: (payload: {
+        email: string;
+        newPassword: string;
+      }) => Promise<{ ok: boolean; user?: AccountUser; error?: string; needsRecoverySetup?: boolean }>;
+      accountHasKeptCodes?: () => Promise<{ kept: boolean }>;
+      accountKeepCodes?: (payload: { codes: string[] }) => Promise<{ ok: boolean; error?: string }>;
+      accountForgetKeptCodes?: () => Promise<{ ok: boolean; error?: string }>;
+      accountRecoveryCodesSaved?: () => Promise<{ ok: boolean }>;
+      accountWayBack?: () => Promise<{
+        ok: boolean;
+        atRisk?: boolean;
+        codes?: 'saved' | 'unconfirmed' | 'none';
+        lastCopyAt?: string | null;
       }>;
       /**
        * Inspect the per-user "stay signed in" preference and whether the

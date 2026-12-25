@@ -94,6 +94,8 @@ const { createFocusSummaryStore } = require('./background/focusSummary.cjs');
 const { createLockGate } = require('./lockGate.cjs');
 const { createDesktopAgentAccess, listAgentAccessFiles } = require('./agentAccess/index.cjs');
 const { createPinGuard, UNREADABLE: PIN_UNREADABLE } = require('./pinGuard.cjs');
+const { createCodeSafe } = require('./codeSafe/codeSafe.cjs');
+const { createWayBack } = require('./wayBack.cjs');
 const { createCaptureRelay } = require('./quickCapture/relay.cjs');
 const { validateQuickCaptureResult } = require('./quickCapture/validation.cjs');
 const { createQuickCaptureController } = require('./quickCapture/window.cjs');
@@ -757,6 +759,25 @@ const agentAccess = createDesktopAgentAccess({
   log: (message) => console.log('[cadence]', message),
 });
 lockGate.subscribe(() => agentAccess.refresh());
+
+/** Recovery codes the user chose to keep on this Mac, behind Touch ID or the Mac password. */
+const codeSafe = createCodeSafe({
+  fs,
+  platform: process.platform,
+  helperPath: () =>
+    app.isPackaged
+      ? path.join(path.dirname(process.execPath), 'helpers', 'cadence-keysafe')
+      : path.join(__dirname, 'codeSafe', 'native', 'cadence-keysafe'),
+  fileFor: (uid) => path.join(app.getPath('userData'), `${DATA_FILE_PREFIX}-codesafe-${uid}.json`),
+  writeFile: (file, text) => writeJsonText(file, text),
+});
+
+/** Whether the account could still be opened if its password were forgotten. */
+const wayBack = createWayBack({
+  fs,
+  fileFor: (uid) => path.join(app.getPath('userData'), `${DATA_FILE_PREFIX}-wayback-${uid}.json`),
+  writeFile: (file, text) => writeJsonText(file, text),
+});
 
 /**
  * `before-quit`, after the quick capture check and ahead of the main window flush: a file-mode editor has
@@ -4973,6 +4994,7 @@ ipcMain.handle('data:exportBundle', async (_evt, { data: payload } = {}) => {
       return { ok: false, error: manifestWrite.error || 'Could not write backup manifest durably.' };
     }
     exportNoteHistoryToDir(uid, folder);
+    if (!attachmentsSkipped) wayBack.exported(uid);
     return { ok: true, path: folder, attachmentsSkipped };
   } catch (err) {
     return { ok: false, error: String(err?.message || err) };
@@ -5001,7 +5023,7 @@ ipcMain.handle('backupArchive:export', async (_evt, { data: payload } = {}) => {
   if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
   const account = readAccounts().users.find((x) => x.id === uid);
   const sealed = !!account && typeof account.encSalt === 'string' && !!account.encSalt;
-  return writeBackupArchive({
+  const written = await writeBackupArchive({
     filePath: pick.filePath.toLowerCase().endsWith('.zip') ? pick.filePath : `${pick.filePath}.zip`,
     payload,
     tmpRoot: app.getPath('userData'),
@@ -5013,6 +5035,9 @@ ipcMain.handle('backupArchive:export', async (_evt, { data: payload } = {}) => {
       if (sealed && !dataKeys.has(uid)) throw new Error('Signed out during the backup.');
     },
   });
+  // Only a whole backup counts as a way back.
+  if (written.ok && !written.attachmentsSkipped) wayBack.exported(uid);
+  return written;
 });
 
 /**
@@ -6170,6 +6195,8 @@ ipcMain.handle('account:register', (_evt, { email, password, migrateLegacy, disp
       created.recoveryConfiguredAt = new Date().toISOString();
       if (writeAccounts(accounts)) {
         recoveryCodes = codes;
+        // On record before anyone has seen the codes; the welcome tour reports when the user saved them.
+        wayBack.codesShown(id, envelope);
       } else {
         console.warn('[cadence] recovery envelope not persisted at register');
       }
@@ -6470,6 +6497,8 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
   commitKeyHistory(uid);
   // The new password is on disk: now the copies replace the live files.
   commitUserSidecars(uid, newKey);
+  // Codes for the old password open nothing any more.
+  codeSafe.remove(uid);
 
   if (getUserRememberMe(u)) {
     persistDataKey(uid, newKey);
@@ -6527,7 +6556,9 @@ function recoverBucket(email) {
 /** Pending recovery envelopes — not persisted until user confirms they saved codes. */
 const pendingRecoveryEnvelopes = new Map();
 
-ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } = {}) => {
+ipcMain.handle('account:recoverWithCodes', (_evt, request) => recoverAccountWithCodes(request));
+
+function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
   const recoverGate = checkAuthThrottle(recoverBucket(normalizeEmail(email)));
   if (!recoverGate.allowed) {
     return { ok: false, lockedOut: true, retryAfterMs: recoverGate.retryAfterMs, error: authLockoutMessage(recoverGate.retryAfterMs) };
@@ -6650,6 +6681,7 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
   commitKeyHistory(u.id);
   // The new password is on disk: now the copies replace the live files.
   commitUserSidecars(u.id, newKey);
+  codeSafe.remove(u.id);
 
   pinGuard.onAccountPasswordAccepted(u.id);
   if (getUserRememberMe(u)) {
@@ -6670,6 +6702,107 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
     ok: true,
     user: { id: u.id, email: u.email, displayName: typeof u.displayName === 'string' ? u.displayName : undefined },
     needsRecoverySetup: true,
+  };
+}
+
+/** One reply for "no such account", "no codes kept" and "kept codes are out of date", so it tells nobody which. */
+const NO_KEPT_CODES = 'This Mac keeps no recovery codes for this account.';
+
+/** What to say when macOS did not hand the codes over. `nothing`: what stays as it was. */
+function keptCodesError(reason, nothing) {
+  if (reason === 'busy') return 'This Mac is already asking. Answer that question first.';
+  if (reason === 'unavailable') return 'This Mac cannot keep recovery codes behind Touch ID or its password.';
+  return `Touch ID or your Mac password was not confirmed. ${nothing}`;
+}
+
+/** The same reset as with typed codes. The codes go from the Secure Enclave to the reset, never to the renderer. */
+ipcMain.handle('account:recoverWithKeptCodes', async (_evt, { email, newPassword } = {}) => {
+  const em = normalizeEmail(email);
+  const gate = checkAuthThrottle(recoverBucket(em));
+  if (!gate.allowed) {
+    return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
+  }
+  // Checked before macOS asks anything, so nobody confirms for a reset that then fails.
+  if (typeof newPassword !== 'string' || newPassword.length < 8) {
+    return { ok: false, error: 'New password must be at least 8 characters.' };
+  }
+  const u = readAccounts().users.find((x) => x.email === em);
+  if (!u || !isRecoveryEnvelope(u.recoveryEnvelope) || !codeSafe.has(u.id, u.recoveryEnvelope)) {
+    recordAuthFailure(recoverBucket(em));
+    return { ok: false, error: NO_KEPT_CODES };
+  }
+  const kept = await codeSafe.open(u.id, u.recoveryEnvelope, `reset the Cadence password of ${em}`);
+  if (!kept.ok) return { ok: false, error: keptCodesError(kept.reason, 'Nothing was changed.') };
+  return recoverAccountWithCodes({ email: em, codes: kept.codes, newPassword });
+});
+
+/** For the signed-out recovery page: does this Mac keep codes for any account? */
+ipcMain.handle('account:hasKeptCodes', async () => {
+  if (!(await codeSafe.available())) return { kept: false };
+  return { kept: readAccounts().users.some((u) => isRecoveryEnvelope(u.recoveryEnvelope) && codeSafe.has(u.id, u.recoveryEnvelope)) };
+});
+
+/**
+ * Keep the codes on screen on this Mac too. The renderer still has them from `account:register` or
+ * `account:setupRecovery`; they are accepted only when they open an envelope of the signed-in account. For codes the
+ * user has not confirmed yet, the sealed copy waits in memory next to their envelope and `confirmRecoverySetup`
+ * writes it, so the codes that work until then keep their own copy.
+ */
+const keptForPending = new WeakMap();
+
+ipcMain.handle('account:keepCodes', async (_evt, { codes } = {}) => {
+  const uid = readSessionUserId();
+  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!Array.isArray(codes) || codes.length !== RECOVERY_CODE_COUNT || codes.some((c) => typeof c !== 'string')) {
+    return { ok: false, error: 'All recovery codes are required.' };
+  }
+  const saved = () => readAccounts().users.find((x) => x.id === uid)?.recoveryEnvelope;
+  const pending = pendingRecoveryEnvelopes.get(uid);
+  const envelope = [pending, saved()].find((e) => isRecoveryEnvelope(e) && unwrapRecoverySecret(e, codes));
+  if (!envelope) return { ok: false, error: 'These are not the current recovery codes. Create a new set and try again.' };
+
+  const sealed = await codeSafe.prepare(uid, codes, envelope);
+  if (!sealed.ok) return { ok: false, error: keptCodesError(sealed.reason, 'The codes were not kept on this Mac.') };
+  // macOS may have asked for a while: the account and its codes can have changed meanwhile.
+  if (envelope === pending) {
+    if (pendingRecoveryEnvelopes.get(uid) !== pending) return { ok: false, error: 'These codes were replaced meanwhile.' };
+    keptForPending.set(pending, sealed.record);
+    return { ok: true };
+  }
+  if (readSessionUserId() !== uid || saved()?.ctB64 !== envelope.ctB64) {
+    return { ok: false, error: 'These codes were replaced meanwhile.' };
+  }
+  return codeSafe.store(uid, sealed.record) ? { ok: true } : { ok: false, error: 'Could not save to this Mac. Try again.' };
+});
+
+/** Stop keeping them here. The codes themselves go on working. */
+ipcMain.handle('account:forgetKeptCodes', () => {
+  const uid = readSessionUserId();
+  if (!uid) return { ok: false, error: 'Not signed in.' };
+  return codeSafe.remove(uid) ? { ok: true } : { ok: false, error: 'Could not remove the codes from this Mac. Try again.' };
+});
+
+/** The user confirmed that the codes shown at sign-up are saved. */
+ipcMain.handle('account:recoveryCodesSaved', () => {
+  const uid = readSessionUserId();
+  return { ok: !!uid && wayBack.codesSaved(uid) };
+});
+
+/** See electron/wayBack.cjs. Reads small files only; no notes, tasks or codes are in the answer. */
+ipcMain.handle('account:wayBack', () => {
+  const uid = readSessionUserId();
+  const u = uid ? readAccounts().users.find((x) => x.id === uid) : null;
+  if (!u) return { ok: false };
+  const envelope = isRecoveryEnvelope(u.recoveryEnvelope) ? u.recoveryEnvelope : null;
+  return {
+    ok: true,
+    ...wayBack.evaluate(uid, {
+      sealed: typeof u.encSalt === 'string' && !!u.encSalt,
+      envelope,
+      keptOnThisMac: !!envelope && codeSafe.has(uid, envelope),
+      dailyBackup: readDailyBackupPrefs(dailyBackupMirrorDeps(uid)),
+      dailyBackupRunning: mirrorScheduled.has(uid),
+    }),
   };
 });
 
@@ -6739,10 +6872,16 @@ ipcMain.handle('account:confirmRecoverySetup', () => {
     return { ok: false, error: 'Could not save recovery codes to disk. Try again.' };
   }
   pendingRecoveryEnvelopes.delete(uid);
-  return { ok: true };
+  wayBack.codesSaved(uid);
+  // The old codes stopped working just now; so does their copy on this Mac.
+  const kept = keptForPending.get(envelope);
+  if (!kept) codeSafe.remove(uid);
+  const keptOnThisMac = !!kept && codeSafe.store(uid, kept);
+  return { ok: true, keptOnThisMac, keepFailed: !!kept && !keptOnThisMac };
 });
 
-ipcMain.handle('account:getRecoveryStatus', () => {
+ipcMain.handle('account:getRecoveryStatus', async () => {
+  const canKeep = await codeSafe.available();
   const uid = readSessionUserId();
   if (!uid) return { configured: false, signedIn: false };
   const { users } = readAccounts();
@@ -6752,6 +6891,8 @@ ipcMain.handle('account:getRecoveryStatus', () => {
     signedIn: true,
     configured: isRecoveryEnvelope(u.recoveryEnvelope),
     configuredAt: typeof u.recoveryConfiguredAt === 'string' ? u.recoveryConfiguredAt : undefined,
+    canKeep,
+    keptOnThisMac: isRecoveryEnvelope(u.recoveryEnvelope) && codeSafe.has(uid, u.recoveryEnvelope),
   };
 });
 

@@ -5,14 +5,16 @@ import { generateRecoveryCodes } from '../lib/accountRecovery';
 
 const account = vi.hoisted(() => ({ user: null as { id: string; email: string } | null }));
 const recover = vi.hoisted(() => vi.fn(async (_opts: { email: string }) => ({ ok: true })));
+const recoverKept = vi.hoisted(() => vi.fn(async (_opts: { email: string; newPassword: string }) => ({ ok: true })));
 vi.mock('../providers/AccountContext', () => ({
-  useAccount: () => ({ user: account.user, loading: false, recoverWithCodes: recover }),
+  useAccount: () => ({ user: account.user, loading: false, recoverWithCodes: recover, recoverWithKeptCodes: recoverKept }),
 }));
 
 import { RecoverAccountPage } from './RecoverAccountPage';
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   account.user = null;
 });
 
@@ -86,5 +88,25 @@ describe('RecoverAccountPage', () => {
     );
     paste(screen.getByPlaceholderText('Code 1'), codes.join('\n'));
     expect(screen.getByRole('status').textContent).toMatch(/filled in all 8/i);
+  });
+});
+
+describe('RecoverAccountPage with codes kept on this Mac', () => {
+  it('uses them without typing, and typing them is one click away', async () => {
+    vi.stubGlobal('cadence', { accountHasKeptCodes: async () => ({ kept: true }) });
+    render(
+      <MemoryRouter>
+        <RecoverAccountPage />
+      </MemoryRouter>,
+    );
+    const typeInstead = await screen.findByRole('button', { name: 'Type the codes instead' });
+    expect(screen.queryByPlaceholderText('Code 1')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'me@example.com' } });
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'new-password-1' } });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'new-password-1' } });
+    fireEvent.click(screen.getByRole('button', { name: /reset password/i }));
+    await waitFor(() => expect(recoverKept).toHaveBeenCalledWith({ email: 'me@example.com', newPassword: 'new-password-1' }));
+    fireEvent.click(typeInstead);
+    expect(screen.getByPlaceholderText('Code 1')).toBeTruthy();
   });
 });
