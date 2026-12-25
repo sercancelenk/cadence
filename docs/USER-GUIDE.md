@@ -163,6 +163,7 @@ Cadence keeps up to **50 rolling snapshots** (default) at launch, sign-in and be
 - **Import backup** opens the file and **shows what is inside first** (how many notes, tasks, images, versions of history, and when it was made). Then you choose:
   - **Add to what's here** (the default): keeps everything you have now and adds what is missing. Nothing is overwritten or deleted. Importing the same file twice changes nothing.
   - **Replace what's here**: your notes, tasks and settings become exactly this backup. A safety copy of your current data is saved first and can be restored from *Automatic snapshots*.
+- If Cadence is closed or the computer stops during an import, the next start says so and offers **Finish the import** (desktop). What you wrote since stays as it is.
 - After an import Cadence says what came back. If some images or history could not be brought back, it says so and tells you that your notes and tasks were restored.
 
 Under **Advanced** (desktop): *Export as a folder* and *Import a backup folder* for very large libraries or for folders made by older versions, and *Export JSON* (text only: no images, no history).

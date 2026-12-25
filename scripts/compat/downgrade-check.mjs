@@ -26,7 +26,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { editorRoundTrip, loadRenderer, rendererSave } from './renderer.mjs';
-import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, FILE_DOC, FILE_ID, PASSWORD, REPAIRED_ID, canon, compareArchive, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
+import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, FILE_DOC, FILE_ID, PASSWORD, PIN, REPAIRED_ID, canon, compareArchive, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -114,6 +114,10 @@ async function scenario(name, { allTabs }, ctx) {
     await wait(800);
     const copy = path.join(scratch, `userData-${name}`);
     fs.cpSync(current.userDataDir, copy, { recursive: true });
+    // An import that was cut off: the older build must not mind the note about it.
+    const importNote = path.join(copy, `cadence-import-${uid}.json`);
+    const cutOff = { id: 'cut-off', kind: 'zip', path: '/backup.zip', size: 1, mtimeMs: 1, fromGeneration: 0, replaced: true, startedAt: '2026-12-20T09:00:00.000Z' };
+    fs.writeFileSync(importNote, JSON.stringify({ v: 1, imports: [cutOff] }));
 
     // b. The older build opens the copy, forces a real save through its own renderer code, closes.
     const mainJs = fs.readFileSync(path.join(worktree, 'electron', 'main.cjs'), 'utf8');
@@ -138,6 +142,9 @@ async function scenario(name, { allTabs }, ctx) {
     again = loadMain(currentMain, { userDataDir: copy });
     const relogin = await again.invoke('account:login', { email: EMAIL, password: NEW_PASSWORD });
     if (!relogin.ok) throw new Error(`the current build cannot sign in again: ${relogin.error}`);
+    await again.invoke('auth:verify', { pin: PIN });
+    const { imports } = await again.invoke('backupImport:unfinished');
+    if (imports.length !== 1 || imports[0].id !== 'cut-off') fail('the note about a cut-off import did not survive the older build');
     const currentView = activeIds(ctx.current, b.stored);
     await rendererSave(again, ctx.current, relogin.user.id, (d) => d);
     await wait(300);

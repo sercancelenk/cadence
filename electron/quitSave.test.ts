@@ -15,6 +15,7 @@ function setup() {
   let crashed = false;
   let gone = false;
   let finishing = false;
+  const state = { importing: false, others: false };
   const win = {
     isDestroyed: () => gone,
     destroy: vi.fn(() => (gone = true)),
@@ -32,10 +33,12 @@ function setup() {
     finish: vi.fn(() => (finishing = true)),
     stay: vi.fn(),
     isFinishing: () => finishing,
+    importing: () => state.importing,
+    holdOthers: vi.fn((_forced: boolean) => state.others),
   };
   const quit = createQuitSave(deps);
   quit.setReady(true);
-  return { quit, deps, sent, questions, win, crash: () => (crashed = true), cancelled: () => (finishing = false) };
+  return { quit, deps, sent, questions, win, state, crash: () => (crashed = true), cancelled: () => (finishing = false) };
 }
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -157,6 +160,113 @@ describe('the last save before a quit', () => {
     cancelled();
     await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS);
     expect(win.destroy).not.toHaveBeenCalled();
+  });
+
+  describe('text typed in another window while the page was saving', () => {
+    it('is asked about before Cadence quits; that window starts the quit again', async () => {
+      const { quit, deps, sent, state } = setup();
+      quit.request();
+      state.others = true;
+      quit.answered({ saved: true });
+      expect(deps.holdOthers).toHaveBeenCalledWith(false);
+      expect(deps.finish).not.toHaveBeenCalled();
+      expect(quit.isWaiting()).toBe(false);
+      state.others = false;
+      quit.request();
+      quit.answered({ saved: true });
+      expect(sent).toHaveLength(2);
+      expect(deps.finish).toHaveBeenCalledTimes(1);
+    });
+
+    it('is asked about after "Quit anyway" too, but not through a page that does not answer', async () => {
+      const slow = setup();
+      slow.quit.request();
+      await vi.advanceTimersByTimeAsync(SAVE_WAIT_MS);
+      slow.questions[0].answer(1);
+      await flush();
+      expect(slow.deps.holdOthers).toHaveBeenCalledWith(true);
+
+      const failed = setup();
+      failed.quit.request();
+      failed.quit.answered({ saved: false });
+      await flush();
+      failed.state.others = true;
+      failed.questions[0].answer(1);
+      await flush();
+      expect(failed.deps.holdOthers).toHaveBeenCalledWith(false);
+      await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS);
+      expect(failed.deps.finish).not.toHaveBeenCalled();
+      expect(failed.win.destroy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('while a backup is being imported', () => {
+    it('says so soon, waits for the end, has the page save once more, and quits', async () => {
+      const { quit, deps, sent, questions, state } = setup();
+      state.importing = true;
+      quit.request();
+      quit.answered({ saved: true });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(questions[0]).toMatchObject({ message: 'Cadence is importing a backup', buttons: ['Keep waiting', 'Quit anyway'], defaultId: 0, cancelId: 0 });
+      questions[0].answer(0);
+      await vi.advanceTimersByTimeAsync(SAVE_WAIT_MS * 3);
+      quit.request();
+      expect(questions).toHaveLength(1);
+      expect(deps.finish).not.toHaveBeenCalled();
+      state.importing = false;
+      quit.importEnded();
+      expect(sent).toHaveLength(2);
+      expect(deps.finish).not.toHaveBeenCalled();
+      quit.answered({ saved: true });
+      expect(deps.finish).toHaveBeenCalledTimes(1);
+    });
+
+    it('a page that waits for the import itself answers once; an open question goes away with it', async () => {
+      const { quit, deps, sent, questions, state } = setup();
+      state.importing = true;
+      quit.request();
+      await vi.advanceTimersByTimeAsync(1000);
+      state.importing = false;
+      quit.importEnded();
+      expect(sent).toHaveLength(1);
+      quit.answered({ saved: true });
+      await flush();
+      expect(questions[0].signal.aborted).toBe(true);
+      expect(deps.finish).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes on without a window and quits at the end', async () => {
+      const { quit, deps, state } = setup();
+      state.importing = true;
+      quit.request();
+      quit.setReady(false);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(deps.finish).not.toHaveBeenCalled();
+      state.importing = false;
+      quit.importEnded();
+      expect(deps.finish).toHaveBeenCalledTimes(1);
+    });
+
+    it('"Quit anyway" quits, and a cancelled quit forgets the wait', async () => {
+      const { quit, deps, questions, state } = setup();
+      state.importing = true;
+      quit.request();
+      await vi.advanceTimersByTimeAsync(1000);
+      questions[0].answer(1);
+      await flush();
+      expect(deps.finish).toHaveBeenCalledTimes(1);
+
+      const other = setup();
+      other.state.importing = true;
+      other.quit.request();
+      other.quit.answered({ saved: true });
+      other.quit.cancel();
+      other.state.importing = false;
+      other.quit.importEnded();
+      await vi.advanceTimersByTimeAsync(SAVE_WAIT_MS * 2);
+      expect(other.deps.finish).not.toHaveBeenCalled();
+      expect(other.questions).toHaveLength(0);
+    });
   });
 
   it('a question that cannot be shown keeps Cadence open', async () => {

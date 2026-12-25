@@ -4,6 +4,7 @@ import { useAppDataActions, useAppDataSelector, usePersistStatus } from '../../p
 import { readQuickAddLastListId } from '../../lib/quickAddTarget';
 import type { AppData } from '../../model';
 import type { TrayFocusItem } from '../../vite-env';
+import { agentWritesHeld } from '../../lib/agentAccess/hold';
 import { buildTrayFocusSummary, trayFocusSummaryKey } from './trayFocusSummary';
 import {
   applyQuickCapture,
@@ -115,7 +116,7 @@ function useQuickCaptureBridge(phaseOpen: boolean, ready: boolean): void {
       // The app may have locked, or this account signed out, while the module loaded.
       const s = state.current;
       if (!s.phaseOpen) return { ok: false, error: 'locked' };
-      if (!alive || !s.ready) return { ok: false, error: 'not-ready' };
+      if (!alive || !s.ready || agentWritesHeld()) return { ok: false, error: 'not-ready' };
       try {
         return applyQuickCapture(request, {
           addNote: () => s.addNote(),

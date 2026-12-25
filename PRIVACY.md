@@ -27,6 +27,7 @@ Cadence does not collect telemetry and does not run any analytics. There is no "
 | Desktop (Electron) — `app.getPath('userData')` | The full AppData JSON (teams, people, items, todos, notes, settings) | AES-256-GCM with a key derived from your account password (scrypt) |
 | Desktop — same path | Backups: rolling 50-snapshot history | Same as above |
 | Desktop — `key-salts/` | What an earlier password or earlier recovery codes need to open images again, if an old version was used in between: a random salt and the codes' sealed envelope | No password, key or content in it. It opens nothing without that password or those codes |
+| Desktop — same path, only while a backup is being imported or after that was cut off | Where the backup file is, its size and time, and when the import started, so it can be finished | No password, key or content in it |
 | Desktop — the daily backup folder, if you choose one | One full copy per day | **Not encrypted**, like an exported backup |
 | macOS app — same path | Recovery codes, only if you choose *Keep on this Mac* | Encrypted to a key inside this Mac's Secure Enclave. macOS asks for Touch ID or your Mac password each time they are used |
 | macOS app — same path | Agent access, when you turn it on: which lists are open, which agents are connected, and a 30-day record of what they asked for and changed, with what is needed to undo a change (no titles, text or search words) | Same as above |

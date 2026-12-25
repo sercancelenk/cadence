@@ -180,6 +180,22 @@ The browser version keeps its images in IndexedDB.
 Enforced by: `plainImageCopies.test.ts`, `src/lib/retirePlainImageCopies.test.ts`, `keySalts.test.ts`, `compat/passwordChange.test.ts`
 (data of people who changed the password in those releases), `downgrade-check.mjs` (a repaired image; a password changed there).
 
+**B17. An import that was cut off is noticed and can be finished.**
+The workspace is one atomic write; its images, files and history follow (B3), so a crash in between leaves gaps nobody sees.
+- `electron/importJournal.cjs` writes a line to `cadence-import-<uid>.json` *before* the workspace is replaced and takes it out
+  after the last file. An import that cannot be noted does not start. Any new way to replace the workspace from a backup
+  does the same (`beginImport` … `importJournal.end`).
+- A line whose workspace write never happened is dropped at the next load, by its write generation (`settle`): nothing was changed.
+- Finishing brings in sidecars only and never touches the workspace. An image that is there and opens is not replaced by one from a
+  backup file; from a snapshot the same image is put back, as a restore does. Clean-up keeps a snapshot that is still needed for this.
+  It uses the same backup: same size, and same time unless the user pointed to a copy.
+- The file holds a path, a size and times, no content. Older builds ignore it. Losing it costs the offer, never data.
+- A quit waits for a running import (`quitSave.cjs`), an update install is refused, and after a sign-out in the middle nothing more
+  is written: without the key it would be stored unencrypted.
+- In the window an import runs inside `replacingWorkspace` (`src/lib/agentAccess/hold.ts`), so nothing is added to a workspace
+  that is about to be replaced, and a quit or sign-out waits until the new one is on screen.
+Enforced by: `importJournal.test.ts`, `quitSave.test.ts`, `UnfinishedImportBanner.test.tsx`, `useBackupTransfer.test.tsx`.
+
 ## Checklist for a new persisted artifact (a new file kind next to the workspace)
 
 1. Is it sealed? If yes: add it to key re-staging (`sidecarRekey`) and give its backup reader the earlier-key fallback (B2).

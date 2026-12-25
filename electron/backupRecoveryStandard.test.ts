@@ -65,9 +65,11 @@ describe('backup & recovery standard (static guards)', () => {
   });
 
   it('B3: restore and folder import report what the sidecar steps could not do', () => {
-    expect(handlerBody('data:restoreFromSource')).toMatch(/attachmentsFailed/);
-    expect(handlerBody('data:restoreFromSource')).toMatch(/historyIncomplete/);
-    expect(handlerBody('data:importBundle')).toMatch(/historyIncomplete/);
+    const between = (from: string, to: string) => main.slice(main.indexOf(from), main.indexOf(to));
+    expect(handlerBody('data:restoreFromSource')).toMatch(/bringSnapshotSidecars\(/);
+    expect(between('function bringSnapshotSidecars', 'function bringArchiveSidecars')).toMatch(/attachmentsFailed: images\.failed, historyIncomplete/);
+    expect(handlerBody('data:importBundle')).toMatch(/bringFolderSidecars\(/);
+    expect(between('function bringFolderSidecars', 'function bringSnapshotSidecars')).toMatch(/attachmentsSkipped.*historyIncomplete/);
   });
 
   it('B4: the full backup returns and records how many images it left out', () => {
