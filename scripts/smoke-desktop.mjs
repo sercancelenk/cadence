@@ -410,6 +410,23 @@ async function realAgents(page, startWizard) {
     // Claude Code starts the server to see whether it answers.
     { label: 'Claude Code', program: claude, settings: claudeServers, sees: (o) => o.includes('cadence-agent') && /connected/i.test(o) },
   ];
+  if (fs.existsSync('/Applications/Claude.app')) {
+    const support = path.join(home, 'Library/Application Support/Claude');
+    const dialog = await startWizard(/^Claude Desktop/);
+    await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+    await sleep(25_000);
+    fs.mkdirSync('smoke-shots', { recursive: true });
+    await helper('/usr/sbin/screencapture', ['-x', 'smoke-shots/claude-offer.png']);
+    console.log('  wizard says:', (await dialog.innerText()).replace(/\n/g, ' | '));
+    const ui = await helper('/usr/bin/osascript', ['-e', 'tell application "System Events" to tell process "Claude" to get {name, description, value} of entire contents of front window']);
+    console.log('  Claude shows:', (ui.out || ui.err).slice(0, 4000));
+    console.log('  files:', (await helper('/usr/bin/find', [support, '-maxdepth', '2'])).out.slice(0, 3000));
+    console.log('  log:', (await helper('/bin/sh', ['-c', 'tail -n 60 ~/Library/Logs/Claude/main.log | grep -iE "mcpb|extension|dxt|open" | tail -30'])).out);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await sleep(1500);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await sleep(1500);
+  }
   for (const { label, program, settings, sees } of agents) {
     if ((await helper(program, ['--version'])).code !== 0) {
       console.log(`  ${label} is not installed, not tried`);

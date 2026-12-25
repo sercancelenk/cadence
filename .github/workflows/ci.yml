@@ -255,12 +255,22 @@ jobs:
           npm install --global --ignore-scripts @openai/codex@0.180.0
           mkdir -p ~/.codex
           printf '# mine\nmodel = "gpt-5"\n\n[mcp_servers.other]\ncommand = "/usr/bin/true" # keep\n' > ~/.codex/config.toml
+      - name: Try the Claude app
+        if: runner.os == 'macOS'
+        run: |
+          brew install --cask claude || true
+          P=/Applications/Claude.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' $P
+          plutil -convert json -o - $P | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.stringify(JSON.parse(s).CFBundleDocumentTypes)))"
+          open -a /Applications/Claude.app && sleep 25
+          ls ~/Library/Application\ Support/Claude || true
+          mkdir -p smoke-shots && screencapture -x smoke-shots/claude-first.png
       - name: Click through the packaged app
         run: node scripts/smoke-desktop.mjs "${{ matrix.app }}"
         env:
           CADENCE_SMOKE_SHOTS: smoke-shots
       - name: Keep the screenshots of a failed run
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v5
         with:
           name: smoke-shots-${{ runner.os }}
