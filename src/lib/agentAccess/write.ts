@@ -16,7 +16,7 @@ import {
   planningPatchForAddToHub,
   planningQuadrantFromItem,
 } from '../planningMatrix';
-import { reminderNotifyEntryId } from '../reminderNotify';
+import { reminderNotifyKey } from '../reminderNotify';
 import type { RichTextBodyFields } from '../richTextBody';
 import { agentScope, NO_WRITE, type AgentGrants } from './scope';
 import { AGENT_BOXES, AGENT_MARK, answer, quadrantOfBox, taskRow, type AgentAnswer, type AgentBox } from './view';
@@ -49,7 +49,8 @@ export type AgentWriteOutcome =
 
 export type AgentWriteContext = {
   now: Date;
-  newId: () => string;
+  /** Of the note or task to add. Chosen by main, so its record names it before it is made. */
+  newId: string;
   noteBody: (title: string, markdown: string) => RichTextBodyFields;
   taskBody: (markdown: string) => RichTextBodyFields;
 };
@@ -60,15 +61,18 @@ const STATUSES: readonly string[] = ['todo', 'in_progress', 'done', 'cancelled']
 const PRIORITIES: readonly string[] = ['low', 'normal', 'high', 'urgent'];
 const isBox = (value: unknown): value is AgentBox => (AGENT_BOXES as readonly unknown[]).includes(value);
 
+/** Characters that are not seen, or that turn the text around them. Joiners stay: emoji and some scripts need them. */
+const UNSEEN = /[\u0080-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+
 const oneLine = (value: unknown): string | null => {
   if (typeof value !== 'string') return null;
-  const text = value.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const text = value.replace(UNSEEN, '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
   return text && text.length <= AGENT_TITLE_MAX ? text : null;
 };
 const manyLines = (value: unknown): string | null => {
   if (value === undefined) return '';
   if (typeof value !== 'string' || value.length > AGENT_TEXT_MAX) return null;
-  return value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
+  return value.replace(UNSEEN, '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
 };
 /** Text copied from an answer would keep "hidden" where the real value was. */
 const hasMask = (...texts: string[]) => texts.some((t) => t.includes('⟦hidden:'));
@@ -113,16 +117,17 @@ function addNote(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReques
   const text = manyLines(r.text);
   if (title === null || text === null || (r.listId !== undefined && typeof r.listId !== 'string')) return fail('bad_request');
   const write = grants.write ?? NO_WRITE;
-  if (r.listId === undefined ? !grants.unlistedNotes : !agentScope(data, grants).noteLists.some((g) => g.id === r.listId)) return fail('not_found');
+  const scope = agentScope(data, grants);
+  if (r.listId === undefined ? !grants.unlistedNotes : !scope.noteLists.some((g) => g.id === r.listId)) return fail('not_found');
   if (r.listId === undefined ? !write.unlistedNotes : !write.noteLists.includes(r.listId)) return fail('read_only');
-  if (hasMask(title, text)) return fail('has_mask');
-
   const fields = ctx.noteBody(title, text);
+  // The converted text too: markdown can spell a mask in another way.
+  if (hasMask(title, text, fields.bodyPlainText ?? '')) return fail('has_mask');
   const shown = (id: string, extra = {}) => answer({ ...extra, note: { id, listId: r.listId ?? null } }, [id]);
-  const before = repeated(data.notes, ctx.now, (n) => !n.locked && (n.groupId || undefined) === r.listId && n.body === fields.body);
+  const before = repeated(scope.notes, ctx.now, (n) => (n.groupId || undefined) === r.listId && n.body === fields.body);
   if (before) return { ok: true, data, answer: shown(before.id, { alreadyThere: true }), undo: null };
 
-  const id = ctx.newId();
+  const id = ctx.newId;
   const added = patchNote(createNoteWithContent(data, id, { title, ...fields, groupId: r.listId }), id, { quickCaptureId: `${AGENT_MARK}${id}` });
   const note = added.notes.find((n) => n.id === id)!;
   return { ok: true, data: added, answer: shown(id), undo: { kind: 'added_note', id, updatedAt: note.updatedAt } };
@@ -135,17 +140,19 @@ function addTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReques
   if (title === null || details === null || dueAt === null || typeof r.listId !== 'string') return fail('bad_request');
   if ((r.priority !== undefined && !PRIORITIES.includes(r.priority)) || (r.box !== undefined && !isBox(r.box))) return fail('bad_request');
   // Checked here: `addTodoItem` puts a task of an unknown list into the first one.
-  if (!agentScope(data, grants).taskLists.some((g) => g.id === r.listId)) return fail('not_found');
+  const scope = agentScope(data, grants);
+  if (!scope.taskLists.some((g) => g.id === r.listId)) return fail('not_found');
   if (!grants.write?.taskLists.includes(r.listId)) return fail('read_only');
-  if (hasMask(title, details)) return fail('has_mask');
-
   const { body, bodyFormat, bodyPlainText } = ctx.taskBody(details);
-  const before = repeated(data.todoItems, ctx.now, (t) => t.groupId === r.listId && t.title === title && (t.body ?? '') === body && t.dueAt === dueAt);
+  if (hasMask(title, details, bodyPlainText ?? '')) return fail('has_mask');
+  const before = repeated(scope.tasks, ctx.now, (t) => t.groupId === r.listId && t.title === title && (t.body ?? '') === body && t.dueAt === dueAt);
   if (before) return { ok: true, data, answer: taskAnswer(before, { alreadyThere: true }), undo: null };
 
-  const mark = `${AGENT_MARK}${ctx.newId()}`;
-  let next: AppData | null = addTodoItem(data, r.listId, title, { priority: r.priority, dueAt, body, bodyFormat, bodyPlainText, quickCaptureId: mark });
-  const find = (d: AppData) => d.todoItems.find((t) => t.quickCaptureId === mark)!;
+  if (data.todoItems.some((t) => t.id === ctx.newId)) return fail('bad_request');
+  const mark = `${AGENT_MARK}${ctx.newId}`;
+  const added = addTodoItem(data, r.listId, title, { priority: r.priority, dueAt, body, bodyFormat, bodyPlainText, quickCaptureId: mark });
+  let next: AppData | null = { ...added, todoItems: added.todoItems.map((t) => (t.quickCaptureId === mark ? { ...t, id: ctx.newId } : t)) };
+  const find = (d: AppData) => d.todoItems.find((t) => t.id === ctx.newId)!;
   if (r.box) next = placed(next, find(next), r.box);
   if (!next) return fail('planning_full');
   const task = find(next);
@@ -170,7 +177,7 @@ function changeTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReq
       doneAt: task.doneAt,
       remindAt: task.remindAt,
       remindRepeat: task.remindRepeat,
-      notified: data.notifiedReminderIds.filter((entry) => reminderNotifyEntryId(entry) === task.id),
+      notified: data.notifiedReminderIds.filter((entry) => entry === task.id || (task.remindAt && entry === reminderNotifyKey(task.id, task.remindAt))),
     };
     return done(updateTodoItem(data, task.id, { status: r.status }), (t) => ({
       kind: 'status', id: t.id, before, after: { status: t.status, doneAt: t.doneAt },
@@ -221,23 +228,23 @@ export function undoForAgent(data: AppData, undo: AgentUndo, { anyway = false, n
     if (task.updatedAt !== undo.updatedAt && !anyway) return { ok: false, error: 'changed' };
     return { ok: true, data: updateTodoItem(data, task.id, { archived: true }) };
   }
-  let restored: TodoItem;
-  let notifiedReminderIds = data.notifiedReminderIds;
-  if (undo.kind === 'status') {
-    if (!sameFields(task, undo.after, ['status', 'doneAt'])) return { ok: false, error: 'changed' };
-    const { status, doneAt } = undo.before;
-    // Finishing a task clears its reminder. One the user set since then stays.
-    const reminder = task.remindAt ? {} : { remindAt: undo.before.remindAt, remindRepeat: undo.before.remindRepeat };
-    restored = { ...task, status, done: status === 'done', doneAt, ...reminder };
-    // Without these a reminder that already went off would go off again.
-    if (!task.remindAt) notifiedReminderIds = [...new Set([...notifiedReminderIds, ...undo.before.notified])];
-  } else {
+  const updatedAt = now.toISOString();
+  const put = (d: AppData, fields: Partial<TodoItem>): AppData => ({
+    ...d,
+    todoItems: d.todoItems.map((t) => (t.id === task.id ? { ...t, ...fields, updatedAt } : t)),
+  });
+  if (undo.kind === 'plan') {
     const keys: (keyof PlanFields)[] = ['planInHub', 'planImportant', 'planUrgent', 'planFocusToday', 'planOrder'];
     if (!sameFields<PlanFields>(task, undo.after, keys)) return { ok: false, error: 'changed' };
-    restored = { ...task, ...Object.fromEntries(keys.map((k) => [k, undo.before[k]])) };
+    return { ok: true, data: put(data, Object.fromEntries(keys.map((k) => [k, undo.before[k]]))) };
   }
-  restored.updatedAt = now.toISOString();
-  return { ok: true, data: { ...data, notifiedReminderIds, todoItems: data.todoItems.map((t) => (t.id === task.id ? restored : t)) } };
+  if (!sameFields(task, undo.after, ['status', 'doneAt'])) return { ok: false, error: 'changed' };
+  const { status, doneAt, remindAt, remindRepeat, notified } = undo.before;
+  const back = put(updateTodoItem(data, task.id, { status }), { doneAt });
+  // Only finishing a task clears its reminder. After any other change, a missing one was removed by the user.
+  if (!remindAt || task.remindAt || !isTodoOpen(status) || isTodoOpen(undo.after.status)) return { ok: true, data: back };
+  // Without `notified` a reminder that already went off would go off again.
+  return { ok: true, data: { ...put(back, { remindAt, remindRepeat }), notifiedReminderIds: [...new Set([...back.notifiedReminderIds, ...notified])] } };
 }
 
 const text = (value: unknown): value is string => typeof value === 'string' && value.length <= 200;

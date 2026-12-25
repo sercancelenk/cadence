@@ -13,7 +13,7 @@ const TIMEOUT_MS = 15_000;
 const READY_TIMEOUT_MS = 20_000;
 /** How long an answer that came too late is still taken for the record. */
 const LATE_MS = 2 * 60_000;
-const MAX_UNDO_CHARS = 4_000;
+const MAX_UNDO_CHARS = 1_000;
 
 /**
  * @typedef {{ ok: true; answer: { result: Record<string, unknown>; recordIds: string[]; hidden: number }; undo?: object } | { ok: false; error: string }} RelayOutcome

@@ -203,16 +203,20 @@ function createAgentAccess(deps) {
    * the one before.
    */
   function restamp(next) {
-    const from = next.stamp;
     const stamped = { ...next, stamp: newStamp() };
-    if (deps.store.save(account, stamped)) {
-      loaded = { status: 'ok', state: stamped };
-      superseded = [...superseded.slice(-20), from];
-      tellRestamped();
-      return;
-    }
-    loaded = { status: 'ok', state: next };
-    log('agent access: a pause could not be saved');
+    if (!deps.store.save(account, stamped)) log('agent access: a change could not be saved');
+    enforce(stamped, next.stamp);
+  }
+
+  /**
+   * In force from now on, on disk or not. The workspace gets the new stamp either way: if the file still is the one
+   * from before (a pause or a removed agent that could not be saved), it no longer matches after a restart, and agents
+   * get nothing until the user confirms with the PIN.
+   */
+  function enforce(stamped, from) {
+    loaded = { status: 'ok', state: stamped };
+    superseded = [...superseded.slice(-20), from];
+    tellRestamped();
   }
 
   /** Told again whenever the main window starts to listen: it may have been loading, locked or gone the first time. */
@@ -364,7 +368,9 @@ function createAgentAccess(deps) {
 
     const { grants, stamp } = state();
     const owner = account;
-    const target = typeof request.id === 'string' ? [request.id.slice(0, 200)] : [];
+    // Named before it exists, so the line leads to it even when the app closes in between.
+    const newId = crypto.randomUUID();
+    const target = [typeof request.id === 'string' ? request.id.slice(0, 200) : newId];
     if (!writeLine(clientId, request.tool, 'started', { recordIds: target, hidden: 0 }, key)) return refuse('log_failed');
     let known = false;
     const complete = (outcome) => {
@@ -374,10 +380,10 @@ function createAgentAccess(deps) {
       known = !unconfirmed;
       const patch = outcome.ok
         ? { outcome: 'answered', ids: outcome.answer.recordIds, undo: outcome.undo }
-        : { outcome: unconfirmed ? 'unconfirmed' : 'refused' };
+        : unconfirmed ? { outcome: 'unconfirmed' } : { outcome: 'refused', ...(request.id === undefined ? { ids: [] } : {}) };
       if (!deps.activity.amend(owner, key, patch)) log('agent access: a change could not be completed in the record');
     };
-    const outcome = await deps.relay.ask({ request, grants, stamp }, { onLate: complete });
+    const outcome = await deps.relay.ask({ request, grants, stamp, newId }, { onLate: complete });
     complete(outcome);
     if (!outcome.ok) return refuse(outcome.error);
     // Made, but locked, paused or closed meanwhile: nothing about it leaves.
@@ -436,10 +442,16 @@ function createAgentAccess(deps) {
     return deps.verifyPin(pin);
   }
 
-  /** Puts a changed state on disk under a new stamp, then in force. The caller stores the stamp in the workspace. */
-  async function commit(next) {
+  /**
+   * Puts a changed state on disk under a new stamp, then in force. The caller stores the stamp in the workspace.
+   * @param {boolean} [closing] in force even when it cannot be saved
+   */
+  async function commit(next, closing = false) {
     const stamped = { ...next, stamp: newStamp() };
-    if (!deps.store.save(account, stamped)) return failure('Could not save the agent access settings.');
+    if (!deps.store.save(account, stamped)) {
+      if (closing) enforce(stamped, next.stamp);
+      return failure('Could not save the agent access settings.');
+    }
     loaded = { status: 'ok', state: stamped };
     superseded = [];
     await refresh();
@@ -464,7 +476,7 @@ function createAgentAccess(deps) {
     endConsents();
     deps.channel.stop();
     for (const c of s.clients) removeClientFile(c.id);
-    return commit(off);
+    return commit(off, true);
   }
 
   function removeClientFile(id) {
@@ -535,7 +547,7 @@ function createAgentAccess(deps) {
     questions.cancel((key) => key.startsWith(`${clientId}|`));
     deps.channel.disconnect(clientId);
     removeClientFile(clientId);
-    return commit(without);
+    return commit(without, true);
   }
 
   async function resumeClient({ clientId } = {}) {

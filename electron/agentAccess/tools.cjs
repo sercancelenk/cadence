@@ -93,7 +93,7 @@ const TOOLS = Object.freeze([
   },
 ]);
 
-/** Each adds or changes one record, never deletes one, and gives the same result when a lost answer is tried again. */
+/** Each adds or changes one record and never deletes one. Adding the same thing again within minutes finds the first. */
 const WRITE_TOOLS = Object.freeze([
   {
     name: 'cadence_add_note',
@@ -158,7 +158,13 @@ function registerTools(server, handle) {
         title: tool.title,
         description: tool.description,
         inputSchema: fromJsonSchema(tool.schema),
-        annotations: { readOnlyHint: TOOLS.includes(tool), destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        // Nothing is destroyed: there is no deleting, and what a change replaces is kept and can be put back.
+        annotations: {
+          readOnlyHint: TOOLS.includes(tool),
+          destructiveHint: false,
+          idempotentHint: !tool.name.startsWith('cadence_add_'),
+          openWorldHint: false,
+        },
       },
       async (args) => {
         const outcome = await handle(tool.toRequest(args ?? {}));

@@ -12,6 +12,14 @@ rather than per build number.
 
 ## Unreleased
 
+### Agent access: one permission, Planning, and changes you allow
+
+- **No more questions for each chat.** Connecting an assistant with your PIN is the permission, until you disconnect it. One connected with an earlier version is asked about once more. Pause, lock and disconnect stop it at once, as before.
+- **Assistants can see Planning**, all five boxes, for the task lists you opened.
+- **Assistants can add notes and tasks, set a task's status and move it between the boxes of Planning**, only in lists where you allow it with your PIN. All lists start read-only. Nothing can be deleted and your text cannot be rewritten.
+- **Undo for every change**, for 30 days, under *More* → *What assistants did*.
+- **Data format:** unchanged. What an assistant adds is an ordinary note or task; it carries the optional `quickCaptureId` that quick capture already uses. Going back to an earlier version drops the write permission and asks for each session again.
+
 ### Notes: put lists in your own order
 
 - **Drag a list by its grip** to place it before or after its neighbours, or use **Move up** / **Move down** in its right-click menu, or **Alt+↑** / **Alt+↓** on a focused list. Sub-lists are ordered inside their own list, and a list always moves with everything in it. Dragging never puts a list inside another one; **Move to** still does that.

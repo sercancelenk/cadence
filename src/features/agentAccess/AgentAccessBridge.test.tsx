@@ -128,13 +128,13 @@ describe('AgentAccessBridge', () => {
 
   describe('changes', () => {
     const write = { ...grants, write: { noteLists: ['open'], unlistedNotes: false, taskLists: [] } };
-    const add = { request: { tool: 'add_note', title: 'New', text: '- [ ] one', listId: 'open' }, grants: write };
+    const add = { request: { tool: 'add_note', title: 'New', text: '- [ ] one', listId: 'open' }, grants: write, newId: '00000000-0000-4000-8000-000000000001' };
 
     it('writes once, saves, and says how to undo it', async () => {
       render(<AgentAccessBridge />);
       const mine = store.data.notes;
       const sent = await send(add);
-      expect(sent).toMatchObject({ ok: true, answer: { result: { note: { listId: 'open' } } }, undo: { kind: 'added_note' } });
+      expect(sent).toMatchObject({ ok: true, answer: { result: { note: { id: add.newId, listId: 'open' } } }, undo: { kind: 'added_note' } });
       expect(sent.answer.result.saved).toBeUndefined();
       expect(store.data.notes).toHaveLength(3);
       for (const note of mine) expect(store.data.notes).toContain(note);

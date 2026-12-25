@@ -77,12 +77,12 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
           send = (channel: string, payload: any) => {
             if (channel === 'agent-access:connect-asked') connectAsked.push(payload);
             if (channel !== 'agent-access:request') return;
-            const { requestId, request, grants, stamp: sent } = payload;
+            const { requestId, request, grants, stamp: sent, newId } = payload;
             const play = () => {
               if (sent !== stamp) return { ok: false, error: 'confirm_again' };
               if (!AGENT_WRITES.includes(request.tool)) return { ok: true, answer: answerAgent(DATA, parseAgentGrants(grants), request) };
               const made = writeForAgent(DATA, parseAgentGrants(grants), request, {
-                now: new Date(), newId: () => crypto.randomUUID(), noteBody: agentNoteBody, taskBody: agentTaskBody,
+                now: new Date(), newId, noteBody: agentNoteBody, taskBody: agentTaskBody,
               });
               if (!made.ok) return made;
               DATA = made.data;
@@ -230,6 +230,7 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
       'cadence_add_note', 'cadence_add_task', 'cadence_set_task_status', 'cadence_plan_task',
     ]);
     expect(tools.filter((t: any) => t.annotations.readOnlyHint).map((t: any) => t.name)).toHaveLength(6);
+    expect(tools.filter((t: any) => !t.annotations.idempotentHint).map((t: any) => t.name)).toEqual(['cadence_add_note', 'cadence_add_task']);
     expect(tools.every((t: any) => t.annotations.destructiveHint === false && t.inputSchema.type === 'object')).toBe(true);
 
     const all = [

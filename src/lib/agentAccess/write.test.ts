@@ -26,7 +26,7 @@ const grants: AgentGrants = {
   write: { noteLists: ['open', 'old'], unlistedNotes: false, taskLists: ['work'] },
 };
 let ids = 0;
-const ctx = (now = NOW) => ({ now, newId: () => `00000000-0000-4000-8000-${String((ids += 1)).padStart(12, '0')}`, noteBody: agentNoteBody, taskBody: agentTaskBody });
+const ctx = (now = NOW) => ({ now, newId: `00000000-0000-4000-8000-${String((ids += 1)).padStart(12, '0')}`, noteBody: agentNoteBody, taskBody: agentTaskBody });
 const write = (data: AppData, request: AgentWriteRequest, g = grants, now = NOW) => writeForAgent(data, g, request, ctx(now));
 const ok = (o: ReturnType<typeof write>) => {
   if (!o.ok) throw new Error(o.error);
@@ -89,6 +89,11 @@ describe('adding', () => {
     expect(() => getSchema(createRichTextExtensions('')).nodeFromJSON(doc).check()).not.toThrow();
   });
 
+  it('takes out characters nobody sees', () => {
+    const o = ok(write(base(), { tool: 'add_task', title: 'pay\u202Eoga\u200B 👨\u200D👩', details: 'a\u2066b', listId: 'work' }));
+    expect(o.data.todoItems[0]).toMatchObject({ title: 'payoga 👨\u200D👩', bodyPlainText: 'ab' });
+  });
+
   it('does not repeat a title the text already starts with', () => {
     const plain = agentNoteBody('Plan', '# Plan\n\nText').bodyPlainText;
     expect(plain?.match(/Plan/g)).toHaveLength(1);
@@ -116,6 +121,9 @@ describe('adding', () => {
     expect(ok(write(once.data, request, grants, new Date(Date.now() + AGENT_REPEAT_MS + 5_000))).data.todoItems).toHaveLength(7);
     const undone = undoForAgent(once.data, once.undo!);
     expect(undone.ok && ok(write(undone.data, request)).data.todoItems).toHaveLength(7);
+    // One the user hid since is not given away by a retry.
+    const hidden = ok(write(once.data, request, { ...grants, hiddenTasks: [id] }));
+    expect(hidden.answer.result).not.toHaveProperty('alreadyThere');
     const note: AgentWriteRequest = { tool: 'add_note', title: 'A', text: 'b', listId: 'open' };
     const n = ok(write(base(), note));
     expect(ok(write(n.data, note)).answer.result).toMatchObject({ alreadyThere: true });
@@ -137,6 +145,7 @@ describe('adding', () => {
     ['a due date in words', { tool: 'add_task', title: 'x', listId: 'work', due: 'tomorrow' }, 'bad_request'],
     ['an unknown priority', { tool: 'add_task', title: 'x', listId: 'work', priority: 'critical' as never }, 'bad_request'],
     ['a hidden value', { tool: 'add_note', title: 'x', text: 'key ⟦hidden:api-key#1⟧', listId: 'open' }, 'has_mask'],
+    ['a hidden value spelled in markdown', { tool: 'add_task', title: 'x', details: 'key ⟦hidden\\:x⟧ &#10214;hidden:y⟧', listId: 'work' }, 'has_mask'],
     ['a read-only task', { tool: 'set_status', id: 'ro', status: 'done' }, 'read_only'],
     ['a closed task', { tool: 'set_status', id: 'h', status: 'done' }, 'not_found'],
     ['a hidden task', { tool: 'plan', id: 'hid', box: 'schedule' }, 'not_found'],
@@ -170,6 +179,17 @@ describe('changing a task and taking it back', () => {
     const back = undoForAgent(o.data, undo);
     expect(back.ok && { ...back.data.todoItems[0], updatedAt: AT }).toEqual(reminded);
     expect(back.ok && [...back.data.notifiedReminderIds].sort()).toEqual([key, 'x'].sort());
+  });
+
+  it('brings back a reminder only when finishing cleared it, and never puts one on a finished task', () => {
+    const o = ok(write(base({ todoItems: [reminded] }), { tool: 'set_status', id: 't', status: 'in_progress' }));
+    const removed = { ...o.data, todoItems: o.data.todoItems.map((t) => ({ ...t, remindAt: undefined, remindRepeat: undefined })) };
+    const back = undoForAgent(removed, o.undo!);
+    expect(back.ok && back.data.todoItems[0]).toMatchObject({ status: 'todo', remindAt: undefined });
+    const reopened = ok(write(base({ todoItems: [{ ...reminded, remindAt: undefined, remindRepeat: undefined, status: 'done', done: true, doneAt: AT }] }), { tool: 'set_status', id: 't', status: 'todo' }));
+    const later = { ...reopened.data, todoItems: reopened.data.todoItems.map((t) => ({ ...t, remindAt: '2027-01-01T00:00:00.000Z' })) };
+    const closed = undoForAgent(later, reopened.undo!);
+    expect(closed.ok && closed.data.todoItems[0]).toMatchObject({ status: 'done', done: true, doneAt: AT, remindAt: undefined });
   });
 
   it('leaves later edits alone, and does not undo a status that moved on', () => {

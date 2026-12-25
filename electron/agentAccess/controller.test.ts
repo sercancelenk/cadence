@@ -244,8 +244,13 @@ describe('agent access', () => {
     expect(w.access.status()).toMatchObject({ paused: false, stamp: from });
     w.writes = false;
     w.access.setPaused(true);
-    expect(w.access.status()).toMatchObject({ paused: true, stamp: from });
-    expect(w.restamped).toHaveLength(3);
+    // Not on disk: the workspace moves on, so the file from before does not match after a restart.
+    const unsaved = w.access.status();
+    expect(unsaved.paused).toBe(true);
+    expect(unsaved.stamp).not.toBe(from);
+    expect(w.restamped.at(-1)).toEqual([[from], unsaved.stamp]);
+    await restart();
+    expect(w.access.status()).toMatchObject({ paused: false, stamp: from });
   });
 
   it('refuses malformed lists whole', async () => {
@@ -445,6 +450,12 @@ describe('agent access', () => {
     expect(w.clientFiles.size).toBe(0);
     expect(w.access.clientSecret(id)).toBeNull();
     expect((await w.access.handle(session, read)).error).toBe('off');
+    const { stamp } = w.access.status();
+    expect(w.restamped.at(-1)![1]).toBe(stamp);
+    await restart();
+    // The file still has the agent, under a stamp the workspace has left behind.
+    expect(w.access.status()).toMatchObject({ clients: [{ id }] });
+    expect(w.access.status().stamp).not.toBe(stamp);
     expect((await w.access.setEnabled({ enabled: false })).ok).toBe(false);
     expect(w.listening).toBe(false);
     expect(w.access.isOn()).toBe(false);
@@ -537,7 +548,7 @@ describe('agent access', () => {
       let before: unknown;
       w.reply = () => ((before = log()), made);
       expect(await w.access.handle(session, add)).toEqual({ ok: true, result: { task: { id: 'new' } } });
-      expect(before).toMatchObject([{ action: 'add_task', outcome: 'started', records: 0, key: expect.any(String) }]);
+      expect(before).toMatchObject([{ action: 'add_task', outcome: 'started', ids: [w.relayed[0].newId], key: expect.any(String) }]);
       expect(log()).toMatchObject([{ outcome: 'answered', ids: ['new'], undo }]);
       await w.access.handle(session, add);
       expect(log()).toHaveLength(2);
@@ -563,6 +574,8 @@ describe('agent access', () => {
       w.reply = { ok: false, error: 'planning_full' };
       expect(await w.access.handle(session, { tool: 'plan', id: 't1', box: 'schedule' })).toEqual({ ok: false, error: 'planning_full' });
       expect(log()).toMatchObject([{ outcome: 'refused', ids: ['t1'] }]);
+      await w.access.handle(session, add);
+      expect(log()).toMatchObject([{ outcome: 'refused', ids: [], records: 0 }, {}]);
     });
 
     it('answered too late end up right in the record', async () => {

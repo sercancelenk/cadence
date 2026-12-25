@@ -30,7 +30,7 @@ export function AgentAccessBridge() {
     const api = window.cadence?.agentAccess;
     if (!active || !api) return;
 
-    const change = async (request: AgentWriteRequest, grants: unknown, stamp: unknown): Promise<Record<string, unknown>> => {
+    const change = async (request: AgentWriteRequest, { grants, stamp, newId }: Record<string, unknown>): Promise<Record<string, unknown>> => {
       const [{ writeForAgent }, { agentNoteBody, agentTaskBody }] = await Promise.all([
         import('../../lib/agentAccess/write'),
         import('../../lib/agentAccess/noteBody'),
@@ -40,8 +40,9 @@ export function AgentAccessBridge() {
       if (s.isWorkspaceUnreadable()) return { ok: false, error: 'not_ready' };
       if (s.isPersistBlocked()) return { ok: false, error: 'not_writable' };
       if (typeof stamp !== 'string' || !stamp) return { ok: false, error: 'confirm_again' };
+      if (typeof newId !== 'string' || !/^[0-9a-f-]{36}$/.test(newId)) return { ok: false, error: 'bad_request' };
       const open = parseAgentGrants(grants);
-      const ctx = { now: new Date(), newId: () => crypto.randomUUID(), noteBody: agentNoteBody, taskBody: agentTaskBody };
+      const ctx = { now: new Date(), newId, noteBody: agentNoteBody, taskBody: agentTaskBody };
       const attempt = (data: AppData): AgentWriteOutcome | null => (data.agentAccessStamp === stamp ? writeForAgent(data, open, request, ctx) : null);
 
       // A first look without writing: what is refused or already there must not cause a save.
@@ -68,8 +69,8 @@ export function AgentAccessBridge() {
     };
 
     const answer = async (raw: unknown): Promise<Record<string, unknown>> => {
-      const { request: asked, grants: sent, stamp: sentStamp } = raw as { request: AgentWriteRequest; grants: unknown; stamp: unknown };
-      if (AGENT_WRITES.includes(asked?.tool)) return change(asked, sent, sentStamp);
+      const body = raw as Record<string, unknown> & { request: AgentWriteRequest };
+      if (AGENT_WRITES.includes(body.request?.tool)) return change(body.request, body);
       const { answerAgent } = await import('../../lib/agentAccess/view');
       // The app may have locked while the module loaded.
       const s = live.current;
