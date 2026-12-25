@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('../AccountContext', () => ({ useAccount: () => ({ user: { id: 'u1' } }) }));
 vi.mock('../AppDataContext', () => ({
-  useAppDataSelector: (pick: (d: object) => unknown) => pick({ notes: h.notes, todoItems: [], items: [] }),
+  useAppDataSelector: (pick: (d: object) => unknown) => pick({ notes: h.notes, todoItems: [], items: [], people: [], teams: [] }),
   usePersistStatus: () => ({ lastSaveError: h.saveError, dataLossSuspicion: null }),
 }));
 vi.mock('../providers/AccountContext', () => ({

@@ -15,7 +15,7 @@ const FIRST_CHECK_MS = 8_000;
 /**
  * Desktop only. Tells someone whose notes could not be opened again without the password, while that can still be
  * fixed: a banner in the app, and a question at sign-out, which deletes the last key kept on this computer.
- * Shows for an account that has notes or tasks, no saved recovery codes and no recent copy outside Cadence.
+ * Shows for an account that has any notes, tasks or people, no saved recovery codes and no recent copy outside Cadence.
  */
 export function WayBackReminder() {
   return wayBackSupported() ? <Reminder /> : null;
@@ -24,7 +24,7 @@ export function WayBackReminder() {
 function Reminder() {
   const { user } = useAccount();
   const userId = user?.id ?? '';
-  const hasContent = useAppDataSelector((d) => d.notes.length + d.todoItems.length + d.items.length > 0);
+  const hasContent = useAppDataSelector((d) => [d.notes, d.todoItems, d.items, d.people, d.teams, d.utilityDocumentTabs].some((list) => !!list?.length));
   const { lastSaveError, dataLossSuspicion } = usePersistStatus();
   const { features } = useFeatures();
   const { confirm } = useConfirm();

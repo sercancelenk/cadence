@@ -43,7 +43,7 @@ function createWayBack(deps) {
    *   sealed: boolean;
    *   envelope: object | null;
    *   keptOnThisMac: boolean;
-   *   dailyBackup: { lastOkAt: string | null };
+   *   dailyBackup: { lastCompleteAt: string | null };
    *   dailyBackupRunning: boolean;
    *   now?: number;
    * }} state
@@ -54,7 +54,7 @@ function createWayBack(deps) {
     const now = state.now ?? Date.now();
     let codes = 'none';
     if (state.envelope) codes = notes.unconfirmedCodes === envelopeId(state.envelope) ? 'unconfirmed' : 'saved';
-    const copies = [notes.lastExportAt, state.dailyBackup.lastOkAt]
+    const copies = [notes.lastExportAt, state.dailyBackup.lastCompleteAt]
       .map((at) => (typeof at === 'string' ? Date.parse(at) : NaN))
       .filter((t) => Number.isFinite(t));
     const last = copies.length ? Math.max(...copies) : null;

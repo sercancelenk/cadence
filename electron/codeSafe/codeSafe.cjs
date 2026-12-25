@@ -13,7 +13,8 @@
  * What it never does: read or write notes, tasks, backups or the account record, or show the codes to the renderer.
  *
  * Limits: whoever can confirm on this Mac (a finger enrolled in Touch ID, or the Mac password) can use the codes;
- * the screen says so before anything is kept. The file is useless on any other Mac.
+ * the screen says so before anything is kept. A program running as the same user can bring up the same question with
+ * its own wording, as it could for anything else. The file is useless on any other Mac.
  */
 
 const crypto = require('crypto');

@@ -6731,8 +6731,16 @@ ipcMain.handle('account:recoverWithKeptCodes', async (_evt, { email, newPassword
     recordAuthFailure(recoverBucket(em));
     return { ok: false, error: NO_KEPT_CODES };
   }
+  // Cadence stays usable while macOS asks. A reset replaces the open session and re-seals the workspace, so it goes
+  // ahead only if nobody signed in, unlocked or saved meanwhile: their newer edits would be refused afterwards.
+  const situation = () =>
+    JSON.stringify([readSessionFile(), dataKeys.has(u.id), lockGate.getState().unlocked, readWriteMeta(writeMetaPathForUser(u.id), fs).generation]);
+  const before = situation();
   const kept = await codeSafe.open(u.id, u.recoveryEnvelope, `reset the Cadence password of ${em}`);
   if (!kept.ok) return { ok: false, error: keptCodesError(kept.reason, 'Nothing was changed.') };
+  if (situation() !== before) {
+    return { ok: false, error: 'Cadence was used while this Mac was asking, so nothing was changed. Try again.' };
+  }
   return recoverAccountWithCodes({ email: em, codes: kept.codes, newPassword });
 });
 
@@ -6764,11 +6772,11 @@ ipcMain.handle('account:keepCodes', async (_evt, { codes } = {}) => {
   const sealed = await codeSafe.prepare(uid, codes, envelope);
   if (!sealed.ok) return { ok: false, error: keptCodesError(sealed.reason, 'The codes were not kept on this Mac.') };
   // macOS may have asked for a while: the account and its codes can have changed meanwhile.
-  if (envelope === pending) {
-    if (pendingRecoveryEnvelopes.get(uid) !== pending) return { ok: false, error: 'These codes were replaced meanwhile.' };
-    keptForPending.set(pending, sealed.record);
+  if (pendingRecoveryEnvelopes.get(uid) === envelope) {
+    keptForPending.set(envelope, sealed.record);
     return { ok: true };
   }
+  // Codes that were waiting and got confirmed while macOS asked are the current ones now.
   if (readSessionUserId() !== uid || saved()?.ctB64 !== envelope.ctB64) {
     return { ok: false, error: 'These codes were replaced meanwhile.' };
   }
@@ -6778,7 +6786,7 @@ ipcMain.handle('account:keepCodes', async (_evt, { codes } = {}) => {
 /** Stop keeping them here. The codes themselves go on working. */
 ipcMain.handle('account:forgetKeptCodes', () => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid || !lockGate.contentAllowed()) return { ok: false, error: 'Unlock Cadence first.' };
   return codeSafe.remove(uid) ? { ok: true } : { ok: false, error: 'Could not remove the codes from this Mac. Try again.' };
 });
 

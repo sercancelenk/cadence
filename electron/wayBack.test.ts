@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
-type State = { sealed: boolean; envelope: object | null; keptOnThisMac: boolean; dailyBackup: { lastOkAt: string | null }; dailyBackupRunning: boolean; now: number };
+type State = { sealed: boolean; envelope: object | null; keptOnThisMac: boolean; dailyBackup: { lastCompleteAt: string | null }; dailyBackupRunning: boolean; now: number };
 type Verdict = { atRisk: boolean; codes: string; lastCopyAt: string | null };
 type WayBack = {
   evaluate: (uid: string, state: State) => Verdict;
@@ -18,14 +18,13 @@ type Reply = Record<string, unknown> & { ok?: boolean };
 type Harness = {
   invoke: (channel: string, payload?: unknown, ...rest: unknown[]) => Promise<Reply>;
   dispose: () => void;
-
 };
 const { loadMain } = require('./testing/mainHarness.cjs') as { loadMain: (main: string, options: object) => Harness };
 
 const NOW = Date.parse('2026-12-25T12:00:00.000Z');
 const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
 const envelope = (salt: string) => ({ v: 1, kdfSaltB64: salt, ivB64: 'i', tagB64: 't', ctB64: 'c' });
-const bare: State = { sealed: true, envelope: null, keptOnThisMac: false, dailyBackup: { lastOkAt: null }, dailyBackupRunning: false, now: NOW };
+const bare: State = { sealed: true, envelope: null, keptOnThisMac: false, dailyBackup: { lastCompleteAt: null }, dailyBackupRunning: false, now: NOW };
 
 let dir: string;
 let wayBack: WayBack;
@@ -52,10 +51,10 @@ describe('wayBack.evaluate', () => {
     ['nothing at all', {}, true],
     ['saved codes (also those of accounts from before this check)', { envelope: envelope('a') }, false],
     ['codes kept on this Mac', { keptOnThisMac: true }, false],
-    ['a daily backup from yesterday', { dailyBackup: { lastOkAt: daysAgo(1) } }, false],
-    ['a daily backup that stopped 31 days ago', { dailyBackup: { lastOkAt: daysAgo(31) } }, true],
+    ['a daily backup from yesterday', { dailyBackup: { lastCompleteAt: daysAgo(1) } }, false],
+    ['a daily backup that stopped 31 days ago', { dailyBackup: { lastCompleteAt: daysAgo(31) } }, true],
     ['a daily backup being written now', { dailyBackupRunning: true }, false],
-    ['an unreadable date', { dailyBackup: { lastOkAt: 'soon' } }, true],
+    ['an unreadable date', { dailyBackup: { lastCompleteAt: 'soon' } }, true],
     ['an account whose data is not sealed', { sealed: false }, false],
   ])('%s', (_what, state, atRisk) => {
     expect(wayBack.evaluate('u', { ...bare, ...state }).atRisk).toBe(atRisk);

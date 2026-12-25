@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const require = createRequire(import.meta.url);
 const Module = require('node:module') as { _load: (request: string, ...rest: unknown[]) => unknown };
 type Reply = Record<string, unknown> & { ok?: boolean };
-type Harness = { invoke: (channel: string, payload?: unknown, ...rest: unknown[]) => Promise<Reply>; dispose: () => void };
+type Harness = { invoke: (channel: string, payload?: unknown, ...rest: unknown[]) => Promise<Reply>; dispose: () => void; listeners: Map<string, () => void> };
 const { loadMain } = require('../testing/mainHarness.cjs') as { loadMain: (main: string, options: object) => Harness };
 const { runHelper } = require('./codeSafe.cjs') as {
   runHelper: (file: string, command: string, request: object | null, timeoutMs: number) => Promise<Reply>;
@@ -162,6 +162,9 @@ describe('recovery codes kept on this Mac', () => {
     await h.invoke('account:keepCodes', { codes: again });
     await h.invoke('account:confirmRecoverySetup');
     expect(await keptFor(h)).toBe(true);
+    // The app asks this when it opens; until the lock is known to be open, nothing is removed.
+    expect((await h.invoke('account:forgetKeptCodes')).ok).toBe(false);
+    await h.invoke('auth:status');
     expect(await h.invoke('account:forgetKeptCodes')).toEqual({ ok: true });
     expect(await keptFor(h)).toBe(false);
     // The codes themselves still work.
@@ -199,6 +202,50 @@ describe('recovery codes kept on this Mac', () => {
     mac.beforeAnswer = () => h.invoke('account:setupRecovery', { password: PASSWORD });
     expect((await h.invoke('account:keepCodes', { codes: first })).ok).toBe(false);
     expect(fs.existsSync(safeFile(uid))).toBe(false);
+  });
+
+  it('are kept when they were confirmed while macOS was asking', async () => {
+    const h = start();
+    await signUp(h);
+    const fresh = (await h.invoke('account:setupRecovery', { password: PASSWORD })).recoveryCodes as string[];
+    mac.beforeAnswer = () => h.invoke('account:confirmRecoverySetup');
+    expect(await h.invoke('account:keepCodes', { codes: fresh })).toEqual({ ok: true });
+    expect(await keptFor(h)).toBe(true);
+  });
+
+  it.each<[string, (h: Harness, uid: string) => Promise<unknown>]>([
+    ['someone signed in', (h) => signIn(h, PASSWORD)],
+    ['another account signed in', (h) => signIn(h, PASSWORD, 'other@example.com')],
+  ])('reset nothing when %s while macOS was asking', async (_what, meanwhile) => {
+    const h = start();
+    await signUp(h, 'other@example.com');
+    await h.invoke('account:logout');
+    const { uid, codes } = await signUp(h);
+    await h.invoke('account:keepCodes', { codes });
+    await h.invoke('account:logout');
+    mac.beforeAnswer = () => meanwhile(h, uid);
+    expect(await recover(h)).toMatchObject({ ok: false, error: expect.stringContaining('nothing was changed') });
+    mac.beforeAnswer = null;
+    await h.invoke('account:logout');
+    expect((await signIn(h, PASSWORD)).ok).toBe(true);
+    expect(await titles(h)).toEqual([`Note of ${EMAIL}`]);
+  });
+
+  it('reset nothing when the app was unlocked or saved while macOS was asking', async () => {
+    const h = start();
+    const { uid, codes } = await signUp(h);
+    await h.invoke('account:keepCodes', { codes });
+    const workspace = (await h.invoke('data:load')) as { notes: { title: string }[] };
+    workspace.notes[0]!.title = 'Typed meanwhile';
+    mac.beforeAnswer = () => h.invoke('data:save', workspace, uid, undefined);
+    expect((await recover(h)).ok).toBe(false);
+    expect(await titles(h)).toEqual(['Typed meanwhile']);
+
+    await h.invoke('auth:setPin', { pin: '2468', accountPassword: PASSWORD });
+    h.listeners.get('auth:reportLocked')!();
+    mac.beforeAnswer = () => h.invoke('auth:verify', { pin: '2468' });
+    expect((await recover(h)).ok).toBe(false);
+    expect((await h.invoke('account:verifyPassword', { password: PASSWORD })).ok).toBe(true);
   });
 
   it('are not offered without a Secure Enclave', async () => {

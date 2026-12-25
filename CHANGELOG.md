@@ -16,7 +16,7 @@ rather than per build number.
 
 - **A reminder before it is too late (desktop).** With no saved recovery codes and no backup outside Cadence from the last 30 days, a banner says that a forgotten password would lock your notes for good, and leads to both fixes. *Later* hides it for two weeks. Signing out in that state asks first.
 - **Keep recovery codes on this Mac (optional).** When codes are shown, at sign-up or in Settings, *Keep on this Mac* locks a copy with the Secure Enclave. The recovery page can use it after Touch ID or the Mac password, which macOS asks for every time. Needs Apple silicon or a T2 chip.
-- **Codes from sign-up count as saved only once you confirmed them.**
+- **Codes from sign-up count as saved only once you confirmed them**, for accounts created from this version on.
 - **Fixed documentation:** the README's advice for a forgotten password could not work and is replaced; the privacy policy now says that exported backups are not encrypted.
 - **Data format:** the workspace and the account record are unchanged. Two new small files per account (`cadence-wayback-*`, `cadence-codesafe-*`); older releases ignore them.
 - New native helper `cadence-keysafe` in the macOS app.
