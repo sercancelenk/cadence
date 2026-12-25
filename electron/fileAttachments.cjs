@@ -21,7 +21,10 @@ const FILES_TOTAL_MAX_BYTES = 500 * 1024 * 1024;
 const FILE_ID_RE = /-file-[a-z0-9]{8,24}$/;
 
 /** A file no note, task or version uses is kept this long, so an undo or a mistaken delete can bring it back. */
-const UNUSED_FILE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const UNUSED_FILE_GRACE_MS = 7 * DAY_MS;
+/** How often the record is brought up to date when nothing else changed (the clean-up runs after every save). */
+const UNUSED_RECORD_STEP_MS = 60 * 60 * 1000;
 const UNUSED_RECORD_NAME = 'unused-files.json';
 
 /**
@@ -37,6 +40,7 @@ const OPENABLE_EXTENSIONS = new Set([
 
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
 const MAX_NAME = 120;
+const MAX_NAME_BYTES = 200;
 
 function isFileAttachmentId(id) {
   return typeof id === 'string' && FILE_ID_RE.test(id);
@@ -52,7 +56,10 @@ function safeFileName(name) {
     .replace(/[\s.]+$/, '');
   if (!cleaned) return 'file';
   const ext = path.extname(cleaned).slice(0, 20);
-  const stem = cleaned.slice(0, cleaned.length - path.extname(cleaned).length).slice(0, MAX_NAME - ext.length);
+  // By code point, so a character is never cut in half; the byte limit is what file systems count.
+  const letters = Array.from(cleaned.slice(0, cleaned.length - path.extname(cleaned).length)).slice(0, MAX_NAME - ext.length);
+  while (Buffer.byteLength(letters.join('') + ext) > MAX_NAME_BYTES) letters.pop();
+  const stem = letters.join('');
   // Windows looks at the part before the FIRST dot ("con.tar.gz").
   return `${WINDOWS_RESERVED.test((stem || cleaned).split('.')[0].trim()) ? '_' : ''}${stem}${ext}`;
 }
@@ -62,23 +69,35 @@ function isOpenable(name) {
 }
 
 /**
- * Which unused files may go now, and the record to keep. `record` maps an id to when it was first seen unused.
- * A file that is used again leaves the record, so its time starts over. A time in the future (the clock was moved)
- * or one that cannot be read starts over too: waiting longer never loses a file.
+ * Which unused files may go now, and the record to keep: `at` is the previous pass, `unused` how long each file has
+ * been unused so far. Time is added up pass by pass, at most a day at a time, so a wrong or corrected clock, or weeks
+ * with the app closed, never makes a file due at once. A file that is used again leaves the record, so its time
+ * starts over; so does everything when the record cannot be read. Waiting longer never loses a file.
  *
  * @param {{ unusedIds: string[]; record: unknown; now: number }} input
  */
 function settleUnusedFiles({ unusedIds, record, now }) {
-  const seen = record && typeof record === 'object' && !Array.isArray(record) ? record : {};
+  const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const seen = isObject(record) && isObject(record.unused) ? record.unused : {};
+  const since = isObject(record) && Number.isFinite(record.at) ? now - record.at : 0;
+  const passed = Math.min(Math.max(since, 0), DAY_MS);
   const expired = [];
-  const next = {};
+  const unused = {};
   for (const id of unusedIds) {
-    const since = Object.prototype.hasOwnProperty.call(seen, id) ? seen[id] : null;
-    const valid = typeof since === 'number' && Number.isFinite(since) && since <= now;
-    if (valid && now - since >= UNUSED_FILE_GRACE_MS) expired.push(id);
-    else next[id] = valid ? since : now;
+    const known = Object.prototype.hasOwnProperty.call(seen, id) && Number.isFinite(seen[id]) && seen[id] >= 0;
+    const waited = known ? seen[id] + passed : 0;
+    if (waited >= UNUSED_FILE_GRACE_MS) expired.push(id);
+    else unused[id] = waited;
   }
-  return { expired, next };
+  const sameFiles = Object.keys(unused).sort().join() === Object.keys(seen).sort().join();
+  return { expired, next: { at: now, unused }, changed: !sameFiles || since < 0 || since >= UNUSED_RECORD_STEP_MS };
+}
+
+/** Our own sealed format: inside an attachment it could not be told apart from the seal around it. */
+function mayBeSealed(bytes) {
+  let i = 0;
+  while (i < bytes.length && (bytes[i] === 0x20 || (bytes[i] >= 0x09 && bytes[i] <= 0x0d))) i += 1;
+  return bytes[i] === 0x7b;
 }
 
 /**
@@ -132,7 +151,7 @@ function createFileCopies({ fs, platform, execFile, openedDir, writeAllSync }) {
 
   /**
    * A readable copy for the program that shows the file. It is read-only, because changes made there would never
-   * reach the note. `clearOpened` removes it when the user signs out, at quit and at the next start.
+   * reach the note. `clearOpened` removes it when Cadence locks or the user signs out, at quit and at the next start.
    */
   async function makeOpenedCopy(name, bytes) {
     const dir = path.join(openedDir(), crypto.randomUUID());
@@ -184,5 +203,6 @@ module.exports = {
   safeFileName,
   isOpenable,
   settleUnusedFiles,
+  mayBeSealed,
   createFileCopies,
 };

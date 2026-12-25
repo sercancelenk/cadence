@@ -147,11 +147,11 @@ Enforced by: `externalFiles/sessionBackups.test.ts`, `externalFiles/mainWiring.s
 A file (`electron/fileAttachments.cjs`) is stored, sealed, snapshotted, exported, re-keyed and restored by the same code as
 an image; its id ends in `-file-<random>`. "Image" in the rules above and in field names covers both; what the user reads
 says "images or files".
-- An unused file is deleted only after 7 days without a reference (`attachments/<userId>/unused-files.json` holds when each
-  was first seen unused; a lost or damaged record starts the wait over). Until then it is still part of backups.
+- An unused file is deleted only after 7 days without a reference. `attachments/<userId>/unused-files.json` adds the time up,
+  at most a day per gap, so a wrong clock never makes a file due at once; a lost or damaged record starts the wait over. Until then it is still part of backups.
 - What cannot come back whole is refused when it is added: an empty file (backups count it as unreadable) and a file in our own
   sealed format (an import could not tell it from the seal around it).
-- `opened-files/` holds readable copies for the program that shows a file. It is emptied at sign-out, quit and start-up, and is
+- `opened-files/` holds readable copies for the program that shows a file. It is emptied at lock, sign-out, quit and start-up, and is
   never part of a backup.
 Enforced by: `fileAttachments.test.ts`.
 

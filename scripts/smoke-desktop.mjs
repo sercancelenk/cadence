@@ -274,7 +274,8 @@ async function fileScenario({ app, page }) {
   const bytes = Buffer.from(`%PDF-1.7 ${'attached by the smoke run '.repeat(200)}`);
   fs.writeFileSync(source, bytes);
   await goto(page, '#/notes');
-  await page.getByRole('button', { name: /^New note/ }).first().click();
+  await page.getByRole('button', { name: 'New note or list' }).click();
+  await page.getByRole('menuitem', { name: 'New note' }).click();
   await page.locator('.ProseMirror[contenteditable="true"]').first().click();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: /^Attach files/ }).click();

@@ -205,6 +205,7 @@ const {
   safeFileName,
   isOpenable,
   settleUnusedFiles,
+  mayBeSealed,
   createFileCopies,
 } = require('./fileAttachments.cjs');
 const {
@@ -1495,8 +1496,8 @@ function pruneUnusedFiles(userId, unusedIds, now) {
   const hadRecord = fs.existsSync(recordPath);
   if (!unusedIds.length && !hadRecord) return 0;
   const record = readJsonSafe(recordPath, {});
-  const { expired, next } = settleUnusedFiles({ unusedIds, record, now });
-  if (JSON.stringify(next) !== JSON.stringify(record)) {
+  const { expired, next, changed } = settleUnusedFiles({ unusedIds, record, now });
+  if (changed) {
     // Without the record nothing is deleted on the next pass either: the wait simply starts over.
     if (!writeBinaryFile(recordPath, Buffer.from(JSON.stringify(next), 'utf8'))) return 0;
   }
@@ -4970,12 +4971,11 @@ ipcMain.handle('attachedFile:write', (_evt, payload = {}) => {
   const bytes = Buffer.from(payload.bytes.buffer, payload.bytes.byteOffset, payload.bytes.byteLength);
   if (!bytes.length) return { ok: false, error: 'This file is empty, so it was not added.' };
   if (bytes.length > FILE_MAX_BYTES) return { ok: false, error: 'Files can be at most 25 MB.' };
-  // Our own sealed format inside an attachment could not be told apart from the seal around it.
-  if (bytes[0] === 0x7b && isEncryptedEnvelope(bytes.toString('utf8'))) {
+  if (mayBeSealed(bytes) && isEncryptedEnvelope(bytes.toString('utf8'))) {
     return { ok: false, error: 'This is an encrypted Cadence data file. It cannot be attached to a note.' };
   }
   if (attachedFilesBytes(uid) + bytes.length > FILES_TOTAL_MAX_BYTES) {
-    return { ok: false, error: 'Attached files can take 500 MB together. Remove some first; removed files free their space after 7 days.' };
+    return { ok: false, error: 'Attached files can take 500 MB together. Remove some first; removed files free their space after about a week.' };
   }
   const written = writeAttachmentBytes(uid, attachmentId, bytes, 'application/octet-stream');
   return written.ok ? { ok: true } : { ok: false, error: 'The file could not be saved on this device, so it was not added.' };
@@ -6065,6 +6065,7 @@ ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
 // Renderer → main: its lock screen is up (boot included). Trusted to lower the gate only.
 ipcMain.on('auth:reportLocked', () => {
   lockGate.reportLocked();
+  fileCopies.clearOpened();
 });
 
 // ---------- IPC: background, menu bar, quick capture --------------------------

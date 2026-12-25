@@ -1774,7 +1774,7 @@ function StorageCacheSection() {
               <CacheRow
                 label={`Note images and files · ${stats.attachmentsSelfCount} file${stats.attachmentsSelfCount === 1 ? '' : 's'}`}
                 bytes={stats.attachmentsSelfBytes}
-                hint="Images in notes and tasks, and files attached to notes. A removed file frees its space after 7 days."
+                hint="Images in notes and tasks, and files attached to notes. A removed file frees its space after about a week."
               />
             ) : null}
             {stats.backupsAllBytes !== stats.backupsSelfBytes ? (

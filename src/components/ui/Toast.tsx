@@ -168,6 +168,11 @@ export function useToast(): Ctx {
   return ctx;
 }
 
+/** For shared components that also render without the provider (isolated tests). */
+export function useOptionalToast(): Ctx | null {
+  return useContext(ToastCtx);
+}
+
 function ToastContainer({
   toasts,
   dismiss,

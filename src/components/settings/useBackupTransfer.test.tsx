@@ -398,6 +398,13 @@ describe('in a browser', () => {
     expect(h.toast.showWarning).toHaveBeenCalledWith('Backup saved, but incomplete', expect.stringMatching(/1 image/));
   });
 
+  it('says when the browser could not import the backup it just made', async () => {
+    h.exportZip.mockResolvedValue({ filename: 'b.zip', attachmentCount: 12, attachmentMissing: 0, desktopImportOnly: true });
+    const { result } = setup();
+    await act(() => result.current.exportBackup());
+    expect(h.toast.showWarning).toHaveBeenCalledWith('Backup saved, for the desktop app', expect.stringMatching(/only the desktop app can import it/));
+  });
+
   it('opens a chosen file, then imports through the app data layer', async () => {
     const ws = normalizeData({ notes: [note('theirs', 'Theirs')] });
     const apply = vi.fn(async (w: AppData, imp: (x: AppData) => Promise<{ ok: true }>) => {

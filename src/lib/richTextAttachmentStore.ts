@@ -177,7 +177,9 @@ const FILE_NOT_HERE = 'This file is not on this device. A full backup from the d
 
 /** Our own sealed data format; inside an attachment it could not be told apart from the seal around it. */
 function looksSealed(bytes: Uint8Array): boolean {
-  if (bytes[0] !== 0x7b) return false;
+  let i = 0;
+  while (i < bytes.length && (bytes[i] === 0x20 || (bytes[i]! >= 0x09 && bytes[i]! <= 0x0d))) i += 1;
+  if (bytes[i] !== 0x7b) return false;
   try {
     const o = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown> | null;
     return !!o && typeof o.magic === 'string' && typeof o.iv === 'string' && typeof o.ct === 'string';

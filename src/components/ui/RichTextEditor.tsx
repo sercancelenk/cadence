@@ -3,6 +3,8 @@ import { SYNC_BEFORE_APPLY } from '../../lib/syncApplyGuard';
 import { registerBeforeFlushHook, trackUserOperation } from '../../lib/pendingSaveFlush';
 import { registerNoteEditorBusyProbe } from '../../lib/noteEditorBusy';
 import { createPortal } from 'react-dom';
+import type { Transaction } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import type { RichTextBodyFormat, RichTextDoc, RichTextPayload } from '../../lib/richText';
 import {
@@ -42,7 +44,13 @@ import {
   primeRichTextAttachmentUserId,
 } from '../../lib/richTextAttachmentUser';
 import { collectAttachmentIds } from '../../lib/richTextDocAttachments';
-import { fileAttachmentNode, isFileAttachmentId, pickFiles, readDataTransferFiles } from '../../lib/richTextFileAttachment';
+import {
+  fileAttachmentNode,
+  insertAttachmentBlock,
+  isFileAttachmentId,
+  pickFiles,
+  readDataTransferFiles,
+} from '../../lib/richTextFileAttachment';
 import { FILE_NOTICE_EVENT } from '../../lib/richTextFileChip';
 import { noteImportExtension } from '../../lib/noteImport';
 import { normalizeDocAttachmentsForStorage } from '../../lib/richTextDocAttachments';
@@ -64,6 +72,7 @@ import {
 import { EDITOR_CHANGE_DEBOUNCE_MS, editorFlushDelayMs } from '../../lib/saveTiming';
 import { RichTextImageLightbox } from './RichTextImageLightbox';
 import { RichTextFindController } from './RichTextFindController';
+import { useOptionalToast } from './Toast';
 import { Tooltip } from './Tooltip';
 
 /** Coalesce parent updates — editor stays instant; persist layer debounces again. */
@@ -149,6 +158,28 @@ function payloadFromEditor(ed: Editor): RichTextPayload & { docSignature: string
 }
 
 const HYDRATION_TX_META = 'cadenceHydration';
+
+/** Stores a picture or any other file and returns the node that shows it. */
+async function storeAsNode(file: File, scope: RichTextAttachmentScope, uid: string) {
+  if (!file.type.startsWith('image/')) {
+    const { attachmentId } = await storeRichTextFile(file, scope, uid);
+    return fileAttachmentNode(attachmentId, file.name, file.size);
+  }
+  const { attachmentId, src, alt, width, height } = await storeRichTextImage(file, scope, uid, file.name);
+  return {
+    type: 'image',
+    attrs: { src: await resolveAttachmentDisplayUrl(src, uid), attachmentId, alt: alt ?? null, width, height },
+  };
+}
+
+/** Where in the document a drop landed; undefined when the point is outside the text. */
+function dropPosition(view: EditorView, event: DragEvent): number | undefined {
+  try {
+    return view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+  } catch {
+    return undefined;
+  }
+}
 
 type ImageLightboxState = {
   src: string;
@@ -268,18 +299,27 @@ export function RichTextEditor({
   const [imageLightbox, setImageLightbox] = useState<ImageLightboxState | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const toast = useOptionalToast();
+  const unmountedRef = useRef(false);
   const showEditorNotice = useCallback(
     (message: string) => {
+      if (unmountedRef.current) {
+        // The note is no longer on screen, so its own notice would reach nobody.
+        toast?.showWarning('Attachment not added', message);
+        return;
+      }
       setEditorNotice(message);
       onEditorNotice?.(message);
       if (noticeTimer.current) clearTimeout(noticeTimer.current);
       noticeTimer.current = setTimeout(() => setEditorNotice(null), 5000);
     },
-    [onEditorNotice],
+    [onEditorNotice, toast],
   );
 
   useEffect(() => {
+    unmountedRef.current = false;
     return () => {
+      unmountedRef.current = true;
       if (noticeTimer.current) clearTimeout(noticeTimer.current);
     };
   }, []);
@@ -309,7 +349,7 @@ export function RichTextEditor({
   const showEditorNoticeRef = useRef(showEditorNotice);
   showEditorNoticeRef.current = showEditorNotice;
   const insertImageRef = useRef<(file: Blob | File, alt?: string) => Promise<void>>(async () => {});
-  const insertFilesRef = useRef<(files: File[]) => Promise<void>>(async () => {});
+  const insertFilesRef = useRef<(files: File[], at?: number) => Promise<void>>(async () => {});
   const attachmentIdsRef = useRef<Set<string>>(new Set());
   const imageLightboxOpenRef = useRef(false);
   const lightboxRequestRef = useRef(0);
@@ -600,37 +640,45 @@ export function RichTextEditor({
   insertImageRef.current = insertImageFromFile;
 
   // Files go in one after another, each into the note only once it is stored. A failure names its file and the
-  // rest still go in.
-  const insertFiles = useCallback((files: File[]) => trackUserOperation(async () => {
+  // rest still go in. `at` is where a drop landed; otherwise they go where the caret was.
+  const insertFiles = useCallback((files: File[], at?: number) => trackUserOperation(async () => {
     const scope = attachmentScopeRef.current;
     const ed = editorRef.current;
     if (!scope || !ed || files.length === 0) return;
-    const uid = await fetchRichTextAttachmentUserId(attachmentUserIdRef.current);
-    attachmentUserIdRef.current = uid;
-    if (electronAttachmentsAvailable() && uid === 'anonymous') {
-      showEditorNoticeRef.current('Sign in to attach files in the desktop app.');
-      return;
-    }
+    // Storing takes a moment: the place follows whatever the user types meanwhile, and their selection is left alone.
+    let pos = at ?? ed.state.selection.to;
+    const follow = ({ transaction }: { transaction: Transaction }) => {
+      pos = transaction.mapping.map(pos);
+    };
+    ed.on('transaction', follow);
     const failures: string[] = [];
-    for (const file of files) {
-      if (file.type.startsWith('image/')) {
-        await insertImageRef.current(file, file.name);
-        continue;
+    try {
+      const uid = await fetchRichTextAttachmentUserId(attachmentUserIdRef.current);
+      attachmentUserIdRef.current = uid;
+      if (electronAttachmentsAvailable() && uid === 'anonymous') {
+        failures.push('Sign in to attach files in the desktop app.');
+        return;
       }
-      try {
-        const stored = await storeRichTextFile(file, scope, uid);
-        // The note was closed or locked meanwhile: the unused copy is cleaned up later, the user's own file is intact.
-        if (ed.isDestroyed || !ed.isEditable) {
-          failures.push(`“${file.name}” was not added because the note was closed.`);
-          break;
+      for (const [i, file] of files.entries()) {
+        try {
+          const node = await storeAsNode(file, scope, uid);
+          // The note was closed or locked meanwhile. The user's own files are intact; ours is cleaned up later.
+          // The editor object outlives its place on screen for a moment; nothing it takes then is saved.
+          if (unmountedRef.current || ed.isDestroyed || !ed.isEditable) {
+            const names = files.slice(i).map((f) => `“${f.name}”`).join(', ');
+            failures.push(`Not added, because the note was closed first: ${names}.`);
+            break;
+          }
+          trackAttachmentId(node.attrs.attachmentId);
+          pos = insertAttachmentBlock(ed, pos, node);
+        } catch (err) {
+          failures.push(err instanceof Error ? err.message : `“${file.name}” could not be added.`);
         }
-        trackAttachmentId(stored.attachmentId);
-        ed.chain().focus().insertContent(fileAttachmentNode(stored.attachmentId, file.name, file.size)).run();
-      } catch (err) {
-        failures.push(err instanceof Error ? err.message : `“${file.name}” could not be added.`);
       }
+    } finally {
+      ed.off('transaction', follow);
+      if (failures.length) showEditorNoticeRef.current(failures.join(' '));
     }
-    if (failures.length) showEditorNoticeRef.current(failures.join(' '));
   }), [trackAttachmentId]);
   insertFilesRef.current = insertFiles;
 
@@ -751,19 +799,19 @@ export function RichTextEditor({
         const ed = editorRef.current;
 
         if (attachmentScopeRef.current) {
+          if (attachmentScopeRef.current.documentKind === 'note') {
+            const { files, others } = readDataTransferFiles(clipboard);
+            if (others > 0) {
+              event.preventDefault();
+              void insertFilesRef.current(files);
+              return true;
+            }
+          }
           const file = readDataTransferImageFile(clipboard);
           if (file) {
             event.preventDefault();
             void insertImageRef.current(file);
             return true;
-          }
-          if (attachmentScopeRef.current.documentKind === 'note') {
-            const { files } = readDataTransferFiles(clipboard);
-            if (files.length) {
-              event.preventDefault();
-              void insertFilesRef.current(files);
-              return true;
-            }
           }
           const html = clipboard.getData('text/html') ?? '';
           if (
@@ -798,22 +846,22 @@ export function RichTextEditor({
 
         return false;
       },
-      handleDrop: (_view, event) => {
+      handleDrop: (view, event) => {
         if (!editableRef.current) return false;
         if (!attachmentScopeRef.current) return false;
-        const file = readDataTransferImageFile(event.dataTransfer);
-        if (file) {
+        const { files, others, folders } = readDataTransferFiles(event.dataTransfer);
+        const onlyTextDocuments = files.every((f) => noteImportExtension(f.name) !== null);
+        // Text documents keep opening as new notes when dropped (NotesPage); the File button attaches them.
+        if (attachmentScopeRef.current.documentKind === 'note' && (folders > 0 || (others > 0 && !onlyTextDocuments))) {
           event.preventDefault();
-          void insertImageRef.current(file);
+          if (folders) showEditorNoticeRef.current('Folders cannot be attached. Attach the files inside, or a ZIP of the folder.');
+          void insertFilesRef.current(files, dropPosition(view, event));
           return true;
         }
-        const { files, folders } = readDataTransferFiles(event.dataTransfer);
-        if (attachmentScopeRef.current.documentKind !== 'note' || files.length + folders === 0) return false;
-        // Text documents keep opening as new notes when dropped (NotesPage); the File button attaches them.
-        if (files.length && !folders && files.every((f) => noteImportExtension(f.name) !== null)) return false;
+        const file = readDataTransferImageFile(event.dataTransfer);
+        if (!file) return false;
         event.preventDefault();
-        if (folders) showEditorNoticeRef.current('Folders cannot be attached. Attach the files inside, or a ZIP of the folder.');
-        void insertFilesRef.current(files);
+        void insertImageRef.current(file);
         return true;
       },
       handleDOMEvents: {

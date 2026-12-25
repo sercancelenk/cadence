@@ -144,6 +144,11 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
           'Backup saved, but incomplete',
           backupSavedDetail(`${detail} ${plural(r.attachmentMissing, 'image or file', 'images or files')} could not be found on this device, so they are not in it.`),
         );
+      } else if (r.desktopImportOnly) {
+        toast.showWarning(
+          'Backup saved, for the desktop app',
+          backupSavedDetail(`${detail} It is larger than 250 MB, so only the desktop app can import it.`),
+        );
       } else {
         toast.showSuccess('Backup saved', backupSavedDetail(detail));
       }

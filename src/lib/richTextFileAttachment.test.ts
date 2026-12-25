@@ -1,4 +1,4 @@
-import { getSchema } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { agentPlainText } from './agentAccess/plainText';
 import { buildNoteRevisionSummary } from './noteRevision/noteRevisionSummary';
@@ -16,6 +16,7 @@ import {
   fileAttachmentNode,
   fileKind,
   formatFileSize,
+  insertAttachmentBlock,
   isFileAttachmentId,
   readDataTransferFiles,
 } from './richTextFileAttachment';
@@ -111,10 +112,49 @@ describe('files in a paste or drop', () => {
   const pdf = new File(['x'], 'a.pdf', { type: 'application/pdf' });
   const png = new File(['x'], 'a.png', { type: 'image/png' });
 
-  it('takes files, leaves pictures and text, and counts folders', () => {
+  it('takes files and pictures in order, and counts folders', () => {
     const items = [item(pdf), item(png), item(new File([], 'folder'), true), { kind: 'string', type: 'text/plain' }];
-    expect(readDataTransferFiles({ items, files: [] } as never)).toEqual({ files: [pdf], folders: 1 });
-    expect(readDataTransferFiles({ items: [], files: [pdf, png] } as never)).toEqual({ files: [pdf], folders: 0 });
-    expect(readDataTransferFiles(null)).toEqual({ files: [], folders: 0 });
+    expect(readDataTransferFiles({ items, files: [] } as never)).toEqual({ files: [pdf, png], others: 1, folders: 1 });
+    expect(readDataTransferFiles({ items: [], files: [png] } as never)).toEqual({ files: [png], others: 0, folders: 0 });
+    expect(readDataTransferFiles(null)).toEqual({ files: [], others: 0, folders: 0 });
+  });
+
+  it('leaves out the icon a system adds to a copied file, but not a real image.png', () => {
+    const icon = new File(['x'], 'image.png', { type: 'image/png' });
+    const real = new File(['x'], 'image.png', { type: 'image/png', lastModified: Date.now() - 86_400_000 });
+    expect(readDataTransferFiles({ items: [item(icon), item(real), item(pdf)] } as never).files).toEqual([real, pdf]);
+    expect(readDataTransferFiles({ items: [item(icon)] } as never).files).toEqual([icon]);
+  });
+});
+
+describe('where an attachment goes', () => {
+  const text = (t: string) => ({ type: 'paragraph', ...(t ? { content: [{ type: 'text', text: t }] } : {}) });
+  const editorWith = (...content: object[]) => new Editor({ extensions: createRichTextExtensions(''), content: { type: 'doc', content } });
+  const shape = (ed: Editor) =>
+    (ed.getJSON().content ?? []).map((n) => (n.type === 'image' ? 'FILE' : `${n.type}:${JSON.stringify(n).match(/"text":"([^"]*)"/)?.[1] ?? ''}`));
+
+  it('is the line itself when empty, otherwise the line below, with a line left to write on', () => {
+    const empty = editorWith(text(''));
+    insertAttachmentBlock(empty, 1, NODE);
+    expect(shape(empty)).toEqual(['FILE', 'paragraph:']);
+    const middle = editorWith(text('hello'), text('next'));
+    insertAttachmentBlock(middle, 3, NODE);
+    expect(shape(middle)).toEqual(['paragraph:hello', 'FILE', 'paragraph:next']);
+    const end = editorWith(text('hello'));
+    insertAttachmentBlock(end, 6, NODE);
+    expect(shape(end)).toEqual(['paragraph:hello', 'FILE', 'paragraph:']);
+  });
+
+  it('keeps lists, code and tables whole, and takes a position that no longer exists', () => {
+    const list = editorWith({ type: 'bulletList', content: [{ type: 'listItem', content: [text('')] }] });
+    insertAttachmentBlock(list, 3, NODE);
+    const inItem = list.getJSON().content![0]!.content![0]!.content!;
+    expect(inItem.map((n) => n.type)).toEqual(['paragraph', 'image', 'paragraph']);
+    const code = editorWith({ type: 'codeBlock', content: [{ type: 'text', text: 'let a;' }] });
+    insertAttachmentBlock(code, 4, NODE);
+    expect(shape(code)).toEqual(['codeBlock:let a;', 'FILE', 'paragraph:']);
+    const short = editorWith(text('x'));
+    insertAttachmentBlock(short, 999, NODE);
+    expect(shape(short)).toEqual(['paragraph:x', 'FILE', 'paragraph:']);
   });
 });

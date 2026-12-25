@@ -54,6 +54,8 @@ export type PortableBackupExportResult = {
   filename: string;
   attachmentCount: number;
   attachmentMissing: number;
+  /** The file is larger than a browser can import; the desktop app can. */
+  desktopImportOnly?: boolean;
 };
 
 /** Build and download a cross-platform portable ZIP (data.json + attachments/*.bin). */
@@ -95,7 +97,7 @@ export async function exportPortableBackupZip(
   const date = new Date().toISOString().slice(0, 10);
   const filename = `${APP_SLUG}-backup-${date}.zip`;
   downloadBlob(new Blob([zipBytes.slice()], { type: 'application/zip' }), filename);
-  return { filename, attachmentCount, attachmentMissing };
+  return { filename, attachmentCount, attachmentMissing, ...(zipBytes.length > MAX_PORTABLE_ZIP_BYTES ? { desktopImportOnly: true } : {}) };
 }
 
 function guessImageMime(bytes: Uint8Array): string {

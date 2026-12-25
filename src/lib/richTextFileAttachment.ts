@@ -6,6 +6,7 @@
  * release. What makes it a file is the id, which ends in `-file-<random>`. `alt` is the file name and `title` the
  * short description; an older release shows the name where the picture would be. See docs/COMPATIBILITY.md.
  */
+import type { Editor } from '@tiptap/core';
 import {
   attachmentUri,
   createAttachmentId,
@@ -82,19 +83,21 @@ export function fileAttachmentNode(id: string, name: string, size: number) {
   };
 }
 
+/** The picture the system adds to a copied file (its icon) or to copied text: made for this paste, not a file. */
+const isClipboardBitmap = (file: File) => file.name === 'image.png' && Date.now() - file.lastModified < 5000;
+
 /**
- * Files a paste or drop holds that are not pictures. Must stay synchronous: the browser empties the transfer once
- * the event is over. `folders` counts dropped folders, which have no content to attach.
+ * Every file a paste or drop holds, pictures included, in order. `others` counts the ones that are not pictures;
+ * `folders` counts dropped folders, which have no content to attach. Must stay synchronous: the browser empties the
+ * transfer once the event is over.
  */
-export function readDataTransferFiles(transfer: DataTransfer | null): { files: File[]; folders: number } {
-  const files: File[] = [];
+export function readDataTransferFiles(transfer: DataTransfer | null): { files: File[]; others: number; folders: number } {
+  let files: File[] = [];
   let folders = 0;
   const items = Array.from(transfer?.items ?? []);
-  if (items.length === 0) {
-    return { files: Array.from(transfer?.files ?? []).filter((f) => !f.type.startsWith('image/')), folders };
-  }
+  if (items.length === 0) files = Array.from(transfer?.files ?? []);
   for (const item of items) {
-    if (item.kind !== 'file' || item.type.startsWith('image/')) continue;
+    if (item.kind !== 'file') continue;
     if (item.webkitGetAsEntry?.()?.isDirectory) {
       folders += 1;
       continue;
@@ -102,7 +105,32 @@ export function readDataTransferFiles(transfer: DataTransfer | null): { files: F
     const file = item.getAsFile();
     if (file) files.push(file);
   }
-  return { files, folders };
+  const others = files.filter((f) => !f.type.startsWith('image/')).length;
+  if (others > 0) files = files.filter((f) => !isClipboardBitmap(f));
+  return { files, others, folders };
+}
+
+/**
+ * Puts an attachment on its own line next to `pos` and returns the place after it. It never replaces text or a
+ * selection and never moves the caret: before an empty line, otherwise after the line `pos` is in. A line to write on
+ * is added when nothing follows.
+ */
+export function insertAttachmentBlock(editor: Editor, pos: number, json: { type: string; attrs: object }): number {
+  const { state, view } = editor;
+  const node = state.schema.nodeFromJSON(json);
+  const $pos = state.doc.resolve(Math.max(0, Math.min(pos, state.doc.content.size)));
+  let at = $pos.pos;
+  if ($pos.parent.isTextblock) {
+    const outer = $pos.node(-1);
+    const index = $pos.index(-1);
+    const before = $pos.parent.content.size === 0 && outer.canReplaceWith(index, index, node.type);
+    at = before ? $pos.before() : $pos.after();
+  }
+  const tr = state.tr.insert(at, node);
+  const after = at + node.nodeSize;
+  if (!tr.doc.resolve(after).nodeAfter?.isTextblock) tr.insert(after, state.schema.nodes.paragraph!.create());
+  view.dispatch(tr.scrollIntoView());
+  return after;
 }
 
 export function pickFiles(): Promise<File[]> {

@@ -7,10 +7,17 @@ vi.mock('../../lib/richTextAttachmentUser', () => ({
   fetchRichTextAttachmentUserId: vi.fn(async () => 'u1'),
   primeRichTextAttachmentUserId: vi.fn(),
 }));
+vi.mock('../../lib/richTextAttachmentStore', async (orig) => ({
+  ...(await orig<typeof import('../../lib/richTextAttachmentStore')>()),
+  storeRichTextImage: vi.fn(),
+}));
 
+import type { Editor } from '@tiptap/react';
+import { storeRichTextImage } from '../../lib/richTextAttachmentStore';
 import type { RichTextPayload } from '../../lib/richText';
 import { fileAttachmentNode } from '../../lib/richTextFileAttachment';
 import { RichTextEditor } from './RichTextEditor';
+import { ToastProvider } from './Toast';
 
 const ID = 'note-n1-file-0a1b2c3d4e5f';
 const docWith = (...nodes: object[]) => JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }, ...nodes] });
@@ -79,6 +86,66 @@ describe('attaching files to a note', () => {
     await waitFor(() => expect(images()).toHaveLength(1));
     expect(images()[0]!.attrs!.alt).toBe('b.zip');
     expect(onEditorNotice).toHaveBeenCalledWith('Disk full');
+  });
+
+  const zip = (name: string) => new File(['x'], name, { type: 'application/zip' });
+  const paste = (pm: HTMLElement, ...files: File[]) => act(async () => void fireEvent.paste(pm, { clipboardData: transfer(...files) }));
+  const live = async (props: Partial<Parameters<typeof RichTextEditor>[0]> = {}) => {
+    let editor: Editor | null = null;
+    const m = await mount({ ...props, onEditorReady: (e) => (editor = e ?? editor) });
+    await waitFor(() => expect(editor).toBeTruthy());
+    return { ...m, editor: editor! as Editor };
+  };
+
+  it.each([['an empty note', docWith()], ['the end of a line', docWith({ type: 'paragraph', content: [{ type: 'text', text: 'hello' }] })]])(
+    'keeps every one of several files in %s, and what is typed next',
+    async (_where, value) => {
+      const { pm, images, editor } = await live({ value });
+      act(() => void editor.commands.focus('end'));
+      await paste(pm, zip('1.zip'), zip('2.zip'), zip('3.zip'));
+      await waitFor(() => expect(images()).toHaveLength(3));
+      expect(images().map((n) => n.attrs!.alt)).toEqual(['1.zip', '2.zip', '3.zip']);
+      act(() => void editor.view.dispatch(editor.state.tr.insertText('typed')));
+      expect(images()).toHaveLength(3);
+      expect(editor.getText()).toContain('typed');
+    },
+  );
+
+  it('never replaces what the user selects while a file is being stored', async () => {
+    let finish = (_: { ok: boolean }) => {};
+    cad.attachedFileWrite!.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    const { pm, images, editor } = await live({ value: docWith({ type: 'paragraph', content: [{ type: 'text', text: 'hello' }] }) });
+    await paste(pm, zip('1.zip'));
+    act(() => void editor.commands.selectAll());
+    await waitFor(() => expect(cad.attachedFileWrite).toHaveBeenCalled());
+    await act(async () => finish({ ok: true }));
+    await waitFor(() => expect(images()).toHaveLength(1));
+    expect(editor.getText()).toContain('hello');
+  });
+
+  it('tells the user on the page when the note was closed before a file was stored', async () => {
+    let finish = (_: { ok: boolean }) => {};
+    cad.attachedFileWrite!.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    const tree = (open: boolean) => (
+      <ToastProvider>
+        {open ? <RichTextEditor value={docWith()} valueFormat="prosemirror" attachmentScope={{ documentKind: 'note', documentId: 'n1' }} /> : null}
+      </ToastProvider>
+    );
+    const view = render(tree(true));
+    const pm = await waitFor(() => view.container.querySelector<HTMLElement>('.ProseMirror')!);
+    await paste(pm, zip('1.zip'), zip('2.zip'));
+    await waitFor(() => expect(cad.attachedFileWrite).toHaveBeenCalled());
+    view.rerender(tree(false));
+    await act(async () => finish({ ok: true }));
+    expect(await screen.findByText(/“1\.zip”, “2\.zip”/)).toBeTruthy();
+  });
+
+  it('takes a picture and a file pasted together', async () => {
+    vi.mocked(storeRichTextImage).mockResolvedValueOnce({ attachmentId: 'note-n1-aabbccddeeff', src: 'cadence-attachment://note-n1-aabbccddeeff', width: 2, height: 2, alt: 'a.png' });
+    const { pm, images } = await mount();
+    await paste(pm, new File(['x'], 'a.png', { type: 'image/png' }), pdf());
+    await waitFor(() => expect(images()).toHaveLength(2));
+    expect(images().map((n) => n.attrs!.alt)).toEqual(['a.png', 'Report.pdf']);
   });
 
   it('takes a dropped file, but leaves text documents to open as new notes', async () => {

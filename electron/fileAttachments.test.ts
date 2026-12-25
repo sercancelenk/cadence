@@ -13,13 +13,18 @@ const files = require('./fileAttachments.cjs') as {
   safeFileName: (n: unknown) => string;
   isOpenable: (n: string) => boolean;
   isFileAttachmentId: (id: unknown) => boolean;
-  settleUnusedFiles: (i: { unusedIds: string[]; record: unknown; now: number }) => { expired: string[]; next: Record<string, number> };
+  settleUnusedFiles: (i: { unusedIds: string[]; record: unknown; now: number }) => {
+    expired: string[];
+    next: { at: number; unused: Record<string, number> };
+    changed: boolean;
+  };
 };
 type Harness = {
   userDataDir: string;
   invoke: (channel: string, ...args: unknown[]) => Promise<any>;
   pickOpen: (paths: string[] | null) => void;
   pickSave: (p: string | null) => void;
+  listeners: Map<string, (event: unknown) => void>;
   dispose: () => void;
 };
 const { loadMain } = require('./testing/mainHarness.cjs') as {
@@ -102,6 +107,12 @@ describe('file names and kinds', () => {
     expect(name.endsWith('.pdf')).toBe(true);
   });
 
+  it('keeps a long name in any script short enough for the file system, without cutting a character', () => {
+    const name = files.safeFileName(`${'報告書😀'.repeat(60)}.pdf`);
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(200);
+    expect(name).toMatch(/^(報告書😀)+[報告書]*\.pdf$/u);
+  });
+
   it('opens documents and media only', () => {
     for (const n of ['a.pdf', 'A.PDF', 'b.docx', 'c.csv', 'd.mp4']) expect(files.isOpenable(n), n).toBe(true);
     for (const n of ['a.exe', 'a.pdf.exe', 'a.command', 'a.app', 'a.html', 'a.svg', 'a.docm', 'a.xls', 'a.js', 'a.zip', 'a.lnk', 'pdf', 'a.pdf\u202e.sh']) {
@@ -112,20 +123,38 @@ describe('file names and kinds', () => {
 
 describe('unused files wait before they are deleted', () => {
   const now = 1_800_000_000_000;
-  const settle = (record: unknown, unusedIds = [ID]) => files.settleUnusedFiles({ unusedIds, record, now });
+  const DAY = 24 * 60 * 60 * 1000;
+  const settle = (record: unknown, unusedIds = [ID], at = now) => files.settleUnusedFiles({ unusedIds, record, now: at });
 
-  it('starts the wait, keeps it, and ends it after seven days', () => {
-    expect(settle({})).toEqual({ expired: [], next: { [ID]: now } });
-    const recent = now - files.UNUSED_FILE_GRACE_MS + 1;
-    expect(settle({ [ID]: recent })).toEqual({ expired: [], next: { [ID]: recent } });
-    expect(settle({ [ID]: now - files.UNUSED_FILE_GRACE_MS })).toEqual({ expired: [ID], next: {} });
+  it('adds the time up from pass to pass and ends after seven days', () => {
+    let record: unknown = settle({}).next;
+    expect(record).toEqual({ at: now, unused: { [ID]: 0 } });
+    for (let day = 1; day <= 6; day += 1) {
+      const r = settle(record, [ID], now + day * DAY);
+      expect(r.expired, `day ${day}`).toEqual([]);
+      record = r.next;
+    }
+    expect(settle(record, [ID], now + 7 * DAY)).toMatchObject({ expired: [ID], next: { unused: {} } });
   });
 
-  it('forgets a file that is used again, and starts over for a damaged record or a clock that moved', () => {
-    expect(settle({ [ID]: 1 }, [])).toEqual({ expired: [], next: {} });
-    for (const bad of [null, [], 'x', { [ID]: 'x' }, { [ID]: now + 1 }, { [ID]: Number.NaN }]) {
-      expect(settle(bad)).toEqual({ expired: [], next: { [ID]: now } });
+  it('counts at most a day per pass, so a corrected clock or a long break never makes a file due at once', () => {
+    const wrongClock = settle({}, [ID], 0).next; // 1970
+    expect(settle(wrongClock)).toMatchObject({ expired: [], next: { at: now, unused: { [ID]: DAY } } });
+    expect(settle({ at: now + 5 * DAY, unused: { [ID]: DAY } })).toMatchObject({ expired: [], next: { at: now, unused: { [ID]: DAY } } });
+  });
+
+  it('forgets a file that is used again, and starts over for a damaged record', () => {
+    expect(settle({ at: now, unused: { [ID]: 6 * DAY } }, []).next).toEqual({ at: now, unused: {} });
+    for (const bad of [null, [], 'x', { [ID]: 1 }, { at: 'x', unused: { [ID]: 'x' } }, { at: now, unused: { [ID]: -1 } }]) {
+      expect(settle(bad)).toMatchObject({ expired: [], next: { unused: { [ID]: 0 } } });
     }
+  });
+
+  it('is written only when the files change or an hour has passed', () => {
+    const record = { at: now, unused: { [ID]: 5 } };
+    expect(settle(record, [ID], now + 1000).changed).toBe(false);
+    expect(settle(record, [ID], now + 60 * 60 * 1000).changed).toBe(true);
+    expect(settle(record, []).changed).toBe(true);
   });
 });
 
@@ -145,7 +174,9 @@ describe('an attached file in the desktop app', () => {
     expect((await write('note-n1-0a1b2c3d4e5f')).error).toMatch(/Invalid/); // an image id
     expect((await write('../x-file-0a1b2c3d4e5f')).error).toMatch(/Invalid/);
     const sealed = JSON.stringify({ magic: 'LDMN1', iv: 'AAAA', ct: 'AAAA' });
-    expect((await write(ID, Buffer.from(sealed))).error).toMatch(/encrypted Cadence data file/);
+    for (const text of [sealed, ` \r\n\t${sealed}\n`]) {
+      expect((await write(ID, Buffer.from(text))).error).toMatch(/encrypted Cadence data file/);
+    }
     expect((await h.invoke('attachedFile:write', { attachmentId: ID })).ok).toBe(false);
     expect(fs.existsSync(dir) ? fs.readdirSync(dir) : []).toEqual([]);
   });
@@ -170,7 +201,7 @@ describe('an attached file in the desktop app', () => {
     expect((await write('note-n2-file-0a1b2c3d4e5f')).error).toMatch(/500 MB/);
   });
 
-  it('opens a read-only copy, removed at sign-out', async () => {
+  it('opens a read-only copy, removed at lock and at sign-out', async () => {
     const { h, opened, write } = await account();
     await write();
     expect(await h.invoke('attachedFile:open', { attachmentId: ID, name: `../${NAME}` })).toEqual({ ok: true });
@@ -179,8 +210,12 @@ describe('an attached file in the desktop app', () => {
     expect(path.basename(copy)).toBe(`-${NAME}`);
     expect(fs.readFileSync(copy).equals(BYTES)).toBe(true);
     if (process.platform !== 'win32') expect(fs.statSync(copy).mode & 0o777).toBe(0o400);
-    await h.invoke('account:logout');
+    h.listeners.get('auth:reportLocked')!({});
     expect(fs.existsSync(copy)).toBe(false);
+    await h.invoke('attachedFile:open', { attachmentId: ID, name: NAME });
+    expect(fs.existsSync(opened[1]!)).toBe(true);
+    await h.invoke('account:logout');
+    expect(fs.existsSync(opened[1]!)).toBe(false);
   });
 
   it('never opens a program, whatever the renderer asks', async () => {
@@ -236,8 +271,8 @@ describe('an attached file in the desktop app', () => {
 describe('clean-up, history and locked notes', () => {
   const age = (dir: string) => {
     const record = path.join(dir, 'unused-files.json');
-    const seen = JSON.parse(fs.readFileSync(record, 'utf8')) as Record<string, number>;
-    for (const id of Object.keys(seen)) seen[id] -= files.UNUSED_FILE_GRACE_MS;
+    const seen = JSON.parse(fs.readFileSync(record, 'utf8')) as { at: number; unused: Record<string, number> };
+    for (const id of Object.keys(seen.unused)) seen.unused[id] = files.UNUSED_FILE_GRACE_MS;
     fs.writeFileSync(record, JSON.stringify(seen));
   };
 
@@ -248,7 +283,7 @@ describe('clean-up, history and locked notes', () => {
     await save(body());
     expect((await read())?.equals(BYTES)).toBe(true);
     await save(body(ID)); // undo
-    expect(JSON.parse(fs.readFileSync(path.join(dir, 'unused-files.json'), 'utf8'))).toEqual({});
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'unused-files.json'), 'utf8'))).toMatchObject({ unused: {} });
     await save(body());
     age(dir);
     await save(body(), { title: 'Later' });
@@ -270,7 +305,7 @@ describe('clean-up, history and locked notes', () => {
     expect((await h.invoke('noteHistory:append', { noteId: 'note-0001', trigger: 'manual', title: 'v1', summary: '', locked: false, body: body(ID), bodyFormat: 'prosemirror' })).ok).toBe(true);
     const locked = { locked: true, attachmentRefs: [OTHER] };
     await save('', locked);
-    fs.writeFileSync(path.join(dir, 'unused-files.json'), JSON.stringify({ [ID]: 1, [OTHER]: 1 }));
+    fs.writeFileSync(path.join(dir, 'unused-files.json'), JSON.stringify({ at: 1, unused: { [ID]: files.UNUSED_FILE_GRACE_MS, [OTHER]: files.UNUSED_FILE_GRACE_MS } }));
     await save('', { ...locked, title: 'Again' });
     expect((await read())?.equals(BYTES)).toBe(true);
     expect((await read(OTHER))?.equals(BYTES)).toBe(true);
