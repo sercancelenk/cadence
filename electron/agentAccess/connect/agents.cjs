@@ -39,7 +39,8 @@ const readable = (text, home) =>
 
 /**
  * @typedef {{ command: string; args: string[] }} Server
- * @typedef {{ state: 'free' } | { state: 'ours'; clientId: string } | { state: 'taken' } | { state: 'unknown' }} Entry
+ * @typedef {{ state: 'free' } | { state: 'ours'; clientId: string } | { state: 'taken'; byCadence?: boolean } | { state: 'unknown' }} Entry
+ *   byCadence: another copy of Cadence, or another data folder, made it. Left alone all the same.
  *   unknown: the settings cannot be read or are written in a way Cadence does not change.
  * @typedef {{ ok: true } | { ok: false; error: 'taken' | 'settings' | 'not-found' | 'failed' | 'timeout' | 'cancelled'; detail?: string }} Outcome
  * @param {{
@@ -67,9 +68,12 @@ function createAgentConnector(deps) {
 
   /** @returns {Entry} */
   function whose(command, args) {
-    if (!deps.ourCommands().includes(command)) return { state: 'taken' };
     if (!Array.isArray(args) || args.length !== 2 || args[0] !== 'mcp' || typeof args[1] !== 'string') return { state: 'taken' };
-    if (path.dirname(args[1]) !== deps.clientsDir || !args[1].endsWith('.json')) return { state: 'taken' };
+    const clientFile = args[1].endsWith('.json');
+    if (!deps.ourCommands().includes(command) || !clientFile || path.dirname(args[1]) !== deps.clientsDir) {
+      const inClients = path.dirname(args[1]).endsWith(path.join('agent-access', 'clients'));
+      return { state: 'taken', byCadence: clientFile && inClients };
+    }
     return { state: 'ours', clientId: path.basename(args[1], '.json'), command };
   }
 

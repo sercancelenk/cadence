@@ -299,8 +299,9 @@ export function ConnectAgentDialog({ api, status, change, resume, asked, onClose
       body =
         plan.state === 'taken' ? (
           <p>
-            {agent} already has an entry called “{plan.entryName}” that Cadence did not make, so it stays as it is. Cadence can use
-            the name “{plan.otherName}” instead.
+            {agent} already has an entry called “{plan.entryName}”{' '}
+            {plan.byCadence ? 'from another copy of Cadence or another data folder' : 'that Cadence did not make'}, so it stays as
+            it is. Cadence can use the name “{plan.otherName}” instead.
           </p>
         ) : (
           <>

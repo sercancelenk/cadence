@@ -211,8 +211,8 @@ function createDesktopAgentAccess(deps) {
     if (!c || !deps.gate.contentAllowed() || !entryNames().includes(entryName) || !getConnector().supports(c.kind)) {
       return { ok: false, error: 'This agent is no longer connected.' };
     }
-    const { state } = getConnector().entry(c.kind, entryName);
-    return { ok: true, entryName, state, otherName: entryNames().find((n) => n !== entryName), ...getConnector().describe(c.kind, entryName, serverOf(clientId)) };
+    const { state, byCadence } = getConnector().entry(c.kind, entryName);
+    return { ok: true, entryName, state, byCadence: byCadence === true, otherName: entryNames().find((n) => n !== entryName), ...getConnector().describe(c.kind, entryName, serverOf(clientId)) };
   }
 
   /** Runs on the user's click, after `plan` was on screen. */

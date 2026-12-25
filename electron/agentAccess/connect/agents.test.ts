@@ -172,6 +172,19 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
       expect(read('.codex/config.toml')).toBe(text);
     });
 
+    it('says when another data folder of Cadence made the entry, and still leaves it alone', async () => {
+      const entry = (file: string) => `[mcp_servers.cadence]\ncommand = ${JSON.stringify(server.command)}\nargs = ["mcp", ${JSON.stringify(file)}]\n`;
+      const c = make();
+      const other = entry('/Users/x/Library/Application Support/Cadence (Dev)/agent-access/clients/codex-1.json');
+      put('.codex/config.toml', other);
+      expect(c.entry('codex', NAME)).toEqual({ state: 'taken', byCadence: true });
+      expect(await c.add('codex', NAME, server)).toMatchObject({ ok: false, error: 'taken' });
+      await c.remove('codex', NAME);
+      expect(read('.codex/config.toml')).toBe(other);
+      put('.codex/config.toml', entry('/tmp/theirs/codex-1.json'));
+      expect(c.entry('codex', NAME)).toEqual({ state: 'taken', byCadence: false });
+    });
+
     it('never writes through a link, to a second name of a file, or to text it cannot read back', async () => {
       const c = make();
       put('dotfiles/config.toml', 'a = 1\n');

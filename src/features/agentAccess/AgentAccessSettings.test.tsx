@@ -324,10 +324,22 @@ describe('AgentAccessSettings', () => {
       fireEvent.click(within(await dialog()).getByRole('checkbox', { name: 'Home' }));
       await type('PIN', '1234');
       await click('Open lists and continue');
+      expect(await screen.findByText(/“cadence” that Cadence did not make, so it stays/)).toBeTruthy();
       await click('Use “cadence-notes”');
       await screen.findByText('[mcp_servers.cadence-notes]');
       await click('Connect');
       await waitFor(() => expect(api.addEntry).toHaveBeenCalledWith({ clientId: 'c1', entryName: 'cadence-notes' }));
+    });
+
+    it('does not call an entry of another data folder foreign', async () => {
+      api.plan!.mockResolvedValueOnce({ ok: true, entryName: 'cadence', otherName: 'cadence-notes', state: 'taken', byCadence: true, where: '', text: '' });
+      await show();
+      await toLists();
+      fireEvent.click(within(await dialog()).getByRole('checkbox', { name: 'Home' }));
+      await type('PIN', '1234');
+      await click('Open lists and continue');
+      expect(await screen.findByText(/from another copy of Cadence or another data folder, so it stays/)).toBeTruthy();
+      expect(screen.queryByText(/did not make/)).toBeNull();
     });
 
     it('a failure says what happened, and the manual way always works', async () => {
