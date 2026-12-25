@@ -12,7 +12,7 @@ export type PreviewTarget = {
 const SHOWN = 100;
 const TEXT_CHARS = 4_000;
 
-/** One list as an agent reads it, before it is opened as well, with a way to hide single records. */
+/** One list as an assistant reads it, before it is opened as well, with a way to hide single records. */
 export function AgentPreviewDialog({ target, grants, onHide, onClose }: {
   target: PreviewTarget;
   grants: AgentGrants;
@@ -27,7 +27,7 @@ export function AgentPreviewDialog({ target, grants, onHide, onClose }: {
   const noun = (n: number) => `${n} ${n === 1 ? kind : `${kind}s`}`;
 
   return (
-    <AppModal title={`${target.name}, as an agent sees it`} onClose={onClose} size="lg" showCloseButton>
+    <AppModal title={`${target.name}, as an assistant sees it`} onClose={onClose} size="lg" showCloseButton>
       <div className="stack agent-access">
         <p className="muted">
           {noun(visible.length)}
@@ -42,7 +42,7 @@ export function AgentPreviewDialog({ target, grants, onHide, onClose }: {
             </summary>
             <label className="row">
               <input type="checkbox" checked={r.hiddenFromAgents} onChange={(e) => onHide(kind, r.id, e.target.checked)} />
-              <span>Hide from agents</span>
+              <span>Hide from assistants</span>
             </label>
             <pre className="agent-access__code">
               {r.text.slice(0, TEXT_CHARS) || 'No text.'}

@@ -309,6 +309,12 @@ const api = {
       ipcRenderer.on('agent-access:restamped', listener);
       return () => ipcRenderer.removeListener('agent-access:restamped', listener);
     },
+    /** A link asked for the connect wizard of one known agent. */
+    onConnectAsked: (cb) => {
+      const listener = (_evt, agent) => cb(agent);
+      ipcRenderer.on('agent-access:connect-asked', listener);
+      return () => ipcRenderer.removeListener('agent-access:connect-asked', listener);
+    },
     /** What an agent asks. Subscribe only while unlocked and loaded; answer every request with `answer`. */
     onRequest: (cb) => {
       const listener = (_evt, payload) => cb(payload);

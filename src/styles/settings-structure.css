@@ -488,6 +488,11 @@
   text-align: start;
   cursor: pointer;
 }
+.agent-access__choice-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
 .agent-access__choice:hover {
   background: var(--surface-hover);
 }
@@ -500,6 +505,24 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
+}
+.agent-access__more > summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+.agent-access__more > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.agent-access__more > .stack,
+.agent-access__more > .agent-access__activity {
+  margin-block-start: 12px;
+}
+.agent-access__more ul {
+  margin: 0;
+  padding-inline-start: 18px;
 }
 .agent-access__activity {
   max-height: 260px;

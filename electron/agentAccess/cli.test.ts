@@ -115,10 +115,11 @@ describe('cadence command', () => {
 describe('connectSteps', () => {
   const base = { name: 'cadence', helperPath: "/A pp's/h", clientFile: '/d/c.json', dataDir: '/Users/x/Library/Cadence' };
   it('quotes paths for the shell and uses JSON where a client wants it', () => {
-    const text = (kind: string) => connectSteps({ ...base, kind }).steps[0].text;
+    const text = (kind: string, step = 0) => connectSteps({ ...base, kind }).steps[step].text;
     const run = `'/A pp'\\''s/h' mcp '/d/c.json'`;
     expect(text('claude-code')).toBe(`claude mcp add --scope user cadence -- ${run}`);
-    expect(text('codex')).toBe(`codex mcp add cadence -- ${run}`);
+    expect(text('codex')).toContain('[mcp_servers.cadence]\ncommand = "');
+    expect(text('codex', 1)).toBe(`codex mcp add cadence -- ${run}`);
     expect(text('opencode')).toBe(`opencode mcp add cadence --global -- ${run}`);
     expect(JSON.parse(text('cursor'))).toEqual({ mcpServers: { cadence: { command: base.helperPath, args: ['mcp', '/d/c.json'] } } });
     expect(JSON.parse(connectSteps({ ...base, kind: 'claude-code' }).steps[1].text).permissions.deny[0]).toBe('Read(//Users/x/Library/Cadence/**)');

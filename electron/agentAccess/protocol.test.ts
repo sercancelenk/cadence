@@ -21,6 +21,13 @@ const session = () => p.deriveSession(V.secret, V.clientId, V.helperNonce, V.app
 const json = (v: unknown) => Buffer.from(JSON.stringify(v));
 
 describe('agent protocol', () => {
+  it('the helper gives a client the same instructions while Cadence is closed', () => {
+    const swift = fs.readFileSync(path.join(__dirname, 'native', 'main.swift'), 'utf8');
+    const list = swift.slice(swift.indexOf('let instructions = ['), swift.indexOf('].joined(separator: " ")'));
+    const said = [...list.matchAll(/^\s+"(.*)",$/gm)].map((m) => m[1]).join(' ');
+    expect(said).toBe(require('./tools.cjs').INSTRUCTIONS);
+  });
+
   it('produces the pinned values, and the native helper checks the same ones', () => {
     const keys = session();
     const seal = p.createSealer(keys.toAppKey);

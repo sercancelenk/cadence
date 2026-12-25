@@ -1,9 +1,10 @@
+/** `covers`: where one connection of this kind works, as far as its maker documents it. */
 export const AGENTS = [
-  { kind: 'claude-code', label: 'Claude Code' },
-  { kind: 'codex', label: 'Codex' },
-  { kind: 'cursor', label: 'Cursor' },
-  { kind: 'opencode', label: 'OpenCode' },
-  { kind: 'other', label: 'Another agent (MCP)' },
+  { kind: 'codex', label: 'ChatGPT and Codex', covers: 'The ChatGPT app (Work on this computer, and Codex), the terminal and your editor' },
+  { kind: 'claude-code', label: 'Claude Code', covers: 'The terminal, and the Code tab of the Claude app' },
+  { kind: 'cursor', label: 'Cursor', covers: 'The Cursor app and its terminal agent' },
+  { kind: 'opencode', label: 'OpenCode', covers: 'You add it yourself' },
+  { kind: 'other', label: 'Another assistant (MCP)', covers: 'You add it yourself' },
 ];
 
-export const agentLabel = (kind: string): string => AGENTS.find((a) => a.kind === kind)?.label ?? 'the agent';
+export const agentName = (kind: string): string | undefined => AGENTS.find((a) => a.kind === kind)?.label;

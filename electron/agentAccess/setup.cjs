@@ -31,7 +31,15 @@ function connectSteps(c) {
         ],
       };
     case 'codex':
-      return { steps: [{ label: 'Run in a terminal', text: `codex mcp add ${c.name} -- ${run}` }] };
+      return {
+        steps: [
+          {
+            label: 'Add to the end of ~/.codex/config.toml, then restart ChatGPT or Codex',
+            text: `[mcp_servers.${c.name}]\ncommand = ${JSON.stringify(c.helperPath)}\nargs = ${JSON.stringify(['mcp', c.clientFile])}`,
+          },
+          { label: 'Or, with the Codex command, run in a terminal', text: `codex mcp add ${c.name} -- ${run}` },
+        ],
+      };
     case 'opencode':
       return { steps: [{ label: 'Run in a terminal', text: `opencode mcp add ${c.name} --global -- ${run}` }] };
     case 'cursor':

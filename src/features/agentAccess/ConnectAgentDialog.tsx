@@ -5,7 +5,7 @@ import { useAppDataActions } from '../../providers/AppDataContext';
 import { useSession } from '../../providers/AuthContext';
 import { NO_GRANTS, type AgentGrants } from '../../lib/agentAccess/scope';
 import type { AgentAccessApi, AgentAccessResult, AgentAccessStatus, AgentEntryPlan } from '../../vite-env';
-import { AGENTS, agentLabel } from './agents';
+import { AGENTS, agentName } from './agents';
 import { AgentListPicker } from './AgentListPicker';
 import { SetupSteps, type SetupStep } from './SetupSteps';
 import { onlyOpenIn, sameGrants, withoutGoneLists } from './agentLists';
@@ -22,18 +22,21 @@ type Step =
 
 const START_AGAIN: Record<string, string> = {
   'claude-code': 'Open a new Claude Code session',
-  codex: 'Restart Codex and open a new chat',
+  codex: 'Quit the ChatGPT app and open it again (or start Codex again)',
   cursor: 'Open a new chat in Cursor',
 };
+
+/** These ask the user in their own window before they add anything. */
+const ASKS_THERE = ['cursor'];
 
 function failureText(reason: string, agent: string): { title: string; text: string } {
   switch (reason) {
     case 'not-found':
-      return { title: `Cadence could not start ${agent}`, text: `It looks for a copy signed by its maker in the usual places. You can still add Cadence yourself.` };
+      return { title: `Cadence could not find ${agent}`, text: `It looks for a copy signed by its maker in the usual places. You can still add Cadence yourself.` };
     case 'settings':
       return { title: `Cadence does not change these ${agent} settings`, text: 'The file is a link, or written in a way Cadence cannot change safely. You can add Cadence yourself.' };
     case 'timeout':
-      return { title: `${agent} did not answer`, text: agent === 'Cursor' ? 'Its install question may still be open: say yes there, then try again.' : 'Try again, or add Cadence yourself.' };
+      return { title: `${agent} did not answer`, text: ASKS_THERE.some((k) => agentName(k) === agent) ? 'Its install question may still be open: say yes there, then try again. You can also add Cadence yourself.' : 'Try again, or add Cadence yourself.' };
     default:
       return { title: `Cadence could not be added to ${agent}`, text: 'Try again, or add Cadence yourself.' };
   }
@@ -44,18 +47,20 @@ function failureText(reason: string, agent: string): { title: string; text: stri
  * asked before anything exists that could connect. Leaving before the end deletes the key made on the way.
  * @param resume a client whose entry was not added yet
  */
-export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
+export function ConnectAgentDialog({ api, status, change, resume, asked, onClose }: {
   api: AgentAccessApi;
   status: AgentAccessStatus;
   change: (run: () => Promise<AgentAccessResult>, confirms?: boolean) => Promise<AgentAccessResult>;
   resume?: { id: string; kind: string; entryName: string | null };
+  /** The agent a link from outside named: chosen already, everything else is still the user's. */
+  asked?: string;
   /** `result`: of disconnecting what was not finished */
   onClose: (result?: AgentAccessResult) => void;
 }) {
   const { getLatestSnapshot } = useAppDataActions();
   const { refresh } = useSession();
-  const [step, setStep] = useState<Step>({ at: 'agent' });
-  const [kind, setKind] = useState(resume?.kind ?? '');
+  const [step, setStep] = useState<Step>(asked ? { at: status.pinSet ? 'lists' : 'pin' } : { at: 'agent' });
+  const [kind, setKind] = useState(resume?.kind ?? asked ?? '');
   const [found, setFound] = useState<string[] | null>(null);
   const [grants, setGrants] = useState<AgentGrants>(status.grants ?? NO_GRANTS);
   const [pin, setPin] = useState('');
@@ -71,7 +76,7 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
   const shownName = useRef(resume?.entryName ?? undefined);
   const openBefore = useRef(status.grants ?? NO_GRANTS).current;
   const wasOff = useRef(!status.enabled).current;
-  const agent = agentLabel(kind);
+  const agent = agentName(kind) ?? 'the assistant';
   const connected = status.clients.find((c) => c.id === clientId.current)?.connected === true;
 
   const go = (next: Step) => {
@@ -174,7 +179,7 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
         go({ at: 'done' });
       } else if (r.reason === 'cancelled') {
         await showPlan(entryName);
-        setError('If Cursor still asks to install Cadence, say no there or press Connect again.');
+        setError(`If the install question is still open in ${agent}, say no there or press Connect again.`);
       } else if (r.reason === 'taken') {
         return showPlan(entryName);
       } else {
@@ -212,14 +217,17 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
       const rest = AGENTS.filter((a) => !found?.includes(a.kind));
       body = (
         <>
-          <p className="muted">Which agent do you want to connect? It reads only the lists you open and cannot change anything.</p>
+          <p className="muted">Which one do you want to connect?</p>
           {found === null || resume ? (
-            <p className="muted">Looking for agents on this Mac…</p>
+            <p className="muted">Looking for assistants on this Mac…</p>
           ) : (
             [...first, ...rest].map((a) => (
               <button key={a.kind} type="button" className="agent-access__choice" onClick={() => choose(a.kind)}>
-                <strong>{a.label}</strong>
-                <span className="muted small">{found.includes(a.kind) ? 'Found on this Mac' : a.kind === 'other' || a.kind === 'opencode' ? 'You add it yourself' : 'Not found'}</span>
+                <span className="agent-access__choice-name">
+                  <strong>{a.label}</strong>
+                  <span className="muted small">{a.covers}</span>
+                </span>
+                {found.includes(a.kind) ? <span className="muted small">Found</span> : null}
               </button>
             ))
           )}
@@ -238,8 +246,8 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
           }}
         >
           <p className="muted">
-            Agent access needs a PIN, so that no one else, not even an agent, can open lists for you. Cadence asks for it at
-            launch too. Forgot it later? Reset it from the lock screen with your account password.
+            A PIN makes sure that only you can open lists. Cadence asks for it at launch too. If you forget it, you can reset it
+            from the lock screen with your account password.
           </p>
           <input className="input" type="password" aria-label="Account password" placeholder="Account password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
           <input className="input" type="password" aria-label="New PIN" placeholder="New PIN" value={newPin} onChange={(e) => setNewPin(e.target.value)} />
@@ -267,9 +275,9 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
           }}
         >
           <p className="muted">
-            Choose what {agent} may read. What it reads goes to the AI provider it uses. Values that look like passwords or keys
-            are hidden, but Cadence cannot recognize every one.
-            {status.clients.length > 0 ? ' All connected agents share these lists.' : ''}
+            Choose what {agent} may read. What it reads goes to its provider. Values that look like passwords or keys are
+            hidden, but Cadence cannot recognize every one.
+            {status.clients.length > 0 ? ' All connected assistants share these lists.' : ''}
           </p>
           <AgentListPicker grants={grants} onChange={setGrants} disabled={busy} />
           <input className="input" type="password" aria-label="PIN" placeholder="PIN" value={pin} onChange={(e) => setPin(e.target.value)} />
@@ -301,7 +309,7 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
                 ? 'Cadence runs Claude Code’s own command:'
                 : kind === 'cursor'
                   ? 'Cursor opens and asks you to install this:'
-                  : `Cadence adds this to the end of ${plan.where}, which the ChatGPT app uses too. It keeps a copy of the file first.`}
+                  : `Cadence adds this to the end of ${plan.where}, the settings ChatGPT and Codex share. It keeps a copy of the file first.`}
             </p>
             <pre className="agent-access__code">{plan.text}</pre>
             <p className="muted">
@@ -328,9 +336,9 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
       break;
     }
     case 'adding':
-      body = <p role="status">{kind === 'cursor' ? 'Say yes in Cursor to finish.' : `Adding Cadence to ${agent}…`}</p>;
+      body = <p role="status">{ASKS_THERE.includes(kind) ? `Say yes in ${agent} to finish.` : `Adding Cadence to ${agent}…`}</p>;
       footer =
-        kind === 'cursor' ? (
+        ASKS_THERE.includes(kind) ? (
           <Button type="button" variant="secondary" onClick={() => void api.cancelEntry()}>
             Cancel
           </Button>
@@ -371,13 +379,14 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
       body = (
         <div className="stack">
           <p role="status">
-            <strong>{connected ? `${agent} is connected` : `Cadence is set up for ${agent}`}</strong>
+            <strong>{connected ? `Connected: ${agent}` : `Cadence is set up for ${agent}`}</strong>
           </p>
-          <p>{START_AGAIN[kind] ?? 'Start your agent again'}, then ask, for example:</p>
+          <p>{START_AGAIN[kind] ?? 'Start your assistant again'}, then ask, for example:</p>
           <ul>
-            <li>What is on my plate today in Cadence?</li>
-            <li>Find my Cadence notes about the last meeting.</li>
+            <li>Make me a plan for today from my Cadence notes and tasks.</li>
+            <li>What is due this week in Cadence?</li>
           </ul>
+          {kind === 'codex' ? <p className="muted">In the ChatGPT app, ask in Work with this computer selected, or in Codex. Ordinary Chat and work that runs in the cloud may not offer Cadence.</p> : null}
           <p className="muted">
             Cadence asks you before it reads anything.
             {connected ? '' : ' If it does not find Cadence, close its open sessions and start a new one.'}
@@ -391,10 +400,13 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
       );
   }
 
-  const title = step.at === 'agent' ? 'Connect an agent' : step.at === 'pin' ? 'Set a PIN first' : `Connect ${agent}`;
+  const title = step.at === 'agent' ? 'Connect an assistant' : step.at === 'pin' ? 'Set a PIN first' : `Connect ${agent}`;
   return (
     <AppModal title={title} onClose={() => void (step.at === 'done' ? onClose() : step.at === 'adding' ? api.cancelEntry() : close())} size="md" closeOnBackdrop={false} footer={<div className="agent-access__actions">{footer}</div>}>
       <div className="stack agent-access">
+        {asked && (step.at === 'pin' || step.at === 'lists') ? (
+          <p role="note">A link from outside Cadence opened this window. Continue only if you asked {agent} to connect.</p>
+        ) : null}
         {body}
         {error ? <p role="alert">{error}</p> : null}
       </div>

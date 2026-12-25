@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { IcMoreHorizontal } from '../../components/icons';
 import { CollapsibleCard } from '../../components/ui/CollapsibleCard';
+import { NotesHeaderMenu } from '../notes/NotesHeaderMenu';
 import { AppModal, AppModalActions } from '../../components/ui/AppModal';
 import { Button } from '../../components/ui/Button';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
@@ -8,10 +10,11 @@ import { useAppDataActions, useAppDataSelector } from '../../providers/AppDataCo
 import { NO_GRANTS, type AgentGrants } from '../../lib/agentAccess/scope';
 import type { AppData } from '../../model';
 import type { AgentAccessClient, AgentAccessResult, AgentAccessStatus, AgentActivityRow } from '../../vite-env';
-import { AGENTS } from './agents';
-import { sameGrants, toggleId, withoutGoneLists } from './agentLists';
+import { agentName } from './agents';
+import { openListNames, sameGrants, toggleId, withoutGoneLists } from './agentLists';
 import { AgentListPicker } from './AgentListPicker';
 import { ConnectAgentDialog } from './ConnectAgentDialog';
+import { onConnectRequest, takeConnectRequest } from './connectRequest';
 import { SetupSteps, type SetupStep } from './SetupSteps';
 import { AgentPreviewDialog, type PreviewTarget } from './AgentPreviewDialog';
 
@@ -23,8 +26,11 @@ export function agentAccessAvailable(): boolean {
 }
 
 const PROBLEMS: Record<string, string> = {
-  'path-too-long': 'Agents cannot connect: the path of Cadence’s data folder is too long for a local connection.',
+  'path-too-long': 'Assistants cannot connect, because Cadence’s data folder lies too deep on this Mac.',
 };
+
+/** Names shown of the open lists; the rest is a number. */
+const SHOWN_LISTS = 4;
 
 const ACTIONS: Record<string, string> = {
   lists: 'Listed the open lists',
@@ -89,19 +95,32 @@ type PinAsk = {
 };
 
 const selectStamp = (d: AppData) => d.agentAccessStamp;
+const selectNoteGroups = (d: AppData) => d.noteGroups;
+const selectTodoGroups = (d: AppData) => d.todoGroups;
+
+const isStale = (status: AgentAccessStatus, stamp: string | undefined) => status.enabled && status.stamp !== stamp;
+const canConnect = (status: AgentAccessStatus, stamp: string | undefined) =>
+  !status.noKey && !status.helperMissing && !status.misplaced && !isStale(status, stamp);
 
 export function AgentAccessSettings() {
   const toast = useToast();
   const { confirm } = useConfirm();
   const { setAgentAccessStamp, flushPendingSave, isPersistBlocked, getLatestSnapshot } = useAppDataActions();
   const stamp = useAppDataSelector(selectStamp);
+  const noteGroups = useAppDataSelector(selectNoteGroups);
+  const todoGroups = useAppDataSelector(selectTodoGroups);
   const [status, setStatus] = useState<AgentAccessStatus | null>(null);
   const [draft, setDraft] = useState<AgentGrants>(NO_GRANTS);
   const [pinAsk, setPinAsk] = useState<PinAsk | null>(null);
   const [setup, setSetup] = useState<{ title: string; note: string; steps: SetupStep[] } | null>(null);
+  /** The list picker is open. It makes way for the preview and the PIN: one dialog at a time. */
+  const [picking, setPicking] = useState<null | 'open' | 'unsaved'>(null);
+  const changeButton = useRef<HTMLSpanElement>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [activity, setActivity] = useState<{ rows: AgentActivityRow[] } | null>(null);
-  const [connecting, setConnecting] = useState<{ resume?: AgentAccessClient } | null>(null);
+  const [connecting, setConnecting] = useState<{ resume?: AgentAccessClient; asked?: string } | null>(null);
+  /** An agent's link asked for the wizard. Shown once the settings are known, and never over another window. */
+  const [asked, setAsked] = useState(takeConnectRequest);
   const [busy, setBusy] = useState(false);
   /** Main reports every step of a change; the result of the call is the one that counts. */
   const changing = useRef(0);
@@ -170,26 +189,52 @@ export function AgentAccessSettings() {
     return result;
   };
 
+  useEffect(() => onConnectRequest(() => setAsked(takeConnectRequest())), []);
+  useEffect(() => {
+    if (!asked || !status) return;
+    setAsked(null);
+    if (canConnect(status, stamp)) setConnecting((open) => open ?? { asked });
+  }, [asked, status, stamp]);
+
+  /** With access off, only a history that exists is worth a line. */
+  const off = status !== null && !status.enabled;
+  const [hasHistory, setHasHistory] = useState(false);
+  useEffect(() => {
+    if (!off) return;
+    let current = true;
+    void api()?.activity().then(
+      (r) => current && setHasHistory(r.rows.length > 0),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [off]);
+
   const access = api();
   if (!access || !status) return null;
 
-  const stale = status.enabled && status.stamp !== stamp;
+  const stale = isStale(status, stamp);
   const dirty = !sameGrants(draft, status.grants);
-  const openCount = (status.grants?.noteLists.length ?? 0) + (status.grants?.taskLists.length ?? 0) + (status.grants?.unlistedNotes ? 1 : 0);
+  const nameOf = (c: AgentAccessClient) => agentName(c.kind) ?? c.name;
+  const assistants = status.clients.filter((c) => c.kind !== 'cli');
+  const commands = status.clients.filter((c) => c.kind === 'cli');
+  const openLists = openListNames(status.grants ?? NO_GRANTS, noteGroups, todoGroups);
   const badge = !status.enabled ? 'Off' : stale ? 'Needs you' : status.paused ? 'Paused' : 'On';
 
   const blocked = status.noKey
-    ? 'Agent access needs an account whose data is encrypted.'
+    ? 'This needs an account whose data is encrypted.'
     : status.helperMissing
-      ? 'The helper program agents connect through is missing from this copy of Cadence.'
+      ? 'A part of this copy of Cadence is missing, so assistants cannot connect. Install Cadence again.'
       : status.misplaced
-        ? 'Move Cadence to your Applications folder and open it from there first. From here, agents would lose it.'
+        ? 'Move Cadence to your Applications folder and open it from there first.'
         : null;
+  const connectable = !busy && blocked === null && !stale;
 
   const askToConfirm = () =>
     setPinAsk({
       title: 'Confirm agent access',
-      detail: 'Only confirm if the lists and agents below are the ones you want.',
+      detail: `Only confirm if these are the assistants and lists you want: ${assistants.map((c) => nameOf(c)).join(', ') || 'no assistant'}; ${openLists.join(', ') || 'no list'}.`,
       confirmLabel: 'Confirm',
       confirms: true,
       run: (pin) => access.setEnabled({ enabled: true, pin }),
@@ -198,7 +243,7 @@ export function AgentAccessSettings() {
   const turnOff = async () => {
     const yes = await confirm({
       title: 'Turn off agent access?',
-      description: 'Every agent is disconnected and its key is deleted. To use one again you connect it again. What an agent already read stays with it.',
+      description: 'Every assistant is disconnected. To use one again you connect it again. What it already read stays with it.',
       confirmLabel: 'Turn off',
       danger: true,
     });
@@ -210,23 +255,37 @@ export function AgentAccessSettings() {
     const result = await change(() => access.setGrants({ grants }));
     if (result.ok) {
       setDraft(grants);
+      closePicker();
       toast.showSuccess('Lists saved');
     } else if (result.needsPin) {
       setPinAsk({
-        title: 'Open these lists to agents?',
-        detail: 'Every note and task in them can be read by the agents you connect, and goes to the AI provider each one uses.',
+        title: 'Open these lists to assistants?',
+        detail: 'The assistants you connect can read every note and task in them. What they read goes to their provider.',
         confirmLabel: 'Open lists',
         run: (pin) => access.setGrants({ grants, pin }),
-        done: () => setDraft(grants),
+        done: () => {
+          setDraft(grants);
+          closePicker();
+        },
       });
     } else {
       toast.showError('Lists were not saved', result.error);
     }
   };
 
+  const openPicker = () => {
+    setDraft(status.grants ?? NO_GRANTS);
+    setPicking('open');
+  };
+  const closePicker = () => {
+    setPicking(null);
+    // After the PIN or the preview the dialog no longer knows where it was opened from.
+    requestAnimationFrame(() => changeButton.current?.querySelector('button')?.focus());
+  };
+
   const showSetup = async (clientId: string, name: string) => {
     const result = await access.setup({ clientId });
-    if (result.ok) setSetup({ title: `Set up ${name}`, note: 'The first time the agent asks for something, Cadence asks you.', steps: result.steps });
+    if (result.ok) setSetup({ title: `Set up ${name}`, note: 'The first time it asks for something, Cadence asks you.', steps: result.steps });
     else toast.showError('Could not show the setup', result.error);
   };
 
@@ -235,7 +294,7 @@ export function AgentAccessSettings() {
     if (!result.ok || !result.byHand?.length) return;
     setSetup({
       title: 'Delete what is left',
-      note: 'The agent is disconnected and can read nothing. Cadence did not change these settings, so its entry is still there.',
+      note: 'It is disconnected and can read nothing. Cadence could not take its own entry out of these settings, so you can delete it there.',
       steps: result.byHand.map((b) => ({ label: `${b.agent}: ${b.where}`, text: b.text })),
     });
   };
@@ -251,7 +310,7 @@ export function AgentAccessSettings() {
   const disconnect = async (id: string, name: string) => {
     const yes = await confirm({
       title: `Disconnect ${name}?`,
-      description: 'Its key stops working now, and the entry Cadence added is taken out of its settings. What it already read stays with it.',
+      description: 'It can read nothing from now on. Cadence also takes itself out of its settings, or tells you how. What it already read stays with it.',
       confirmLabel: 'Disconnect',
       danger: true,
     });
@@ -266,7 +325,7 @@ export function AgentAccessSettings() {
   const activityText = (r: AgentActivityRow) => {
     if (r.action === 'restarted') return 'The record starts here. What was in it before was removed or could not be opened.';
     if (r.action === 'shortened') return `${r.records} older ${r.records === 1 ? 'line was' : 'lines were'} removed because there were too many.`;
-    const who = AGENTS.find((a) => a.kind === r.kind)?.label ?? status.command.name;
+    const who = agentName(r.kind) ?? status.command.name;
     const what = r.outcome === 'denied' ? 'You said no' : (ACTIONS[r.action] ?? r.action);
     const records = r.records === 0 ? '' : ` · ${r.records === 1 ? titleOf(r.ids[0]!) : `${r.records} records`}`;
     const hidden = r.hidden === 0 ? '' : ` · ${r.hidden} hidden ${r.hidden === 1 ? 'value' : 'values'}`;
@@ -274,151 +333,207 @@ export function AgentAccessSettings() {
     return `${who}: ${what}${records}${hidden}${times}`;
   };
 
+  const showActivity = () => void access.activity().then(setActivity, () => setActivity({ rows: [] }));
+  const activityList = activity ? (
+    <div className="agent-access__activity">
+      {activity.rows.length === 0 ? <p className="muted">Nothing in the last 30 days.</p> : null}
+      <ul>
+        {activity.rows.map((r, i) => (
+          <li key={`${r.at}-${i}`}>
+            <span className="muted small">{new Date(r.at).toLocaleString()}</span> {activityText(r)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : (
+    <div>
+      <Button type="button" variant="secondary" onClick={showActivity}>
+        Show what assistants read
+      </Button>
+    </div>
+  );
+
+  const clientRow = (c: AgentAccessClient) => {
+    const name = nameOf(c);
+    const unfinished = c.entry === 'pending' && !c.connected;
+    const twice = status.clients.filter((other) => other.kind === c.kind).length > 1;
+    return (
+      <div key={c.id} className="agent-access__client">
+        <div className="stack" style={{ gap: 0 }}>
+          <strong>{name}</strong>
+          <span className="muted small">
+            {c.paused ? 'Paused after you said no twice' : c.connected ? 'Connected' : unfinished ? 'Not finished' : 'Ready, not open now'}
+            {twice ? ` · added ${new Date(c.createdAt).toLocaleDateString()}` : ''}
+          </span>
+        </div>
+        {c.paused ? (
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => void changeOrToast(() => access.resumeClient({ clientId: c.id }))}>
+            Resume
+          </Button>
+        ) : null}
+        {unfinished ? (
+          <Button type="button" variant="secondary" disabled={!connectable} onClick={() => setConnecting({ resume: c })}>
+            Finish setup
+          </Button>
+        ) : null}
+        <NotesHeaderMenu
+          label={`More for ${name}`}
+          icon={<IcMoreHorizontal size={16} />}
+          items={[
+            ...(c.kind !== 'cli' && c.entry !== 'pending' ? [{ id: 'setup', label: 'Show setup', onSelect: () => void showSetup(c.id, name) }] : []),
+            { id: 'disconnect', label: 'Disconnect', danger: true, onSelect: () => void disconnect(c.id, name) },
+          ]}
+        />
+      </div>
+    );
+  };
+
+  /** What needs the user, one at a time. The first one decides whether the rest matters. */
+  let notice: ReactNode = null;
+  if (!status.enabled) {
+    if (blocked) notice = <p role="note">{blocked}</p>;
+    else if (status.unreadable) notice = <p role="note">The saved settings could not be opened. Connecting an assistant starts over.</p>;
+  } else if (!status.pinSet) {
+    notice = <p role="alert">Assistants can read nothing, because your PIN was removed. Set one in Account & security.</p>;
+  } else if (stale) {
+    notice = (
+      <div className="stack" role="alert">
+        <p>These settings changed outside your workspace, for example after restoring a backup. Assistants can read nothing until you check them and confirm.</p>
+        <div>
+          <Button type="button" variant="primary" disabled={busy} onClick={askToConfirm}>
+            Confirm
+          </Button>
+        </div>
+      </div>
+    );
+  } else if (blocked) {
+    notice = <p role="alert">{blocked}</p>;
+  } else if (status.problem) {
+    notice = <p role="alert">{PROBLEMS[status.problem] ?? 'Assistants cannot connect right now. Turn agent access off and on again.'}</p>;
+  } else if (status.paused) {
+    notice = <p role="status">Paused. Assistants can read nothing until you resume.</p>;
+  }
+
   return (
     <CollapsibleCard id="agent-access" title="Agent access" defaultOpen={false} badge={badge}>
       <div className="stack agent-access">
-        <p className="muted">
-          Let AI agents on this Mac, such as Claude Code, read the note and task lists you open here. They cannot change
-          anything. What an agent reads goes to the AI provider it uses. Locked and archived notes, people, teams and
-          images are never given. Values that look like passwords or keys are hidden, but Cadence cannot recognize every one.
-        </p>
-
-        {blocked && !status.enabled ? <p role="note">{blocked}</p> : null}
-        {status.unreadable ? <p role="note">The saved agent access settings could not be opened. Turning it on starts over.</p> : null}
-        {status.enabled && !status.pinSet ? <p role="alert">Agents get nothing: the PIN was removed. Set one in Account & security.</p> : null}
-        {status.problem ? <p role="alert">{PROBLEMS[status.problem] ?? 'Agents cannot connect right now. Turn agent access off and on again.'}</p> : null}
-        {stale ? (
-          <div className="stack" role="alert">
-            <p>
-              These settings do not match your workspace, which happens after restoring a backup. Agents get nothing until you
-              check the lists and agents below and confirm.
-            </p>
-            <div>
-              <Button type="button" variant="primary" disabled={busy || !status.pinSet} onClick={askToConfirm}>
-                Confirm
-              </Button>
-            </div>
-          </div>
-        ) : null}
-
-        <div className="row">
-          {status.enabled ? (
-            <>
-              <Button type="button" variant="danger" disabled={busy} onClick={() => void turnOff()}>
-                Turn off agent access
-              </Button>
-              <Button type="button" variant="secondary" disabled={busy} onClick={() => void access.setPaused({ paused: !status.paused })}>
-                {status.paused ? 'Resume' : 'Pause'}
-              </Button>
-            </>
-          ) : (
-            <Button type="button" variant="primary" disabled={busy || blocked !== null} onClick={() => setConnecting({})}>
-              Connect an agent
-            </Button>
-          )}
-        </div>
+        <p>Let an AI assistant on this Mac read the lists you choose. It can’t change anything.</p>
+        {notice}
 
         {status.enabled ? (
           <>
-            <AgentListPicker grants={draft} onChange={setDraft} onPreview={setPreview} disabled={busy} />
-            {dirty ? (
-              <div className="row">
-                <Button type="button" variant="primary" disabled={busy} onClick={() => void saveLists()}>
-                  Save lists
-                </Button>
-                <Button type="button" variant="secondary" disabled={busy} onClick={() => setDraft(status.grants ?? NO_GRANTS)}>
-                  Undo changes
-                </Button>
-              </div>
-            ) : null}
-
-            <h4>Connected agents</h4>
-            {status.clients.length === 0 ? <p className="muted">None yet.</p> : null}
-            {status.clients.map((c) => (
-              <div key={c.id} className="agent-access__client">
-                <div className="stack" style={{ gap: 0 }}>
-                  <strong>{c.name}</strong>
-                  <span className="muted small">
-                    {c.paused
-                      ? 'Paused after you said no twice'
-                      : c.connected
-                        ? 'Connected now'
-                        : c.entry === 'pending'
-                          ? 'Not finished: Cadence is not in its settings yet'
-                          : 'Not connected now'}{' '}
-                    · added{' '}
-                    {new Date(c.createdAt).toLocaleDateString()}
-                  </span>
-                </div>
-                {c.paused ? (
-                  <Button type="button" variant="secondary" disabled={busy} onClick={() => void changeOrToast(() => access.resumeClient({ clientId: c.id }))}>
-                    Resume
-                  </Button>
-                ) : null}
-                {c.entry === 'pending' && !c.connected ? (
-                  <Button type="button" variant="secondary" disabled={busy || blocked !== null || stale} onClick={() => setConnecting({ resume: c })}>
-                    Finish
-                  </Button>
-                ) : null}
-                {c.kind !== 'cli' && c.entry !== 'pending' ? (
-                  <Button type="button" variant="secondary" onClick={() => void showSetup(c.id, c.name)}>
-                    Show setup
-                  </Button>
-                ) : null}
-                <Button type="button" variant="danger" disabled={busy} onClick={() => void disconnect(c.id, c.name)}>
-                  Disconnect
-                </Button>
-              </div>
-            ))}
+            <h4>Assistants</h4>
+            {assistants.length === 0 ? <p className="muted">None connected.</p> : assistants.map(clientRow)}
             <div>
-              <Button type="button" variant="primary" disabled={busy || blocked !== null || stale} onClick={() => setConnecting({})}>
-                Connect an agent
+              <Button type="button" variant={assistants.length === 0 ? 'primary' : 'secondary'} disabled={!connectable} onClick={() => setConnecting({})}>
+                {assistants.length === 0 ? 'Connect an assistant' : 'Connect another'}
               </Button>
             </div>
-            {openCount === 0 ? <p className="muted small">No list is open yet, so a connected agent would see nothing.</p> : null}
 
-            <h4>Terminal command</h4>
-            {status.command.installed ? (
-              <p className="muted">
-                <code>{status.command.name}</code> is installed. Try <code>{status.command.name} today</code>. If the terminal cannot
-                find it, add <code>export PATH="$HOME/.local/bin:$PATH"</code> to <code>~/.zshrc</code> and open a new terminal.
-              </p>
-            ) : (
-              <>
-                <p className="muted">
-                  Read your open lists from a terminal, for example with <code>{status.command.name} today</code>.
-                </p>
-                <div>
-                  <Button type="button" variant="secondary" disabled={busy || blocked !== null || stale} onClick={installCommand}>
-                    Install the {status.command.name} command
+            <h4>What they can see</h4>
+            <div className="agent-access__client">
+              <div className="stack" style={{ gap: 0 }}>
+                <span>
+                  {openLists.length === 0 ? 'Nothing yet. Open a list so they can help.' : openLists.length === 1 ? '1 list open' : `${openLists.length} lists open`}
+                </span>
+                {openLists.length > 0 ? (
+                  <span className="muted small">
+                    {openLists.slice(0, SHOWN_LISTS).join(', ')}
+                    {openLists.length > SHOWN_LISTS ? ` and ${openLists.length - SHOWN_LISTS} more` : ''}
+                  </span>
+                ) : null}
+              </div>
+              <span ref={changeButton}>
+                <Button type="button" variant="secondary" aria-label="Change what assistants can see" disabled={busy} onClick={openPicker}>
+                  Change
+                </Button>
+              </span>
+            </div>
+
+            <details className="agent-access__more">
+              <summary>More</summary>
+              <div className="stack">
+                <div className="row">
+                  <Button type="button" variant="secondary" disabled={busy} onClick={() => void access.setPaused({ paused: !status.paused })}>
+                    {status.paused ? 'Resume all' : 'Pause all'}
+                  </Button>
+                  <Button type="button" variant="danger" disabled={busy} onClick={() => void turnOff()}>
+                    Turn off agent access
                   </Button>
                 </div>
-              </>
-            )}
-          </>
-        ) : null}
 
-        <h4>Activity</h4>
-        {activity === null ? (
-          <div>
-            <Button type="button" variant="secondary" onClick={() => void access.activity().then(setActivity, () => setActivity({ rows: [] }))}>
-              Show what agents read
-            </Button>
-          </div>
+                <h4>What assistants read</h4>
+                {activityList}
+
+                <h4>Terminal command</h4>
+                {commands.map(clientRow)}
+                {status.command.installed ? (
+                  <p className="muted">
+                    <code>{status.command.name}</code> is installed. Try <code>{status.command.name} today</code>. If the terminal cannot
+                    find it, add <code>export PATH="$HOME/.local/bin:$PATH"</code> to <code>~/.zshrc</code> and open a new terminal.
+                  </p>
+                ) : (
+                  <>
+                    <p className="muted">
+                      Read your open lists from a terminal, for example with <code>{status.command.name} today</code>.
+                    </p>
+                    <div>
+                      <Button type="button" variant="secondary" disabled={!connectable} onClick={installCommand}>
+                        Install the {status.command.name} command
+                      </Button>
+                    </div>
+                  </>
+                )}
+
+                <h4>Good to know</h4>
+                <ul className="muted">
+                  <li>What an assistant reads goes to its provider, for example OpenAI or Anthropic.</li>
+                  <li>Locked and archived notes, people, teams and images are never shared.</li>
+                  <li>Values that look like passwords or keys are hidden, but Cadence cannot recognize every one.</li>
+                  <li>Cadence asks you before an assistant reads anything, and shares nothing while it is locked.</li>
+                </ul>
+              </div>
+            </details>
+          </>
         ) : (
-          <div className="agent-access__activity">
-            {activity.rows.length === 0 ? <p className="muted">Nothing in the last 30 days.</p> : null}
-            <ul>
-              {activity.rows.map((r, i) => (
-                <li key={`${r.at}-${i}`}>
-                  <span className="muted small">{new Date(r.at).toLocaleString()}</span> {activityText(r)}
-                </li>
-              ))}
-            </ul>
-          </div>
+          <>
+            <p className="muted small">What it reads goes to that assistant’s provider, for example OpenAI.</p>
+            <div>
+              <Button type="button" variant="primary" disabled={busy || blocked !== null} onClick={() => setConnecting({})}>
+                Connect an assistant
+              </Button>
+            </div>
+            {hasHistory ? (
+              <details className="agent-access__more">
+                <summary>What assistants read before</summary>
+                {activityList}
+              </details>
+            ) : null}
+          </>
         )}
       </div>
 
+      {picking && !preview && !pinAsk ? (
+        <AppModal
+          title="What assistants can see"
+          onClose={closePicker}
+          onEscape={() => (dirty ? setPicking('unsaved') : closePicker())}
+          closeOnBackdrop={!dirty}
+          size="md"
+          footer={
+            <AppModalActions onCancel={closePicker} onConfirm={() => void saveLists()} confirmLabel="Save lists" confirmDisabled={!dirty} busy={busy} />
+          }
+        >
+          <div className="stack agent-access">
+            <p className="muted">
+              Every connected assistant can read the lists you tick. Values that look like passwords or keys are hidden, but
+              Cadence cannot recognize every one, so look at the preview.
+            </p>
+            <AgentListPicker grants={draft} onChange={setDraft} onPreview={setPreview} disabled={busy} />
+            {picking === 'unsaved' && dirty ? <p role="alert">Save your changes, or press Cancel to drop them.</p> : null}
+          </div>
+        </AppModal>
+      ) : null}
       {pinAsk ? (
         <PinDialog
           title={pinAsk.title}
@@ -448,6 +563,7 @@ export function AgentAccessSettings() {
           status={status}
           change={change}
           resume={connecting.resume}
+          asked={connecting.asked}
           onClose={(result) => {
             setConnecting(null);
             if (result) showLeftOver(result);

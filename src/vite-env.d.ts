@@ -500,6 +500,7 @@ export type AgentAccessApi = {
   setPaused: (p: { paused: boolean }) => Promise<AgentAccessResult>;
   activity: () => Promise<{ rows: AgentActivityRow[] }>;
   onChanged: (cb: () => void) => () => void;
+  onConnectAsked: (cb: (agent: string) => void) => () => void;
   onRestamped: (cb: (p: { from: string[]; to: string }) => void) => () => void;
   onRequest: (cb: (payload: unknown) => void) => () => void;
   answer: (payload: unknown) => void;

@@ -31,7 +31,8 @@ rather than per build number.
 
 ### Agent access (macOS)
 
-- **AI agents on your Mac can read the lists you open.** Settings → Integrations → Agent access: choose note and task lists, connect Claude Code, Codex, Cursor, OpenCode or another MCP client, and Cadence asks you for each new session. Read only. Off by default; needs a PIN; closed while Cadence is locked. Passwords, keys, card numbers, IBANs and Turkish ID numbers are hidden where Cadence recognizes them. Locked and archived notes, people data and images are never given.
+- **AI agents on your Mac can read the lists you open.** Settings → Integrations → Agent access: choose note and task lists, connect ChatGPT, Codex, Claude Code, Cursor, OpenCode or another MCP client, and Cadence asks you for each new session. Read only. Off by default; needs a PIN; closed while Cadence is locked. Passwords, keys, card numbers, IBANs and Turkish ID numbers are hidden where Cadence recognizes them. Locked and archived notes, people data and images are never given.
+- **Works with the ChatGPT app.** The Codex connection also serves the ChatGPT app (Work on this computer, and Codex). The connection survives closing and reopening Cadence. ChatGPT and Claude Code can open the connect window themselves with `cadence://connect`.
 - **Connecting needs no terminal.** For Claude Code, Codex and Cursor, Cadence shows the entry it adds to the agent's settings and adds it on your click; disconnecting takes only that entry out. For other agents it shows what to add.
 - **`cadence` command** for the same lists in a terminal (`cadence today`, `cadence search`, `cadence read`, `cadence tasks`), installed with a button.
 - **Policy:** `features.agentAccess`, off on managed installs unless the policy sets `true`, and never on without `features.ai`.

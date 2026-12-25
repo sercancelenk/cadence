@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeData } from '../../core/model';
 import type { AppData } from '../../model';
@@ -32,6 +32,7 @@ const session = { refresh: vi.fn(async () => {}) };
 vi.mock('../../providers/AuthContext', () => ({ useSession: () => session }));
 
 import { AgentAccessSettings, agentAccessAvailable } from './AgentAccessSettings';
+import { askToConnect } from './connectRequest';
 
 const AT = '2026-12-20T09:00:00.000Z';
 const group = (id: string, parentId?: string, extra = {}) => ({ id, name: id, sortOrder: 0, createdAt: AT, updatedAt: AT, parentId, ...extra });
@@ -100,12 +101,22 @@ async function show() {
       </ConfirmProvider>
     </ToastProvider>,
   );
-  await screen.findByText(/Let AI agents on this Mac/);
+  await screen.findByText(/Let an AI assistant on this Mac/);
 }
+const openLists = async () => {
+  press('Change what assistants can see');
+  await screen.findByRole('dialog', { name: 'What assistants can see' });
+};
+/** The "…" menu of a connected assistant. */
+const choose = async (item: string, name = 'ChatGPT and Codex') => {
+  press(`More for ${name}`);
+  fireEvent.click(await screen.findByRole('menuitem', { name: item }));
+};
 const box = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 async function enterPin(confirm: string, pin = '1234') {
-  const dialog = await screen.findByRole('dialog');
+  await screen.findByLabelText('PIN');
+  const dialog = screen.getByRole('dialog');
   fireEvent.change(within(dialog).getByLabelText('PIN'), { target: { value: pin } });
   fireEvent.click(within(dialog).getByRole('button', { name: confirm }));
 }
@@ -121,6 +132,8 @@ describe('AgentAccessSettings', () => {
 
   it('opens a list with its sub-lists after the PIN, then ties the workspace to the new settings and saves', async () => {
     await show();
+    expect(screen.getByText(/Nothing yet/)).toBeTruthy();
+    await openLists();
     expect(screen.queryByRole('checkbox', { name: 'Old' })).toBeNull();
     fireEvent.click(box('Work'));
     expect(box('Kafka').checked).toBe(true);
@@ -133,24 +146,29 @@ describe('AgentAccessSettings', () => {
     await enterPin('Open lists');
     await waitFor(() => expect(order).toEqual(['stamp s1', 'flush']));
     expect(api.setGrants).toHaveBeenLastCalledWith({ grants: { ...EMPTY, noteLists: ['Work'] }, pin: '1234' });
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save lists' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByText('1 list open').parentElement!.textContent).toContain('Work');
   });
 
   it('closing a list closes what is inside it', async () => {
     status = { ...status, grants: { ...EMPTY, noteLists: ['Work', 'Kafka'] } };
     await show();
+    await openLists();
     fireEvent.click(box('Work'));
     expect(box('Kafka').checked).toBe(false);
   });
 
   it('previews a closed list masked, and hides one note from there', async () => {
     await show();
-    press('Preview Work as an agent');
-    const dialog = await screen.findByRole('dialog');
+    await openLists();
+    press('Preview Work as an assistant');
+    const dialog = await screen.findByRole('dialog', { name: /as an assistant sees it/ });
+    // One dialog at a time: Escape would close both.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(dialog.textContent).toContain('⟦hidden:password#1⟧');
     expect(dialog.textContent).not.toContain('hunter');
     expect(dialog.textContent).toContain('1 hidden value');
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Hide from agents', hidden: true }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Hide from assistants', hidden: true }));
     expect(dialog.textContent).toContain('0 notes');
     fireEvent.click(within(dialog).getByRole('button', { name: /close/i }));
     press('Save lists');
@@ -159,10 +177,13 @@ describe('AgentAccessSettings', () => {
 
   it('asks for a new confirmation when the workspace carries another stamp', async () => {
     store.data = { ...store.data, agentAccessStamp: 'other' };
+    status = { ...status, grants: { ...EMPTY, noteLists: ['Home'] } };
     await show();
     expect(screen.getByText('Needs you')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Connect an agent' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Connect an assistant' }) as HTMLButtonElement).disabled).toBe(true);
     press('Confirm');
+    // The PIN dialog names what is being accepted.
+    expect((await screen.findByRole('dialog')).textContent).toContain('no assistant; Home');
     await enterPin('Confirm');
     await waitFor(() => expect(api.setEnabled).toHaveBeenCalledWith({ enabled: true, pin: '1234' }));
     await waitFor(() => expect(screen.queryByText('Needs you')).toBeNull());
@@ -177,7 +198,7 @@ describe('AgentAccessSettings', () => {
       clients: [client()],
     };
     await show();
-    press('Disconnect');
+    await choose('Disconnect');
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(api.revoke).toHaveBeenCalled());
     await waitFor(() => expect(order).toContain('flush'));
@@ -191,7 +212,7 @@ describe('AgentAccessSettings', () => {
     const type = async (label: string, value: string) => fireEvent.change(within(await dialog()).getByLabelText(label), { target: { value } });
     const click = async (name: string | RegExp) => fireEvent.click(await within(await dialog()).findByRole('button', { name }));
     async function toLists(agent: RegExp = /Codex/) {
-      press('Connect an agent');
+      press(/^Connect (an assistant|another)$/);
       await click(agent);
     }
     async function toReview(agent?: RegExp) {
@@ -205,9 +226,9 @@ describe('AgentAccessSettings', () => {
     it('chooses lists and takes the PIN before anything is made, shows the entry, adds it, and claims no more than it knows', async () => {
       status = { ...status, enabled: false, grants: null, stamp: null };
       await show();
-      press('Connect an agent');
+      press(/^Connect (an assistant|another)$/);
       // What is installed comes first.
-      await within(await dialog()).findByRole('button', { name: /Claude Code/ });
+      await within(await dialog()).findByRole('button', { name: /^Claude Code/ });
       const names = within(await dialog()).getAllByRole('button').map((b) => b.textContent ?? '');
       expect(names.findIndex((n) => n.includes('Codex'))).toBeLessThan(names.findIndex((n) => n.includes('Claude Code')));
       await click(/Codex/);
@@ -224,8 +245,8 @@ describe('AgentAccessSettings', () => {
       expect(order).toEqual(['stamp s1', 'flush']);
       expect(api.addEntry).not.toHaveBeenCalled();
       await click('Connect');
-      expect(await screen.findByText('Cadence is set up for Codex')).toBeTruthy();
-      expect(screen.queryByText('Codex is connected')).toBeNull();
+      expect(await screen.findByText('Cadence is set up for ChatGPT and Codex')).toBeTruthy();
+      expect(screen.queryByText(/^Connected:/)).toBeNull();
       await click('Done');
       expect(api.revoke).not.toHaveBeenCalled();
       expect(order).toEqual(['stamp s1', 'flush', 'stamp s2', 'flush']);
@@ -290,14 +311,14 @@ describe('AgentAccessSettings', () => {
       await toReview();
       await click('Connect');
       const alert = await screen.findByRole('alert');
-      expect(alert.textContent).toContain('Cadence could not be added to Codex');
+      expect(alert.textContent).toContain('Cadence could not be added to ChatGPT and Codex');
       expect(alert.textContent).toContain('its own words');
       await click('Try again');
       await screen.findByText('[mcp_servers.cadence]');
       await click('Add it yourself instead');
       expect(await screen.findByText('claude mcp add cadence')).toBeTruthy();
       await click('I added it');
-      await screen.findByText(/is set up for Codex/);
+      await screen.findByText(/is set up for ChatGPT and Codex/);
       expect(api.addedByHand).toHaveBeenCalledWith({ clientId: 'c1' });
     });
 
@@ -308,7 +329,7 @@ describe('AgentAccessSettings', () => {
       fireEvent.click(within(await dialog()).getByRole('checkbox', { name: 'Home' }));
       await type('PIN', '1234');
       await click('Open lists and continue');
-      expect((await screen.findByRole('alert')).textContent).toContain('does not change these Codex settings');
+      expect((await screen.findByRole('alert')).textContent).toContain('does not change these ChatGPT and Codex settings');
       await click('Cancel');
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       await toLists(/OpenCode/);
@@ -333,11 +354,45 @@ describe('AgentAccessSettings', () => {
       expect(api.revoke).not.toHaveBeenCalled();
     });
 
+    it('an agent’s link opens the wizard for that agent, says it came from outside, and leaves the rest to the user', async () => {
+      askToConnect('nobody');
+      askToConnect('codex');
+      await show();
+      expect((await dialog()).textContent).toContain('A link from outside Cadence opened this window');
+      expect(within(await dialog()).getByLabelText('PIN')).toBeTruthy();
+      expect(api.connect).not.toHaveBeenCalled();
+      // Another one neither replaces nor changes the open wizard.
+      act(() => askToConnect('cursor'));
+      expect((await dialog()).textContent).toContain('asked ChatGPT and Codex to connect');
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      await click('Cancel');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(api.revoke).not.toHaveBeenCalled();
+      cleanup();
+      store.data = { ...store.data, agentAccessStamp: 'other' };
+      askToConnect('codex');
+      await show();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('names ChatGPT, says where it works, and what to do there next', async () => {
+      await show();
+      press('Connect an assistant');
+      expect((await within(await dialog()).findByRole('button', { name: /^ChatGPT and Codex/ })).textContent).toContain('Work on this computer');
+      await click('Cancel');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await toReview();
+      expect((await dialog()).textContent).toContain('the settings ChatGPT and Codex share');
+      await click('Connect');
+      await screen.findByText(/Quit the ChatGPT app and open it again/);
+      expect((await dialog()).textContent).toContain('ask in Work with this computer selected');
+    });
+
     it('one left unfinished can be finished later, and stays listed when the window is closed', async () => {
       status = { ...status, clients: [client({ entry: 'pending', entryName: 'cadence' })] };
       await show();
-      expect(screen.getByText(/Not finished/)).toBeTruthy();
-      press('Finish');
+      expect(screen.getByText('Not finished')).toBeTruthy();
+      press('Finish setup');
       await screen.findByText('[mcp_servers.cadence]');
       await click('Cancel');
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -346,23 +401,106 @@ describe('AgentAccessSettings', () => {
     });
   });
 
-  it('keeps unsaved list edits, and names what a disconnect could not take out', async () => {
+  it('names what a disconnect could not take out', async () => {
     status = { ...status, clients: [client({ entry: 'added', entryName: 'cadence' })] };
-    api.revoke!.mockImplementationOnce(async () => ({ ...changed({ clients: [] }), byHand: [{ agent: 'Codex', where: 'Delete from it', text: '[mcp_servers.cadence]' }] }));
+    api.revoke!.mockImplementationOnce(async () => ({ ...changed({ clients: [] }), byHand: [{ agent: 'ChatGPT or Codex', where: 'Delete from it', text: '[mcp_servers.cadence]' }] }));
     await show();
-    fireEvent.click(box('Home'));
-    press('Disconnect');
+    await choose('Disconnect');
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
     expect(await screen.findByText('[mcp_servers.cadence]')).toBeTruthy();
-    expect(screen.getByText('Codex: Delete from it')).toBeTruthy();
+    expect(screen.getByText('ChatGPT or Codex: Delete from it')).toBeTruthy();
+  });
+
+  it('keeps unsaved list edits when something else changes or Escape is pressed, and drops them on Cancel', async () => {
+    let onChanged = () => {};
+    api.onChanged!.mockImplementation((cb: () => void) => ((onChanged = cb), () => {}));
+    await show();
+    await openLists();
+    fireEvent.click(box('Home'));
+    status = { ...status, clients: [client()] };
+    act(() => onChanged());
+    await screen.findByText('Connect another');
     expect(box('Home').checked).toBe(true);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect((await screen.findByRole('alert')).textContent).toContain('Save your changes');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.setGrants).not.toHaveBeenCalled();
+    await openLists();
+    expect(box('Home').checked).toBe(false);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows one sentence and one button until something is connected', async () => {
+    api.activity!.mockResolvedValue({ rows: [] });
+    status = { ...status, enabled: false, grants: null, stamp: null };
+    await show();
+    await waitFor(() => expect(api.activity).toHaveBeenCalled());
+    const card = screen.getByText(/Let an AI assistant on this Mac/).parentElement!;
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Connect an assistant']);
+    expect(card.textContent).toContain('goes to that assistant’s provider');
+    expect(card.querySelector('details')).toBeNull();
+    cleanup();
+    // What was read before access was turned off stays within reach.
+    api.activity!.mockResolvedValue({ rows: [{ at: AT, client: 'c1', kind: 'codex', action: 'today', outcome: 'answered', records: 0, hidden: 0, ids: [] }] });
+    await show();
+    await screen.findByText('What assistants read before');
+    press('Show what assistants read');
+    expect((await screen.findByRole('listitem')).textContent).toContain('ChatGPT and Codex: Looked at today');
+  });
+
+  it('says the one thing that needs the user first', async () => {
+    const alerts = () => screen.queryAllByRole('alert').map((a) => a.textContent);
+    store.data = { ...store.data, agentAccessStamp: 'other' };
+    status = { ...status, pinSet: false, misplaced: true, problem: 'path-too-long', paused: true };
+    await show();
+    expect(alerts()).toEqual([expect.stringContaining('PIN was removed')]);
+    for (const [over, text] of [
+      [{ pinSet: true }, 'check them and confirm'],
+      [{ stamp: 'other' }, 'Applications folder'],
+      [{ misplaced: false }, 'too deep'],
+    ] as const) {
+      cleanup();
+      status = { ...status, ...over };
+      await show();
+      expect(alerts()).toEqual([expect.stringContaining(text)]);
+    }
+    cleanup();
+    status = { ...status, problem: null };
+    await show();
+    expect(screen.getByRole('status', { name: '' }).textContent).toContain('Paused');
+  });
+
+  it('keeps every action within reach: setup, resuming, pausing, turning off, and the terminal command', async () => {
+    Object.assign(api, { setPaused: vi.fn(async () => changed({ paused: true })), resumeClient: vi.fn(async () => changed({})), installCommand: vi.fn(async () => changed({})) });
+    status = { ...status, clients: [client({ paused: true }), client({ id: 'c2', kind: 'cli', name: 'cadence command' })] };
+    await show();
+    press('Resume');
+    await waitFor(() => expect(api.resumeClient).toHaveBeenCalledWith({ clientId: 'c1' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Pause all' }) as HTMLButtonElement).disabled).toBe(false));
+    press('Pause all');
+    expect(api.setPaused).toHaveBeenCalledWith({ paused: true });
+    await choose('Show setup');
+    expect(await screen.findByText('claude mcp add cadence')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /close/i }));
+    // The command is not an assistant: it is listed with its own section.
+    const more = screen.getByText('More').closest('details')!;
+    expect(more.open).toBe(false);
+    expect(within(more).getByText('cadence command')).toBeTruthy();
+    press('Install the cadence command');
+    await enterPin('Install');
+    await waitFor(() => expect(api.installCommand).toHaveBeenCalledWith({ pin: '1234' }));
+    await choose('Disconnect', 'cadence command');
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(api.revoke).toHaveBeenCalledWith({ clientId: 'c2' }));
   });
 
   it('is not offered from a disk image, and changes nothing while the workspace is not being saved', async () => {
     status = { ...status, enabled: false, misplaced: true };
     await show();
     expect(screen.getByText(/Applications folder/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Connect an agent' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Connect an assistant' }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
     status = { ...status, enabled: true, misplaced: false };
     store.blocked = true;
@@ -375,8 +513,9 @@ describe('AgentAccessSettings', () => {
 
   it('shows what agents read by its title in the workspace', async () => {
     await show();
-    press('Show what agents read');
-    const [read, note] = await screen.findAllByRole('listitem');
+    press('Show what assistants read');
+    const read = (await screen.findByText(/Broker/)).closest('li');
+    const note = read!.nextElementSibling;
     expect(read!.textContent).toContain('Claude Code: Read · Broker · 1 hidden value · 3 times');
     expect(note!.textContent).toContain('4 older lines were removed');
   });

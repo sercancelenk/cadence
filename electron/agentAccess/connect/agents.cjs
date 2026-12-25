@@ -20,7 +20,8 @@ const { scanToml, parseString, parseStringArray, startsWithPath } = require('./t
 
 const NAME_RE = /^[a-z][a-z0-9-]{0,40}$/;
 const CODEX_MARK = '# Added by Cadence. Disconnect in Cadence to remove it.';
-const CURSOR_WAIT_MS = 3 * 60_000;
+/** How long the user has to say yes in the other program. */
+const USER_WAIT_MS = 3 * 60_000;
 const POLL_MS = 700;
 /** Claude Code's file grows with its state. */
 const MAX_CLAUDE_JSON = 200 * 1024 * 1024;
@@ -50,7 +51,7 @@ const readable = (text, home) =>
  *   fs?: typeof nodeFs;
  *   claude?: ReturnType<typeof createClaudeProgram>;
  *   files?: ReturnType<typeof createSettingsFiles>;
- *   cursorWaitMs?: number;
+ *   userWaitMs?: number;
  *   pollMs?: number;
  * }} deps clientsDir: where our client files are; an entry that points there is ours.
  */
@@ -127,6 +128,7 @@ function createAgentConnector(deps) {
     const before = files.read(codexToml);
     if (before.state === 'refused') return { ok: false, error: 'settings' };
     if (before.state === 'missing') {
+      fs.mkdirSync(path.dirname(codexToml), { recursive: true });
       files.create(codexToml, codexBlock(name, server).join('\n'));
       return { ok: true };
     }
@@ -203,15 +205,20 @@ function createAgentConnector(deps) {
     return `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${encodeURIComponent(config)}`;
   }
 
-  async function cursorAdd(name, server, signal) {
-    await deps.openLink(cursorLink(name, server));
-    const until = Date.now() + (deps.cursorWaitMs ?? CURSOR_WAIT_MS);
+  /** The other program asks the user; this waits for the answer to show. */
+  async function untilAdded(kind, name, server, signal) {
+    const until = Date.now() + (deps.userWaitMs ?? USER_WAIT_MS);
     while (Date.now() < until) {
       if (signal?.aborted) return { ok: false, error: 'cancelled' };
-      if (isEntryFor('cursor', name, server)) return { ok: true };
+      if (isEntryFor(kind, name, server)) return { ok: true };
       await new Promise((resolve) => setTimeout(resolve, deps.pollMs ?? POLL_MS));
     }
     return { ok: false, error: 'timeout' };
+  }
+
+  async function cursorAdd(name, server, signal) {
+    await deps.openLink(cursorLink(name, server));
+    return untilAdded('cursor', name, server, signal);
   }
 
   // ---------- All ----------
@@ -227,7 +234,7 @@ function createAgentConnector(deps) {
       byHand: (name) => ({ where: 'Run in a terminal', text: `claude mcp remove --scope user ${name}` }),
     },
     codex: {
-      found: () => fs.existsSync(path.dirname(codexToml)),
+      found: () => fs.existsSync(path.dirname(codexToml)) || appDirs.some((dir) => fs.existsSync(path.join(dir, 'ChatGPT.app'))),
       where: '~/.codex/config.toml',
       entry: (name) => fileEntry(codexToml, tomlEntry, name),
       text: (name, s) => codexBlock(name, s).join('\n').trimEnd(),
@@ -250,7 +257,8 @@ function createAgentConnector(deps) {
 
   function isEntryFor(kind, name, server) {
     const e = agent(kind).entry(name);
-    return e.state === 'ours' && e.clientId === path.basename(server.args[1], '.json') && e.command === server.command;
+    const id = path.basename(server.args[1], '.json');
+    return e.state === 'ours' && e.clientId === id && e.command === server.command;
   }
 
   /** Adding never throws: a file or program that fails is an answer. @returns {Promise<Outcome>} */
