@@ -74,13 +74,18 @@
       {
         "from": "electron/agentAccess/native/cadence-agent",
         "to": "MacOS/helpers/cadence-agent"
+      },
+      {
+        "from": "electron/codeSafe/native/cadence-keysafe",
+        "to": "MacOS/helpers/cadence-keysafe"
       }
     ],
     "binaries": [
       "Contents/MacOS/helpers/cadence-notify-schedule",
-      "Contents/MacOS/helpers/cadence-agent"
+      "Contents/MacOS/helpers/cadence-agent",
+      "Contents/MacOS/helpers/cadence-keysafe"
     ],
-    "x64ArchFiles": "**/{cadence-notify-schedule,cadence-agent}",
+    "x64ArchFiles": "**/{cadence-notify-schedule,cadence-agent,cadence-keysafe}",
     "target": [
       {
         "target": "dmg",

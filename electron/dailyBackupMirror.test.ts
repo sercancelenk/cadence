@@ -674,6 +674,10 @@ describe('a daily backup that is cut short or changed under it', () => {
     expect(fs.readdirSync(mirror).filter((n) => n.includes('-daily-') && !n.endsWith('.partial'))).toHaveLength(5);
     const manifest = JSON.parse(fs.readFileSync(path.join(r.path as string, 'manifest.json'), 'utf8'));
     expect(manifest).toMatchObject({ attachmentCount: 3, attachmentsSkipped: 2 });
+    // Backed up, but not whole: it does not count as a way back in (electron/wayBack.cjs).
+    expect(readPrefs(base(userData))).toMatchObject({ lastOkAt: expect.any(String), lastCompleteAt: null });
+    await run(userData, { force: true });
+    expect(readPrefs(base(userData)).lastCompleteAt).toEqual(expect.any(String));
   });
 
   it('still trims to the chosen size when every image was copied', async () => {

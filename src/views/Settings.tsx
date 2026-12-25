@@ -42,6 +42,7 @@ import { DesktopOnlyNote, WebBackupStatus, WebStorageDurability, WebVersionCard 
 import { BackupRetentionSettings } from '../components/settings/BackupRetentionSettings';
 import { BACKUP_RETENTION_CHANGED_EVENT, snapshotSafetyNetText } from '../lib/backupRetentionText';
 import { RecoveryCodesPanel } from '../components/RecoveryCodesPanel';
+import { readWayBack } from '../lib/wayBack';
 import { prepareForRemoteApply } from '../lib/syncApplyGuard';
 import { estimateWorkspaceStorage } from '../lib/workspaceStorageStats';
 import { isElectronApp, backupPlatform, backupPlatformLabel } from '../lib/runtime';
@@ -2091,6 +2092,8 @@ function AccountRecoverySection() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [newCodes, setNewCodes] = useState<string[] | null>(null);
+  const [kept, setKept] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!user) {
@@ -2103,6 +2106,8 @@ function AccountRecoverySection() {
       const r = await getRecoveryStatus();
       setConfigured(r.configured);
       setConfiguredAt(r.configuredAt);
+      setKept(!!r.keptOnThisMac);
+      setUnconfirmed((await readWayBack())?.codes === 'unconfirmed');
     } finally {
       setLoading(false);
     }
@@ -2140,6 +2145,9 @@ function AccountRecoverySection() {
               setNewCodes(null);
               setPassword('');
               void refresh();
+              if (r.keepFailed) {
+                toast.showError('Not kept on this Mac', 'Your new codes work, but this Mac could not keep them. Use the copy you saved.');
+              }
               toast.showSuccess('Recovery codes saved', 'Keep them somewhere safe — we cannot show them again.');
             })();
           }}
@@ -2164,7 +2172,14 @@ function AccountRecoverySection() {
     }
   };
 
-  const badge = loading ? '…' : configured ? 'Active' : 'Not set up';
+  const forgetKept = async () => {
+    const r = await window.cadence?.accountForgetKeptCodes?.();
+    if (r?.ok) toast.showSuccess('Removed from this Mac', 'Your recovery codes still work. Use the copy you saved.');
+    else toast.showError('Still on this Mac', r?.error);
+    void refresh();
+  };
+
+  const badge = loading ? '…' : !configured ? 'Not set up' : unconfirmed ? 'Not confirmed' : 'Active';
   const configuredLabel =
     configured && configuredAt
       ? `Active since ${new Date(configuredAt).toLocaleDateString()}`
@@ -2180,6 +2195,19 @@ function AccountRecoverySection() {
         old codes; generate a fresh set afterward.
       </p>
       <p className="muted small">Status: {configuredLabel}</p>
+      {configured && unconfirmed ? (
+        <p className="small">
+          You have not confirmed that you saved the codes shown at sign-up. If you do not have them, make a new set below.
+        </p>
+      ) : null}
+      {kept ? (
+        <div className="small">
+          Also kept on this Mac, behind Touch ID or your Mac password.{' '}
+          <Button type="button" variant="secondary" onClick={() => void forgetKept()}>
+            Remove from this Mac
+          </Button>
+        </div>
+      ) : null}
       <form
         className="row"
         style={{ marginTop: 10, flexDirection: 'column', alignItems: 'stretch', maxWidth: 360 }}

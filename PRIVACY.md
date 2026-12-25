@@ -9,7 +9,7 @@ This document explains exactly what data Cadence collects, where it lives, and w
 
 Cadence is a **local-first** app: every note, todo, team, person, goal and reminder you create is stored on the devices you install Cadence on, encrypted at rest, and never sent to any server we run. The only times your data leaves your device are:
 
-1. **When you move a backup file yourself** — you can export an encrypted backup and carry it to another device (AirDrop, Files, USB). This is a file *you* move; Cadence sends nothing over any network for it.
+1. **When you move a backup file yourself** — you can export a backup and carry it to another device (AirDrop, Files, USB). This is a file *you* move; Cadence sends nothing over any network for it. **The file is not encrypted**, so keep it somewhere private.
 2. **When you opt in to cloud sync (Google Drive)** — Cadence encrypts your snapshot **before** uploading it to **your own** Google Drive account, in a hidden per-app folder. The decryption key is your sync passphrase, which never leaves your device.
 3. **When you opt in to the AI assistant** — Cadence sends only the text you explicitly ask the assistant about (e.g. the contents of one task) to the AI gateway or provider you set up, using **your own API key**. We never see this traffic.
 4. **When you connect an AI agent (macOS app, opt-in)** — an agent you run on this computer, such as Claude Code, can read the note and task lists you opened for it, and add to the ones where you allowed that. Cadence sends nothing over the network itself, but the agent passes what it reads to the AI provider it uses, under that provider's terms. Cadence hides values that look like passwords or keys, but cannot recognize every one. Locked notes, people data and closed lists are never given to an agent.
@@ -26,6 +26,8 @@ Cadence does not collect telemetry and does not run any analytics. There is no "
 |---|---|---|
 | Desktop (Electron) — `app.getPath('userData')` | The full AppData JSON (teams, people, items, todos, notes, settings) | AES-256-GCM with a key derived from your account password (scrypt) |
 | Desktop — same path | Backups: rolling 50-snapshot history | Same as above |
+| Desktop — the daily backup folder, if you choose one | One full copy per day | **Not encrypted**, like an exported backup |
+| macOS app — same path | Recovery codes, only if you choose *Keep on this Mac* | Encrypted to a key inside this Mac's Secure Enclave. macOS asks for Touch ID or your Mac password each time they are used |
 | macOS app — same path | Agent access, when you turn it on: which lists are open, which agents are connected, and a 30-day record of what they asked for and changed, with what is needed to undo a change (no titles, text or search words) | Same as above |
 | macOS app — `agent-access/backups/` | A copy of an agent's settings file from before Cadence changed it. Such a file can hold keys you keep there for other tools | **Not encrypted**, like the original; readable only by your user account; deleted after a week, the next time Cadence runs |
 | macOS app — `agent-access/clients/` | One connection key per connected agent, which the agent's helper program reads | **Not encrypted**; readable only by your user account. A key alone opens nothing: it works only while Cadence is unlocked, for the lists you opened, until you disconnect that agent |
@@ -52,7 +54,7 @@ In short: an attacker would need both client-side access AND server-side access 
 
 When you move data between your own devices with an exported backup, Cadence:
 
-- Writes an encrypted backup file (portable ZIP or JSON) to a location you choose.
+- Writes a backup file (portable ZIP, folder or JSON) to a location you choose. **It is not encrypted**: anyone who can open the file can read it. AI keys are not in it.
 - Does nothing else — moving that file to another device (AirDrop, Files, USB) and importing it there is entirely under your control.
 
 No server, no pairing, and no network connection between the devices is involved.

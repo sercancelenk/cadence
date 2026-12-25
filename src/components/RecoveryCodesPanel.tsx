@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from './ui/Button';
 import { RECOVERY_CODE_COUNT } from '../lib/accountRecovery';
 
@@ -41,7 +41,8 @@ export function RecoveryCodesPanel({
       {!embedded ? <h2 className="recovery-codes__title">{title}</h2> : null}
       <p className="muted small recovery-codes__lead">
         These {RECOVERY_CODE_COUNT} codes are the only way to reset your password on <strong>this device</strong>{' '}
-        without a backup. We never store them — save them somewhere safe (password manager, printout).
+        without a backup. Cadence does not keep a readable copy, so save them somewhere safe (password manager,
+        printout).
       </p>
       <ol className="recovery-codes__list">
         {codes.map((code, i) => (
@@ -61,6 +62,7 @@ export function RecoveryCodesPanel({
           Clipboard is blocked — select and copy the codes manually.
         </p>
       ) : null}
+      <KeepOnThisMac codes={codes} />
       <label className="recovery-codes__confirm row" style={{ gap: 8, marginTop: 12 }}>
         <input
           type="checkbox"
@@ -82,6 +84,75 @@ export function RecoveryCodesPanel({
         >
           Continue
         </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Offered next to saving the codes elsewhere, never instead of it, and only where the Mac itself asks for Touch ID
+ * or its password before giving them back (electron/codeSafe). Shows nothing anywhere else.
+ */
+function KeepOnThisMac({ codes }: { codes: string[] }) {
+  const [offered, setOffered] = useState(false);
+  const [state, setState] = useState<'idle' | 'busy' | 'kept'>('idle');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!window.cadence?.accountKeepCodes) return undefined;
+    let gone = false;
+    window.cadence.accountGetRecoveryStatus().then(
+      (r) => {
+        if (!gone) setOffered(r?.canKeep === true);
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, []);
+
+  if (!offered) return null;
+
+  const keep = async () => {
+    setState('busy');
+    setError('');
+    try {
+      const r = await window.cadence!.accountKeepCodes!({ codes });
+      if (r?.ok) {
+        setState('kept');
+        return;
+      }
+      setError(r?.error ?? 'The codes were not kept on this Mac.');
+    } catch {
+      setError('The codes were not kept on this Mac.');
+    }
+    setState('idle');
+  };
+
+  return (
+    <div className="recovery-codes__keep" style={{ marginTop: 12 }}>
+      <p className="small">
+        <strong>Also keep them on this Mac?</strong> If you lose both your password and these codes, you can still reset
+        your password here with Touch ID or your Mac password.
+      </p>
+      <p className="muted small">
+        Anyone who can confirm with those can then open Cadence on this Mac, even with a PIN set. If the Mac breaks or is
+        lost, this copy is lost too, so save the codes somewhere else as well.
+      </p>
+      {state === 'kept' ? (
+        <p className="small" role="status">
+          Kept on this Mac, behind Touch ID or your Mac password.
+        </p>
+      ) : (
+        <Button type="button" variant="secondary" disabled={state === 'busy'} onClick={() => void keep()}>
+          {state === 'busy' ? 'Waiting for macOS…' : 'Keep on this Mac'}
+        </Button>
+      )}
+      {error ? (
+        <p className="text-error small" role="alert" style={{ marginTop: 8 }}>
+          {error}
+        </p>
       ) : null}
     </div>
   );

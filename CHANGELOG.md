@@ -60,6 +60,15 @@ rather than per build number.
 - **Dropping a text document** (`.md`, `.txt`, `.html`) on a note still opens it as a new note; use the **paperclip** button to attach one.
 - **Data format:** unchanged. An attached file is stored as an image element whose id marks it as a file, which every supported release keeps. An older release shows the file's name in place of a picture and cannot open it; the file stays. `docs/COMPATIBILITY.md` lists two limits.
 
+### Forgotten password
+
+- **A reminder before it is too late (desktop).** With no saved recovery codes and no backup outside Cadence from the last 30 days, a banner says that a forgotten password would lock your notes for good, and leads to both fixes. *Later* hides it for two weeks. Signing out in that state asks first.
+- **Keep recovery codes on this Mac (optional).** When codes are shown, at sign-up or in Settings, *Keep on this Mac* locks a copy with the Secure Enclave. The recovery page can use it after Touch ID or the Mac password, which macOS asks for every time. Needs Apple silicon or a T2 chip.
+- **Codes from sign-up count as saved only once you confirmed them**, for accounts created from this version on.
+- **Fixed documentation:** the README's advice for a forgotten password could not work and is replaced; the privacy policy now says that exported backups are not encrypted.
+- **Data format:** the workspace and the account record are unchanged. Two new small files per account (`cadence-wayback-*`, `cadence-codesafe-*`); older releases ignore them.
+- New native helper `cadence-keysafe` in the macOS app.
+
 ### Notes: put lists in your own order
 
 - **Drag a list** to place it before or after its neighbours, or use **Move up** / **Move down** in its right-click menu, or **Alt+↑** / **Alt+↓** on a focused list. Sub-lists are ordered inside their own list, and a list always moves with everything in it. Dragging never puts a list inside another one; **Move to** still does that.

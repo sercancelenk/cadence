@@ -130,6 +130,12 @@ Recovery codes are **optional** and **local to this device** — like a crypto w
 | **After password change** | Old codes are cleared — generate a new set in Settings. |
 | **Forgot password** | Sign-in screen → **Recover account** → enter email, all 8 codes, and a new password. |
 
+**Keep on this Mac (optional, macOS app):** when codes are shown, *Keep on this Mac* also stores them here, locked by the Mac's Secure Enclave. If you lose both the password and the codes, the recovery page can use them after Touch ID or your Mac password. Already have an account? Make a new set in **Settings → Recovery codes** and choose it there; the old codes stop working once you confirm the new ones. Anyone who can confirm with Touch ID or the Mac password can use this copy, even with a PIN set, and it is lost with the Mac, so save the codes elsewhere too. It needs a Mac with Apple silicon or a T2 chip.
+
+**The reminder:** if you have anything in Cadence but no saved codes and no backup outside Cadence from the last 30 days, a banner says so. *Later* hides it for two weeks. Signing out asks first, because after that only the password opens your notes.
+
+**Lost the password and the codes?** See *I forgot my account password* in the README. If Cadence is still signed in, export a backup before you sign out.
+
 **Important:** Save codes somewhere safe (password manager or printout). Cadence never stores the plain codes — only an encrypted envelope. When you regenerate codes, the previous set stays active until you confirm you saved the new set.
 
 ---
