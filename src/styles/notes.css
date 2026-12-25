@@ -477,12 +477,18 @@
   outline-offset: -2px;
 }
 
-/* The open note is a filled accent pill, like the active row in the app sidebar. Everything inside it reads
-   --accent-contrast (at least 4.9:1 on --accent in both themes). */
+/* The open note is a filled pill, one step lighter than the accent of the app sidebar's active row. Everything
+   inside it reads --note-active-text (at least 4.5:1 in both themes, see notesActiveRow.test.ts). */
 .notes-page__list-item--active,
 .notes-page__list-item--active:hover {
-  background: var(--accent);
-  color: var(--accent-contrast);
+  --note-active-text: var(--accent-contrast);
+  background: color-mix(in srgb, var(--accent) 75%, white);
+  color: var(--note-active-text);
+}
+
+/* White would drop to 3.1:1 on the lighter pill of the light theme. */
+:root[data-theme='light'] .notes-page__list-item--active {
+  --note-active-text: var(--text);
 }
 
 .notes-page__list-item--active .notes-page__list-preview,
@@ -490,7 +496,7 @@
 .notes-page__list-item--active .notes-page__pin,
 .notes-page__list-item--active .notes-page__list-lock,
 .notes-page__list-item--active .notes-page__list-lock--open {
-  color: var(--accent-contrast);
+  color: var(--note-active-text);
 }
 
 
