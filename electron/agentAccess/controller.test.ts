@@ -557,6 +557,10 @@ describe('agent access', () => {
       expect(w.access.undone({ key })).toEqual({ ok: true });
       await restart();
       expect(log()).toMatchObject([{ undone: true, undo }, { outcome: 'answered' }]);
+      expect(log()[0]).not.toHaveProperty('undoneStep');
+      expect(w.access.undone({ key, step: { from: 'a', to: 'b', title: 'words' } }).ok).toBe(true);
+      expect(log()[0]).toMatchObject({ undoneStep: { from: 'a', to: 'b' } });
+      expect(JSON.stringify(log())).not.toContain('words');
       expect(w.access.undone({ key: 'nope' }).ok).toBe(false);
       w.unlocked = false;
       expect(w.access.undone({ key }).ok).toBe(false);

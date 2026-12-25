@@ -562,7 +562,7 @@ describe('AgentAccessSettings', () => {
       const [button] = await open(status1);
       expect(button!.closest('li')!.textContent).toContain('ChatGPT and Codex: Changed a task’s status · Call');
       fireEvent.click(button!);
-      await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k1' }));
+      await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k1', step: { from: AT, to: store.data.todoItems[0]!.updatedAt } }));
       expect(store.data.todoItems[0]).toMatchObject({ status: 'todo', done: false, remindAt: '2027-01-01T00:00:00.000Z' });
       expect(order).toEqual(['flush']);
     });
@@ -576,6 +576,26 @@ describe('AgentAccessSettings', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
       await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k2' }));
       expect(store.data.notes[0]).toMatchObject({ archived: true, body: 'Şifre: hunter' });
+    });
+
+    describe('of an added task', () => {
+      const addTask = { ...done, action: 'add_task', ids: ['t1'], key: 'k5', undo: { kind: 'added_task', id: 't1', updatedAt: '2026-12-01T00:00:00.000Z' } };
+      const step = { from: '2026-12-01T00:00:00.000Z', to: AT };
+
+      it('does not ask when only the assistant changed it since', async () => {
+        const buttons = await open(addTask, { ...status1, undo: { ...status1.undo, step } });
+        fireEvent.click(buttons[0]!);
+        await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k5' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(store.data.todoItems[0]).toMatchObject({ archived: true, title: 'Call' });
+      });
+
+      it('asks when a change since is not in the record', async () => {
+        const buttons = await open(addTask, { ...status1, undo: { ...status1.undo, step: { ...step, to: '2026-12-02T00:00:00.000Z' } } });
+        fireEvent.click(buttons[0]!);
+        expect(await screen.findByText('Archive it anyway?')).toBeTruthy();
+        expect(store.data.todoItems[0]).toEqual(task);
+      });
     });
 
     it('changes nothing when the task moved on or nothing is being saved, and offers no undo for the rest', async () => {

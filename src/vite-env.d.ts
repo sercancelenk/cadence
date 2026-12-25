@@ -486,6 +486,8 @@ export type AgentActivityRow = {
   /** Read it with `parseAgentUndo`. */
   undo?: unknown;
   undone?: boolean;
+  /** The task's `updatedAt` before and after the undo. */
+  undoneStep?: { from: string; to: string };
 };
 export type AgentAccessApi = {
   status: () => Promise<AgentAccessStatus>;
@@ -505,7 +507,7 @@ export type AgentAccessApi = {
   setPaused: (p: { paused: boolean }) => Promise<AgentAccessResult>;
   activity: () => Promise<{ rows: AgentActivityRow[] }>;
   /** Marks a change as taken back. The workspace is changed by this window. */
-  undone: (p: { key: string }) => Promise<{ ok: boolean; error?: string }>;
+  undone: (p: { key: string; step?: { from: string; to: string } }) => Promise<{ ok: boolean; error?: string }>;
   onChanged: (cb: () => void) => () => void;
   onConnectAsked: (cb: (agent: string) => void) => () => void;
   onRestamped: (cb: (p: { from: string[]; to: string }) => void) => () => void;

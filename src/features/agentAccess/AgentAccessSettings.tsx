@@ -8,7 +8,7 @@ import { useConfirm } from '../../components/ui/ConfirmProvider';
 import { useToast } from '../../components/ui/Toast';
 import { useAppDataActions, useAppDataSelector } from '../../providers/AppDataContext';
 import { NO_GRANTS, NO_WRITE, type AgentGrants } from '../../lib/agentAccess/scope';
-import { parseAgentUndo, undoForAgent, type AgentUndoOutcome } from '../../lib/agentAccess/write';
+import { agentSteps, parseAgentUndo, undoForAgent, type AgentUndoOutcome } from '../../lib/agentAccess/write';
 import type { AppData } from '../../model';
 import type { AgentAccessClient, AgentAccessResult, AgentAccessStatus, AgentActivityRow } from '../../vite-env';
 import { agentName } from './agents';
@@ -357,10 +357,11 @@ export function AgentAccessSettings() {
   const undoChange = async (row: AgentActivityRow) => {
     const undo = parseAgentUndo(row.undo);
     if (!undo || !row.key) return;
+    const steps = agentSteps(activity?.rows ?? [], undo.id);
     const attempt = (anyway: boolean): AgentUndoOutcome | null => {
       let outcome: AgentUndoOutcome | null = null;
       const written = update((data) => {
-        outcome = undoForAgent(data, undo, { anyway });
+        outcome = undoForAgent(data, undo, { anyway, steps });
         return outcome.ok ? outcome.data : data;
       });
       return written ? outcome : null;
@@ -382,7 +383,7 @@ export function AgentAccessSettings() {
     }
     await flushPendingSave().catch(() => toast.showError('Not saved yet', 'The change is undone here but could not be written to disk yet.'));
     toast.showSuccess(undo.kind === 'added_note' || undo.kind === 'added_task' ? 'Moved to the archive' : 'Undone');
-    await access.undone({ key: row.key }).catch(() => undefined);
+    await access.undone({ key: row.key, ...(outcome.step ? { step: outcome.step } : {}) }).catch(() => undefined);
     showActivity();
   };
 

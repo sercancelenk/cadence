@@ -35,12 +35,15 @@ export type AgentWriteRequest =
 type StatusFields = Pick<TodoItem, 'status' | 'doneAt' | 'remindAt' | 'remindRepeat'>;
 type PlanFields = Pick<TodoItem, 'planInHub' | 'planImportant' | 'planUrgent' | 'planFocusToday' | 'planOrder'>;
 
+/** One change of a record, named by its `updatedAt` before and after. */
+export type AgentStep = { from: string; to: string };
+
 /** How to take one change back. Kept with its line in the activity record; holds no title and no text. */
 export type AgentUndo =
   | { kind: 'added_note'; id: string; updatedAt: string }
   | { kind: 'added_task'; id: string; updatedAt: string }
-  | { kind: 'status'; id: string; before: StatusFields & { notified: string[] }; after: Pick<TodoItem, 'status' | 'doneAt'> }
-  | { kind: 'plan'; id: string; before: PlanFields; after: PlanFields };
+  | { kind: 'status'; id: string; before: StatusFields & { notified: string[] }; after: Pick<TodoItem, 'status' | 'doneAt'>; step?: AgentStep }
+  | { kind: 'plan'; id: string; before: PlanFields; after: PlanFields; step?: AgentStep };
 
 export type AgentWriteError = 'bad_request' | 'not_found' | 'read_only' | 'has_mask' | 'planning_full' | 'task_closed';
 export type AgentWriteOutcome =
@@ -180,7 +183,7 @@ function changeTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReq
       notified: data.notifiedReminderIds.filter((entry) => entry === task.id || (task.remindAt && entry === reminderNotifyKey(task.id, task.remindAt))),
     };
     return done(updateTodoItem(data, task.id, { status: r.status }), (t) => ({
-      kind: 'status', id: t.id, before, after: { status: t.status, doneAt: t.doneAt },
+      kind: 'status', id: t.id, before, after: { status: t.status, doneAt: t.doneAt }, step: { from: task.updatedAt, to: t.updatedAt },
     }));
   }
   // Planning shows open tasks only.
@@ -188,7 +191,7 @@ function changeTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReq
   if (task.planInHub && planningQuadrantFromItem(task) === quadrantOfBox(r.box)) return unchanged;
   const next = placed(data, task, r.box);
   if (!next) return fail('planning_full');
-  return done(next, (t) => ({ kind: 'plan', id: t.id, before: planFields(task), after: planFields(t) }));
+  return done(next, (t) => ({ kind: 'plan', id: t.id, before: planFields(task), after: planFields(t), step: { from: task.updatedAt, to: t.updatedAt } }));
 }
 
 /** One request of an agent. It comes from outside and is checked here. */
@@ -207,15 +210,32 @@ export function writeForAgent(data: AppData, grants: AgentGrants, request: Agent
 }
 
 /** `changed`: the record is not as the agent left it. For something the agent added, `anyway` goes on. */
-export type AgentUndoOutcome = { ok: true; data: AppData } | { ok: false; error: 'gone' | 'changed' };
+export type AgentUndoOutcome = { ok: true; data: AppData; step?: AgentStep } | { ok: false; error: 'gone' | 'changed' };
+
+/** Whether every change from `from` to `to` is one of the known steps. A step that is missing means somebody else's. */
+function onlySteps(from: string, to: string, steps: readonly AgentStep[]): boolean {
+  const left = [...steps];
+  for (let at = from; at !== to; ) {
+    const next = left.findIndex((s) => s.from === at);
+    if (next === -1) return false;
+    at = left.splice(next, 1)[0]!.to;
+  }
+  return true;
+}
 
 const sameFields = <T extends object>(now: T, then: Partial<T>, keys: (keyof T)[]) => keys.every((k) => (now[k] ?? undefined) === (then[k] ?? undefined));
 
 /**
  * Takes one change back. What an agent added goes to the archive, never away. A status or a place in Planning is put
  * back only while it is still the one the agent set; everything else in the task stays as it is.
+ * `steps`: what agents changed in this record, and what undoing that changed. With only those since, an added task
+ * holds nobody else's work and `changed` is not answered.
  */
-export function undoForAgent(data: AppData, undo: AgentUndo, { anyway = false, now = new Date() } = {}): AgentUndoOutcome {
+export function undoForAgent(
+  data: AppData,
+  undo: AgentUndo,
+  { anyway = false, now = new Date(), steps = [] }: { anyway?: boolean; now?: Date; steps?: readonly AgentStep[] } = {},
+): AgentUndoOutcome {
   if (undo.kind === 'added_note') {
     const note = data.notes.find((n) => n.id === undo.id);
     if (!note || note.archived) return { ok: false, error: 'gone' };
@@ -225,10 +245,11 @@ export function undoForAgent(data: AppData, undo: AgentUndo, { anyway = false, n
   const task = data.todoItems.find((t) => t.id === undo.id);
   if (!task || task.archived) return { ok: false, error: 'gone' };
   if (undo.kind === 'added_task') {
-    if (task.updatedAt !== undo.updatedAt && !anyway) return { ok: false, error: 'changed' };
+    if (!anyway && !onlySteps(undo.updatedAt, task.updatedAt, steps)) return { ok: false, error: 'changed' };
     return { ok: true, data: updateTodoItem(data, task.id, { archived: true }) };
   }
   const updatedAt = now.toISOString();
+  const step = { from: task.updatedAt, to: updatedAt };
   const put = (d: AppData, fields: Partial<TodoItem>): AppData => ({
     ...d,
     todoItems: d.todoItems.map((t) => (t.id === task.id ? { ...t, ...fields, updatedAt } : t)),
@@ -236,19 +257,28 @@ export function undoForAgent(data: AppData, undo: AgentUndo, { anyway = false, n
   if (undo.kind === 'plan') {
     const keys: (keyof PlanFields)[] = ['planInHub', 'planImportant', 'planUrgent', 'planFocusToday', 'planOrder'];
     if (!sameFields<PlanFields>(task, undo.after, keys)) return { ok: false, error: 'changed' };
-    return { ok: true, data: put(data, Object.fromEntries(keys.map((k) => [k, undo.before[k]]))) };
+    return { ok: true, data: put(data, Object.fromEntries(keys.map((k) => [k, undo.before[k]]))), step };
   }
   if (!sameFields(task, undo.after, ['status', 'doneAt'])) return { ok: false, error: 'changed' };
   const { status, doneAt, remindAt, remindRepeat, notified } = undo.before;
   const back = put(updateTodoItem(data, task.id, { status }), { doneAt });
   // Only finishing a task clears its reminder. After any other change, a missing one was removed by the user.
-  if (!remindAt || task.remindAt || !isTodoOpen(status) || isTodoOpen(undo.after.status)) return { ok: true, data: back };
+  if (!remindAt || task.remindAt || !isTodoOpen(status) || isTodoOpen(undo.after.status)) return { ok: true, data: back, step };
   // Without `notified` a reminder that already went off would go off again.
-  return { ok: true, data: { ...put(back, { remindAt, remindRepeat }), notifiedReminderIds: [...new Set([...back.notifiedReminderIds, ...notified])] } };
+  return { ok: true, step, data: { ...put(back, { remindAt, remindRepeat }), notifiedReminderIds: [...new Set([...back.notifiedReminderIds, ...notified])] } };
 }
 
 const text = (value: unknown): value is string => typeof value === 'string' && value.length <= 200;
 const optionalText = (value: unknown) => value === undefined || text(value);
+
+/** What the lines of the activity record say agents changed in one record, their undos included. */
+export function agentSteps(rows: readonly { undo?: unknown; undoneStep?: unknown }[], id: string): AgentStep[] {
+  return rows.flatMap((row) => {
+    const undo = parseAgentUndo(row.undo);
+    if (!undo || undo.id !== id || undo.kind === 'added_note' || undo.kind === 'added_task') return [];
+    return [undo.step, row.undoneStep].filter((s): s is AgentStep => !!s && text((s as AgentStep).from) && text((s as AgentStep).to));
+  });
+}
 
 /** An undo read back from the activity record; null when it is not one. */
 export function parseAgentUndo(raw: unknown): AgentUndo | null {

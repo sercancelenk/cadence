@@ -8,7 +8,7 @@ import { collectReferencedAttachmentIds } from '../richTextAttachmentIndex';
 import { agentNoteBody, agentTaskBody } from './noteBody';
 import { parseAgentGrants, type AgentGrants } from './scope';
 import { answerAgent } from './view';
-import { AGENT_REPEAT_MS, parseAgentUndo, undoForAgent, writeForAgent, type AgentUndo, type AgentWriteRequest } from './write';
+import { AGENT_REPEAT_MS, agentSteps, parseAgentUndo, undoForAgent, writeForAgent, type AgentUndo, type AgentWriteRequest } from './write';
 
 const { collectReferencedAttachmentIdsFromPayload } = createRequire(import.meta.url)('../../../electron/attachmentRefs.cjs') as {
   collectReferencedAttachmentIdsFromPayload: (payload: AppData) => Set<string>;
@@ -133,6 +133,51 @@ describe('adding', () => {
     const note: AgentWriteRequest = { tool: 'add_note', title: 'A', text: 'b', listId: 'open' };
     const n = ok(write(base(), note));
     expect(ok(write(n.data, note)).answer.result).toMatchObject({ alreadyThere: true });
+  });
+
+  describe('undoing an added task that was changed since', () => {
+    const at = (n: number) => `2027-01-01T00:00:0${n}.000Z`;
+    /** Every change gets its own time, as it does outside a test. */
+    const stamped = (data: AppData, id: string, updatedAt: string): AppData => ({ ...data, todoItems: data.todoItems.map((t) => (t.id === id ? { ...t, updatedAt } : t)) });
+    const setUp = () => {
+      const added = ok(write(base(), { tool: 'add_task', title: 'New', listId: 'work' }));
+      const id = added.undo!.id;
+      const data = stamped(added.data, id, at(1));
+      const done = ok(write(data, { tool: 'set_status', id, status: 'done' }));
+      const row = { undo: { ...done.undo!, step: { from: at(1), to: at(2) } } };
+      return { id, add: { ...added.undo!, updatedAt: at(1) } as AgentUndo, done: stamped(done.data, id, at(2)), row };
+    };
+
+    it('does not ask when only agents changed it, undone or not', () => {
+      const { id, add, done, row } = setUp();
+      expect(undoForAgent(done, add).ok).toBe(false);
+      expect(undoForAgent(done, add, { steps: agentSteps([row], id) })).toMatchObject({ ok: true });
+      const back = undoForAgent(done, parseAgentUndo(row.undo)!, { now: new Date(at(3)) });
+      if (!back.ok) throw new Error(back.error);
+      expect(back.step).toEqual({ from: at(2), to: at(3) });
+      const archived = undoForAgent(back.data, add, { steps: agentSteps([{ ...row, undoneStep: back.step }], id) });
+      expect(archived.ok && archived.data.todoItems.find((t) => t.id === id)).toMatchObject({ archived: true, title: 'New' });
+      // The line of the undo is missing: ask.
+      expect(undoForAgent(back.data, add, { steps: agentSteps([row], id) })).toEqual({ ok: false, error: 'changed' });
+    });
+
+    it('asks when the user changed it before, between or after', () => {
+      const { id, add, done, row } = setUp();
+      const steps = agentSteps([row], id);
+      expect(undoForAgent(stamped(done, id, at(4)), add, { steps })).toEqual({ ok: false, error: 'changed' });
+      const later = [{ undo: { ...row.undo, step: { from: at(3), to: at(4) } } }];
+      expect(undoForAgent(stamped(done, id, at(4)), add, { steps: [...steps, ...agentSteps(later, id)] })).toEqual({ ok: false, error: 'changed' });
+      expect(undoForAgent(done, add, { steps: [{ from: at(0), to: at(2) }] })).toEqual({ ok: false, error: 'changed' });
+      // A loop in a damaged record ends.
+      expect(undoForAgent(done, add, { steps: [{ from: at(1), to: at(1) }] })).toEqual({ ok: false, error: 'changed' });
+    });
+
+    it('takes steps only from lines about this task, in a form it knows', () => {
+      const { id, row } = setUp();
+      expect(agentSteps([row], 'other')).toEqual([]);
+      const { step: _none, ...before } = row.undo;
+      expect(agentSteps([{ undo: before }, { undo: { ...row.undo, step: { from: 1 } } }, { undo: null }, { undoneStep: { from: 'a', to: 'b' } }], id)).toEqual([]);
+    });
   });
 
   it('keeps an image or file the user put into an added note in use after an undo', () => {

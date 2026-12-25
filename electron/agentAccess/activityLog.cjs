@@ -21,7 +21,7 @@ const REPEAT_MS = 60 * 60 * 1000;
 const REPEAT_ROWS = 50;
 
 /**
- * @typedef {{ at: string; client: string; kind: string; action: string; outcome: string; records: number; hidden: number; ids: string[]; times?: number; key?: string; undo?: object; undone?: boolean }} ActivityRow
+ * @typedef {{ at: string; client: string; kind: string; action: string; outcome: string; records: number; hidden: number; ids: string[]; times?: number; key?: string; undo?: object; undone?: boolean; undoneStep?: { from: string; to: string } }} ActivityRow
  *   `times`: how often, when more than once; `at` is then the last time. Two actions are the record's own:
  *   `restarted` (what came before is gone or does not open) and `shortened` (`records` older lines were removed).
  *   `key`: only on changes. Their outcome is `started` until it is known; then `answered`, `refused` or `unconfirmed`.
@@ -128,7 +128,7 @@ function createActivityLog(deps) {
 
   /**
    * Completes the line of one change, or marks it as undone.
-   * @param {{ outcome?: string; ids?: string[]; undo?: object | null; undone?: boolean }} patch
+   * @param {{ outcome?: string; ids?: string[]; undo?: object | null; undone?: boolean; undoneStep?: { from: string; to: string } }} patch
    * @returns {boolean} whether it is on disk
    */
   function amend(accountId, key, patch) {

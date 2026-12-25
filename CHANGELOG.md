@@ -17,7 +17,7 @@ rather than per build number.
 - **No more questions for each chat.** Connecting an assistant with your PIN is the permission, until you disconnect it. One connected with an earlier version is asked about once more. Pause, lock and disconnect stop it at once, as before.
 - **Assistants can see Planning**, all five boxes, for the task lists you opened.
 - **Assistants can add notes and tasks, set a task's status and move it between the boxes of Planning**, only in lists where you allow it with your PIN. All lists start read-only. Nothing can be deleted and your text cannot be rewritten.
-- **Undo for every change**, for 30 days, under *More* → *What assistants did*.
+- **Undo for every change**, for 30 days, under *More* → *What assistants did*. Undoing an added task asks first only when you changed it since.
 - **Data format:** unchanged. What an assistant adds is an ordinary note or task; it carries the optional `quickCaptureId` that quick capture already uses. Going back to an earlier version drops the write permission and asks for each session again.
 
 ### AI Assistant: your own gateway, and a simpler screen

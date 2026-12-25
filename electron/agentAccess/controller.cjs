@@ -607,10 +607,15 @@ function createAgentAccess(deps) {
     return deps.activity.list(account, state()?.recorded === true);
   }
 
-  /** The user took a change back in the settings screen; the workspace has it already. */
-  function undone({ key } = {}) {
+  const isStep = (step) => [step?.from, step?.to].every((at) => typeof at === 'string' && at.length <= 40);
+
+  /**
+   * The user took a change back in the settings screen; the workspace has it already. `step`: the task's times before
+   * and after, so a later undo of the task itself can tell this from a change the user made.
+   */
+  function undone({ key, step } = {}) {
     if (account === null || !deps.gate.contentAllowed() || deps.currentAccount() !== account) return failure('Unlock Cadence first.');
-    return typeof key === 'string' && deps.activity.amend(account, key, { undone: true }) ? { ok: true } : failure('The record could not be updated.');
+    return typeof key === 'string' && deps.activity.amend(account, key, { undone: true, ...(isStep(step) ? { undoneStep: { from: step.from, to: step.to } } : {}) }) ? { ok: true } : failure('The record could not be updated.');
   }
 
   return {
