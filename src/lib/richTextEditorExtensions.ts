@@ -12,6 +12,8 @@ import TableHeader from '@tiptap/extension-table-header';
 import { Extension, type Extensions } from '@tiptap/core';
 import { RichTextCodeBlock } from './richTextCodeBlock';
 import { DateChip } from './richTextDateChip';
+import { fileAttachmentFromAttrs } from './richTextFileAttachment';
+import { createFileChip } from './richTextFileChip';
 import { RichTextSearchExtension } from './richTextSearch';
 import { RichTextTable } from './richTextTable';
 
@@ -94,6 +96,24 @@ export const RichTextImage = Image.extend({
 
   addNodeView() {
     return ({ node, getPos, editor }) => {
+      const file = fileAttachmentFromAttrs(node.attrs);
+      if (file) {
+        const chip = createFileChip(file);
+        return {
+          dom: chip.dom,
+          update: (updatedNode) => {
+            const next = updatedNode.type.name === 'image' ? fileAttachmentFromAttrs(updatedNode.attrs) : null;
+            if (next) chip.update(next);
+            return !!next;
+          },
+          selectNode: () => chip.dom.classList.add('is-selected'),
+          deselectNode: () => chip.dom.classList.remove('is-selected'),
+          // The buttons are ours; everything else (selecting, dragging, deleting) stays the editor's.
+          stopEvent: (event) => event.target instanceof Element && !!event.target.closest('button'),
+          ignoreMutation: () => true,
+          destroy: chip.destroy,
+        };
+      }
       let isSelected = false;
       const wrapper = document.createElement('div');
       wrapper.className = 'rich-editor-image-wrap';
@@ -185,7 +205,7 @@ export const RichTextImage = Image.extend({
       return {
         dom: wrapper,
         update: (updatedNode) => {
-          if (updatedNode.type.name !== 'image') return false;
+          if (updatedNode.type.name !== 'image' || fileAttachmentFromAttrs(updatedNode.attrs)) return false;
           applyImageNodeAttrs(img, wrapper, updatedNode.attrs);
           return true;
         },

@@ -13,6 +13,7 @@
 
 import type { EditorView } from '@tiptap/pm/view';
 import { DOMSerializer } from '@tiptap/pm/model';
+import { fileAttachmentFromAttrs } from './richTextFileAttachment';
 import type { RichTextDoc } from './richText';
 
 const BLOCK_MARGIN_RESET = 'margin:0;padding-top:0;padding-bottom:0;';
@@ -208,6 +209,11 @@ export function serializeRichNodesToClipboardPlainText(
         lines.push(`${prefix}---`);
         return;
       case 'image': {
+        const file = fileAttachmentFromAttrs(node.attrs);
+        if (file) {
+          lines.push(`${prefix}[file: ${file.name}]`);
+          return;
+        }
         const alt =
           typeof node.attrs?.alt === 'string' ? node.attrs.alt.trim() : '';
         lines.push(prefix + (alt ? `[image: ${alt}]` : '[image]'));

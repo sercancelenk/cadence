@@ -1246,12 +1246,12 @@ export function BackupsRecoverySection({
             <p className="muted small backup-platform__lead">
               {isElectron ? (
                 <>
-                  One file with <strong>everything</strong>: notes, tasks, teams, settings, all images and note version
+                  One file with <strong>everything</strong>: notes, tasks, teams, settings, all images and files, and note version
                   history. Use it as a safety copy, to move to a new computer, or to bring your data into another account.
                 </>
               ) : (
                 <>
-                  One file with your <strong>notes, tasks, settings and images</strong>. Use it as a safety copy or to move
+                  One file with your <strong>notes, tasks, settings, images and files</strong>. Use it as a safety copy or to move
                   to another device.
                 </>
               )}
@@ -1784,9 +1784,9 @@ function StorageCacheSection() {
             />
             {'attachmentsSelfBytes' in stats && stats.attachmentsSelfBytes > 0 ? (
               <CacheRow
-                label={`Rich-text images · ${stats.attachmentsSelfCount} file${stats.attachmentsSelfCount === 1 ? '' : 's'}`}
+                label={`Note images and files · ${stats.attachmentsSelfCount} file${stats.attachmentsSelfCount === 1 ? '' : 's'}`}
                 bytes={stats.attachmentsSelfBytes}
-                hint="Sidecar files for pasted screenshots and uploaded images in notes/todos."
+                hint="Images in notes and tasks, and files attached to notes. A removed file frees its space after about a week."
               />
             ) : null}
             {stats.backupsAllBytes !== stats.backupsSelfBytes ? (

@@ -1,7 +1,7 @@
 /**
  * Note → file text for "Save to computer" (Cmd+S).
  *
- * Images are exported as `[image: alt]` placeholders: attachment URIs only
+ * Images and files are exported as `[image: alt]` and `[file: name]` placeholders: attachment URIs only
  * resolve inside Cadence, so a link to them would be a dead reference in the
  * saved file.
  */
@@ -9,6 +9,7 @@
 import { generateHTML } from '@tiptap/html';
 import type { RichTextDoc } from './richText';
 import { createRichTextExtensions } from './richTextEditorExtensions';
+import { fileAttachmentFromAttrs } from './richTextFileAttachment';
 import { orderedListStart, serializeRichNodesToClipboardPlainText } from './richTextClipboard';
 
 export type NoteExportFormat = 'md' | 'txt' | 'html';
@@ -36,6 +37,8 @@ export function exportFileName(title: string, format: NoteExportFormat): string 
 
 function imageToPlaceholder(node: RichTextDoc): RichTextDoc {
   if (node.type === 'image') {
+    const file = fileAttachmentFromAttrs(node.attrs);
+    if (file) return { type: 'paragraph', content: [{ type: 'text', text: `[file: ${file.name}]` }] };
     const alt = typeof node.attrs?.alt === 'string' ? node.attrs.alt.trim() : '';
     return {
       type: 'paragraph',

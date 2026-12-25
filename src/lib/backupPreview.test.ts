@@ -15,19 +15,19 @@ describe('describeBackupContents', () => {
   it('lists notes, tasks, teams, images and history in plain words', () => {
     expect(describeBackupContents(base)).toEqual([
       '7 notes, 4 tasks, 1 team',
-      '12 images',
+      '12 images or files',
       'Version history for 3 notes (9 versions)',
     ]);
   });
 
   it('uses singular forms', () => {
     const lines = describeBackupContents({ ...base, counts: { notes: 1, todoItems: 1, teams: 0 }, images: 1, historyNotes: 1, historyVersions: 1 });
-    expect(lines).toEqual(['1 note, 1 task', '1 image', 'Version history for 1 note (1 version)']);
+    expect(lines).toEqual(['1 note, 1 task', '1 image or file', 'Version history for 1 note (1 version)']);
   });
 
   it('says what a backup without images or history does not carry instead of listing zeros', () => {
     const lines = describeBackupContents({ ...base, images: 0, historyNotes: 0, historyVersions: 0 });
-    expect(lines).toEqual(['7 notes, 4 tasks, 1 team', 'No images', 'No version history']);
+    expect(lines).toEqual(['7 notes, 4 tasks, 1 team', 'No images or files', 'No version history']);
   });
 
   it('copes with a backup whose contents could not be counted', () => {
@@ -42,7 +42,7 @@ describe('backupWarnings', () => {
 
   it('warns that images were left out when the backup was made', () => {
     expect(backupWarnings({ ...base, imagesSkippedAtExport: 2 })).toEqual([
-      '2 images could not be read when this backup was made, so they are not in it.',
+      '2 images or files could not be read when this backup was made, so they are not in it.',
     ]);
   });
 

@@ -39,6 +39,15 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 - **Version history** (desktop): open the clock icon on a note to browse and restore earlier revisions.
 - **Sticky notes** (macOS desktop app): **Pin to desktop** (the sticky-note icon in the note header, or right-click a note in the list) shows the note as a small window on your desktop, on every Space. A sticky shows the note read-only; you can tick its task boxes, and double-click or **Open in Cadence** opens the note here. Up to 8 notes can be pinned; locked notes can't be. Where a sticky sits, its size and color are remembered on this Mac only and are not part of your workspace. While Cadence is locked, every sticky is hidden and emptied. A note that was last saved in the older markdown format shows its task boxes read-only until you edit it once in Cadence. **⌘H** (Hide Cadence) and **Hide Others** also hide the sticky notes.
 
+### Files in notes
+
+- **Add a file** with **File** in the note's toolbar, paste it, or drop it on the note. A file can be up to 25 MB, all attached files together 500 MB. Dropping a `.md`, `.txt` or `.html` file opens it as a new note instead; use the button to attach one.
+- **Open** (desktop) shows documents, pictures, audio and video in the program your computer uses for them. It is a **read-only copy**: changes made there are not saved in the note. The copy is not encrypted; Cadence removes it when it locks, when you sign out and when you quit.
+- **Save a copy** puts the file where you choose. Programs, scripts, web pages, archives and Office files that can hold macros can only be saved, not opened from the note: be sure where such a file came from.
+- **Delete** the file from the note like any other text. Undo brings it back; the file itself is deleted once no note or saved version has used it for at least 7 days.
+- Files are included in snapshots, daily backups and **Export backup**, so large files make each of those backups larger (snapshots share them). A browser cannot import a backup over 250 MB; the desktop app can. Google Drive sync does not upload images or files.
+- An older Cadence shows only the file's name. The file is kept.
+
 ### Open files from Finder (File mode, desktop app)
 
 Double-click a `.md`, `.markdown` or `.txt` file and choose Cadence (**Open With → Cadence**), drag it onto the Cadence icon, or use **File → Open File…** (**⌘O**). The file opens in **File mode**: you edit the file itself, as plain text, next to a live preview for Markdown (**Preview** turns it off). Nothing goes into your workspace.
@@ -133,7 +142,7 @@ Everything lives under **Settings → Data & backup → Backup & recovery**. The
 
 Cadence keeps up to **50 rolling snapshots** (default) at launch, sign-in and before saves. Safety copies taken before an import, restore, password change or account recovery are kept **separately** (the newest 50), so routine snapshots never push them out. Each snapshot shows team / task / note counts so you can pick the right one.
 
-- **How many to keep:** under **How many backups to keep** you can choose 10 / 20 / 30 / 50 routine snapshots and 3 / 7 / 14 / 30 daily backup folders. Images are shared between snapshots and cost little disk space; each daily folder holds a full copy of your images, so that is the setting that decides disk use.
+- **How many to keep:** under **How many backups to keep** you can choose 10 / 20 / 30 / 50 routine snapshots and 3 / 7 / 14 / 30 daily backup folders. Images and files are shared between snapshots and cost little disk space; each daily folder holds a full copy of them, so that is the setting that decides disk use.
 - **Lowering a value deletes older backups.** Cadence tells you how many will go and waits for your confirmation; Cancel changes nothing. The newest backup is always kept, and raising a value deletes nothing.
 
 - **Restore** always snapshots your *current* state first — you can undo a bad restore.
@@ -144,7 +153,7 @@ Cadence keeps up to **50 rolling snapshots** (default) at launch, sign-in and be
 
 **Settings → Data & backup → Backup & recovery** has one **Export backup** and one **Import backup**.
 
-- **Export backup** saves a single `.zip` file. On the desktop app it holds everything: notes, tasks, teams, settings, **all images** and **note version history**. In a browser it holds notes, tasks, settings and images (version history only exists in the desktop app). AI keys are never included, and the file is **not encrypted**, so keep it private.
+- **Export backup** saves a single `.zip` file. On the desktop app it holds everything: notes, tasks, teams, settings, **all images and attached files** and **note version history**. In a browser it holds notes, tasks, settings, images and files (version history only exists in the desktop app). AI keys are never included, and the file is **not encrypted**, so keep it private.
 - **Import backup** opens the file and **shows what is inside first** (how many notes, tasks, images, versions of history, and when it was made). Then you choose:
   - **Add to what's here** (the default): keeps everything you have now and adds what is missing. Nothing is overwritten or deleted. Importing the same file twice changes nothing.
   - **Replace what's here**: your notes, tasks and settings become exactly this backup. A safety copy of your current data is saved first and can be restored from *Automatic snapshots*.
@@ -358,7 +367,7 @@ To add a link, select text and use **Link** in the formatting bar that appears a
 
 ## Privacy in one paragraph
 
-Your workspace data file, images and note version history are encrypted on disk (desktop). Everything is stored locally, and never sent to Cadence servers. Network use is limited to: GitHub Releases (auto-update) and the AI gateway you set up (if any). An AI agent you connect passes what it reads to its own provider. No telemetry.
+Your workspace data file, images, attached files and note version history are encrypted on disk (desktop). Everything is stored locally, and never sent to Cadence servers. Network use is limited to: GitHub Releases (auto-update) and the AI gateway you set up (if any). An AI agent you connect passes what it reads to its own provider. No telemetry.
 
 ---
 

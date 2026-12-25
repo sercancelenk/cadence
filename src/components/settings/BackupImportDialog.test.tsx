@@ -38,7 +38,7 @@ describe('BackupImportDialog', () => {
     mount();
     expect(screen.getByText('cadence-backup-2026-10-25.zip')).toBeTruthy();
     expect(screen.getByText('7 notes, 4 tasks, 1 team')).toBeTruthy();
-    expect(screen.getByText('12 images')).toBeTruthy();
+    expect(screen.getByText('12 images or files')).toBeTruthy();
     expect(screen.getByText('Version history for 3 notes (9 versions)')).toBeTruthy();
   });
 
@@ -82,7 +82,7 @@ describe('BackupImportDialog', () => {
 
   it('warns about images that were already missing when the backup was made', () => {
     mount({ preview: { ...PREVIEW, imagesSkippedAtExport: 2 } });
-    expect(screen.getByText(/2 images could not be read when this backup was made/)).toBeTruthy();
+    expect(screen.getByText(/2 images or files could not be read when this backup was made/)).toBeTruthy();
   });
 
   it('cancels without choosing anything', () => {
