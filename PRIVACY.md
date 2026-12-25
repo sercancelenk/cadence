@@ -11,7 +11,7 @@ Cadence is a **local-first** app: every note, todo, team, person, goal and remin
 
 1. **When you move a backup file yourself** — you can export an encrypted backup and carry it to another device (AirDrop, Files, USB). This is a file *you* move; Cadence sends nothing over any network for it.
 2. **When you opt in to cloud sync (Google Drive)** — Cadence encrypts your snapshot **before** uploading it to **your own** Google Drive account, in a hidden per-app folder. The decryption key is your sync passphrase, which never leaves your device.
-3. **When you opt in to the AI assistant** — Cadence sends only the text you explicitly ask the assistant about (e.g. the contents of one task) to the AI gateway you set up, using **your own API key**. We never see this traffic.
+3. **When you opt in to the AI assistant** — Cadence sends only the text you explicitly ask the assistant about (e.g. the contents of one task) to the AI gateway or provider you set up, using **your own API key**. We never see this traffic.
 4. **When you connect an AI agent (macOS app, opt-in)** — an agent you run on this computer, such as Claude Code, can read the note and task lists you opened for it. Cadence sends nothing over the network itself, but the agent passes what it reads to the AI provider it uses, under that provider's terms. Cadence hides values that look like passwords or keys, but cannot recognize every one. Locked notes, people data and closed lists are never given to an agent.
 
 Cadence does not collect telemetry and does not run any analytics. There is no "Cadence server" to leak. The app itself makes no network request apart from cases 2 and 3 above: its fonts (the UI font and the Sketch hand-drawn fonts) ship inside the app, and the web app is served under a Content-Security-Policy that blocks scripts, fonts and images from other sites. What still reaches a third party:
@@ -81,7 +81,7 @@ When you ask the AI assistant something, Cadence sends:
 
 directly to the AI gateway you set up, using **your own API key**. The traffic flows from your device to that address, not through any Cadence server. Whoever runs the gateway can read what you send, and decides which AI model or company receives it. Cadence stores your API key locally; it is sent only with those direct calls.
 
-Cadence can also connect straight to Anthropic, OpenAI and Google. That is turned off in what we ship, and only an organization's policy file can turn it on. If you saved a key for one of them in an earlier version, it stays on your device, is not used, and can be removed in Settings → AI Assistant.
+Versions whose Settings → AI Assistant lets you choose Anthropic, OpenAI or Google send the same text straight to the one you chose, with your key for it. Newer versions have those choices turned off, and only an organization's policy file can turn them on. A key you saved for one of them earlier then stays on your device, is not used, and can be removed in Settings → AI Assistant.
 
 ### AI agents on your computer (you, opt-in, macOS app)
 
