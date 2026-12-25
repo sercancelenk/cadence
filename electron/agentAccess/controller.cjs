@@ -20,7 +20,8 @@ const TERMINAL_MS = 15 * 60_000;
 /** Codex gives a tool call 60 seconds. Past this, the call says the question is open and the question stays. */
 const PATIENCE_MS = 45_000;
 const BRAKE_WINDOW_MS = 10 * 60_000;
-const BRAKE_RECORDS = 50;
+/** Room for one plan of the week: a page of tasks, the notes changed last and a few read in full. */
+const BRAKE_RECORDS = 100;
 /** A person's agent does not come near this; one stuck in a loop, or flooding the activity record, does. */
 const MAX_REQUESTS_PER_MINUTE = 60;
 /** Two times no in a row pause a client. */

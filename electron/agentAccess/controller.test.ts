@@ -295,9 +295,13 @@ describe('agent access', () => {
     let n = 0;
     w.reply = () => ({ ok: true, answer: { result: {}, recordIds: [`id${(n += 1)}`], hidden: 0 } });
     w.answers = [true, false];
-    const outcomes = await Promise.all(Array.from({ length: BRAKE_RECORDS + 10 }, () => w.access.handle(session, read)));
+    const outcomes: Result[] = [];
+    for (let left = BRAKE_RECORDS + 10; left > 0; left -= MAX_REQUESTS_PER_MINUTE) {
+      const now = Math.min(left, MAX_REQUESTS_PER_MINUTE);
+      outcomes.push(...(await Promise.all(Array.from({ length: now }, () => w.access.handle(session, read)))));
+      w.time += 60_000;
+    }
     expect(outcomes.filter((o) => o.ok)).toHaveLength(BRAKE_RECORDS);
-    w.time += 60_000;
     expect(w.asked[1].title).toContain('keep reading');
     w.answers = [true];
     expect((await w.access.handle(session, read)).ok).toBe(true);

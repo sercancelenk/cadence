@@ -389,6 +389,7 @@ export function ConnectAgentDialog({ api, status, change, resume, asked, onClose
             <li>What is on my plate today in Cadence?</li>
             <li>Find my Cadence notes about the last meeting.</li>
           </ul>
+          {kind === 'codex' ? <p className="muted">In the ChatGPT app, use it in Codex or in Work running on this computer. Its ordinary Chat may not offer Cadence.</p> : null}
           <p className="muted">
             Cadence asks you before it reads anything.
             {connected ? '' : ' If it does not find Cadence, close its open sessions and start a new one.'}

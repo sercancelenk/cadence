@@ -1,6 +1,6 @@
 // cadence-agent: the program an AI client starts to reach the running Cadence app.
 //
-//   cadence-agent mcp <client file>    carry MCP messages between stdin/stdout and the app
+//   cadence-agent mcp <client file>    carry MCP messages between stdin/stdout and the app, whenever it is open
 //   cadence-agent cli <client file> …  hand one `cadence` command to the app and print its answer
 //   cadence-agent selftest             check the cryptography against fixed values
 //
@@ -193,7 +193,7 @@ func connectSocket(_ path: String) throws -> Int32 {
     }
     guard result == 0 else {
         close(fd)
-        throw AgentError("Cadence is not running, or agent access is off. Open Cadence and try again.")
+        throw NotReachable()
     }
     return fd
 }
@@ -228,28 +228,184 @@ func openSession(_ clientFilePath: String) throws -> (fd: Int32, toApp: FrameCip
     return (fd, FrameCipher(key: session.toAppKey), FrameCipher(key: session.toHelperKey))
 }
 
-func runMcp(_ clientFilePath: String) throws {
-    let link = try openSession(clientFilePath)
+/// Cadence can be opened later or again: worth another try. Every other failure is final.
+struct NotReachable: Error {}
 
-    // App to client, on its own thread. It ends the program when the app closes the connection.
-    Thread.detachNewThread {
-        do {
-            while let frame = try readFrame(link.fd, limit: maxFrame) {
-                try writeAll(STDOUT_FILENO, try link.toHelper.open(frame))
+/// Carries MCP messages, one JSON object per line, between the client and the app.
+///
+/// Desktop apps start this program once and keep it, often before Cadence is open. So it stays while Cadence is away,
+/// answers that itself, and connects again. The messages it carries are not looked at, except for their method and id.
+final class McpBridge {
+    private let clientFilePath: String
+    private let queue = DispatchQueue(label: "cadence-agent")
+    private var fd: Int32 = -1
+    private var toApp: FrameCipher?
+    /// What the client said at the start, repeated to the app after each new connection.
+    private var initialize: Data?
+    private var initialized: Data?
+    /// The answer to a repeated `initialize`, which the client already had.
+    private var swallow: String?
+    /// Requests the app has not answered yet.
+    private var open: [String: Any] = [:]
+
+    init(_ clientFilePath: String) { self.clientFilePath = clientFilePath }
+
+    func run() throws {
+        try connect()
+        Thread.detachNewThread { self.keepConnected() }
+        var rest = Data()
+        while true {
+            let chunk = try readSome(STDIN_FILENO, maxChunk)
+            if chunk.isEmpty { exit(0) }
+            rest.append(chunk)
+            while let end = rest.firstIndex(of: 0x0a) {
+                let line = Data(rest[rest.startIndex...end])
+                rest = Data(rest[rest.index(after: end)...])
+                queue.sync { self.fromClient(line) }
             }
-            exit(0)
-        } catch {
-            fail((error as? AgentError)?.message ?? "the connection failed")
         }
     }
 
-    // Client to app. The client closes stdin when it is done.
-    while true {
-        let chunk = try readSome(STDIN_FILENO, maxChunk)
-        if chunk.isEmpty { break }
-        try writeFrame(link.fd, try link.toApp.seal(chunk))
+    // MARK: The app's side
+
+    private var link: (fd: Int32, toApp: FrameCipher, toHelper: FrameCipher)?
+
+    private func connect() throws {
+        do {
+            link = try openSession(clientFilePath)
+        } catch is NotReachable {
+            link = nil
+        }
+        guard let link = link else { return }
+        queue.sync {
+            self.fd = link.fd
+            self.toApp = link.toApp
+            guard let first = self.initialize else { return }
+            self.swallow = self.key(self.parse(first)?["id"])
+            self.toAppNow(first)
+            if let second = self.initialized { self.toAppNow(second) }
+        }
     }
-    exit(0)
+
+    private func keepConnected() {
+        var tries: UInt32 = 0
+        while true {
+            if let link = link {
+                tries = 0
+                var rest = Data()
+                while let frame = try? readFrame(link.fd, limit: maxFrame), let plain = try? link.toHelper.open(frame) {
+                    rest.append(plain)
+                    while let end = rest.firstIndex(of: 0x0a) {
+                        let line = Data(rest[rest.startIndex...end])
+                        rest = Data(rest[rest.index(after: end)...])
+                        queue.sync { self.fromApp(line) }
+                    }
+                }
+                queue.sync { self.lost() }
+                close(link.fd)
+                self.link = nil
+            }
+            sleep(tries < 60 ? 1 : 5)
+            tries += 1
+            do {
+                try connect()
+            } catch {
+                fail((error as? AgentError)?.message ?? "the connection failed")
+            }
+        }
+    }
+
+    private func lost() {
+        toApp = nil
+        swallow = nil
+        for id in open.values { reply(id, ["error": failure("Cadence closed. Ask the user to open it, then try again.")]) }
+        open = [:]
+    }
+
+    private func fromApp(_ line: Data) {
+        if let message = parse(line), message["method"] == nil, let id = key(message["id"]) {
+            if id == swallow {
+                swallow = nil
+                // It may have been told there are no tools while Cadence was away.
+                toClient(["jsonrpc": "2.0", "method": "notifications/tools/list_changed"])
+                return
+            }
+            open[id] = nil
+        }
+        writeOut(line)
+    }
+
+    // MARK: The client's side
+
+    private func fromClient(_ line: Data) {
+        let message = parse(line)
+        let method = message?["method"] as? String
+        if method == "initialize" { initialize = line }
+        if method == "notifications/initialized" { initialized = line }
+        let id = message?["id"]
+        if toApp != nil {
+            if method != nil, let id = id, let known = key(id) { open[known] = id }
+            toAppNow(line)
+            return
+        }
+        guard let asked = method, let id = id else { return }
+        switch asked {
+        case "initialize":
+            let version = (message?["params"] as? [String: Any])?["protocolVersion"] as? String ?? "2025-06-18"
+            reply(id, ["result": [
+                "protocolVersion": version,
+                "capabilities": ["tools": ["listChanged": true]],
+                "serverInfo": ["name": "cadence", "version": "0"],
+                "instructions": "Cadence is not open. Its tools appear once the user opens it.",
+            ] as [String: Any]])
+        case "ping":
+            reply(id, ["result": [String: Any]()])
+        case "tools/list":
+            reply(id, ["result": ["tools": [Any]()]])
+        case "tools/call":
+            let text = "Cadence is not open, or agent access is off. Ask the user to open Cadence, then try again."
+            reply(id, ["result": ["content": [["type": "text", "text": text]], "isError": true] as [String: Any]])
+        default:
+            reply(id, ["error": failure("Cadence is not open.")])
+        }
+    }
+
+    // MARK: Lines
+
+    private func parse(_ line: Data) -> [String: Any]? {
+        return (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
+    }
+
+    private func key(_ id: Any?) -> String? {
+        guard let id = id, !(id is NSNull), let data = try? JSONSerialization.data(withJSONObject: id, options: .fragmentsAllowed) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private func failure(_ message: String) -> [String: Any] { return ["code": -32000, "message": message] }
+
+    private func reply(_ id: Any, _ rest: [String: Any]) {
+        toClient(rest.merging(["jsonrpc": "2.0", "id": id]) { $1 })
+    }
+
+    private func toClient(_ message: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: message, options: .withoutEscapingSlashes) else { return }
+        writeOut(data + Data([0x0a]))
+    }
+
+    private func writeOut(_ line: Data) {
+        do { try writeAll(STDOUT_FILENO, line) } catch { exit(0) }
+    }
+
+    /// A failed write is not handled here: the reading side sees the same end and says so.
+    private func toAppNow(_ line: Data) {
+        guard let cipher = toApp else { return }
+        var offset = 0
+        while offset < line.count {
+            let part = Data(line.dropFirst(offset).prefix(maxChunk))
+            guard let sealed = try? cipher.seal(part), (try? writeFrame(fd, sealed)) != nil else { return }
+            offset += part.count
+        }
+    }
 }
 
 // MARK: - One command
@@ -340,12 +496,14 @@ do {
     if arguments.count == 2 && arguments[1] == "selftest" {
         try selfTest()
     } else if arguments.count == 3 && arguments[1] == "mcp" {
-        try runMcp(arguments[2])
+        try McpBridge(arguments[2]).run()
     } else if arguments.count >= 3 && arguments[1] == "cli" {
         try runCli(arguments[2], Array(arguments.dropFirst(3)))
     } else {
         fail("usage: cadence-agent mcp <client file> | cli <client file> [command]")
     }
+} catch is NotReachable {
+    fail("Cadence is not running, or agent access is off. Open Cadence and try again.")
 } catch {
     fail((error as? AgentError)?.message ?? "unexpected error")
 }
