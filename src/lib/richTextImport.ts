@@ -1,4 +1,6 @@
 import MarkdownIt from 'markdown-it';
+import type StateCore from 'markdown-it/lib/rules_core/state_core.mjs';
+import type Token from 'markdown-it/lib/token.mjs';
 import markdownItTaskLists from 'markdown-it-task-lists';
 import { generateJSON } from '@tiptap/html';
 import { createRichTextExtensions } from './richTextEditorExtensions';
@@ -9,22 +11,82 @@ import {
   type RichTextDoc,
 } from './richText';
 
-/** Map markdown-it-task-lists HTML to Tiptap taskList / taskItem nodes. */
-function upgradeTaskListHtml(html: string): string {
-  return html.replace(
-    /<ul class="contains-task-list">([\s\S]*?)<\/ul>/gi,
-    (_match, body: string) => {
-      const items = body.replace(
-        /<li class="task-list-item">([\s\S]*?)<\/li>/gi,
-        (_li, content: string) => {
-          const checked = /<input[^>]*\bchecked\b/i.test(content);
-          const inner = content.replace(/<input[^>]*>/i, '').trim();
-          return `<li data-type="taskItem" data-checked="${checked ? 'true' : 'false'}">${inner}</li>`;
-        },
-      );
-      return `<ul data-type="taskList">${items}</ul>`;
-    },
-  );
+const CHECKBOX = /^<input class="task-list-item-checkbox"/;
+const isListOpen = (t: Token) => t.type === 'bullet_list_open' || t.type === 'ordered_list_open';
+const isListClose = (t: Token) => t.type === 'bullet_list_close' || t.type === 'ordered_list_close';
+
+/** Drop the plugin's checkbox (and its label) from the item text; null = the item has none. */
+function takeCheckbox(inline: Token | undefined): boolean | null {
+  const children = inline?.children;
+  // An empty item (`- [ ]`): the plugin wants text after the box, our own export writes none.
+  const empty = /^\[([ xX])\]$/.exec(inline?.content.trim() ?? '');
+  if (inline && empty) {
+    inline.children = [];
+    inline.content = '';
+    return empty[1] !== ' ';
+  }
+  const at = children?.findIndex((c) => c.type === 'html_inline' && CHECKBOX.test(c.content)) ?? -1;
+  if (!children || at === -1) return null;
+  const checked = /\bchecked\b/.test(children[at]!.content.replace('task-list-item-checkbox', ''));
+  // `<label><input>text</label>`, added by the plugin around the whole line.
+  const from = children[at - 1]?.content === '<label>' ? at - 1 : at;
+  children.splice(from, at - from + 1);
+  if (from < at && children[children.length - 1]?.content === '</label>') children.pop();
+  return checked;
+}
+
+/** The plugin cuts `[ ]` and leaves the space that followed it. */
+function trimLeadingSpace(inline: Token): void {
+  const first = inline.children?.[0];
+  if (first?.type === 'text') first.content = first.content.replace(/^ /, '');
+}
+
+/**
+ * Turn the items markdown-it-task-lists marked into Tiptap's taskList / taskItem. A Tiptap list holds one
+ * kind of item, so a list that mixes checkboxes and plain bullets becomes consecutive lists, in order.
+ * Numbered lists have no task form: their `[ ]` / `[x]` stays as text, so the mark is not lost.
+ */
+function taskListsForTiptap(state: StateCore): void {
+  const out: Token[] = [];
+  const lists: { open: Token; task: boolean | null }[] = [];
+  state.tokens.forEach((token, i) => {
+    if (isListOpen(token)) {
+      lists.push({ open: token, task: null });
+    } else if (isListClose(token)) {
+      lists.pop();
+    } else if (token.type === 'list_item_open') {
+      const list = lists[lists.length - 1]!;
+      const inline = state.tokens[i + 1]?.type === 'paragraph_open' ? state.tokens[i + 2] : undefined;
+      let checked = takeCheckbox(inline);
+      if (checked !== null && list.open.type === 'ordered_list_open') {
+        const text = new state.Token('text', '', 0);
+        text.content = checked ? '[x] ' : '[ ] ';
+        trimLeadingSpace(inline!);
+        inline!.children!.unshift(text);
+        checked = null;
+      }
+      const task = checked !== null;
+      if (list.task !== null && list.task !== task) {
+        const close = new state.Token('bullet_list_close', 'ul', -1);
+        const open = new state.Token('bullet_list_open', 'ul', 1);
+        close.block = open.block = true;
+        close.level = open.level = list.open.level;
+        out.push(close, open);
+        list.open = open;
+      }
+      list.task = task;
+      list.open.attrs = (list.open.attrs ?? []).filter(([name]) => name !== 'class');
+      token.attrs = null;
+      if (task) {
+        list.open.attrSet('data-type', 'taskList');
+        token.attrSet('data-type', 'taskItem');
+        token.attrSet('data-checked', String(checked));
+        trimLeadingSpace(inline!);
+      }
+    }
+    out.push(token);
+  });
+  state.tokens = out;
 }
 
 // `html: true` so inline/block HTML embedded in legacy note bodies is carried
@@ -40,6 +102,7 @@ const md = new MarkdownIt('default', {
 })
   .enable(['table', 'strikethrough'])
   .use(markdownItTaskLists, { enabled: true, label: true });
+md.core.ruler.after('github-task-lists', 'cadence-task-lists', taskListsForTiptap);
 
 /** Extensions frozen for import — placeholder text doesn't affect parse output. */
 const importExtensions = createRichTextExtensions('');
@@ -52,7 +115,7 @@ const importExtensions = createRichTextExtensions('');
 export function markdownToRichDoc(markdown: string): RichTextDoc {
   const trimmed = markdown.trim();
   if (!trimmed) return EMPTY_RICH_DOC;
-  const html = upgradeTaskListHtml(md.render(trimmed));
+  const html = md.render(trimmed);
   const doc = generateJSON(html, importExtensions) as RichTextDoc;
   if (doc?.type === 'doc') return doc;
   return EMPTY_RICH_DOC;

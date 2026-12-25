@@ -9,7 +9,7 @@
 import { generateHTML } from '@tiptap/html';
 import type { RichTextDoc } from './richText';
 import { createRichTextExtensions } from './richTextEditorExtensions';
-import { serializeRichNodesToClipboardPlainText } from './richTextClipboard';
+import { orderedListStart, serializeRichNodesToClipboardPlainText } from './richTextClipboard';
 
 export type NoteExportFormat = 'md' | 'txt' | 'html';
 
@@ -90,9 +90,9 @@ function indentContinuation(text: string, width: number): string {
     .join('\n');
 }
 
-function markdownListItem(item: RichTextDoc, marker: string): string {
+function markdownListItem(item: RichTextDoc, marker: string, indent = marker.length): string {
   const body = (item.content ?? []).map(markdownBlock).filter(Boolean).join('\n');
-  return marker + indentContinuation(body, marker.length);
+  return marker + indentContinuation(body, indent);
 }
 
 function markdownTable(table: RichTextDoc): string {
@@ -125,10 +125,13 @@ function markdownBlock(node: RichTextDoc): string {
     case 'bulletList':
       return (node.content ?? []).map((i) => markdownListItem(i, '- ')).join('\n');
     case 'orderedList':
-      return (node.content ?? []).map((i, n) => markdownListItem(i, `${n + 1}. `)).join('\n');
+      return (node.content ?? [])
+        .map((i, n) => markdownListItem(i, `${orderedListStart(node) + n}. `))
+        .join('\n');
     case 'taskList':
       return (node.content ?? [])
-        .map((i) => markdownListItem(i, i.attrs?.checked ? '- [x] ' : '- [ ] '))
+        // The box is text of the item: what is nested lines up under it, or it stops being a list.
+        .map((i) => markdownListItem(i, i.attrs?.checked ? '- [x] ' : '- [ ] ', 2))
         .join('\n');
     case 'blockquote':
       return (node.content ?? [])

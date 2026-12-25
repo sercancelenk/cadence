@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_RICH_DOC, parseRichDoc } from './richText';
+import { exportNoteContent } from './noteExport';
+import { EMPTY_RICH_DOC, parseRichDoc, type RichTextDoc } from './richText';
 import { markdownToRichDoc, resolveRichTextContent } from './richTextImport';
 
 describe('richTextImport', () => {
@@ -28,6 +29,83 @@ describe('richTextImport', () => {
     const json = JSON.stringify(doc);
     expect(json).toContain('taskList');
     expect(json).toContain('done');
+  });
+
+  describe('task lists', () => {
+    /** `[x] text` / `- text` / `1. text` per item, two spaces per nesting level. */
+    const outline = (markdown: string): string[] => {
+      const lines: string[] = [];
+      const text = (n: RichTextDoc): string => n.text ?? (n.content ?? []).map(text).join('');
+      const walk = (n: RichTextDoc, depth: number) => {
+        for (const item of n.content ?? []) {
+          const [first, ...rest] = item.content ?? [];
+          const mark =
+            n.type === 'taskList' ? (item.attrs?.checked ? '[x]' : '[ ]') : n.type === 'orderedList' ? '1.' : '-';
+          lines.push(`${'  '.repeat(depth)}${mark} ${first ? text(first) : ''}`);
+          rest.forEach((child) => walk(child, depth + 1));
+        }
+      };
+      (markdownToRichDoc(markdown).content ?? []).forEach((list) => walk(list, 0));
+      return lines;
+    };
+
+    it('keeps every item, its text and its mark', () => {
+      expect(outline('- [ ] open\n- [x] done\n- [X] also done')).toEqual(['[ ] open', '[x] done', '[x] also done']);
+    });
+
+    it('keeps nested and loose items', () => {
+      expect(outline('- [ ] a\n  - [x] b\n  - [ ] c\n- [x] d')).toEqual(['[ ] a', '  [x] b', '  [ ] c', '[x] d']);
+      expect(outline('- [ ] a\n\n- [x] b')).toEqual(['[ ] a', '[x] b']);
+      expect(outline('- plain\n  - [x] b\n- plain 2')).toEqual(['- plain', '  [x] b', '- plain 2']);
+    });
+
+    it('splits a list that mixes boxes and bullets, in order', () => {
+      expect(outline('- plain\n- [x] boxed\n- [ ] boxed 2\n- plain 2')).toEqual([
+        '- plain',
+        '[x] boxed',
+        '[ ] boxed 2',
+        '- plain 2',
+      ]);
+    });
+
+    it('keeps the mark of a numbered item as text', () => {
+      expect(outline('1. [x] first\n2. [ ] second\n3. third')).toEqual(['1. [x] first', '1. [ ] second', '1. third']);
+    });
+
+    it('keeps formatting right after the box, and an empty box', () => {
+      const doc = markdownToRichDoc('- [x] **bold** and [link](https://example.com)');
+      const paragraph = doc.content![0]!.content![0]!.content![0]!;
+      expect(paragraph.content![0]).toMatchObject({ text: 'bold', marks: [{ type: 'bold' }] });
+      expect(outline('- [ ]\n- [x] b')).toEqual(['[ ] ', '[x] b']);
+    });
+
+    it('leaves text that only looks like a box alone', () => {
+      expect(outline('- [y] no\n- a [x] b')).toEqual(['- [y] no', '- a [x] b']);
+    });
+
+    it('comes back the same after export to markdown and import', () => {
+      const markdown = '- [ ] a\n  - [x] b\n- [x] c\n- [ ]';
+      const doc = markdownToRichDoc(markdown);
+      const again = markdownToRichDoc(exportNoteContent(doc, 'T', 'md').replace('# T\n\n', ''));
+      expect(again).toEqual(doc);
+    });
+  });
+
+  it('keeps headings 4 to 6 as headings, also through an export', () => {
+    const doc = markdownToRichDoc('#### Four\n\n##### Five\n\n###### Six');
+    expect(doc.content!.map((n) => [n.type, n.attrs?.level])).toEqual([
+      ['heading', 4],
+      ['heading', 5],
+      ['heading', 6],
+    ]);
+    expect(exportNoteContent(doc, 'T', 'md')).toBe('# T\n\n#### Four\n\n##### Five\n\n###### Six\n');
+    expect(exportNoteContent(doc, 'T', 'html')).toContain('<h5>Five</h5>');
+  });
+
+  it('keeps the first number of a numbered list in markdown and text exports', () => {
+    const doc = markdownToRichDoc('3. three\n4. four');
+    expect(exportNoteContent(doc, 'T', 'md')).toBe('# T\n\n3. three\n4. four\n');
+    expect(exportNoteContent(doc, 'T', 'txt')).toBe('T\n\n3. three\n4. four\n');
   });
 
   it('returns EMPTY_RICH_DOC for blank markdown', () => {
