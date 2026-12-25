@@ -13,6 +13,7 @@
 
 import type { EditorView } from '@tiptap/pm/view';
 import { DOMSerializer } from '@tiptap/pm/model';
+import { fileAttachmentFromAttrs } from './richTextFileAttachment';
 import type { RichTextDoc } from './richText';
 
 const BLOCK_MARGIN_RESET = 'margin:0;padding-top:0;padding-bottom:0;';
@@ -105,6 +106,12 @@ function cellPlainText(cell: RichTextDoc): string {
   return bits.join(' ').trim();
 }
 
+/** Number of the first item: a list that starts at 3 (`3. three`) keeps its numbers in text and markdown. */
+export function orderedListStart(node: RichTextDoc): number {
+  const start = node.attrs?.start;
+  return typeof start === 'number' && Number.isInteger(start) && start >= 0 ? start : 1;
+}
+
 function walkListItem(
   item: RichTextDoc,
   marker: string,
@@ -163,10 +170,9 @@ export function serializeRichNodesToClipboardPlainText(
         node.content?.forEach((item) => walkListItem(item, '• ', prefix, lines, walk));
         return;
       case 'orderedList': {
-        let i = 0;
-        node.content?.forEach((item) => {
-          i += 1;
-          walkListItem(item, `${i}. `, prefix, lines, walk);
+        const start = orderedListStart(node);
+        node.content?.forEach((item, i) => {
+          walkListItem(item, `${start + i}. `, prefix, lines, walk);
         });
         return;
       }
@@ -203,6 +209,11 @@ export function serializeRichNodesToClipboardPlainText(
         lines.push(`${prefix}---`);
         return;
       case 'image': {
+        const file = fileAttachmentFromAttrs(node.attrs);
+        if (file) {
+          lines.push(`${prefix}[file: ${file.name}]`);
+          return;
+        }
         const alt =
           typeof node.attrs?.alt === 'string' ? node.attrs.alt.trim() : '';
         lines.push(prefix + (alt ? `[image: ${alt}]` : '[image]'));

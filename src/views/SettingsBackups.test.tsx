@@ -80,7 +80,7 @@ const handlers = {
   onImportFolder: vi.fn(),
 };
 
-function mount(over: { canExport?: boolean; importBusy?: boolean } = {}) {
+function mount(over: { canExport?: boolean; exportOffBy?: string; importBusy?: boolean } = {}) {
   window.localStorage.setItem(`${STORAGE_PREFIX}:settings:section:backups`, '1');
   return render(<BackupsRecoverySection canExport importBusy={false} {...handlers} fileInput={null} {...over} />);
 }
@@ -94,6 +94,16 @@ describe('Settings → Backup & recovery', () => {
     Object.values(handlers).forEach((f) => f.mockClear());
     ui.confirm.mockResolvedValue(true);
     workspace.unreadable = false;
+  });
+
+  it('says who turned Export and Import off instead of only leaving the buttons out', async () => {
+    mount({ canExport: false, exportOffBy: 'the app profile (Work — Strict)' });
+    expect(await screen.findByText('Export and Import are turned off by the app profile (Work — Strict).')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Import backup' })).toBeNull();
+    cleanup();
+    mount();
+    expect(await screen.findByRole('button', { name: 'Import backup' })).toBeTruthy();
+    expect(screen.queryByText(/turned off by/)).toBeNull();
   });
   afterEach(() => {
     cleanup();
@@ -202,7 +212,7 @@ describe('Settings → Backup & recovery', () => {
       });
       mount();
       fireEvent.click(await restoreButton());
-      expect(await screen.findByText(/3 images restored/)).toBeTruthy();
+      expect(await screen.findByText(/3 images or files restored/)).toBeTruthy();
       expect(cadence.dataRestoreFromSource).toHaveBeenCalledWith({ filePath: SNAP.path });
       expect(ui.flush).toHaveBeenCalled();
       expect(ui.reload).toHaveBeenCalledTimes(1);
@@ -240,7 +250,7 @@ describe('Settings → Backup & recovery', () => {
       cadence.dataRestoreFromSource!.mockResolvedValue({ ok: true, restoredFrom: SNAP.name, attachmentsRestored: 1, attachmentsFailed: 2 });
       mount();
       fireEvent.click(await restoreButton());
-      const text = await screen.findByText(/2 images could not be copied/);
+      const text = await screen.findByText(/2 images or files could not be copied/);
       expect(text.textContent).toMatch(/notes and tasks were restored/i);
       expect(ui.reload).toHaveBeenCalledTimes(1);
     });

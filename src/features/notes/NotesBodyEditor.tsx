@@ -127,7 +127,7 @@ export const NotesBodyEditor = memo(function NotesBodyEditor({
         editable={editorReady}
         autoFocusEditor={editorAutoFocus}
         onEditorAutoFocusHandled={onEditorAutoFocusHandled}
-        placeholder="Write your note…"
+        placeholder="Write your note… or type / for blocks"
         minHeight={360}
         attachmentScope={{ documentKind: 'note', documentId: noteId }}
         attachmentUserId={attachmentUserId}
@@ -135,6 +135,7 @@ export const NotesBodyEditor = memo(function NotesBodyEditor({
         aiEnabled={aiEnabled}
         onAiAction={onAiAction}
         copyContent
+        noteLook
         busyProbeNoteId={noteId}
       />
 

@@ -106,7 +106,10 @@ const api = {
     ipcRenderer.on('app:request-flush', listener);
     return () => ipcRenderer.removeListener('app:request-flush', listener);
   },
-  notifyFlushDone: () => ipcRenderer.send('app:flush-done'),
+  /** `saved: false`: something the user wrote is not on disk, so main asks before it quits. */
+  notifyFlushDone: (answer) => ipcRenderer.send('app:flush-done', answer),
+  /** Whether this page answers `app:request-flush`; until it says so, a quit waits for nothing. */
+  notifyFlushReady: (ready) => ipcRenderer.send('app:flush-ready', ready),
   dataListSources: () => ipcRenderer.invoke('data:listSources'),
   dataPreviewSource: (payload) => ipcRenderer.invoke('data:previewSource', payload),
   dataRestoreFromSource: (payload) => ipcRenderer.invoke('data:restoreFromSource', payload),
@@ -165,6 +168,12 @@ const api = {
   attachmentRead: (payload) => ipcRenderer.invoke('attachment:read', payload),
   attachmentImportPortable: (payload) => ipcRenderer.invoke('attachment:importPortable', payload),
   attachmentGc: () => ipcRenderer.invoke('attachment:gc'),
+  plainImageCopiesSort: (payload) => ipcRenderer.invoke('plainImageCopies:sort', payload),
+  plainImageCopySettle: (payload) => ipcRenderer.invoke('plainImageCopies:settle', payload),
+  attachedFileWrite: (payload) => ipcRenderer.invoke('attachedFile:write', payload),
+  attachedFileStatus: (payload) => ipcRenderer.invoke('attachedFile:status', payload),
+  attachedFileOpen: (payload) => ipcRenderer.invoke('attachedFile:open', payload),
+  attachedFileSave: (payload) => ipcRenderer.invoke('attachedFile:save', payload),
   noteHistoryList: (payload) => ipcRenderer.invoke('noteHistory:list', payload),
   noteHistoryRead: (payload) => ipcRenderer.invoke('noteHistory:read', payload),
   noteHistoryAppend: (payload) => ipcRenderer.invoke('noteHistory:append', payload),
@@ -219,6 +228,12 @@ const api = {
   accountSetupRecovery: (payload) => ipcRenderer.invoke('account:setupRecovery', payload),
   accountConfirmRecoverySetup: () => ipcRenderer.invoke('account:confirmRecoverySetup'),
   accountGetRecoveryStatus: () => ipcRenderer.invoke('account:getRecoveryStatus'),
+  accountRecoverWithKeptCodes: (payload) => ipcRenderer.invoke('account:recoverWithKeptCodes', payload),
+  accountHasKeptCodes: () => ipcRenderer.invoke('account:hasKeptCodes'),
+  accountKeepCodes: (payload) => ipcRenderer.invoke('account:keepCodes', payload),
+  accountForgetKeptCodes: () => ipcRenderer.invoke('account:forgetKeptCodes'),
+  accountRecoveryCodesSaved: () => ipcRenderer.invoke('account:recoveryCodesSaved'),
+  accountWayBack: () => ipcRenderer.invoke('account:wayBack'),
   accountGetRememberMe: () => ipcRenderer.invoke('account:getRememberMe'),
   accountSetRememberMe: (payload) => ipcRenderer.invoke('account:setRememberMe', payload),
   policyGet: () => ipcRenderer.invoke('policy:get'),
@@ -298,6 +313,7 @@ const api = {
     resumeClient: (payload) => ipcRenderer.invoke('agentAccess:resumeClient', payload),
     setPaused: (payload) => ipcRenderer.invoke('agentAccess:setPaused', payload),
     activity: () => ipcRenderer.invoke('agentAccess:activity'),
+    undone: (payload) => ipcRenderer.invoke('agentAccess:undone', payload),
     onChanged: (cb) => {
       const listener = () => cb();
       ipcRenderer.on('agent-access:changed', listener);

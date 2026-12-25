@@ -16,6 +16,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tourState } from '../../e2e/tourState';
 import { WelcomeTour } from './WelcomeTour';
 
 const recoveryStore: { codes: string[] | null } = {
@@ -95,5 +96,20 @@ describe('WelcomeTour sign-up flow', () => {
 
     // Step 3: the informational welcome card is reachable, not a blank crash.
     expect(screen.getByText("Here's what Cadence is")).toBeTruthy();
+  });
+
+  it('can be told apart by the e2e helper: not there yet, open, finished', () => {
+    localStorage.setItem('cadence-browser-session', JSON.stringify({ userId: 'u1' }));
+    recoveryStore.codes = null;
+    expect(tourState()).toBeNull();
+    renderTour();
+    expect(tourState()).toBe('open');
+    fireEvent.click(screen.getByText('Personal'));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: /get started/i }));
+    expect(tourState()).toBe('none');
+    // Another account on the same device still gets its own tour.
+    localStorage.setItem('cadence-browser-session', JSON.stringify({ userId: 'u2' }));
+    expect(tourState()).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ import { STRUCTURAL_SAVE_DEBOUNCE_MS } from '../lib/saveTiming';
 
 vi.mock('../components/ui/RichTextBubbleToolbar', () => ({ RichTextBubbleToolbar: () => null }));
 vi.mock('../components/ui/Toast', () => ({
+  useOptionalToast: () => null,
   useToast: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn(), showInfo: vi.fn() }),
 }));
 vi.mock('../components/SavedFlash', () => ({ SavedFlashConnected: () => null }));

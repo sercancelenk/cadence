@@ -6,7 +6,7 @@ import type { AppData } from '../../model';
 const session = { phase: 'open' as string };
 const persist = { ready: true };
 const flags = { features: { agentAccess: true } };
-const store = { data: normalizeData(null) as AppData, unreadable: false, blocked: false };
+const store = { data: normalizeData(null) as AppData, unreadable: false, blocked: false, updates: 0, beforeUpdate: () => {} };
 vi.mock('../../providers/AuthContext', () => ({ useSession: () => session }));
 vi.mock('../../lib/features', () => ({ useFeatures: () => flags }));
 vi.mock('../../providers/AppDataContext', () => ({
@@ -16,10 +16,18 @@ vi.mock('../../providers/AppDataContext', () => ({
     isWorkspaceUnreadable: () => store.unreadable,
     isPersistBlocked: () => store.blocked,
     flushPendingSave: flush,
+    update: (fn: (d: AppData) => AppData) => {
+      if (store.blocked) return false;
+      store.updates += 1;
+      store.beforeUpdate();
+      store.data = fn(store.data);
+      return true;
+    },
     setAgentAccessStamp: (stamp: string) => void (store.data = { ...store.data, agentAccessStamp: stamp }),
   }),
 }));
 
+import { withoutAgentWrites } from '../../lib/agentAccess/hold';
 import { AgentAccessBridge } from './AgentAccessBridge';
 
 const AT = '2026-12-20T09:00:00.000Z';
@@ -35,6 +43,9 @@ beforeEach(() => {
   flags.features.agentAccess = true;
   store.unreadable = false;
   store.blocked = false;
+  store.updates = 0;
+  store.beforeUpdate = () => {};
+  flush.mockReset().mockResolvedValue(undefined);
   store.data = {
     ...normalizeData(null),
     agentAccessStamp: 's1',
@@ -114,6 +125,66 @@ describe('AgentAccessBridge', () => {
     restamp({ from: ['s1', 's2'], to: 's3' });
     expect(store.data.agentAccessStamp).toBe('s3');
     expect(flush).toHaveBeenCalledTimes(2);
+  });
+
+  describe('changes', () => {
+    const write = { ...grants, write: { noteLists: ['open'], unlistedNotes: false, taskLists: [] } };
+    const add = { request: { tool: 'add_note', title: 'New', text: '- [ ] one', listId: 'open' }, grants: write, newId: '00000000-0000-4000-8000-000000000001' };
+
+    it('writes once, saves, and says how to undo it', async () => {
+      render(<AgentAccessBridge />);
+      const mine = store.data.notes;
+      const sent = await send(add);
+      expect(sent).toMatchObject({ ok: true, answer: { result: { note: { id: add.newId, listId: 'open' } } }, undo: { kind: 'added_note' } });
+      expect(sent.answer.result.saved).toBeUndefined();
+      expect(store.data.notes).toHaveLength(3);
+      for (const note of mine) expect(store.data.notes).toContain(note);
+      expect([store.updates, flush.mock.calls.length]).toEqual([1, 1]);
+      // A retry finds it and writes nothing.
+      expect(await send(add)).toMatchObject({ ok: true, answer: { result: { alreadyThere: true } } });
+      expect([store.updates, store.data.notes.length]).toEqual([1, 3]);
+    });
+
+    it.each<[string, () => object, string]>([
+      ['a list open for reading only', () => ({ grants }), 'read_only'],
+      ['another stamp', () => ({ stamp: 'old' }), 'confirm_again'],
+      ['a workspace that is not being saved', () => ((store.blocked = true), {}), 'not_writable'],
+      ['a workspace that did not load', () => ((store.unreadable = true), {}), 'not_ready'],
+      ['malformed lists', () => ({ grants: { ...write, write: {} } }), 'not_found'],
+    ])('writes nothing with %s', async (_name, prepare, error) => {
+      render(<AgentAccessBridge />);
+      const over = prepare();
+      expect(await send({ ...add, ...over })).toMatchObject({ ok: false, error });
+      expect([store.updates, flush.mock.calls.length]).toEqual([0, 0]);
+    });
+
+    it('writes nothing while the password is being changed, and works again afterwards', async () => {
+      render(<AgentAccessBridge />);
+      await withoutAgentWrites(async () => {
+        expect(await send(add)).toMatchObject({ ok: false, error: 'not_ready' });
+        expect([store.updates, store.data.notes.length]).toEqual([0, 2]);
+        // Reading goes on.
+        expect(await send()).toMatchObject({ ok: true });
+      });
+      await expect(withoutAgentWrites(() => Promise.reject(new Error('no')))).rejects.toThrow('no');
+      expect(await send(add)).toMatchObject({ ok: true, undo: { kind: 'added_note' } });
+    });
+
+    it('checks again on the workspace it writes to', async () => {
+      render(<AgentAccessBridge />);
+      // The first look sees the list; the user deletes it before the write.
+      store.beforeUpdate = () => (store.data = { ...store.data, noteGroups: [] });
+      expect(await send(add)).toMatchObject({ ok: false, error: 'not_found' });
+      expect(store.data.notes).toHaveLength(2);
+      expect(flush).not.toHaveBeenCalled();
+    });
+
+    it('says when the change is there but not on disk', async () => {
+      flush.mockRejectedValueOnce(new Error('disk full'));
+      render(<AgentAccessBridge />);
+      expect(await send(add)).toMatchObject({ ok: true, answer: { result: { saved: false, warning: expect.stringContaining('Do not make it again') } }, undo: {} });
+      expect(store.data.notes).toHaveLength(3);
+    });
   });
 
   it('listens only while unlocked, loaded and allowed; a lock in between wins', async () => {

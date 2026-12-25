@@ -271,7 +271,7 @@ export function NotesPage() {
   const { sidebarCollapsed, toggleSidebar, expandSidebar, collapseSidebar } =
     useNotesSidebarCollapse(user?.id ?? '');
 
-  const dnd = useNotesSidebarDnD(sortMode, notes, update, setSortMode);
+  const onNoteDrop = useNotesSidebarDnD(sortMode, notes, update, setSortMode);
 
   // Once the new note lands in workspace data, force selection and expand its list.
   useEffect(() => {
@@ -657,17 +657,7 @@ export function NotesPage() {
         onOpenAddRecovery={lock.openAddRecovery}
         onOpenDisableLocking={lock.openDisableLocking}
         decrypted={decrypted}
-        draggingId={dnd.draggingId}
-        dropTargetId={dnd.dropTargetId}
-        dropPlacement={dnd.dropPlacement}
-        dropTargetGroupId={dnd.dropTargetGroupId}
-        onNoteDragStart={dnd.onNoteDragStart}
-        onNoteDragOver={dnd.onNoteDragOver}
-        onNoteDragEnter={dnd.onNoteDragEnter}
-        onNoteDrop={dnd.onNoteDrop}
-        onGroupDragOver={dnd.onGroupDragOver}
-        onGroupDrop={dnd.onGroupDrop}
-        onDragEnd={dnd.onDragEnd}
+        onNoteDrop={onNoteDrop}
         onCollapseSidebar={collapseSidebar}
       />
 

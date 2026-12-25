@@ -615,7 +615,7 @@ The renderer **does not** run `useReminderWatcher` on Electron (main owns schedu
 
 | Platform | OS schedule | Click deep link | Notes |
 |---|---|---|---|
-| macOS | Swift helper + agent | `cadence://todo/:id`, `cadence://item/:id` | Agent restarts on crash |
+| macOS | Swift helper + agent, when macOS counts the helper as part of the app | `cadence://todo/:id`, `cadence://item/:id` | In `Contents/MacOS/helpers/` it most likely does not, so reminders fire only while Cadence runs. The helper is asked once per start |
 | Windows | C# ScheduledToast | Same scheme | Helper bundled in release CI |
 | Linux | None (in-process only) | Same scheme | Tray + launch-at-login |
 | PWA | SW `showTrigger` | In-app route via `notificationclick` | Fallback watcher when triggers unsupported |

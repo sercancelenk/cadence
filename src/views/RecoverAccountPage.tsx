@@ -1,4 +1,4 @@
-import { FormEvent, useId, useState } from 'react';
+import { FormEvent, useEffect, useId, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AuthLocalFirstNotice } from '../components/AuthLocalFirstNotice';
 import { AuthBrandHeader } from '../components/AuthBrandHeader';
@@ -8,7 +8,7 @@ import { useAccount } from '../providers/AccountContext';
 import { RECOVERY_CODE_COUNT, normalizeRecoveryCodes, splitPastedRecoveryCodes } from '../lib/accountRecovery';
 
 export function RecoverAccountPage() {
-  const { user, loading, recoverWithCodes } = useAccount();
+  const { user, loading, recoverWithCodes, recoverWithKeptCodes } = useAccount();
   usePageTitle('Recover account');
   const navigate = useNavigate();
   // From the PIN lock screen the account is signed in; it still needs this page when the password is forgotten.
@@ -27,6 +27,21 @@ export function RecoverAccountPage() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [pasted, setPasted] = useState(false);
+  /** Codes kept on this Mac: null while there are none, else whether to use them instead of typing. */
+  const [useKept, setUseKept] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let gone = false;
+    window.cadence?.accountHasKeptCodes?.().then(
+      (r) => {
+        if (!gone && r?.kept) setUseKept((v) => v ?? true);
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, []);
 
   if (!loading && user && !fromLock) {
     return <Navigate to="/" replace />;
@@ -60,12 +75,14 @@ export function RecoverAccountPage() {
               return;
             }
             const normalized = normalizeRecoveryCodes(codes);
-            if (normalized.length !== RECOVERY_CODE_COUNT) {
+            if (!useKept && normalized.length !== RECOVERY_CODE_COUNT) {
               setErr('Each recovery code field must be filled in.');
               return;
             }
             setBusy(true);
-            const r = await recoverWithCodes({ email, codes, newPassword });
+            const r = useKept
+              ? await recoverWithKeptCodes({ email, newPassword })
+              : await recoverWithCodes({ email, codes, newPassword });
             setBusy(false);
             if (!r.ok) {
               setErr(r.error ?? 'Recovery failed.');
@@ -94,42 +111,52 @@ export function RecoverAccountPage() {
               required
             />
           </label>
-          <fieldset className="recovery-codes__fieldset">
-            <legend className="small muted">Recovery codes (all {RECOVERY_CODE_COUNT})</legend>
-            <p className="small muted" style={{ gridColumn: '1 / -1', margin: '0 0 6px' }}>
-              Tip: paste the whole list into any field and it fills all {RECOVERY_CODE_COUNT}.
+          {useKept !== null ? (
+            <p className="small muted">
+              {useKept ? 'Uses the recovery codes kept on this Mac. macOS asks for Touch ID or your Mac password. ' : null}
+              <button type="button" className="auth-link auth-link--inline" onClick={() => setUseKept(!useKept)}>
+                {useKept ? 'Type the codes instead' : 'Use the codes kept on this Mac'}
+              </button>
             </p>
-            <p className="sr-only" role="status">
-              {pasted ? `Filled in all ${RECOVERY_CODE_COUNT} recovery codes.` : ''}
-            </p>
-            {codes.map((code, i) => (
-              <label key={i} className="field recovery-codes__field">
-                <span className="sr-only">Recovery code {i + 1}</span>
-                <input
-                  className="input recovery-codes__input"
-                  type="text"
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  placeholder={`Code ${i + 1}`}
-                  value={code}
-                  onChange={(e) => {
-                    const next = [...codes];
-                    next[i] = e.target.value;
-                    setCodes(next);
-                  }}
-                  onPaste={(e) => {
-                    // The whole list pasted into any field fills all of them.
-                    const all = splitPastedRecoveryCodes(e.clipboardData.getData('text'));
-                    if (!all) return;
-                    e.preventDefault();
-                    setCodes(Array.from({ length: RECOVERY_CODE_COUNT }, (_, k) => all[k] ?? ''));
-                    setPasted(true);
-                  }}
-                />
-              </label>
-            ))}
-          </fieldset>
+          ) : null}
+          {useKept ? null : (
+            <fieldset className="recovery-codes__fieldset">
+              <legend className="small muted">Recovery codes (all {RECOVERY_CODE_COUNT})</legend>
+              <p className="small muted" style={{ gridColumn: '1 / -1', margin: '0 0 6px' }}>
+                Tip: paste the whole list into any field and it fills all {RECOVERY_CODE_COUNT}.
+              </p>
+              <p className="sr-only" role="status">
+                {pasted ? `Filled in all ${RECOVERY_CODE_COUNT} recovery codes.` : ''}
+              </p>
+              {codes.map((code, i) => (
+                <label key={i} className="field recovery-codes__field">
+                  <span className="sr-only">Recovery code {i + 1}</span>
+                  <input
+                    className="input recovery-codes__input"
+                    type="text"
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    placeholder={`Code ${i + 1}`}
+                    value={code}
+                    onChange={(e) => {
+                      const next = [...codes];
+                      next[i] = e.target.value;
+                      setCodes(next);
+                    }}
+                    onPaste={(e) => {
+                      // The whole list pasted into any field fills all of them.
+                      const all = splitPastedRecoveryCodes(e.clipboardData.getData('text'));
+                      if (!all) return;
+                      e.preventDefault();
+                      setCodes(Array.from({ length: RECOVERY_CODE_COUNT }, (_, k) => all[k] ?? ''));
+                      setPasted(true);
+                    }}
+                  />
+                </label>
+              ))}
+            </fieldset>
+          )}
           {/* Not a wrapping <label>: the Show button inside it would take the label's name from the input. */}
           <div className="field">
             <span>
@@ -166,7 +193,7 @@ export function RecoverAccountPage() {
           </label>
           {err ? <p className="auth-err">{err}</p> : null}
           <Button type="submit" variant="primary" className="auth-form__submit" disabled={busy}>
-            {busy ? 'Recovering…' : 'Reset password'}
+            {busy ? (useKept ? 'Waiting for macOS…' : 'Recovering…') : 'Reset password'}
           </Button>
         </form>
         <p className="muted small" style={{ marginTop: 16 }}>

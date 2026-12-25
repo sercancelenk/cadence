@@ -162,12 +162,12 @@ function createDesktopAgentAccess(deps) {
     }
     // Loaded only when an agent connects: most launches never need the MCP package.
     const { serveMcp } = require('./mcpSession.cjs');
-    const { INSTRUCTIONS, registerReadTools } = require('./tools.cjs');
+    const { INSTRUCTIONS, registerTools } = require('./tools.cjs');
     serveMcp({
       stream,
       version: deps.version(),
       instructions: INSTRUCTIONS,
-      registerTools: (server) => registerReadTools(server, (request) => access.handle(session, request)),
+      registerTools: (server) => registerTools(server, (request) => access.handle(session, request)),
       onError: (err) => log(`agent access: ${err.message}`),
     });
   }
@@ -211,8 +211,8 @@ function createDesktopAgentAccess(deps) {
     if (!c || !deps.gate.contentAllowed() || !entryNames().includes(entryName) || !getConnector().supports(c.kind)) {
       return { ok: false, error: 'This agent is no longer connected.' };
     }
-    const { state } = getConnector().entry(c.kind, entryName);
-    return { ok: true, entryName, state, otherName: entryNames().find((n) => n !== entryName), ...getConnector().describe(c.kind, entryName, serverOf(clientId)) };
+    const { state, byCadence } = getConnector().entry(c.kind, entryName);
+    return { ok: true, entryName, state, byCadence: byCadence === true, otherName: entryNames().find((n) => n !== entryName), ...getConnector().describe(c.kind, entryName, serverOf(clientId)) };
   }
 
   /** Runs on the user's click, after `plan` was on screen. */
@@ -353,6 +353,7 @@ function createDesktopAgentAccess(deps) {
       resumeClient: async (r) => withStatus(await access.resumeClient(r ?? {})),
       setPaused: (r) => withStatus(access.setPaused(r?.paused === true)),
       activity: access.activity,
+      undone: (r) => access.undone(r ?? {}),
     },
   };
 }

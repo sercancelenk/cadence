@@ -30,6 +30,7 @@ export function ArchiveRichBody({ recordId, body, format, documentKind }: Props)
         attachmentScope={{ documentKind, documentId: recordId }}
         attachmentUserId={user?.id ?? 'anonymous'}
         chromeHint="Read-only preview"
+        noteLook={documentKind === 'note'}
       />
     </Suspense>
   );

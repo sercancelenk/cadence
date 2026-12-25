@@ -8,15 +8,16 @@ import { useSession } from '../AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmProvider';
 import { AppModal, AppModalActions } from '../components/ui/AppModal';
-import { isAIConfigured } from '../lib/ai';
-import { hasUsableConnection } from '../lib/ai/connections';
+import { isDefaultTurnedOff, resolveConnection, turnedOffDefaultAsExtra } from '../lib/ai/connections';
+import { hostedProvidersAllowed } from '../lib/ai/hostedProviders';
+import { HostedProvidersOff, NO_DEFAULT_META } from '../components/settings/HostedProvidersOff';
 import { ConnectionForm } from '../components/settings/ConnectionForm';
 import { AiConnectionsSettings } from '../components/settings/AiConnectionsSettings';
 import { APP_SLUG } from '../lib/appBranding';
 import { isPersistBlockedError } from '../lib/pendingSaveFlush';
 import { formatAppVersion } from '../lib/appVersionLabel';
 import { resolveAppProfileLabel } from '../lib/appProfileLabel';
-import { AI_PROVIDER_OPTIONS, appDataToPersistJson, compactAppDataForPersist, normalizeData } from '../model';
+import { MAX_AI_CONNECTIONS, appDataToPersistJson, compactAppDataForPersist, normalizeData } from '../model';
 import { restoreAiSecrets, stripAiSecrets } from '../lib/ai/secrets';
 import type {
   CacheBreakdownEntry,
@@ -41,6 +42,7 @@ import { DesktopOnlyNote, WebBackupStatus, WebStorageDurability, WebVersionCard 
 import { BackupRetentionSettings } from '../components/settings/BackupRetentionSettings';
 import { BACKUP_RETENTION_CHANGED_EVENT, snapshotSafetyNetText } from '../lib/backupRetentionText';
 import { RecoveryCodesPanel } from '../components/RecoveryCodesPanel';
+import { readWayBack } from '../lib/wayBack';
 import { prepareForRemoteApply } from '../lib/syncApplyGuard';
 import { estimateWorkspaceStorage } from '../lib/workspaceStorageStats';
 import { isElectronApp, backupPlatform, backupPlatformLabel } from '../lib/runtime';
@@ -108,7 +110,7 @@ export function RemindersSettingsSection() {
         <p className="muted" style={{ marginTop: 8 }}>
           {status.osScheduling
             ? 'Reminders are registered with macOS and can fire when Cadence is quit. Allow notifications in System Settings → Notifications → Cadence.'
-            : 'In development (npm run dev), reminders fire while the app is open only — allow notifications for Electron in System Settings → Notifications. Quit-after-fire needs a packaged Cadence.app build.'}
+            : 'Reminders fire while Cadence is running, also with its window closed when it stays in the menu bar. After you quit Cadence they wait until you open it again. Allow notifications for Cadence in System Settings → Notifications.'}
           {status.osError ? ` (${status.osError})` : null}
         </p>
       ) : isElectron && status?.platform === 'win32' ? (
@@ -516,6 +518,13 @@ export function Settings() {
             <>
               <BackupsRecoverySection
                 canExport={features.dataExport}
+                exportOffBy={
+                  features.dataExport
+                    ? undefined
+                    : managed
+                      ? 'your organization'
+                      : `the app profile (${resolveAppProfileLabel(features, managed, source).label})`
+                }
                 importBusy={importBusy || transfer.busy}
                 onSetImportBusy={setImportBusy}
                 onExportBackup={() => void transfer.exportBackup()}
@@ -948,13 +957,23 @@ export function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () =>
 
 /**
  * Bring-your-own-key AI settings. The key lives in AppData (encrypted at rest
- * in Electron, plaintext in PWA localStorage — we say so explicitly). All API
- * calls run from the renderer; we never proxy through any of our own servers.
+ * in Electron, plaintext in PWA localStorage — we say so explicitly). We never
+ * proxy through any of our own servers.
  */
 export function AISettingsSection() {
   const { data, updateAISettings } = useAppData();
   const ai = data.aiSettings;
   const isDesktop = typeof window !== 'undefined' && !!window.cadence;
+  const hostedAllowed = hostedProvidersAllowed();
+  const defaultOff = isDefaultTurnedOff(ai);
+  // Without hosted providers the form is for a gateway only. A key and model saved for anything else are not shown in
+  // it, so they cannot be sent to the gateway by mistake.
+  const formSaved =
+    ai && !hostedAllowed && ai.provider !== 'gateway'
+      ? { ...ai, provider: undefined, apiKey: undefined, model: undefined, embeddingModel: undefined }
+      : ai;
+  const extrasFull = defaultOff && (ai?.connections?.length ?? 0) >= MAX_AI_CONNECTIONS;
+  const resolved = resolveConnection(ai, 'content', '');
   return (
     <CollapsibleCard
       id="ai"
@@ -964,30 +983,19 @@ export function AISettingsSection() {
         </>
       }
       defaultOpen={false}
-      badge={
-        isAIConfigured(ai)
-          ? `Configured · ${AI_PROVIDER_OPTIONS.find((o) => o.value === ai.provider)?.label ?? ai.provider}`
-          : hasUsableConnection(ai)
-            ? 'Configured · extra connections'
-            : 'Not configured'
-      }
+      badge={resolved.ok ? 'Connected' : resolved.reason === 'provider-off' ? 'Turned off' : 'Not connected'}
     >
       <p className="muted">
-        Connect a provider here and AI shows up where you work: Ask AI and Break down on a task, Extract tasks,
-        Visualize and Challenge my idea in a note, and a feedback rewrite in a person's feedback log. Each one uses your
-        own API key, shows what it will read, and changes nothing until you press its button. We never proxy these
-        requests — they go straight from this device to the provider you choose. To use your own router or proxy,
-        pick "Custom gateway" and enter its base URL.
+        {hostedAllowed ? 'Connect an AI provider or your own AI gateway' : 'Connect your own AI gateway'} and AI buttons
+        appear on your notes and tasks. Nothing is sent until you press one.
       </p>
-      <p className="muted small">
-        {isDesktop
-          ? 'Desktop build: your API key is stored inside the encrypted data file (AES-256-GCM, derived from your account password).'
-          : 'Web build: your API key is stored in this browser only (localStorage, not encrypted). Use a low-budget key with usage limits.'}
-      </p>
-      <h4 className="ai-section-title">Default connection</h4>
+      <HostedProvidersOff />
       <ConnectionForm
-        saved={ai}
-        savedCapabilities={ai?.defaultMeta?.capabilities}
+        saved={formSaved}
+        savedCapabilities={defaultOff ? undefined : ai?.defaultMeta?.capabilities}
+        // The turned-off connection has its own Remove above; this form never removes it.
+        canRemove={defaultOff ? false : ai?.apiKey ? true : undefined}
+        saveBlocked={extrasFull}
         onSave={(patch) => {
           // Permission to receive people data and a probe result describe a destination. A new
           // provider or address is a different destination; a new model or format invalidates
@@ -998,12 +1006,16 @@ export function AISettingsSection() {
           const formatChanged = 'gatewayFormat' in patch && (patch.gatewayFormat ?? '') !== (ai?.gatewayFormat ?? '');
           const destinationChanged = providerChanged || addressChanged;
           const probeStale = destinationChanged || modelChanged || formatChanged;
+          // A hosted connection that is turned off keeps its key: it moves to the extra connections.
+          const kept = turnedOffDefaultAsExtra(ai, globalThis.crypto.randomUUID());
           updateAISettings({
             ...patch,
+            ...(kept ? { connections: [...(ai?.connections ?? []), kept] } : {}),
             ...(probeStale
               ? {
                   defaultMeta: {
                     ...(destinationChanged ? { allowPeopleData: undefined } : {}),
+                    ...(kept ? { name: undefined } : {}),
                     capabilities: [],
                     probedAt: undefined,
                     jsonOverride: undefined,
@@ -1019,12 +1031,20 @@ export function AISettingsSection() {
             // every extra connection. While extras exist, keep the (default) API format as a marker.
             ...(ai?.connections?.length ? { gatewayFormat: 'openai-chat' as const } : {}),
             // The default connection's own metadata goes with it; extra connections stay.
-            defaultMeta: { name: undefined, capabilities: [], probedAt: undefined, allowPeopleData: undefined, jsonOverride: undefined },
+            defaultMeta: NO_DEFAULT_META,
           })
         }
         onProbed={(meta) => updateAISettings({ defaultMeta: meta })}
       />
+      {extrasFull ? (
+        <p className="small">You have the most connections Cadence keeps ({MAX_AI_CONNECTIONS}). Remove one to add your gateway.</p>
+      ) : null}
       <AiConnectionsSettings />
+      <p className="muted small">
+        {isDesktop
+          ? 'Your key is stored encrypted on this device.'
+          : 'Your key is stored in this browser, not encrypted. Use one with a low spending limit.'}
+      </p>
     </CollapsibleCard>
   );
 }
@@ -1039,6 +1059,7 @@ export function AISettingsSection() {
 
 export function BackupsRecoverySection({
   canExport,
+  exportOffBy,
   importBusy,
   onSetImportBusy,
   onExportBackup,
@@ -1050,6 +1071,8 @@ export function BackupsRecoverySection({
   webStatus,
 }: {
   canExport: boolean;
+  /** Who turned export and import off, for the line shown in their place. */
+  exportOffBy?: string;
   importBusy?: boolean;
   onSetImportBusy?: (busy: boolean) => void;
   onExportBackup: () => void;
@@ -1124,10 +1147,6 @@ export function BackupsRecoverySection({
     }, 10_000);
     return () => window.clearInterval(timer);
   }, [watchingMirror]);
-
-  if (!isElectron && !canExport) {
-    return null;
-  }
 
   const restore = async (filePath: string, label: string) => {
     if (busy || importBusy) return;
@@ -1234,12 +1253,12 @@ export function BackupsRecoverySection({
             <p className="muted small backup-platform__lead">
               {isElectron ? (
                 <>
-                  One file with <strong>everything</strong>: notes, tasks, teams, settings, all images and note version
+                  One file with <strong>everything</strong>: notes, tasks, teams, settings, all images and files, and note version
                   history. Use it as a safety copy, to move to a new computer, or to bring your data into another account.
                 </>
               ) : (
                 <>
-                  One file with your <strong>notes, tasks, settings and images</strong>. Use it as a safety copy or to move
+                  One file with your <strong>notes, tasks, settings, images and files</strong>. Use it as a safety copy or to move
                   to another device.
                 </>
               )}
@@ -1303,7 +1322,11 @@ export function BackupsRecoverySection({
             </details>
           </div>
         </>
-      ) : null}
+      ) : (
+        <p className="muted small">
+          Export and Import are turned off by {exportOffBy ?? 'the app profile'}.
+        </p>
+      )}
 
       {isElectron ? (
         <>
@@ -1772,9 +1795,9 @@ function StorageCacheSection() {
             />
             {'attachmentsSelfBytes' in stats && stats.attachmentsSelfBytes > 0 ? (
               <CacheRow
-                label={`Rich-text images · ${stats.attachmentsSelfCount} file${stats.attachmentsSelfCount === 1 ? '' : 's'}`}
+                label={`Note images and files · ${stats.attachmentsSelfCount} file${stats.attachmentsSelfCount === 1 ? '' : 's'}`}
                 bytes={stats.attachmentsSelfBytes}
-                hint="Sidecar files for pasted screenshots and uploaded images in notes/todos."
+                hint="Images in notes and tasks, and files attached to notes. What you remove frees its space after about a week."
               />
             ) : null}
             {stats.backupsAllBytes !== stats.backupsSelfBytes ? (
@@ -2079,6 +2102,8 @@ function AccountRecoverySection() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [newCodes, setNewCodes] = useState<string[] | null>(null);
+  const [kept, setKept] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!user) {
@@ -2091,6 +2116,8 @@ function AccountRecoverySection() {
       const r = await getRecoveryStatus();
       setConfigured(r.configured);
       setConfiguredAt(r.configuredAt);
+      setKept(!!r.keptOnThisMac);
+      setUnconfirmed((await readWayBack())?.codes === 'unconfirmed');
     } finally {
       setLoading(false);
     }
@@ -2123,11 +2150,16 @@ function AccountRecoverySection() {
               const r = await confirmRecoverySetup();
               if (!r.ok) {
                 toast.showError('Could not save recovery codes', r.error);
+                // Codes that open nothing must not stay on screen as if they did.
+                if (r.outdated) setNewCodes(null);
                 return;
               }
               setNewCodes(null);
               setPassword('');
               void refresh();
+              if (r.keepFailed) {
+                toast.showError('Not kept on this Mac', 'Your new codes work, but this Mac could not keep them. Use the copy you saved.');
+              }
               toast.showSuccess('Recovery codes saved', 'Keep them somewhere safe — we cannot show them again.');
             })();
           }}
@@ -2152,7 +2184,14 @@ function AccountRecoverySection() {
     }
   };
 
-  const badge = loading ? '…' : configured ? 'Active' : 'Not set up';
+  const forgetKept = async () => {
+    const r = await window.cadence?.accountForgetKeptCodes?.();
+    if (r?.ok) toast.showSuccess('Removed from this Mac', 'Your recovery codes still work. Use the copy you saved.');
+    else toast.showError('Still on this Mac', r?.error);
+    void refresh();
+  };
+
+  const badge = loading ? '…' : !configured ? 'Not set up' : unconfirmed ? 'Not confirmed' : 'Active';
   const configuredLabel =
     configured && configuredAt
       ? `Active since ${new Date(configuredAt).toLocaleDateString()}`
@@ -2168,6 +2207,19 @@ function AccountRecoverySection() {
         old codes; generate a fresh set afterward.
       </p>
       <p className="muted small">Status: {configuredLabel}</p>
+      {configured && unconfirmed ? (
+        <p className="small">
+          You have not confirmed that you saved the codes shown at sign-up. If you do not have them, make a new set below.
+        </p>
+      ) : null}
+      {kept ? (
+        <div className="small">
+          Also kept on this Mac, behind Touch ID or your Mac password.{' '}
+          <Button type="button" variant="secondary" onClick={() => void forgetKept()}>
+            Remove from this Mac
+          </Button>
+        </div>
+      ) : null}
       <form
         className="row"
         style={{ marginTop: 10, flexDirection: 'column', alignItems: 'stretch', maxWidth: 360 }}
@@ -2470,7 +2522,7 @@ function FeatureGrid({
     {
       label: 'AI assistant',
       on: features.ai,
-      hint: 'Bring-your-own-key calls to OpenAI / Anthropic from the renderer.',
+      hint: 'AI requests you start, sent straight to the connection you set up.',
     },
     {
       label: 'Data export',

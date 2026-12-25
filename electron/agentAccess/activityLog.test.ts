@@ -80,6 +80,19 @@ describe('activity record', () => {
     expect(rows.at(-2).ids).toEqual(['r1']);
   });
 
+  it('keeps changes and how to undo them when reads flood it, and never folds two changes into one line', () => {
+    const change = { ...row('add_task', ['t']), key: 'k', undo: { kind: 'added_task' } };
+    fill([change, ...Array.from({ length: MAX_ROWS - 1 }, (_, i) => row('read', [`r${i}`]))]);
+    expect(log.append('a', row('read', ['x']))).toBe(true);
+    expect(log.append('a', { ...change, key: 'k2' })).toBe(true);
+    expect(log.append('a', { ...change, key: 'k3' })).toBe(true);
+    const rows = log.list('a', false, 5_000).rows;
+    expect(rows.filter((r: { key?: string }) => r.key).map((r: { key: string }) => r.key)).toEqual(['k3', 'k2', 'k']);
+    expect(log.amend('a', 'k2', { undone: true })).toBe(true);
+    expect(log.list('a', false, 5_000).rows[1]).toMatchObject({ key: 'k2', undone: true, undo: { kind: 'added_task' } });
+    expect(log.amend('a', 'gone', { undone: true })).toBe(false);
+  });
+
   it('starts over with a note when it is gone or does not open, and without one the first time', () => {
     expect(log.list('a', false).rows).toEqual([]);
     make();

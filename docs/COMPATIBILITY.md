@@ -31,6 +31,8 @@ codes, two snapshots, a full backup folder and a JSON export), plus what it must
    `node scripts/compat/make-fixture.mjs <label> <git-ref-or-sha>`
 3. Run `node scripts/compat/downgrade-check.mjs <ref>` for every entry in `releases.json` and read the output: notes, tasks, teams and
    images must be identical; the history line is information.
+   `electron/compat/password-change-fixtures/` is separate: people who changed the password in 2026.10.82 to 2026.10.84. Only
+   those releases have that defect, so it needs nothing for a new release.
 4. If the new fixture adds a legacy (markdown) note or task body that the rich text round-trip corpus does not have
    yet, `src/lib/richTextRoundTrip.golden.test.ts` fails with "compat fixture body missing from corpus". Add it by
    re-running the corpus writer on the floor versions (the corpus's `generatedWith`), following the steps at the top of
@@ -52,6 +54,31 @@ new thing must exist in every fixture from now on) for anything new that older d
   is kept together with the PIN in a file older builds do not know (`electron/pinGuard.cjs`), so the lock does not
   rest on the PIN file alone. Nothing is lost: after the password it has every note and the same
   PIN, and coming back to this build needs no password. Accounts without a PIN are not affected.
+- **A file attached to a note, in an older build.** The file is an `image` node with an id ending in `-file-<random>`, the name
+  in `alt` and a short description in `title`: every release in the window keeps those fields and counts the id as used
+  (checked by `downgrade-check.mjs` with the older build's own editor schema and a 4 MB file). The older build shows the name where the picture would be and
+  cannot open or save the file. Two limits: when the user deletes the file from the note there, it is deleted at once
+  instead of after 7 days; and 2026.10.82 to 2026.10.84 skip files larger than 3 MB when they **import** a `.zip`
+  (they say how many could not be read; the `.zip` keeps them, and a folder import takes them).
+- **Images after a downgrade, without the second copy.** This build removes the unencrypted IndexedDB copy older desktop
+  versions kept of every image, once the encrypted one is proven. Every release in the window reads the encrypted image
+  first, so images that notes and tasks use show there as before (`downgrade-check.mjs` reads them without any IndexedDB). What is
+  gone is an accident the copy used to hide: an older build deletes an image the moment no note uses it, so an
+  image removed and brought back with undo **there** is missing after the next start, as is one only its unreadable note
+  history used.
+- **Changing the password in 2026.10.82, 2026.10.83 or 2026.10.84 after a downgrade.** Those releases encrypt only the notes
+  and tasks again and leave images, attached files and versions under the old password, whose key they do not keep.
+  Their own images still showed because of the unencrypted copy. After this build removed it, the images and files stay on
+  disk but no longer open, there or here. Every later release carries them along. Notes and tasks are unaffected.
+  The earlier password, or the recovery codes of that time, still open them, because this build records what they need before it
+  removes a copy (`electron/keySalts.cjs`; `downgrade-check.mjs` proves both with each release). **A screen that asks for them
+  is still to be built, before the next stable release** (owner's go-ahead, 2026-12-25). What it cannot help: going back in two
+  steps, with a password change in a release between 2026.10.86 and 2026.12.97 and another one in 2026.10.82 to 2026.10.84.
+  Nobody recorded the key in between.
+- **People who changed the password in those three releases before they update are not affected**: their images are written
+  again under the new key from the unencrypted copy, then the copy goes (`electron/compat/passwordChange.test.ts`). Two things were
+  already lost there and stay so: images restored from a **folder** backup, which never had a second copy, and automatic
+  snapshots from before the change. 2026.12.96 shows the same.
 - **The fixtures were made with a stubbed Electron**, so they prove the data layer, not the window, menus or packaging.
   Packaging is checked by the beta release (`docs/RELEASING.md`).
 

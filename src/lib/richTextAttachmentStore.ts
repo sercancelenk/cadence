@@ -7,6 +7,12 @@ import {
 } from './richTextAttachmentUri';
 import { blobToBase64, compressImageForAttachment } from './richTextImagePipeline';
 import { fetchRichTextAttachmentUserId } from './richTextAttachmentUser';
+import {
+  createFileAttachmentId,
+  FILE_MAX_BYTES,
+  isFileAttachmentId,
+  type FileAttachment,
+} from './richTextFileAttachment';
 
 export type StoredRichTextImage = {
   attachmentId: string;
@@ -19,6 +25,8 @@ export type StoredRichTextImage = {
 const IDB_NAME = `${STORAGE_PREFIX}-attachments`;
 const IDB_VERSION = 1;
 const IDB_STORE = 'blobs';
+
+export const attachmentDbName = (userId: string): string => `${IDB_NAME}-${userId}`;
 
 const blobUrlCache = new Map<string, string>();
 
@@ -39,7 +47,7 @@ export function electronAttachmentsAvailable(): boolean {
 
 function idbOpen(userId: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(`${IDB_NAME}-${userId}`, IDB_VERSION);
+    const req = indexedDB.open(attachmentDbName(userId), IDB_VERSION);
     req.onerror = () => reject(req.error ?? new Error('IndexedDB open failed.'));
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -80,6 +88,26 @@ export class AttachmentNotSavedError extends Error {
   }
 }
 
+/** One request against the store, settled only when its transaction is: a delete that did not commit is a failure. */
+export async function withAttachmentDb<T>(
+  userId: string,
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  const db = await idbOpen(userId);
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, mode);
+      const req = run(tx.objectStore(IDB_STORE));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = () => reject(tx.error ?? new Error('IndexedDB request failed.'));
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB request was aborted.'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
 async function idbGet(userId: string, attachmentId: string): Promise<Blob | null> {
   const db = await idbOpen(userId);
   return new Promise((resolve, reject) => {
@@ -106,25 +134,6 @@ async function storeViaElectron(
   if (!r?.ok) throw new Error(r?.error ?? 'Could not save image attachment.');
 }
 
-async function mirrorAttachmentToIdb(
-  userId: string,
-  attachmentId: string,
-  blob: Blob,
-): Promise<void> {
-  const ids = new Set<string>();
-  if (userId) ids.add(userId);
-  const sessionId = await fetchRichTextAttachmentUserId(userId);
-  if (sessionId) ids.add(sessionId);
-  for (const uid of ids) {
-    try {
-      await idbPut(uid, attachmentId, blob);
-      return;
-    } catch {
-      /* try next scope */
-    }
-  }
-}
-
 /**
  * Compress, persist as a sidecar attachment, return stable URI for JSON.
  */
@@ -139,7 +148,6 @@ export async function storeRichTextImage(
 
   if (hasElectronAttachments()) {
     await storeViaElectron(attachmentId, compressed.blob, compressed.mimeType);
-    await mirrorAttachmentToIdb(userId, attachmentId, compressed.blob);
   } else {
     try {
       await idbPut(userId, attachmentId, compressed.blob);
@@ -161,6 +169,89 @@ export async function storeRichTextImage(
     height: compressed.height,
     alt: alt?.trim() || undefined,
   };
+}
+
+/** Shown when the browser refuses to store a file; nothing is added to the note in that case. */
+export const FILE_NOT_SAVED_IN_BROWSER =
+  'This file could not be saved in this browser, so it was not added. Private browsing or full browser storage can block files.';
+
+const FILE_NOT_HERE = 'This file is not on this device. A full backup from the device it was added on brings it back.';
+
+/** Our own sealed data format; inside an attachment it could not be told apart from the seal around it. */
+function looksSealed(bytes: Uint8Array): boolean {
+  let i = 0;
+  while (i < bytes.length && (bytes[i] === 0x20 || (bytes[i]! >= 0x09 && bytes[i]! <= 0x0d))) i += 1;
+  if (bytes[i] !== 0x7b) return false;
+  try {
+    const o = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown> | null;
+    return !!o && typeof o.magic === 'string' && typeof o.iv === 'string' && typeof o.ct === 'string';
+  } catch {
+    return false;
+  }
+}
+
+/** Stores the bytes as they are. On the desktop only the encrypted store gets them: IndexedDB is not encrypted. */
+async function putFile(userId: string, attachmentId: string, blob: Blob): Promise<void> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (looksSealed(bytes)) throw new Error('This is an encrypted Cadence data file. It cannot be attached to a note.');
+  if (hasElectronAttachments()) {
+    const r = await window.cadence!.attachedFileWrite?.({ attachmentId, bytes });
+    if (!r?.ok) throw new Error(r?.error ?? 'The file could not be saved on this device, so it was not added.');
+    return;
+  }
+  try {
+    await idbPut(userId, attachmentId, new Blob([bytes], { type: 'application/octet-stream' }));
+  } catch (err) {
+    throw new Error(FILE_NOT_SAVED_IN_BROWSER, { cause: err });
+  }
+}
+
+/** Stores a file the user picked, pasted or dropped. Resolves only when it is safely stored. */
+export async function storeRichTextFile(
+  file: File,
+  scope: RichTextAttachmentScope,
+  userId: string,
+): Promise<{ attachmentId: string }> {
+  if (file.size > FILE_MAX_BYTES) throw new Error(`“${file.name}” is larger than 25 MB, so it was not added.`);
+  if (file.size === 0) throw new Error(`“${file.name}” is empty, so it was not added.`);
+  const attachmentId = createFileAttachmentId(scope);
+  await putFile(userId, attachmentId, file);
+  return { attachmentId };
+}
+
+export async function fileStatus(file: FileAttachment): Promise<{ onDevice: boolean; openable: boolean }> {
+  if (hasElectronAttachments()) {
+    const r = await window.cadence!.attachedFileStatus?.({ attachmentId: file.id, name: file.name }).catch(() => null);
+    // Unknown is shown as present: the buttons then say what is wrong when pressed.
+    return { onDevice: r?.onDevice !== false, openable: r?.openable === true };
+  }
+  return { onDevice: await attachmentExistsLocally(file.id, ''), openable: false };
+}
+
+/** Opens a read-only copy in the program the computer uses for it. Resolves with what to tell the user. */
+export async function openFileAttachment(file: FileAttachment): Promise<string> {
+  const r = await window.cadence?.attachedFileOpen?.({ attachmentId: file.id, name: file.name }).catch(() => null);
+  if (r?.ok) return 'Opened a read-only copy. Changes made there are not saved in the note.';
+  return r?.error ?? 'The file could not be opened. Save a copy instead.';
+}
+
+/** Saves a copy where the user chooses. Resolves with what to tell the user, or null when they cancelled. */
+export async function saveFileAttachment(file: FileAttachment): Promise<string | null> {
+  if (hasElectronAttachments()) {
+    const r = await window.cadence!.attachedFileSave?.({ attachmentId: file.id, name: file.name }).catch(() => null);
+    if (r?.canceled) return null;
+    return r?.ok ? `Saved a copy to ${r.path}.` : (r?.error ?? 'The file could not be saved.');
+  }
+  const blob = await loadAttachmentBlob(file.id, '');
+  if (!blob) return FILE_NOT_HERE;
+  // Never the file's own type: the browser must download it, not show it as a page of this site.
+  const url = URL.createObjectURL(new Blob([blob], { type: 'application/octet-stream' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return null;
 }
 
 async function loadAttachmentBlob(id: string, userId: string): Promise<Blob | null> {
@@ -187,7 +278,8 @@ async function loadAttachmentBlob(id: string, userId: string): Promise<Blob | nu
     /* not in Electron or protocol unavailable */
   }
 
-  // 3) IndexedDB — try session scope then prop scope (PWA + Electron mirror).
+  // 3) IndexedDB: the browser's store, and on the desktop the copies older versions left there until
+  // `retirePlainImageCopies` has proven the encrypted image. Session scope first, then prop scope.
   const idbScopes = new Set<string>();
   if (userId) idbScopes.add(userId);
   const sessionId = await fetchRichTextAttachmentUserId(userId);
@@ -331,10 +423,13 @@ export async function importAttachmentBlob(
   blob: Blob,
   mimeType?: string,
 ): Promise<void> {
+  if (isFileAttachmentId(attachmentId)) {
+    await putFile(userId, attachmentId, blob);
+    return;
+  }
   const type = mimeType || blob.type || 'image/webp';
   if (hasElectronAttachments()) {
     await storeViaElectron(attachmentId, blob, type);
-    await mirrorAttachmentToIdb(userId, attachmentId, blob);
   } else {
     await idbPut(userId, attachmentId, blob);
   }

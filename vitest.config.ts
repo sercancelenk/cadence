@@ -7,6 +7,7 @@ export default defineConfig({
     // is also fine in Node 19+, but jsdom keeps behaviour identical to
     // what we ship in the browser bundle.
     environment: 'jsdom',
+    setupFiles: ['src/test/setupHostedProviders.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'electron/**/*.test.{ts,cjs}'],
     // Vitest defaults already isolate workers; we only need to ensure
     // jsdom is available where snapshot crypto uses CompressionStream

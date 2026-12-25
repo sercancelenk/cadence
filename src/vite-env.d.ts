@@ -467,6 +467,8 @@ export type AgentEntryPlan = {
   otherName: string;
   /** unknown: the settings are not ones Cadence changes. */
   state: 'free' | 'ours' | 'taken' | 'unknown';
+  /** With `taken`: another copy of Cadence, or another data folder, made that entry. */
+  byCadence?: boolean;
   where: string;
   text: string;
 };
@@ -481,6 +483,13 @@ export type AgentActivityRow = {
   ids: string[];
   /** How often, when more than once. */
   times?: number;
+  /** Only on changes; names the line for `undone`. */
+  key?: string;
+  /** Read it with `parseAgentUndo`. */
+  undo?: unknown;
+  undone?: boolean;
+  /** The task's `updatedAt` before and after the undo. */
+  undoneStep?: { from: string; to: string };
 };
 export type AgentAccessApi = {
   status: () => Promise<AgentAccessStatus>;
@@ -499,6 +508,8 @@ export type AgentAccessApi = {
   resumeClient: (p: { clientId: string }) => Promise<AgentAccessResult>;
   setPaused: (p: { paused: boolean }) => Promise<AgentAccessResult>;
   activity: () => Promise<{ rows: AgentActivityRow[] }>;
+  /** Marks a change as taken back. The workspace is changed by this window. */
+  undone: (p: { key: string; step?: { from: string; to: string } }) => Promise<{ ok: boolean; error?: string }>;
   onChanged: (cb: () => void) => () => void;
   onConnectAsked: (cb: (agent: string) => void) => () => void;
   onRestamped: (cb: (p: { from: string[]; to: string }) => void) => () => void;
@@ -539,7 +550,10 @@ interface CadenceApi {
         expectedGeneration?: number,
       ) => import('./lib/appDataSave').SaveDataResult;
       onRequestFlush?: (cb: () => void) => () => void;
-      notifyFlushDone?: () => void;
+      /** `saved: false`: something the user wrote is not on disk, so main asks before it quits. */
+      notifyFlushDone?: (answer: { saved: boolean }) => void;
+      /** Whether this page answers `onRequestFlush`; until it says so, a quit waits for nothing. */
+      notifyFlushReady?: (ready: boolean) => void;
       dataListSources?: () => Promise<DataSources>;
       dataPreviewSource?: (payload: { filePath: string }) => Promise<{ ok: boolean; info?: DataFileInfo; error?: string }>;
       dataRestoreFromSource?: (payload: { filePath: string }) => Promise<{
@@ -671,6 +685,27 @@ interface CadenceApi {
         encrypted?: boolean;
       }) => Promise<{ ok: boolean; error?: string }>;
       attachmentGc?: () => Promise<{ ok: boolean; pruned?: number; error?: string }>;
+      /** Removing the unencrypted image copies older versions left in IndexedDB (electron/plainImageCopies.cjs). */
+      plainImageCopiesSort?: (payload: {
+        userId: string;
+        ids: string[];
+      }) => Promise<{ ok: boolean; reason?: string; check?: string[]; expired?: string[] }>;
+      plainImageCopySettle?: (payload: {
+        userId: string;
+        attachmentId: string;
+        bytes: Uint8Array;
+      }) => Promise<{ removable: boolean; reason: string }>;
+      /** Files attached to notes (electron/fileAttachments.cjs). */
+      attachedFileWrite?: (payload: { attachmentId: string; bytes: Uint8Array }) => Promise<{ ok: boolean; error?: string }>;
+      attachedFileStatus?: (payload: {
+        attachmentId: string;
+        name: string;
+      }) => Promise<{ ok: boolean; onDevice?: boolean; openable?: boolean }>;
+      attachedFileOpen?: (payload: { attachmentId: string; name: string }) => Promise<{ ok: boolean; error?: string }>;
+      attachedFileSave?: (payload: {
+        attachmentId: string;
+        name: string;
+      }) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
       noteHistoryList?: (payload: {
         noteId: string;
       }) => Promise<{ ok: boolean; revisions?: import('./lib/noteRevision/types').NoteRevisionMeta[]; error?: string }>;
@@ -738,6 +773,7 @@ interface CadenceApi {
           headers: Record<string, string>;
           body: string;
           dataClass?: 'content' | 'people';
+          connectionKind?: 'hosted' | 'gateway';
         },
         onChunk: (piece: string) => void,
       ) => Promise<{ ok: true; status: number; text: string } | { ok: false; error: string; aborted?: boolean }>;
@@ -756,6 +792,8 @@ interface CadenceApi {
         body: string;
         /** `people` additionally requires the `aiPeople` policy flag in the main process. */
         dataClass?: 'content' | 'people';
+        /** `hosted` additionally requires the `aiHostedProviders` policy flag in the main process. */
+        connectionKind?: 'hosted' | 'gateway';
       }) => Promise<
         | { ok: true; status: number; text: string }
         | { ok: false; error: string; aborted?: boolean; reason?: string }
@@ -809,11 +847,36 @@ interface CadenceApi {
       accountSetupRecovery: (payload: {
         password: string;
       }) => Promise<{ ok: boolean; recoveryCodes?: string[]; error?: string }>;
-      accountConfirmRecoverySetup: () => Promise<{ ok: boolean; error?: string }>;
+      accountConfirmRecoverySetup: () => Promise<{
+        ok: boolean;
+        error?: string;
+        keptOnThisMac?: boolean;
+        /** The user asked to keep the codes on this Mac and that could not be written. */
+        keepFailed?: boolean;
+        /** The password changed after these codes were made; they were not saved and open nothing. */
+        outdated?: boolean;
+      }>;
       accountGetRecoveryStatus: () => Promise<{
         signedIn?: boolean;
         configured: boolean;
         configuredAt?: string;
+        /** This Mac can keep the codes behind Touch ID or its password (electron/codeSafe). */
+        canKeep?: boolean;
+        keptOnThisMac?: boolean;
+      }>;
+      accountRecoverWithKeptCodes?: (payload: {
+        email: string;
+        newPassword: string;
+      }) => Promise<{ ok: boolean; user?: AccountUser; error?: string; needsRecoverySetup?: boolean }>;
+      accountHasKeptCodes?: () => Promise<{ kept: boolean }>;
+      accountKeepCodes?: (payload: { codes: string[] }) => Promise<{ ok: boolean; error?: string }>;
+      accountForgetKeptCodes?: () => Promise<{ ok: boolean; error?: string }>;
+      accountRecoveryCodesSaved?: () => Promise<{ ok: boolean }>;
+      accountWayBack?: () => Promise<{
+        ok: boolean;
+        atRisk?: boolean;
+        codes?: 'saved' | 'unconfirmed' | 'none';
+        lastCopyAt?: string | null;
       }>;
       /**
        * Inspect the per-user "stay signed in" preference and whether the

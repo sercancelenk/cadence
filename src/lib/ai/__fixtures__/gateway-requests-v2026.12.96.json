@@ -1,0 +1,2251 @@
+{
+ "release": "v2026.12.96",
+ "cases": [
+  {
+   "name": "openai-chat: one piece",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "openai-chat: streamed",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task",
+    "stream": true,
+    "turns": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "stream": true,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       },
+       {
+        "role": "assistant",
+        "content": "before"
+       },
+       {
+        "role": "user",
+        "content": "and now?"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "openai-chat: JSON",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task",
+    "json": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "response_format": {
+       "type": "json_object"
+      },
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "openai-chat: picture",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "openai-chat",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "defaultMeta": {
+     "capabilities": [
+      "vision"
+     ]
+    }
+   },
+   "call": {
+    "kind": "task",
+    "image": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": "Kullanıcı metni ✓"
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": "data:image/png;base64,iVBORw0KGgo="
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "openai-chat: embeddings",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "openai-chat",
+    "embeddingModel": "embed-1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "embed"
+   },
+   "result": [
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     1
+    ]
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/embeddings",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "embed-1",
+      "input": [
+       "one",
+       "two"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "openai-responses: one piece",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "openai-responses",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/responses",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "instructions": "System text",
+      "input": [
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ],
+      "max_output_tokens": 900
+     }
+    }
+   ]
+  },
+  {
+   "name": "openai-responses: streamed",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "openai-responses",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task",
+    "stream": true,
+    "turns": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/responses",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "instructions": "System text",
+      "input": [
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       },
+       {
+        "role": "assistant",
+        "content": "before"
+       },
+       {
+        "role": "user",
+        "content": "and now?"
+       }
+      ],
+      "max_output_tokens": 900,
+      "stream": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "openai-responses: JSON",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "openai-responses",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task",
+    "json": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/responses",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "instructions": "System text",
+      "input": [
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ],
+      "max_output_tokens": 900,
+      "text": {
+       "format": {
+        "type": "json_object"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "openai-responses: picture",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "openai-responses",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "defaultMeta": {
+     "capabilities": [
+      "vision"
+     ]
+    }
+   },
+   "call": {
+    "kind": "task",
+    "image": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/responses",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "instructions": "System text",
+      "input": [
+       {
+        "role": "user",
+        "content": [
+         {
+          "type": "input_text",
+          "text": "Kullanıcı metni ✓"
+         },
+         {
+          "type": "input_image",
+          "image_url": "data:image/png;base64,iVBORw0KGgo="
+         }
+        ]
+       }
+      ],
+      "max_output_tokens": 900
+     }
+    }
+   ]
+  },
+  {
+   "name": "openai-responses: embeddings",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "openai-responses",
+    "embeddingModel": "embed-1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "embed"
+   },
+   "result": [
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     1
+    ]
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/embeddings",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "embed-1",
+      "input": [
+       "one",
+       "two"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "anthropic: one piece",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "anthropic",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/messages",
+     "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+      "x-api-key": "fake-main-key",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "system": "System text",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "anthropic: streamed",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "anthropic",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task",
+    "stream": true,
+    "turns": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/messages",
+     "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+      "x-api-key": "fake-main-key",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "system": "System text",
+      "max_tokens": 900,
+      "stream": true,
+      "messages": [
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       },
+       {
+        "role": "assistant",
+        "content": "before"
+       },
+       {
+        "role": "user",
+        "content": "and now?"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "anthropic: JSON",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "anthropic",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task",
+    "json": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/messages",
+     "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+      "x-api-key": "fake-main-key",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "system": "System text",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "anthropic: picture",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "anthropic",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "defaultMeta": {
+     "capabilities": [
+      "vision"
+     ]
+    }
+   },
+   "call": {
+    "kind": "task",
+    "image": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/messages",
+     "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+      "x-api-key": "fake-main-key",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "system": "System text",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "user",
+        "content": [
+         {
+          "type": "image",
+          "source": {
+           "type": "base64",
+           "media_type": "image/png",
+           "data": "iVBORw0KGgo="
+          }
+         },
+         {
+          "type": "text",
+          "text": "Kullanıcı metni ✓"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "gemini: one piece",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "gemini",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/models/team%2Fmodel-1:generateContent",
+     "headers": {
+      "content-type": "application/json",
+      "x-goog-api-key": "fake-main-key",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "systemInstruction": {
+       "parts": [
+        {
+         "text": "System text"
+        }
+       ]
+      },
+      "generationConfig": {
+       "maxOutputTokens": 900,
+       "temperature": 0.5
+      },
+      "contents": [
+       {
+        "role": "user",
+        "parts": [
+         {
+          "text": "Kullanıcı metni ✓"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "gemini: streamed",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "gemini",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task",
+    "stream": true,
+    "turns": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/models/team%2Fmodel-1:streamGenerateContent?alt=sse",
+     "headers": {
+      "content-type": "application/json",
+      "x-goog-api-key": "fake-main-key",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "systemInstruction": {
+       "parts": [
+        {
+         "text": "System text"
+        }
+       ]
+      },
+      "generationConfig": {
+       "maxOutputTokens": 900,
+       "temperature": 0.5
+      },
+      "contents": [
+       {
+        "role": "user",
+        "parts": [
+         {
+          "text": "Kullanıcı metni ✓"
+         }
+        ]
+       },
+       {
+        "role": "model",
+        "parts": [
+         {
+          "text": "before"
+         }
+        ]
+       },
+       {
+        "role": "user",
+        "parts": [
+         {
+          "text": "and now?"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "gemini: JSON",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "gemini",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task",
+    "json": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/models/team%2Fmodel-1:generateContent",
+     "headers": {
+      "content-type": "application/json",
+      "x-goog-api-key": "fake-main-key",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "systemInstruction": {
+       "parts": [
+        {
+         "text": "System text"
+        }
+       ]
+      },
+      "generationConfig": {
+       "maxOutputTokens": 900,
+       "temperature": 0.5,
+       "responseMimeType": "application/json"
+      },
+      "contents": [
+       {
+        "role": "user",
+        "parts": [
+         {
+          "text": "Kullanıcı metni ✓"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "gemini: picture",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "gemini",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "defaultMeta": {
+     "capabilities": [
+      "vision"
+     ]
+    }
+   },
+   "call": {
+    "kind": "task",
+    "image": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/models/team%2Fmodel-1:generateContent",
+     "headers": {
+      "content-type": "application/json",
+      "x-goog-api-key": "fake-main-key",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "systemInstruction": {
+       "parts": [
+        {
+         "text": "System text"
+        }
+       ]
+      },
+      "generationConfig": {
+       "maxOutputTokens": 900,
+       "temperature": 0.5
+      },
+      "contents": [
+       {
+        "role": "user",
+        "parts": [
+         {
+          "inline_data": {
+           "mime_type": "image/png",
+           "data": "iVBORw0KGgo="
+          }
+         },
+         {
+          "text": "Kullanıcı metni ✓"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "gemini: embeddings",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "gemini",
+    "embeddingModel": "embed-1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "embed"
+   },
+   "result": [
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     1
+    ]
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/models/embed-1:batchEmbedContents",
+     "headers": {
+      "content-type": "application/json",
+      "x-goog-api-key": "fake-main-key",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "requests": [
+       {
+        "model": "models/embed-1",
+        "content": {
+         "parts": [
+          {
+           "text": "one"
+          }
+         ]
+        }
+       },
+       {
+        "model": "models/embed-1",
+        "content": {
+         "parts": [
+          {
+           "text": "two"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "no key",
+   "saved": {
+    "provider": "gateway",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1"
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "own auth header, key alone",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "authHeader": "x-api-key",
+    "authScheme": "raw",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json",
+      "x-api-key": "fake-main-key",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "own auth header with Bearer",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "authHeader": "x-gateway-auth",
+    "authScheme": "bearer",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json",
+      "x-gateway-auth": "Bearer fake-main-key",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "key and model in the path, with a query",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "authScheme": "none",
+    "requestPath": "/deployments/{model}/chat?api-version=2026-01-01&key={apiKey}"
+   },
+   "call": {
+    "kind": "task",
+    "stream": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/deployments/team%2Fmodel-1/chat?api-version=2026-01-01&key=fake-main-key",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "stream": true,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "own Gemini path, streamed",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "gatewayFormat": "gemini",
+    "requestPath": "/custom/{model}:generateContent?tier=a"
+   },
+   "call": {
+    "kind": "task",
+    "stream": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/custom/team%2Fmodel-1:streamGenerateContent?tier=a&alt=sse",
+     "headers": {
+      "content-type": "application/json",
+      "x-goog-api-key": "fake-main-key"
+     },
+     "body": {
+      "systemInstruction": {
+       "parts": [
+        {
+         "text": "System text"
+        }
+       ]
+      },
+      "generationConfig": {
+       "maxOutputTokens": 900,
+       "temperature": 0.5
+      },
+      "contents": [
+       {
+        "role": "user",
+        "parts": [
+         {
+          "text": "Kullanıcı metni ✓"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "max_completion_tokens",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "maxTokensField": "max_completion_tokens"
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_completion_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "address without a path and with a slash",
+   "saved": {
+    "provider": "gateway",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/"
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "old own instructions stay unsent",
+   "saved": {
+    "provider": "gateway",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "systemPrompt": "Answer like a pirate"
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "1:1 notes on the main gateway",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "defaultMeta": {
+     "allowPeopleData": true
+    }
+   },
+   "call": {
+    "kind": "task",
+    "dataClass": "people"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "an extra gateway, not routed: main is used",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "connections": [
+     {
+      "id": "x1",
+      "name": "Second",
+      "provider": "gateway",
+      "apiKey": "fake-second-key",
+      "model": "second-model",
+      "baseUrl": "http://127.0.0.1:20128/second/v1"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "notes routed to an extra gateway",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "connections": [
+     {
+      "id": "x1",
+      "name": "Second",
+      "provider": "gateway",
+      "apiKey": "fake-second-key",
+      "model": "second-model",
+      "baseUrl": "http://127.0.0.1:20128/second/v1",
+      "gatewayFormat": "anthropic",
+      "extraHeaders": [
+       {
+        "name": "x-second",
+        "value": "2"
+       }
+      ]
+     }
+    ],
+    "routing": {
+     "content": "x1"
+    }
+   },
+   "call": {
+    "kind": "task",
+    "stream": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Second",
+    "model": "second-model",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/second/v1/messages",
+     "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+      "x-api-key": "fake-second-key",
+      "x-second": "2"
+     },
+     "body": {
+      "model": "second-model",
+      "system": "System text",
+      "max_tokens": 900,
+      "stream": true,
+      "messages": [
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "only 1:1 notes routed, a note: main is used",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "connections": [
+     {
+      "id": "x1",
+      "name": "Second",
+      "provider": "gateway",
+      "apiKey": "fake-second-key",
+      "model": "second-model",
+      "baseUrl": "http://127.0.0.1:20128/second/v1"
+     }
+    ],
+    "routing": {
+     "people": "x1"
+    }
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "only 1:1 notes routed, a 1:1 note",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "connections": [
+     {
+      "id": "x1",
+      "name": "Second",
+      "provider": "gateway",
+      "apiKey": "fake-second-key",
+      "model": "second-model",
+      "baseUrl": "http://127.0.0.1:20128/second/v1",
+      "allowPeopleData": true
+     }
+    ],
+    "routing": {
+     "people": "x1"
+    }
+   },
+   "call": {
+    "kind": "task",
+    "dataClass": "people"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Second",
+    "model": "second-model",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/second/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer fake-second-key",
+      "content-type": "application/json"
+     },
+     "body": {
+      "model": "second-model",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "one task routed to an extra gateway",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "connections": [
+     {
+      "id": "x1",
+      "name": "Second",
+      "provider": "gateway",
+      "apiKey": "fake-second-key",
+      "model": "second-model",
+      "baseUrl": "http://127.0.0.1:20128/second/v1",
+      "requestPath": "/chat"
+     }
+    ],
+    "routing": {
+     "tasks": {
+      "extract": "x1"
+     }
+    }
+   },
+   "call": {
+    "kind": "task",
+    "id": "extract",
+    "json": true
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Second",
+    "model": "second-model",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/second/v1/chat",
+     "headers": {
+      "authorization": "Bearer fake-second-key",
+      "content-type": "application/json"
+     },
+     "body": {
+      "model": "second-model",
+      "max_tokens": 900,
+      "response_format": {
+       "type": "json_object"
+      },
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "another task than the routed one",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "connections": [
+     {
+      "id": "x1",
+      "name": "Second",
+      "provider": "gateway",
+      "apiKey": "fake-second-key",
+      "model": "second-model",
+      "baseUrl": "http://127.0.0.1:20128/second/v1"
+     }
+    ],
+    "routing": {
+     "tasks": {
+      "extract": "x1"
+     }
+    }
+   },
+   "call": {
+    "kind": "task",
+    "id": "ask"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "no main connection, an extra gateway only",
+   "saved": {
+    "gatewayFormat": "openai-chat",
+    "connections": [
+     {
+      "id": "x1",
+      "name": "Second",
+      "provider": "gateway",
+      "apiKey": "fake-second-key",
+      "model": "second-model",
+      "baseUrl": "http://127.0.0.1:20128/second/v1",
+      "gatewayFormat": "openai-responses"
+     }
+    ]
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Second",
+    "model": "second-model",
+    "fellBack": false,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/second/v1/responses",
+     "headers": {
+      "authorization": "Bearer fake-second-key",
+      "content-type": "application/json"
+     },
+     "body": {
+      "model": "second-model",
+      "instructions": "System text",
+      "input": [
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ],
+      "max_output_tokens": 900
+     }
+    }
+   ]
+  },
+  {
+   "name": "a route to a gateway that is gone",
+   "saved": {
+    "provider": "gateway",
+    "apiKey": "fake-main-key",
+    "model": "team/model-1",
+    "baseUrl": "http://127.0.0.1:20128/v1",
+    "extraHeaders": [
+     {
+      "name": "x-tenant",
+      "value": "my team"
+     },
+     {
+      "name": "X-Trace",
+      "value": "on"
+     }
+    ],
+    "routing": {
+     "content": "gone"
+    }
+   },
+   "call": {
+    "kind": "task"
+   },
+   "result": {
+    "ok": true,
+    "value": "fine",
+    "connectionName": "Custom gateway",
+    "model": "team/model-1",
+    "fellBack": true,
+    "repaired": false,
+    "stopReason": "stop"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer fake-main-key",
+      "content-type": "application/json",
+      "x-tenant": "my team",
+      "x-trace": "on"
+     },
+     "body": {
+      "model": "team/model-1",
+      "max_tokens": 900,
+      "messages": [
+       {
+        "role": "system",
+        "content": "System text"
+       },
+       {
+        "role": "user",
+        "content": "Kullanıcı metni ✓"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

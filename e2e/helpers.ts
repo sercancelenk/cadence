@@ -1,14 +1,17 @@
 import { expect, type Page } from '@playwright/test';
+import { tourState } from './tourState';
 
 /** Electron / preview builds use HashRouter (`base: './'`). */
 export const route = (path: string) => (path.startsWith('/') ? `/#${path}` : `/#/${path}`);
 
 /**
  * Walk through the welcome tour: profile preset, recovery codes (if shown),
- * remaining cards, then dismiss. Safe to call when no tour is visible.
+ * remaining cards, then dismiss. For a signed-in account; returns at once when it finished the tour before.
  */
 export async function completeOnboarding(page: Page) {
   const backdrop = page.locator('.welcome-tour__backdrop');
+  // "Not on screen" right after a page opens proves nothing: on a slow start the tour comes later and covers the page.
+  await page.waitForFunction(tourState, undefined, { timeout: 30_000 });
 
   for (let i = 0; i < 12; i += 1) {
     if (!(await backdrop.isVisible().catch(() => false))) return;

@@ -6,6 +6,7 @@ import { useAccount } from '../AccountContext';
 import { PasswordChangedNextSteps } from '../components/auth/PasswordChangedNextSteps';
 import { PasswordChangeProgress } from '../components/auth/PasswordChangeProgress';
 import { rewrapNotesRecovery } from '../lib/notesRecovery';
+import { withoutAgentWrites } from '../lib/agentAccess/hold';
 import { trackUserOperation } from '../lib/pendingSaveFlush';
 import { useAppData } from '../AppDataContext';
 
@@ -211,17 +212,16 @@ export function ProfilePage() {
     }
     setPwBusy(true);
     try {
-      const r = await changePassword({ oldPassword, newPassword });
+      const r = await withoutAgentWrites(async () => {
+        const changed = await changePassword({ oldPassword, newPassword });
+        // The main process re-encrypted and committed the workspace itself, so our write generation is
+        // behind; adopt it or the next edit is refused as a write conflict.
+        if (changed.ok) await refreshWriteGeneration().catch(() => undefined); // the next save will say if it was refused
+        return changed;
+      });
       if (!r.ok) {
         setPwError(r.error ?? 'Could not change password.');
         return;
-      }
-      // The main process re-encrypted and committed the workspace itself, so our write generation is
-      // behind; adopt it or the next edit is refused as a write conflict.
-      try {
-        await refreshWriteGeneration();
-      } catch {
-        /* the next save will say if it was refused */
       }
       // The Notes recovery envelope was wrapped with the OLD account password. We hold both passwords
       // right now, so move it to the new one. If the old password does not open it, leave it as it is
@@ -234,8 +234,7 @@ export function ProfilePage() {
           const rewrapped = await trackUserOperation(async () => {
             const moved = await rewrapNotesRecovery(notesLock, oldPassword, newPassword, user?.id ?? '');
             if (!moved.rewrapped || !moved.lock) return false;
-            setNotesLock(moved.lock);
-            return true;
+            return setNotesLock(moved.lock);
           });
           if (!rewrapped) setPwNotesRecoveryNeedsRenewal(true);
         } catch {

@@ -32,7 +32,7 @@ const keyInput = () => screen.getByLabelText(/^API key/) as HTMLInputElement;
 const modelInput = () => screen.getByLabelText(/^Model/) as HTMLInputElement;
 const save = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
 const testBtn = () => screen.getByRole('button', { name: /Test connection|Testing/ }) as HTMLButtonElement;
-const baseUrl = () => screen.getByLabelText(/^Base URL/) as HTMLInputElement;
+const baseUrl = () => screen.getByLabelText(/^Gateway address/) as HTMLInputElement;
 const choose = (value: string) => fireEvent.change(provider(), { target: { value } });
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 
@@ -272,21 +272,21 @@ describe('Settings → AI assistant', () => {
     };
     const saved: AISettings = { provider: 'gateway', baseUrl: 'http://localhost:11434/v1', model: 'llama3' };
 
-    it('shows "JSON replies: ok" and remembers it for a saved connection', async () => {
+    it('says structured answers work and remembers it for a saved connection', async () => {
       answers('ok', '{"ok":true}');
       mount(saved);
       fireEvent.click(testBtnEnabled());
-      await waitFor(() => expect(screen.getByText(/JSON replies: ok/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/structured answers that tools such as Extract tasks need/)).toBeTruthy());
       const patch = updateAISettings.mock.calls.at(-1)?.[0];
       expect(patch.defaultMeta.capabilities).toEqual(['json']);
       expect(typeof patch.defaultMeta.probedAt).toBe('string');
     });
 
-    it('shows "unreliable" and remembers that a probe ran when JSON failed', async () => {
+    it('says so and remembers that a probe ran when JSON failed', async () => {
       answers('ok', 'sure thing');
       mount(saved);
       fireEvent.click(testBtnEnabled());
-      await waitFor(() => expect(screen.getByText(/JSON replies: unreliable/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/will not work well with this model/)).toBeTruthy());
       const patch = updateAISettings.mock.calls.at(-1)?.[0];
       expect(patch.defaultMeta.capabilities).toEqual([]);
       expect(typeof patch.defaultMeta.probedAt).toBe('string');
@@ -297,7 +297,7 @@ describe('Settings → AI assistant', () => {
       mount(saved);
       type(modelInput(), 'another-model');
       fireEvent.click(testBtnEnabled());
-      await waitFor(() => expect(screen.getByText(/JSON replies: ok/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/structured answers that tools such as Extract tasks need/)).toBeTruthy());
       expect(screen.getByText(/Not saved: save the connection, then test again/)).toBeTruthy();
       expect(updateAISettings).not.toHaveBeenCalled();
     });
@@ -309,7 +309,7 @@ describe('Settings → AI assistant', () => {
       fireEvent.click(testBtnEnabled());
       await waitFor(() => expect(screen.getByText(/HTTP 401/)).toBeTruthy());
       expect(askAI).toHaveBeenCalledTimes(1);
-      expect(screen.queryByText(/JSON replies/)).toBeNull();
+      expect(screen.queryByText(/structured answers|Could not check whether/)).toBeNull();
     });
   });
 
@@ -320,7 +320,7 @@ describe('Settings → AI assistant', () => {
 
     it('a new address clears the people-data permission and the probe result, and keeps the name', () => {
       mount(saved);
-      type(screen.getByLabelText(/^Base URL/), 'https://remote.example.com/v1');
+      type(screen.getByLabelText(/^Gateway address/), 'https://remote.example.com/v1');
       fireEvent.click(save());
       expect(patchOf().defaultMeta).toEqual({ allowPeopleData: undefined, capabilities: [], probedAt: undefined });
     });

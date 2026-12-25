@@ -285,3 +285,89 @@ describe('richTextAttachmentStore', () => {
     expect(await store.attachmentExistsLocally(attachmentId, userId)).toBe(true);
   });
 });
+
+describe('attached files', () => {
+  const file = new File(['%PDF-1.7 body'], 'Report.pdf', { type: 'application/pdf' });
+  const scope = { documentKind: 'note', documentId: 'n1' } as const;
+
+  beforeEach(() => {
+    installMockIndexedDB();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no protocol')));
+    delete (window as { cadence?: unknown }).cadence;
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+    delete (window as { cadence?: unknown }).cadence;
+  });
+
+  it('go into the browser storage unchanged, and come back for a backup', async () => {
+    const store = await import('./richTextAttachmentStore');
+    const { attachmentId } = await store.storeRichTextFile(file, scope, 'u1');
+    expect(attachmentId).toMatch(/^note-n1-file-[a-z0-9]+$/);
+    const blob = await store.readAttachmentBlobForSync(attachmentId, 'u1');
+    expect(await blob!.text()).toBe('%PDF-1.7 body');
+    expect(blob!.type).toBe('application/octet-stream');
+  });
+
+  it('go only to the encrypted store on the desktop, never to IndexedDB', async () => {
+    const idb = installMockIndexedDB();
+    const attachedFileWrite = vi.fn(async (_p: { attachmentId: string; bytes: Uint8Array }) => ({ ok: true }));
+    (window as { cadence?: unknown }).cadence = { attachmentWrite: vi.fn(), attachedFileWrite };
+    const store = await import('./richTextAttachmentStore');
+    const { attachmentId } = await store.storeRichTextFile(file, scope, 'u1');
+    const sent = attachedFileWrite.mock.calls[0]![0];
+    expect(sent.attachmentId).toBe(attachmentId);
+    expect(new TextDecoder().decode(sent.bytes)).toBe('%PDF-1.7 body');
+    expect(idb.__store.size).toBe(0);
+    await store.importAttachmentBlob('u1', attachmentId, file);
+    expect(attachedFileWrite).toHaveBeenCalledTimes(2);
+    expect(idb.__store.size).toBe(0);
+  });
+
+  it('are refused with a reason when empty, too large, sealed, or not stored', async () => {
+    const store = await import('./richTextAttachmentStore');
+    const add = (f: File) => store.storeRichTextFile(f, scope, 'u1');
+    await expect(add(new File([], 'e.pdf'))).rejects.toThrow(/empty/);
+    const huge = new File(['x'], 'h.zip');
+    Object.defineProperty(huge, 'size', { value: 25 * 1024 * 1024 + 1 });
+    await expect(add(huge)).rejects.toThrow(/larger than 25 MB/);
+    await expect(add(new File(['{"magic":"LDMN1","iv":"a","ct":"b"}'], 'data.json'))).rejects.toThrow(/encrypted Cadence data file/);
+    await expect(add(new File(['{"a":1}'], 'ok.json'))).resolves.toBeTruthy();
+    (window as { cadence?: unknown }).cadence = { attachmentWrite: vi.fn(), attachedFileWrite: async () => ({ ok: false, error: 'Disk full' }) };
+    await expect(add(file)).rejects.toThrow('Disk full');
+  });
+
+  it('tell the user what happened when opened or saved', async () => {
+    const store = await import('./richTextAttachmentStore');
+    const f = { id: 'note-n1-file-0a1b2c3d4e5f', name: 'a.pdf', info: '' };
+    expect(await store.saveFileAttachment(f)).toMatch(/not on this device/);
+    const attachedFileSave = vi.fn().mockResolvedValueOnce({ ok: false, canceled: true }).mockResolvedValueOnce({ ok: true, path: '/x/a.pdf' });
+    (window as { cadence?: unknown }).cadence = { attachmentWrite: vi.fn(), attachedFileSave, attachedFileOpen: async () => ({ ok: true }) };
+    expect(await store.saveFileAttachment(f)).toBeNull();
+    expect(await store.saveFileAttachment(f)).toBe('Saved a copy to /x/a.pdf.');
+    expect(await store.openFileAttachment(f)).toMatch(/not saved in the note/);
+  });
+});
+
+describe('images on the desktop', () => {
+  const id = 'note-doc1-abc123456789';
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+    delete (window as { cadence?: unknown }).cadence;
+  });
+
+  it('go only to the encrypted store, and an old copy still shows when that store cannot give the image', async () => {
+    const idb = installMockIndexedDB();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no protocol')));
+    const attachmentWrite = vi.fn(async () => ({ ok: true }));
+    (window as { cadence?: unknown }).cadence = { attachmentWrite, attachmentRead: async () => ({ ok: false }) };
+    const store = await import('./richTextAttachmentStore');
+    await store.importAttachmentBlob('u1', id, new Blob(['img']), 'image/webp');
+    expect(attachmentWrite).toHaveBeenCalledTimes(1);
+    expect(idb.__store.size).toBe(0);
+    idb.__store.set(store.attachmentDbName('u1'), new Map([[id, new Blob(['old copy'])]]));
+    expect(await (await store.readAttachmentBlobForSync(id, 'u1'))!.text()).toBe('old copy');
+  });
+});

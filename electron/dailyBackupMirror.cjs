@@ -103,7 +103,7 @@ function inspectDailyFolder(opts) {
 
 /**
  * @param {unknown} raw
- * @returns {{ version: number; mirrorDir: string | null; keepFolders: number | null; lastDailyDate: string | null; lastOkPath: string | null; lastOkAt: string | null; lastError: string | null; lastErrorAt: string | null }}
+ * @returns {{ version: number; mirrorDir: string | null; keepFolders: number | null; lastDailyDate: string | null; lastOkPath: string | null; lastOkAt: string | null; lastCompleteAt: string | null; lastError: string | null; lastErrorAt: string | null }}
  */
 function normalizePrefs(raw) {
   const o = raw && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {};
@@ -112,6 +112,7 @@ function normalizePrefs(raw) {
     typeof o.lastDailyDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.lastDailyDate)
       ? o.lastDailyDate
       : null;
+  const lastOkAt = typeof o.lastOkAt === 'string' ? o.lastOkAt : null;
   return {
     version: PREFS_VERSION,
     mirrorDir,
@@ -119,7 +120,9 @@ function normalizePrefs(raw) {
     keepFolders: MIRROR_KEEP_CHOICES.includes(o.keepFolders) ? o.keepFolders : null,
     lastDailyDate,
     lastOkPath: typeof o.lastOkPath === 'string' ? o.lastOkPath : null,
-    lastOkAt: typeof o.lastOkAt === 'string' ? o.lastOkAt : null,
+    lastOkAt,
+    // The last one with no image left out. Written since the way-back reminder; before that only lastOkAt is known.
+    lastCompleteAt: o.lastCompleteAt === undefined ? lastOkAt : typeof o.lastCompleteAt === 'string' ? o.lastCompleteAt : null,
     lastError: typeof o.lastError === 'string' ? o.lastError : null,
     lastErrorAt: typeof o.lastErrorAt === 'string' ? o.lastErrorAt : null,
   };
@@ -588,12 +591,14 @@ async function maybeRunDailyBackupMirror(deps) {
     const sameFolder = fresh.mirrorDir === prefs.mirrorDir;
 
     if (result.ok) {
+      const at = new Date().toISOString();
       const next = {
         ...fresh,
         // A folder the user switched to mid-run has no backup for today yet.
         ...(sameFolder ? { lastDailyDate: todayKey } : {}),
         lastOkPath: result.path,
-        lastOkAt: new Date().toISOString(),
+        lastOkAt: at,
+        lastCompleteAt: result.attachmentsSkipped > 0 ? fresh.lastCompleteAt : at,
         lastError: null,
         lastErrorAt: null,
       };

@@ -11,8 +11,8 @@
   "scripts": {
     "build:reminder-helper": "node scripts/build-macos-reminder-helper.mjs",
     "build:reminder-helper-win": "node scripts/build-windows-reminder-helper.mjs",
-    "build:agent-helper": "node scripts/build-macos-agent-helper.mjs",
-    "predev": "node scripts/build-macos-reminder-helper.mjs || true && node scripts/build-macos-agent-helper.mjs --if-changed || true",
+    "build:agent-helper": "node scripts/build-macos-agent-helper.mjs && node scripts/build-macos-keysafe-helper.mjs",
+    "predev": "node scripts/build-macos-reminder-helper.mjs || true && node scripts/build-macos-agent-helper.mjs --if-changed || true && node scripts/build-macos-keysafe-helper.mjs --if-changed || true",
     "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
     "build:web": "vite build",
     "build:pwa": "cross-env CADENCE_PWA=1 vite build",
@@ -201,13 +201,18 @@
         {
           "from": "electron/agentAccess/native/cadence-agent",
           "to": "MacOS/helpers/cadence-agent"
+        },
+        {
+          "from": "electron/codeSafe/native/cadence-keysafe",
+          "to": "MacOS/helpers/cadence-keysafe"
         }
       ],
       "binaries": [
         "Contents/MacOS/helpers/cadence-notify-schedule",
-        "Contents/MacOS/helpers/cadence-agent"
+        "Contents/MacOS/helpers/cadence-agent",
+        "Contents/MacOS/helpers/cadence-keysafe"
       ],
-      "x64ArchFiles": "**/{cadence-notify-schedule,cadence-agent}",
+      "x64ArchFiles": "**/{cadence-notify-schedule,cadence-agent,cadence-keysafe}",
       "target": [
         {
           "target": "dmg",

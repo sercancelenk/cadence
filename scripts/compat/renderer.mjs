@@ -30,6 +30,38 @@ export function loadRenderer(buildRoot, outDir, tag, { actions = false } = {}) {
 }
 
 /**
+ * What a build's own note editor makes of a document: loaded into its schema and read back (what it saves after an
+ * edit elsewhere in the note), and the attachment ids its renderer counts as used.
+ */
+export function editorRoundTrip(buildRoot, outDir, tag, doc) {
+  const lib = path.join(buildRoot, 'src', 'lib');
+  const outfile = path.join(outDir, `${tag}-editor.cjs`);
+  buildSync({
+    stdin: {
+      contents: [
+        "import { getSchema } from '@tiptap/core';",
+        `import { createRichTextExtensions } from ${JSON.stringify(path.join(lib, 'richTextEditorExtensions'))};`,
+        `import { collectAttachmentIds, normalizeDocAttachmentsForStorage } from ${JSON.stringify(path.join(lib, 'richTextDocAttachments'))};`,
+        'export const run = (doc) => {',
+        "  const node = getSchema(createRichTextExtensions('')).nodeFromJSON(doc);",
+        '  node.check();',
+        '  const out = normalizeDocAttachmentsForStorage(node.toJSON());',
+        '  return { doc: out, ids: collectAttachmentIds(out) };',
+        '};',
+      ].join('\n'),
+      resolveDir: buildRoot,
+      loader: 'ts',
+    },
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    outfile,
+    logLevel: 'error',
+  });
+  return require(outfile).run(doc);
+}
+
+/**
  * One renderer round trip against a signed-in harness: load through the build's own parser, apply `edit`
  * (an AppData -> AppData function built from that build's actions), persist through the build's own serialiser
  * and the same `data:save` IPC the app uses.

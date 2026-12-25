@@ -18,6 +18,11 @@ const actions = {
     for (const l of listeners) l();
   },
   flushPendingSave: vi.fn(async () => void order.push('flush')),
+  update: (fn: (d: AppData) => AppData) => {
+    if (store.blocked) return false;
+    store.data = fn(store.data);
+    return true;
+  },
 };
 vi.mock('../../providers/AppDataContext', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -70,7 +75,7 @@ beforeEach(() => {
   api = {
     status: vi.fn(async () => status),
     setEnabled: vi.fn(async ({ enabled }) => changed({ enabled, grants: EMPTY, clients: enabled ? status.clients : [] })),
-    setGrants: vi.fn(async ({ grants, pin }) => (pin === undefined && grants.noteLists.length ? { ok: false, needsPin: true, error: 'x' } : pin === '1234' ? changed({ grants }) : { ok: false, error: 'Incorrect PIN.' })),
+    setGrants: vi.fn(async ({ grants, pin }) => (pin === undefined && (grants.noteLists.length || grants.write) ? { ok: false, needsPin: true, error: 'x' } : pin === '1234' ? changed({ grants }) : { ok: false, error: 'Incorrect PIN.' })),
     agents: vi.fn(async () => ({ found: ['codex'], automatic: ['claude-code', 'codex', 'cursor'] })),
     connect: vi.fn(async ({ kind, pin, grants }) =>
       pin === '1234'
@@ -84,6 +89,7 @@ beforeEach(() => {
     setup: vi.fn(async () => ({ ok: true, steps: [{ label: 'Run in a terminal', text: 'claude mcp add cadence' }] })),
     revoke: vi.fn(async () => changed({ clients: [] })),
     activity: vi.fn(async () => ({ rows: [{ at: AT, client: 'c1', kind: 'claude-code', action: 'read', outcome: 'answered', records: 1, hidden: 1, ids: ['n1'], times: 3 }, { at: AT, client: '', kind: '', action: 'shortened', outcome: '', records: 4, hidden: 0, ids: [] }] })),
+    undone: vi.fn(async () => ({ ok: true })),
     onChanged: vi.fn(() => () => {}),
   };
   window.cadence = { agentAccess: api, windowChrome: { platform: 'darwin' } } as unknown as typeof window.cadence;
@@ -148,6 +154,25 @@ describe('AgentAccessSettings', () => {
     expect(api.setGrants).toHaveBeenLastCalledWith({ grants: { ...EMPTY, noteLists: ['Work'] }, pin: '1234' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('1 list open').parentElement!.textContent).toContain('Work');
+  });
+
+  it('lets assistants change a list only with a second tick and the PIN, and says who may then do what', async () => {
+    status = { ...status, grants: { ...EMPTY, noteLists: ['Work', 'Kafka'], taskLists: ['Tasks'] }, clients: [client(), client({ id: 'c2', kind: 'claude-code' })] };
+    await show();
+    expect(screen.getByText('They can’t change anything.')).toBeTruthy();
+    await openLists();
+    expect(screen.queryByRole('checkbox', { name: 'Can add notes in Home' })).toBeNull();
+    fireEvent.click(box('Can add notes in Work'));
+    expect(box('Can add notes in Kafka').checked).toBe(true);
+    fireEvent.click(box('Can add notes in Kafka'));
+    fireEvent.click(box('Can add and change tasks in Tasks'));
+    press('Save lists');
+    await screen.findByLabelText('PIN');
+    expect(screen.getByRole('dialog').textContent).toMatch(/In Work, Tasks they can also add and change things without asking you \(ChatGPT and Codex, Claude Code\)/);
+    await enterPin('Allow');
+    await waitFor(() => expect(order).toEqual(['stamp s1', 'flush']));
+    expect(status.grants).toMatchObject({ noteLists: ['Work', 'Kafka'], write: { noteLists: ['Work'], unlistedNotes: false, taskLists: ['Tasks'] } });
+    expect(await screen.findByText(/They can add and change: Work, Tasks/)).toBeTruthy();
   });
 
   it('closing a list closes what is inside it', async () => {
@@ -299,10 +324,22 @@ describe('AgentAccessSettings', () => {
       fireEvent.click(within(await dialog()).getByRole('checkbox', { name: 'Home' }));
       await type('PIN', '1234');
       await click('Open lists and continue');
+      expect(await screen.findByText(/“cadence” that Cadence did not make, so it stays/)).toBeTruthy();
       await click('Use “cadence-notes”');
       await screen.findByText('[mcp_servers.cadence-notes]');
       await click('Connect');
       await waitFor(() => expect(api.addEntry).toHaveBeenCalledWith({ clientId: 'c1', entryName: 'cadence-notes' }));
+    });
+
+    it('does not call an entry of another data folder foreign', async () => {
+      api.plan!.mockResolvedValueOnce({ ok: true, entryName: 'cadence', otherName: 'cadence-notes', state: 'taken', byCadence: true, where: '', text: '' });
+      await show();
+      await toLists();
+      fireEvent.click(within(await dialog()).getByRole('checkbox', { name: 'Home' }));
+      await type('PIN', '1234');
+      await click('Open lists and continue');
+      expect(await screen.findByText(/from another copy of Cadence or another data folder, so it stays/)).toBeTruthy();
+      expect(screen.queryByText(/did not make/)).toBeNull();
     });
 
     it('a failure says what happened, and the manual way always works', async () => {
@@ -445,8 +482,8 @@ describe('AgentAccessSettings', () => {
     // What was read before access was turned off stays within reach.
     api.activity!.mockResolvedValue({ rows: [{ at: AT, client: 'c1', kind: 'codex', action: 'today', outcome: 'answered', records: 0, hidden: 0, ids: [] }] });
     await show();
-    await screen.findByText('What assistants read before');
-    press('Show what assistants read');
+    await screen.findByText('What assistants did before');
+    press('Show what assistants did');
     expect((await screen.findByRole('listitem')).textContent).toContain('ChatGPT and Codex: Looked at today');
   });
 
@@ -513,10 +550,84 @@ describe('AgentAccessSettings', () => {
 
   it('shows what agents read by its title in the workspace', async () => {
     await show();
-    press('Show what assistants read');
+    press('Show what assistants did');
     const read = (await screen.findByText(/Broker/)).closest('li');
     const note = read!.nextElementSibling;
     expect(read!.textContent).toContain('Claude Code: Read · Broker · 1 hidden value · 3 times');
     expect(note!.textContent).toContain('4 older lines were removed');
+  });
+
+  describe('undo', () => {
+    const done = { client: 'c1', kind: 'codex', outcome: 'answered', records: 1, hidden: 0, at: AT };
+    const task = { id: 't1', groupId: 'Tasks', title: 'Call', status: 'done', done: true, doneAt: AT, createdAt: AT, updatedAt: AT };
+    const status1 = { ...done, action: 'set_status', ids: ['t1'], key: 'k1', undo: { kind: 'status', id: 't1', before: { status: 'todo', remindAt: '2027-01-01T00:00:00.000Z', notified: [] }, after: { status: 'done', doneAt: AT } } };
+    const added = { ...done, action: 'add_note', ids: ['n1'], key: 'k2', undo: { kind: 'added_note', id: 'n1', updatedAt: AT } };
+    const open = async (...rows: object[]) => {
+      api.activity!.mockResolvedValue({ rows });
+      store.data = { ...store.data, todoItems: [task] } as unknown as AppData;
+      await show();
+      press('Show what assistants did');
+      return screen.findAllByRole('button', { name: /^Undo/ });
+    };
+
+    it('puts a status back with its reminder, saves, and marks the line', async () => {
+      const [button] = await open(status1);
+      expect(button!.closest('li')!.textContent).toContain('ChatGPT and Codex: Changed a task’s status · Call');
+      fireEvent.click(button!);
+      await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k1', step: { from: AT, to: store.data.todoItems[0]!.updatedAt } }));
+      expect(store.data.todoItems[0]).toMatchObject({ status: 'todo', done: false, remindAt: '2027-01-01T00:00:00.000Z' });
+      expect(order).toEqual(['flush']);
+    });
+
+    it('archives an added note, and asks first when it was changed since', async () => {
+      store.data = { ...store.data, notes: store.data.notes.map((n) => ({ ...n, updatedAt: '2027-01-01T00:00:00.000Z' })) };
+      const [button] = await open(added);
+      fireEvent.click(button!);
+      const dialog = await screen.findByRole('dialog');
+      expect(store.data.notes[0]!.archived).toBeFalsy();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
+      await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k2' }));
+      expect(store.data.notes[0]).toMatchObject({ archived: true, body: 'Şifre: hunter' });
+    });
+
+    describe('of an added task', () => {
+      const addTask = { ...done, action: 'add_task', ids: ['t1'], key: 'k5', undo: { kind: 'added_task', id: 't1', updatedAt: '2026-12-01T00:00:00.000Z' } };
+      const step = { from: '2026-12-01T00:00:00.000Z', to: AT };
+
+      it('does not ask when only the assistant changed it since', async () => {
+        const buttons = await open(addTask, { ...status1, undo: { ...status1.undo, step } });
+        fireEvent.click(buttons[0]!);
+        await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k5' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(store.data.todoItems[0]).toMatchObject({ archived: true, title: 'Call' });
+      });
+
+      it('asks when a change since is not in the record', async () => {
+        const buttons = await open(addTask, { ...status1, undo: { ...status1.undo, step: { ...step, to: '2026-12-02T00:00:00.000Z' } } });
+        fireEvent.click(buttons[0]!);
+        expect(await screen.findByText('Archive it anyway?')).toBeTruthy();
+        expect(store.data.todoItems[0]).toEqual(task);
+      });
+    });
+
+    it('changes nothing when the task moved on or nothing is being saved, and offers no undo for the rest', async () => {
+      const buttons = await open(
+        { ...status1, undo: { ...status1.undo, after: { status: 'cancelled' } } },
+        { ...added, undone: true },
+        { ...done, action: 'add_task', ids: [], records: 0, outcome: 'refused', key: 'k3' },
+        { ...done, action: 'add_task', ids: [], records: 0, outcome: 'started', key: 'k4' },
+      );
+      expect(buttons).toHaveLength(1);
+      expect(screen.getByText(/Added a note · Broker · undone/)).toBeTruthy();
+      expect(screen.getByText(/Added a task: not done/)).toBeTruthy();
+      expect(screen.getByText(/before this was confirmed/)).toBeTruthy();
+      fireEvent.click(buttons[0]!);
+      expect(await screen.findByText(/changed again since/)).toBeTruthy();
+      store.blocked = true;
+      fireEvent.click(buttons[0]!);
+      expect(await screen.findByText(/not being saved right now/)).toBeTruthy();
+      expect(api.undone).not.toHaveBeenCalled();
+      expect(store.data.todoItems[0]).toEqual(task);
+    });
   });
 });

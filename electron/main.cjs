@@ -94,6 +94,8 @@ const { createFocusSummaryStore } = require('./background/focusSummary.cjs');
 const { createLockGate } = require('./lockGate.cjs');
 const { createDesktopAgentAccess, listAgentAccessFiles } = require('./agentAccess/index.cjs');
 const { createPinGuard, UNREADABLE: PIN_UNREADABLE } = require('./pinGuard.cjs');
+const { createCodeSafe } = require('./codeSafe/codeSafe.cjs');
+const { createWayBack } = require('./wayBack.cjs');
 const { createCaptureRelay } = require('./quickCapture/relay.cjs');
 const { validateQuickCaptureResult } = require('./quickCapture/validation.cjs');
 const { createQuickCaptureController } = require('./quickCapture/window.cjs');
@@ -146,7 +148,7 @@ const {
   encryptBuffer,
   decryptBuffer,
 } = require('./persistence/dataEnvelope.cjs');
-const { stageRekey, commitStaged, discardStaged, finalizeStaged } = require('./persistence/sidecarRekey.cjs');
+const { stageRekey, commitStaged, discardStaged, finalizeStaged, hasStaged } = require('./persistence/sidecarRekey.cjs');
 const {
   readPreviousKeys,
   stagePreviousKey,
@@ -183,6 +185,7 @@ const {
   mergeWorkspaceFromBackupParts,
 } = require('./persistence/monthlyShards.cjs');
 const { initCrashReporting } = require('./crashReporting.cjs');
+const { createQuitSave } = require('./quitSave.cjs');
 const { requirePolicyFeature, requireDataClassPolicy } = require('./ipc/policyGuard.cjs');
 const {
   parseAllowedHosts,
@@ -190,6 +193,7 @@ const {
   guardAiGatewayRequest,
   parseAiPolicyFlags,
   parseGamesPolicyFlag,
+  resolveHostedProviders,
   resolveAiSubFlag,
 } = require('./ipc/aiHostPolicy.cjs');
 const { createGatewayClient } = require('./aiGateway.cjs');
@@ -197,6 +201,19 @@ const {
   sanitizeAttachmentId,
   collectReferencedAttachmentIdsFromPayload,
 } = require('./attachmentRefs.cjs');
+const {
+  FILE_MAX_BYTES,
+  FILES_TOTAL_MAX_BYTES,
+  UNUSED_RECORD_NAME,
+  isFileAttachmentId,
+  safeFileName,
+  isOpenable,
+  settleUnusedFiles,
+  mayBeSealed,
+  createFileCopies,
+} = require('./fileAttachments.cjs');
+const { createPlainImageCopies } = require('./plainImageCopies.cjs');
+const { createKeySalts } = require('./keySalts.cjs');
 const {
   checkOpenableNoteFile,
   checkSaveTargetFree,
@@ -664,6 +681,19 @@ lockGate.subscribe(() => externalFiles.onGateChange());
 // masks; main checks the lock, the PIN and the user's yes before and after. Nothing here writes workspace data.
 
 /**
+ * Shows the main window for a question on it. A sheet needs its window on screen: without one, macOS message boxes
+ * block the app and cannot be taken down.
+ * @returns {Promise<boolean>} whether it is on screen
+ */
+async function bringUpForQuestion(win) {
+  showMainWindow();
+  for (let i = 0; i < 30 && !win.isDestroyed() && !win.isVisible(); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return !win.isDestroyed() && win.isVisible();
+}
+
+/**
  * A yes/no question as a sheet on the main window. "Don't allow" is the default button, so a key pressed in another
  * app at that moment allows nothing.
  * @returns {Promise<boolean | null>} null when it could not be shown
@@ -671,15 +701,10 @@ lockGate.subscribe(() => externalFiles.onGateChange());
 async function askAboutAgent(question, signal) {
   if (!mainWindow || mainWindow.isDestroyed()) return null;
   // Quitting: the window is saving its last edits and must be free to close.
-  if (appQuittingConfirmed || pendingQuitFlushTimeout) return null;
+  if (appQuittingConfirmed || quitSave.isWaiting()) return null;
   const win = mainWindow;
   const wasHidden = !win.isVisible() || win.isMinimized();
-  showMainWindow();
-  // A sheet needs its window on screen: without one, macOS message boxes block the app and cannot be taken down.
-  for (let i = 0; i < 30 && !win.isDestroyed() && !win.isVisible(); i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  if (signal.aborted || win.isDestroyed() || !win.isVisible()) return null;
+  if (!(await bringUpForQuestion(win)) || signal.aborted) return null;
   const { response } = await dialog.showMessageBox(win, {
     type: 'question',
     message: question.title,
@@ -757,6 +782,25 @@ const agentAccess = createDesktopAgentAccess({
   log: (message) => console.log('[cadence]', message),
 });
 lockGate.subscribe(() => agentAccess.refresh());
+
+/** Recovery codes the user chose to keep on this Mac, behind Touch ID or the Mac password. */
+const codeSafe = createCodeSafe({
+  fs,
+  platform: process.platform,
+  helperPath: () =>
+    app.isPackaged
+      ? path.join(path.dirname(process.execPath), 'helpers', 'cadence-keysafe')
+      : path.join(__dirname, 'codeSafe', 'native', 'cadence-keysafe'),
+  fileFor: (uid) => path.join(app.getPath('userData'), `${DATA_FILE_PREFIX}-codesafe-${uid}.json`),
+  writeFile: (file, text) => writeJsonText(file, text),
+});
+
+/** Whether the account could still be opened if its password were forgotten. */
+const wayBack = createWayBack({
+  fs,
+  fileFor: (uid) => path.join(app.getPath('userData'), `${DATA_FILE_PREFIX}-wayback-${uid}.json`),
+  writeFile: (file, text) => writeJsonText(file, text),
+});
 
 /**
  * `before-quit`, after the quick capture check and ahead of the main window flush: a file-mode editor has
@@ -1381,8 +1425,6 @@ function attachmentPathForUser(userId, attachmentId, encrypted) {
   return path.join(attachmentsDirForUser(userId), `${safe}${ext}`);
 }
 
-const ATTACHMENT_DRAFT_GRACE_MS = 24 * 60 * 60 * 1000;
-
 function listAttachmentIdsOnDisk(userId) {
   const dir = attachmentsDirForUser(userId);
   if (!fs.existsSync(dir)) return [];
@@ -1447,30 +1489,31 @@ function pruneOrphanAttachments(userId, payload) {
     for (const id of historyRefs.ids) {
       referenced.add(id);
     }
-    const now = Date.now();
-    let pruned = 0;
-    for (const id of listAttachmentIdsOnDisk(userId)) {
-      if (referenced.has(id)) continue;
-      if (id.includes('-new-')) {
-        const encPath = attachmentPathForUser(userId, id, true);
-        const plainPath = attachmentPathForUser(userId, id, false);
-        const p =
-          (encPath && fs.existsSync(encPath) && encPath) ||
-          (plainPath && fs.existsSync(plainPath) && plainPath) ||
-          null;
-        if (p) {
-          const age = now - fs.statSync(p).mtimeMs;
-          if (age < ATTACHMENT_DRAFT_GRACE_MS) continue;
-        }
-      }
-      deleteAttachmentFiles(userId, id);
-      pruned += 1;
-    }
-    return { ok: true, pruned };
+    const repaired = plainImageCopies.repairedIds(userId);
+    const unused = listAttachmentIdsOnDisk(userId).filter((id) => !referenced.has(id) && !repaired.has(id));
+    return { ok: true, pruned: pruneUnusedAttachments(userId, unused, Date.now()) };
   } catch (err) {
     console.warn('[cadence] attachment GC failed', err);
     return { ok: false, error: String(err?.message || err) };
   }
+}
+
+/**
+ * Images and files wait before they go (fileAttachments.cjs): an undo after a delete, a cut in one note before the
+ * paste in another, or a draft not saved yet still needs them.
+ */
+function pruneUnusedAttachments(userId, unusedIds, now) {
+  const recordPath = path.join(attachmentsDirForUser(userId), UNUSED_RECORD_NAME);
+  const hadRecord = fs.existsSync(recordPath);
+  if (!unusedIds.length && !hadRecord) return 0;
+  const record = readJsonSafe(recordPath, {});
+  const { expired, next, changed } = settleUnusedFiles({ unusedIds, record, now });
+  if (changed) {
+    // Without the record nothing is deleted on the next pass either: the wait simply starts over.
+    if (!writeBinaryFile(recordPath, Buffer.from(JSON.stringify(next), 'utf8'))) return 0;
+  }
+  for (const id of expired) deleteAttachmentFiles(userId, id);
+  return expired.length;
 }
 
 function snapshotAttachmentsForUser(userId, label, ts) {
@@ -1500,7 +1543,8 @@ function snapshotAttachmentsForUser(userId, label, ts) {
  *  - `{ seal }`  it was sealed under an earlier password: these bytes, sealed under the current key;
  *  - `{ skip }`  it opens under no key we hold while the image already in place opens fine, so copying
  *                it over would trade a good image for one nobody can open;
- *  - `{}`        copy it as it is (opens now, is not sealed, or there is nothing in place to protect).
+ *  - `{ unopened }` it opens under no key we hold and nothing good is in place: copied, but reported as failed;
+ *  - `{}`        copy it as it is (it opens now, or is not sealed).
  */
 function planBackupImage(userId, backupFile, liveFile) {
   const key = dataKeys.get(userId);
@@ -1522,7 +1566,7 @@ function planBackupImage(userId, backupFile, liveFile) {
   } catch {
     /* nothing in place: keep the copy, it is all there is */
   }
-  return {};
+  return { unopened: true };
 }
 
 /**
@@ -1547,8 +1591,9 @@ function restoreAttachmentsFromBackupDir(userId, backupAttDir) {
     // leaves those snapshots holding exactly what they always held.
     const live = path.join(liveDir, name);
     const tmp = `${live}.restore.tmp`;
+    let plan = null;
     try {
-      const plan = planBackupImage(userId, path.join(backupAttDir, name), live);
+      plan = planBackupImage(userId, path.join(backupAttDir, name), live);
       if (plan.skip) {
         console.warn('[cadence] kept the current image; the snapshot copy cannot be opened', name);
         failed += 1;
@@ -1564,6 +1609,10 @@ function restoreAttachmentsFromBackupDir(userId, backupAttDir) {
         /* never created, or already gone */
       }
       console.warn('[cadence] could not restore an image from the snapshot', name, err);
+      failed += 1;
+      continue;
+    }
+    if (plan?.unopened) {
       failed += 1;
       continue;
     }
@@ -1997,12 +2046,30 @@ function readAttachmentBytes(userId, attachmentId) {
 
 function writeAttachmentBytes(userId, attachmentId, buffer, mimeType) {
   const key = dataKeys.get(userId);
+  if (key) rememberKeySalt(userId);
   const filePath = attachmentPathForUser(userId, attachmentId, !!key);
   if (!filePath) return { ok: false, error: 'Invalid attachment id.' };
   const out = key ? Buffer.from(encryptBuffer(buffer, key), 'utf8') : buffer;
   const ok = writeBinaryFile(filePath, out);
   if (!ok) return { ok: false, error: 'Could not write attachment file.' };
   return { ok: true, mimeType: mimeType || 'application/octet-stream' };
+}
+
+const keySalts = createKeySalts({ dir: () => path.join(app.getPath('userData'), 'key-salts'), writeFile: writeBinaryFile });
+
+/** Puts the salt of the key in use on record (keySalts.cjs). False when it is not on disk. */
+function rememberKeySalt(userId) {
+  const account = readAccounts().users.find((u) => u.id === userId);
+  return keySalts.remember(userId, account?.encSalt, account?.recoveryEnvelope ?? null);
+}
+
+/**
+ * Before the account record names the new salt: a crash right after must find it here. The old one may go later only
+ * if every image and version was prepared for the new key; one that opened under no key may still be under the old one.
+ */
+function recordSaltChange(userId, oldSalt, newSalt, staged) {
+  keySalts.remember(userId, newSalt);
+  if (staged?.ok && staged.images.unreadable + staged.history.unreadable === 0) keySalts.markReplaced(userId, oldSalt, newSalt);
 }
 
 // Images and note history are sealed under the password-derived key, so a flow that rotates that
@@ -2043,7 +2110,7 @@ function stageUserSidecars(userId, fromKey, toKey) {
   }
 }
 
-/** Step 3: swap the copies in. Anything left over is finished at the next sign-in. */
+/** Step 3: swap the copies in. Anything left over is finished at the next sign-in. @returns {boolean} all of them */
 function commitUserSidecars(userId, toKey) {
   try {
     const images = commitStaged(listAttachmentFiles(userId), toKey, ATTACHMENT_CODEC);
@@ -2052,8 +2119,10 @@ function commitUserSidecars(userId, toKey) {
     if (!images.ok || !history.ok || !agent.ok) {
       console.warn('[cadence] some re-keyed files were not swapped in; they are finished at the next sign-in');
     }
+    return images.ok && history.ok;
   } catch (err) {
     console.error('[cadence] sidecar commit threw', err);
+    return false;
   }
 }
 
@@ -2074,10 +2143,15 @@ function finalizeUserSidecars(userId, key) {
   } catch (err) {
     console.warn('[cadence] key history finalize failed', err);
   }
+  rememberKeySalt(userId);
   try {
     finalizeStaged(listAttachmentFiles(userId), key, ATTACHMENT_CODEC);
     finalizeStaged(listNoteHistoryFiles(userId), key, HISTORY_CODEC);
     finalizeStaged(agentAccessFilesFor(userId), key, HISTORY_CODEC);
+    const salt = readAccounts().users.find((u) => u.id === userId)?.encSalt;
+    if (salt && keySalts.hasReplaced(userId, salt) && !hasStaged([...listAttachmentFiles(userId), ...listNoteHistoryFiles(userId)])) {
+      keySalts.dropReplaced(userId, salt);
+    }
   } catch (err) {
     console.warn('[cadence] sidecar finalize failed', err);
   }
@@ -2987,6 +3061,7 @@ function clearSession() {
   }
   // Signed out: every open file ends and its backups go (a folder whose write never verified stays).
   externalFiles.onAccountChanged(null);
+  fileCopies.clearOpened();
   pinGuard.bind(null);
   lockGate.onSignedOut();
 }
@@ -3075,6 +3150,7 @@ function createWindow(options = {}) {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    quitSave.setReady(false);
     captureRelay.setReady(false);
     captureRelay.failAll('unavailable');
     agentAccess.relay.setReady(false);
@@ -3087,6 +3163,7 @@ function createWindow(options = {}) {
   // A new document (first load, reload) starts on the renderer's lock screen when a PIN is set; it must
   // also say again that it listens for quick capture.
   mainWindow.webContents.on('did-navigate', () => {
+    quitSave.setReady(false);
     captureRelay.setReady(false);
     // The old document may have created what it was sent before it went away: never resend, never claim.
     captureRelay.failSent();
@@ -3170,6 +3247,7 @@ function createWindow(options = {}) {
   // A crashed page took its open files with it: file mode forgets them. Their backups stay until the file's
   // next close, sign-out, quit or start-up (a 'recovered' copy may hold text nobody was asked about).
   mainWindow.webContents.on('render-process-gone', () => {
+    quitSave.setReady(false);
     externalFiles.onMainRendererReset('crashed');
   });
 
@@ -3557,18 +3635,12 @@ function setupAutoUpdater() {
 let appQuittingConfirmed = false;
 /** While set, renderer saves are deferred (import/replace on main process). */
 let workspaceImportLockUid = null;
-/** @type {ReturnType<typeof setTimeout> | null} */
-let pendingQuitFlushTimeout = null;
 /** Set when finishAppQuit stopped reminder sync, so a cancelled quit can start it again. */
 let reminderSyncStopped = false;
 
 function finishAppQuit() {
   if (appQuittingConfirmed) return;
   appQuittingConfirmed = true;
-  if (pendingQuitFlushTimeout) {
-    clearTimeout(pendingQuitFlushTimeout);
-    pendingQuitFlushTimeout = null;
-  }
   if (updateCheckTimer) {
     clearInterval(updateCheckTimer);
     updateCheckTimer = null;
@@ -3604,10 +3676,7 @@ function startReminderSync() {
 /** Undo `finishAppQuit` / `markQuitting` after a cancelled quit, so the app keeps working in the background. */
 function cancelAppQuit() {
   appQuittingConfirmed = false;
-  if (pendingQuitFlushTimeout) {
-    clearTimeout(pendingQuitFlushTimeout);
-    pendingQuitFlushTimeout = null;
-  }
+  quitSave.cancel();
   const tornDown = reminderSyncStopped;
   // A later save spawns a new bridge. Dispose first: when the quit came from an update install,
   // finishAppQuit never ran and the bridge is still live.
@@ -3624,23 +3693,30 @@ function cancelAppQuit() {
   }
 }
 
-function requestRendererFlushBeforeQuit() {
-  if (appQuittingConfirmed) return;
-  try {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('app:request-flush');
-    }
-  } catch (err) {
-    console.warn('[cadence] app:request-flush failed', err);
-    finishAppQuit();
-    return;
-  }
-  if (pendingQuitFlushTimeout) clearTimeout(pendingQuitFlushTimeout);
-  pendingQuitFlushTimeout = setTimeout(() => finishAppQuit(), 8000);
-}
+const quitSave = createQuitSave({
+  getWindow: () => mainWindow,
+  showWindow: () => showMainWindow(),
+  ask: async (options) => {
+    const win = mainWindow;
+    if (!win || !(await bringUpForQuestion(win))) throw new Error('the window did not come up');
+    // The page may have answered while the window came up.
+    return options.signal.aborted ? { response: options.cancelId } : dialog.showMessageBox(win, options);
+  },
+  finish: () => finishAppQuit(),
+  stay: () => {
+    cancelBackgroundQuitting();
+    showMainWindow();
+  },
+  isFinishing: () => appQuittingConfirmed,
+});
 
-ipcMain.on('app:flush-done', () => {
-  finishAppQuit();
+/** The page answers `app:request-flush` from now on (true), or its app has been taken down (false). */
+ipcMain.on('app:flush-ready', (event, ready) => {
+  if (isMainWindowSender(event.sender)) quitSave.setReady(ready === true);
+});
+
+ipcMain.on('app:flush-done', (event, answer) => {
+  if (isMainWindowSender(event.sender)) quitSave.answered(answer);
 });
 
 app.on('before-quit', (event) => {
@@ -3648,17 +3724,17 @@ app.on('before-quit', (event) => {
   // An open question is a sheet on the main window and would keep it from closing.
   agentAccess.cancelQuestions();
   // Before the flush (it needs the main renderer alive to save the capture), and never once it started.
-  if (!pendingQuitFlushTimeout && holdQuitForQuickCapture()) {
+  if (!quitSave.isWaiting() && holdQuitForQuickCapture()) {
     event.preventDefault();
     return;
   }
-  if (!pendingQuitFlushTimeout && holdQuitForExternalFiles()) {
+  if (!quitSave.isWaiting() && holdQuitForExternalFiles()) {
     event.preventDefault();
     return;
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
     event.preventDefault();
-    requestRendererFlushBeforeQuit();
+    quitSave.request();
     return;
   }
   finishAppQuit();
@@ -4870,7 +4946,8 @@ ipcMain.handle('attachment:importPortable', (_evt, payload = {}) => {
     return { ok: false, error: 'Invalid attachment encoding.' };
   }
   if (!buffer.length) return { ok: false, error: 'Empty attachment payload.' };
-  if (buffer.length > 3 * 1024 * 1024) {
+  // A sealed copy is text (base64), so a third larger than the file inside it.
+  if (buffer.length > (isFileAttachmentId(attachmentId) ? FILE_MAX_BYTES * 1.5 : 3 * 1024 * 1024)) {
     return { ok: false, error: 'Attachment exceeds size limit.' };
   }
 
@@ -4889,6 +4966,166 @@ ipcMain.handle('attachment:importPortable', (_evt, payload = {}) => {
   }
 
   return writeAttachmentBytes(uid, attachmentId, plain, detectAttachmentMime(plain));
+});
+
+const fileCopies = createFileCopies({
+  fs,
+  platform: process.platform,
+  execFile: require('child_process').execFile,
+  openedDir: () => path.join(app.getPath('userData'), 'opened-files'),
+  writeAllSync,
+});
+
+/** Bytes the account's attached files take together, from their sizes on disk (a sealed file is base64 text). */
+function attachedFilesBytes(userId) {
+  let total = 0;
+  for (const id of listAttachmentIdsOnDisk(userId)) {
+    if (!isFileAttachmentId(id)) continue;
+    for (const sealed of [true, false]) {
+      try {
+        const { size } = fs.statSync(attachmentPathForUser(userId, id, sealed));
+        total += sealed ? size * 0.75 : size;
+        break;
+      } catch {
+        /* not stored in this form */
+      }
+    }
+  }
+  return total;
+}
+
+/** The checks every attached-file request shares. A managed install that forbids exports has no file attachments. */
+function attachedFileRequest(payload) {
+  const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
+  if (blocked) return { refused: blocked };
+  const uid = readSessionUserId();
+  if (!uid) return { refused: { ok: false, error: 'Not signed in.' } };
+  const attachmentId = sanitizeAttachmentId(payload?.attachmentId);
+  if (!attachmentId || !isFileAttachmentId(attachmentId)) return { refused: { ok: false, error: 'Invalid attachment id.' } };
+  return { uid, attachmentId, name: safeFileName(payload.name) };
+}
+
+const plainImageCopies = createPlainImageCopies({
+  fs,
+  keyFor: (uid) => dataKeys.get(uid) ?? null,
+  rememberSalt: rememberKeySalt,
+  earlierKeysFor: (uid) => previousKeysFor(uid),
+  pathFor: attachmentPathForUser,
+  recordPathFor: (uid, name) => path.join(attachmentsDirForUser(uid), name),
+  isEnvelope: isEncryptedEnvelope,
+  open: decryptBuffer,
+  seal: encryptBuffer,
+  writeFile: writeBinaryFile,
+  usedIds: (uid) => {
+    const r = readUserDataResult(uid);
+    if (!r.ok || !r.data || isFutureDataVersion(r.data) || payloadHasUnscannableLockedNote(r.data)) return null;
+    const history = collectReferencedAttachmentsFromNoteHistory(uid);
+    return history.complete && !history.unknownLocked ? new Set([...collectReferencedAttachmentIdsFromPayload(r.data), ...history.ids]) : null;
+  },
+  usedBySnapshots: attachmentIdsInSnapshots,
+});
+
+/**
+ * Which of `ids` the account's automatic snapshots mention. Hands the event loop back after every file. A snapshot
+ * that opens under no key we hold cannot be restored either, so it holds nothing back; one that cannot be read does.
+ */
+async function attachmentIdsInSnapshots(uid, ids) {
+  const dir = backupsDirForUser(uid);
+  const found = new Set();
+  if (!fs.existsSync(dir)) return found;
+  for (const name of fs.readdirSync(dir)) {
+    if (!/^data-.*\.json$/.test(name) || found.size === ids.length) continue;
+    const r = readParsedFile(uid, path.join(dir, name), { tryPreviousKeys: true });
+    if (r.reason === 'io' || r.reason === 'no-key') return new Set(ids);
+    if (r.ok) {
+      const text = JSON.stringify(r.parsed);
+      for (const id of ids) if (text.includes(id)) found.add(id);
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  return found;
+}
+
+/** The account must still be the one the window's copies belong to; after a switch the next pass picks them up. */
+const isSignedInAs = (userId) => typeof userId === 'string' && !!userId && readSessionUserId() === userId;
+
+ipcMain.handle('plainImageCopies:sort', async (_evt, { userId, ids } = {}) => {
+  if (!isSignedInAs(userId) || !Array.isArray(ids)) return { ok: false, reason: 'session' };
+  try {
+    return await plainImageCopies.sort(userId, ids.filter((id) => typeof id === 'string' && sanitizeAttachmentId(id) === id), Date.now());
+  } catch (err) {
+    console.warn('[cadence] could not sort the unencrypted image copies', err?.code || err?.message);
+    return { ok: false, reason: 'error' };
+  }
+});
+
+ipcMain.handle('plainImageCopies:settle', (_evt, { userId, attachmentId, bytes } = {}) => {
+  if (!isSignedInAs(userId) || sanitizeAttachmentId(attachmentId) !== attachmentId || !ArrayBuffer.isView(bytes)) {
+    return { removable: false, reason: 'session' };
+  }
+  try {
+    return plainImageCopies.settle(userId, attachmentId, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+  } catch (err) {
+    console.warn('[cadence] kept an unencrypted image copy', err?.code || err?.message);
+    return { removable: false, reason: 'error' };
+  }
+});
+
+const FILE_NOT_ON_DEVICE = 'This file is not on this device. A full backup from the device it was added on brings it back.';
+
+ipcMain.handle('attachedFile:write', (_evt, payload = {}) => {
+  const { refused, uid, attachmentId } = attachedFileRequest(payload);
+  if (refused) return refused;
+  if (!ArrayBuffer.isView(payload.bytes)) return { ok: false, error: 'Empty attachment payload.' };
+  const bytes = Buffer.from(payload.bytes.buffer, payload.bytes.byteOffset, payload.bytes.byteLength);
+  if (!bytes.length) return { ok: false, error: 'This file is empty, so it was not added.' };
+  if (bytes.length > FILE_MAX_BYTES) return { ok: false, error: 'Files can be at most 25 MB.' };
+  if (mayBeSealed(bytes) && isEncryptedEnvelope(bytes.toString('utf8'))) {
+    return { ok: false, error: 'This is an encrypted Cadence data file. It cannot be attached to a note.' };
+  }
+  if (attachedFilesBytes(uid) + bytes.length > FILES_TOTAL_MAX_BYTES) {
+    return { ok: false, error: 'Attached files can take 500 MB together. Remove some first; removed files free their space after about a week.' };
+  }
+  const written = writeAttachmentBytes(uid, attachmentId, bytes, 'application/octet-stream');
+  return written.ok ? { ok: true } : { ok: false, error: 'The file could not be saved on this device, so it was not added.' };
+});
+
+ipcMain.handle('attachedFile:status', (_evt, payload = {}) => {
+  const uid = readSessionUserId();
+  const attachmentId = sanitizeAttachmentId(payload?.attachmentId);
+  if (!uid || !attachmentId || !isFileAttachmentId(attachmentId)) return { ok: false };
+  const onDevice = [true, false].some((sealed) => fs.existsSync(attachmentPathForUser(uid, attachmentId, sealed)));
+  return { ok: true, onDevice, openable: isOpenable(payload.name) && isFeatureAllowed('dataExport') };
+});
+
+ipcMain.handle('attachedFile:open', async (_evt, payload = {}) => {
+  const { refused, uid, attachmentId, name } = attachedFileRequest(payload);
+  if (refused) return refused;
+  if (!isOpenable(name)) return { ok: false, error: 'Cadence does not open this kind of file. Save a copy instead.' };
+  const bytes = readAttachmentBytes(uid, attachmentId);
+  if (!bytes?.length) return { ok: false, error: FILE_NOT_ON_DEVICE };
+  try {
+    const failed = await shell.openPath(await fileCopies.makeOpenedCopy(name, bytes));
+    return failed ? { ok: false, error: 'No program on this computer could open it. Save a copy instead.' } : { ok: true };
+  } catch (err) {
+    console.warn('[cadence] could not open an attached file', err?.code || err?.message);
+    return { ok: false, error: 'The file could not be opened. Save a copy instead.' };
+  }
+});
+
+ipcMain.handle('attachedFile:save', async (_evt, payload = {}) => {
+  const { refused, uid, attachmentId, name } = attachedFileRequest(payload);
+  if (refused) return refused;
+  // Before the dialog: nobody should pick a place for a file that is not here.
+  if (!readAttachmentBytes(uid, attachmentId)?.length) return { ok: false, error: FILE_NOT_ON_DEVICE };
+  const win = BrowserWindow.getFocusedWindow() || mainWindow;
+  const pick = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: path.join(app.getPath('downloads'), name) });
+  if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
+  // The dialog can stay open across a sign-out.
+  const bytes = readSessionUserId() === uid ? readAttachmentBytes(uid, attachmentId) : null;
+  if (!bytes?.length) return { ok: false, error: FILE_NOT_ON_DEVICE };
+  const saved = await fileCopies.saveTo(pick.filePath, bytes);
+  return saved.ok ? { ok: true, path: pick.filePath } : saved;
 });
 
 ipcMain.handle('attachment:gc', (_evt, payload = {}) => {
@@ -4973,6 +5210,7 @@ ipcMain.handle('data:exportBundle', async (_evt, { data: payload } = {}) => {
       return { ok: false, error: manifestWrite.error || 'Could not write backup manifest durably.' };
     }
     exportNoteHistoryToDir(uid, folder);
+    if (!attachmentsSkipped) wayBack.exported(uid);
     return { ok: true, path: folder, attachmentsSkipped };
   } catch (err) {
     return { ok: false, error: String(err?.message || err) };
@@ -5001,7 +5239,7 @@ ipcMain.handle('backupArchive:export', async (_evt, { data: payload } = {}) => {
   if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
   const account = readAccounts().users.find((x) => x.id === uid);
   const sealed = !!account && typeof account.encSalt === 'string' && !!account.encSalt;
-  return writeBackupArchive({
+  const written = await writeBackupArchive({
     filePath: pick.filePath.toLowerCase().endsWith('.zip') ? pick.filePath : `${pick.filePath}.zip`,
     payload,
     tmpRoot: app.getPath('userData'),
@@ -5013,6 +5251,9 @@ ipcMain.handle('backupArchive:export', async (_evt, { data: payload } = {}) => {
       if (sealed && !dataKeys.has(uid)) throw new Error('Signed out during the backup.');
     },
   });
+  // Only a whole backup counts as a way back.
+  if (written.ok && !written.attachmentsSkipped) wayBack.exported(uid);
+  return written;
 });
 
 /**
@@ -5704,6 +5945,11 @@ function isFeatureAllowed(featurePath) {
     return granted && isFeatureAllowed('ai') === true;
   }
 
+  // Policy, else the value shipped with the app, whatever the preset or build.
+  if (featurePath === 'aiHostedProviders') {
+    return isFeatureAllowed('ai') === true && resolveHostedProviders(policy?.features?.aiHostedProviders);
+  }
+
   // The AI sub-flags have no preset of their own: unless the policy sets them above, they
   // follow the resolved `ai` flag.
   if (featurePath === 'aiPeople' || featurePath === 'aiFocusNote') {
@@ -5937,6 +6183,7 @@ ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
 // Renderer → main: its lock screen is up (boot included). Trusted to lower the gate only.
 ipcMain.on('auth:reportLocked', () => {
   lockGate.reportLocked();
+  fileCopies.clearOpened();
 });
 
 // ---------- IPC: background, menu bar, quick capture --------------------------
@@ -6170,6 +6417,8 @@ ipcMain.handle('account:register', (_evt, { email, password, migrateLegacy, disp
       created.recoveryConfiguredAt = new Date().toISOString();
       if (writeAccounts(accounts)) {
         recoveryCodes = codes;
+        // On record before anyone has seen the codes; the welcome tour reports when the user saved them.
+        wayBack.codesShown(id, envelope);
       } else {
         console.warn('[cadence] recovery envelope not persisted at register');
       }
@@ -6177,6 +6426,7 @@ ipcMain.handle('account:register', (_evt, { email, password, migrateLegacy, disp
   } catch (err) {
     console.warn('[cadence] recovery envelope setup failed at register', err);
   }
+  rememberKeySalt(id);
 
   const userPath = dataPathForUser(id);
   if (migrateLegacy === true) {
@@ -6412,8 +6662,9 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
   const preChangeSnapshot = safetyBeforeChange.path;
   // Images and note history are carried to the new key as copies first; the live files are not
   // touched until the new password is safely on disk.
+  let staged = null;
   if (previousKey) {
-    const staged = stageUserSidecars(uid, previousKey, newKey);
+    staged = stageUserSidecars(uid, previousKey, newKey);
     if (!staged.ok) {
       discardUserSidecars(uid);
       return {
@@ -6447,6 +6698,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
 
   u.salt = newSalt;
   u.hash = newHash;
+  recordSaltChange(uid, u.encSalt, newEncSalt, staged);
   u.encSalt = newEncSalt;
   u.passwordChangedAt = new Date().toISOString();
   if (u.recoveryEnvelope) {
@@ -6469,7 +6721,9 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
 
   commitKeyHistory(uid);
   // The new password is on disk: now the copies replace the live files.
-  commitUserSidecars(uid, newKey);
+  if (commitUserSidecars(uid, newKey)) keySalts.dropReplaced(uid, newEncSalt);
+  // Codes for the old password open nothing any more.
+  codeSafe.remove(uid);
 
   if (getUserRememberMe(u)) {
     persistDataKey(uid, newKey);
@@ -6527,7 +6781,15 @@ function recoverBucket(email) {
 /** Pending recovery envelopes — not persisted until user confirms they saved codes. */
 const pendingRecoveryEnvelopes = new Map();
 
-ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } = {}) => {
+/** The waiting envelope of this account, or null when its password was changed since: that one opens an old key only. */
+function pendingRecoveryEnvelope(account) {
+  const pending = pendingRecoveryEnvelopes.get(account?.id);
+  return pending && pending.encSalt === account.encSalt ? pending.envelope : null;
+}
+
+ipcMain.handle('account:recoverWithCodes', (_evt, request) => recoverAccountWithCodes(request));
+
+function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
   const recoverGate = checkAuthThrottle(recoverBucket(normalizeEmail(email)));
   if (!recoverGate.allowed) {
     return { ok: false, lockedOut: true, retryAfterMs: recoverGate.retryAfterMs, error: authLockoutMessage(recoverGate.retryAfterMs) };
@@ -6629,6 +6891,7 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
 
   u.salt = newSalt;
   u.hash = newHash;
+  recordSaltChange(u.id, u.encSalt, newEncSalt, stagedForRecovery);
   u.encSalt = newEncSalt;
   u.passwordChangedAt = new Date().toISOString();
   delete u.recoveryEnvelope;
@@ -6649,7 +6912,8 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
   dataKeys.set(u.id, newKey);
   commitKeyHistory(u.id);
   // The new password is on disk: now the copies replace the live files.
-  commitUserSidecars(u.id, newKey);
+  if (commitUserSidecars(u.id, newKey)) keySalts.dropReplaced(u.id, newEncSalt);
+  codeSafe.remove(u.id);
 
   pinGuard.onAccountPasswordAccepted(u.id);
   if (getUserRememberMe(u)) {
@@ -6670,6 +6934,114 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
     ok: true,
     user: { id: u.id, email: u.email, displayName: typeof u.displayName === 'string' ? u.displayName : undefined },
     needsRecoverySetup: true,
+  };
+}
+
+/** One reply for "no such account", "no codes kept" and "kept codes are out of date", so it tells nobody which. */
+const NO_KEPT_CODES = 'This Mac keeps no recovery codes for this account.';
+
+/** What to say when macOS did not hand the codes over. `nothing`: what stays as it was. */
+function keptCodesError(reason, nothing) {
+  if (reason === 'busy') return 'This Mac is already asking. Answer that question first.';
+  if (reason === 'unavailable') return 'This Mac cannot keep recovery codes behind Touch ID or its password.';
+  return `Touch ID or your Mac password was not confirmed. ${nothing}`;
+}
+
+/** The same reset as with typed codes. The codes go from the Secure Enclave to the reset, never to the renderer. */
+ipcMain.handle('account:recoverWithKeptCodes', async (_evt, { email, newPassword } = {}) => {
+  const em = normalizeEmail(email);
+  const gate = checkAuthThrottle(recoverBucket(em));
+  if (!gate.allowed) {
+    return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
+  }
+  // Checked before macOS asks anything, so nobody confirms for a reset that then fails.
+  if (typeof newPassword !== 'string' || newPassword.length < 8) {
+    return { ok: false, error: 'New password must be at least 8 characters.' };
+  }
+  const u = readAccounts().users.find((x) => x.email === em);
+  if (!u || !isRecoveryEnvelope(u.recoveryEnvelope) || !codeSafe.has(u.id, u.recoveryEnvelope)) {
+    recordAuthFailure(recoverBucket(em));
+    return { ok: false, error: NO_KEPT_CODES };
+  }
+  // Cadence stays usable while macOS asks. A reset replaces the open session and re-seals the workspace, so it goes
+  // ahead only if nobody signed in, unlocked or saved meanwhile: their newer edits would be refused afterwards.
+  const situation = () =>
+    JSON.stringify([readSessionFile(), dataKeys.has(u.id), lockGate.getState().unlocked, readWriteMeta(writeMetaPathForUser(u.id), fs).generation]);
+  const before = situation();
+  const kept = await codeSafe.open(u.id, u.recoveryEnvelope, `reset the Cadence password of ${em}`);
+  if (!kept.ok) return { ok: false, error: keptCodesError(kept.reason, 'Nothing was changed.') };
+  if (situation() !== before) {
+    return { ok: false, error: 'Cadence was used while this Mac was asking, so nothing was changed. Try again.' };
+  }
+  return recoverAccountWithCodes({ email: em, codes: kept.codes, newPassword });
+});
+
+/** For the signed-out recovery page: does this Mac keep codes for any account? */
+ipcMain.handle('account:hasKeptCodes', async () => {
+  if (!(await codeSafe.available())) return { kept: false };
+  return { kept: readAccounts().users.some((u) => isRecoveryEnvelope(u.recoveryEnvelope) && codeSafe.has(u.id, u.recoveryEnvelope)) };
+});
+
+/**
+ * Keep the codes on screen on this Mac too. The renderer still has them from `account:register` or
+ * `account:setupRecovery`; they are accepted only when they open an envelope of the signed-in account. For codes the
+ * user has not confirmed yet, the sealed copy waits in memory next to their envelope and `confirmRecoverySetup`
+ * writes it, so the codes that work until then keep their own copy.
+ */
+const keptForPending = new WeakMap();
+
+ipcMain.handle('account:keepCodes', async (_evt, { codes } = {}) => {
+  const uid = readSessionUserId();
+  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!Array.isArray(codes) || codes.length !== RECOVERY_CODE_COUNT || codes.some((c) => typeof c !== 'string')) {
+    return { ok: false, error: 'All recovery codes are required.' };
+  }
+  const account = () => readAccounts().users.find((x) => x.id === uid);
+  const envelope = [pendingRecoveryEnvelope(account()), account()?.recoveryEnvelope].find((e) => isRecoveryEnvelope(e) && unwrapRecoverySecret(e, codes));
+  if (!envelope) return { ok: false, error: 'These are not the current recovery codes. Create a new set and try again.' };
+
+  const sealed = await codeSafe.prepare(uid, codes, envelope);
+  if (!sealed.ok) return { ok: false, error: keptCodesError(sealed.reason, 'The codes were not kept on this Mac.') };
+  // macOS may have asked for a while: the account and its codes can have changed meanwhile.
+  if (pendingRecoveryEnvelope(account()) === envelope) {
+    keptForPending.set(envelope, sealed.record);
+    return { ok: true };
+  }
+  // Codes that were waiting and got confirmed while macOS asked are the current ones now.
+  if (readSessionUserId() !== uid || account()?.recoveryEnvelope?.ctB64 !== envelope.ctB64) {
+    return { ok: false, error: 'These codes were replaced meanwhile.' };
+  }
+  return codeSafe.store(uid, sealed.record) ? { ok: true } : { ok: false, error: 'Could not save to this Mac. Try again.' };
+});
+
+/** Stop keeping them here. The codes themselves go on working. */
+ipcMain.handle('account:forgetKeptCodes', () => {
+  const uid = readSessionUserId();
+  if (!uid || !lockGate.contentAllowed()) return { ok: false, error: 'Unlock Cadence first.' };
+  return codeSafe.remove(uid) ? { ok: true } : { ok: false, error: 'Could not remove the codes from this Mac. Try again.' };
+});
+
+/** The user confirmed that the codes shown at sign-up are saved. */
+ipcMain.handle('account:recoveryCodesSaved', () => {
+  const uid = readSessionUserId();
+  return { ok: !!uid && wayBack.codesSaved(uid) };
+});
+
+/** See electron/wayBack.cjs. Reads small files only; no notes, tasks or codes are in the answer. */
+ipcMain.handle('account:wayBack', () => {
+  const uid = readSessionUserId();
+  const u = uid ? readAccounts().users.find((x) => x.id === uid) : null;
+  if (!u) return { ok: false };
+  const envelope = isRecoveryEnvelope(u.recoveryEnvelope) ? u.recoveryEnvelope : null;
+  return {
+    ok: true,
+    ...wayBack.evaluate(uid, {
+      sealed: typeof u.encSalt === 'string' && !!u.encSalt,
+      envelope,
+      keptOnThisMac: !!envelope && codeSafe.has(uid, envelope),
+      dailyBackup: readDailyBackupPrefs(dailyBackupMirrorDeps(uid)),
+      dailyBackupRunning: mirrorScheduled.has(uid),
+    }),
   };
 });
 
@@ -6714,7 +7086,7 @@ ipcMain.handle('account:setupRecovery', (_evt, { password } = {}) => {
   try {
     const codes = generateRecoveryCodes();
     const envelope = wrapRecoverySecret(dataKey, codes);
-    pendingRecoveryEnvelopes.set(uid, envelope);
+    pendingRecoveryEnvelopes.set(uid, { envelope, encSalt: u.encSalt });
     return { ok: true, recoveryCodes: codes };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Could not create recovery codes.' };
@@ -6724,14 +7096,16 @@ ipcMain.handle('account:setupRecovery', (_evt, { password } = {}) => {
 ipcMain.handle('account:confirmRecoverySetup', () => {
   const uid = readSessionUserId();
   if (!uid) return { ok: false, error: 'Not signed in.' };
-  const envelope = pendingRecoveryEnvelopes.get(uid);
-  if (!envelope || !isRecoveryEnvelope(envelope)) {
-    return { ok: false, error: 'No pending recovery setup. Generate codes again.' };
-  }
-
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
   if (!u) return { ok: false, error: 'Account not found.' };
+  const envelope = pendingRecoveryEnvelope(u);
+  if (!envelope && pendingRecoveryEnvelopes.delete(uid)) {
+    return { ok: false, outdated: true, error: 'Your password changed after these codes were made, so they do not work. Create a new set.' };
+  }
+  if (!envelope || !isRecoveryEnvelope(envelope)) {
+    return { ok: false, error: 'No pending recovery setup. Generate codes again.' };
+  }
 
   u.recoveryEnvelope = envelope;
   u.recoveryConfiguredAt = new Date().toISOString();
@@ -6739,10 +7113,18 @@ ipcMain.handle('account:confirmRecoverySetup', () => {
     return { ok: false, error: 'Could not save recovery codes to disk. Try again.' };
   }
   pendingRecoveryEnvelopes.delete(uid);
-  return { ok: true };
+  // The codes before these must not open anything any more, in the key salt record either.
+  rememberKeySalt(uid);
+  wayBack.codesSaved(uid);
+  // The old codes stopped working just now; so does their copy on this Mac.
+  const kept = keptForPending.get(envelope);
+  if (!kept) codeSafe.remove(uid);
+  const keptOnThisMac = !!kept && codeSafe.store(uid, kept);
+  return { ok: true, keptOnThisMac, keepFailed: !!kept && !keptOnThisMac };
 });
 
-ipcMain.handle('account:getRecoveryStatus', () => {
+ipcMain.handle('account:getRecoveryStatus', async () => {
+  const canKeep = await codeSafe.available();
   const uid = readSessionUserId();
   if (!uid) return { configured: false, signedIn: false };
   const { users } = readAccounts();
@@ -6752,6 +7134,8 @@ ipcMain.handle('account:getRecoveryStatus', () => {
     signedIn: true,
     configured: isRecoveryEnvelope(u.recoveryEnvelope),
     configuredAt: typeof u.recoveryConfiguredAt === 'string' ? u.recoveryConfiguredAt : undefined,
+    canKeep,
+    keptOnThisMac: isRecoveryEnvelope(u.recoveryEnvelope) && codeSafe.has(uid, u.recoveryEnvelope),
   };
 });
 
@@ -7130,7 +7514,8 @@ app.whenReady().then(() => {
     try {
       const attachmentId = parseAttachmentUrl(request.url);
       const uid = readSessionUserId();
-      if (!attachmentId || !uid) {
+      // Attached files are never shown by address, only opened or saved by the user.
+      if (!attachmentId || !uid || isFileAttachmentId(attachmentId)) {
         return new Response('Not found', { status: 404 });
       }
       const bytes = readAttachmentBytes(uid, attachmentId);
@@ -7171,6 +7556,8 @@ app.whenReady().then(() => {
   // Whatever a crash or a force quit left in the file-mode backups goes before any file opens (a folder whose
   // write never verified stays). Paths that arrived earlier are still only queued.
   externalFileBackups.sweepAll();
+  // Readable copies of attached files that a crash left behind.
+  fileCopies.clearOpened();
   // After the window exists, so a queued file does not create a second one.
   externalFiles.markReady();
   startReminderSync();
@@ -7213,6 +7600,7 @@ app.on('will-quit', () => {
   stickies.stop();
   // The quit went ahead: file mode leaves nothing behind but a backup whose write never verified.
   externalFiles.onQuit();
+  fileCopies.clearOpened();
 });
 
 app.on('window-all-closed', () => {

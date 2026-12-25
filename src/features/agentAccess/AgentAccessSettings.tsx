@@ -7,7 +7,8 @@ import { Button } from '../../components/ui/Button';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import { useToast } from '../../components/ui/Toast';
 import { useAppDataActions, useAppDataSelector } from '../../providers/AppDataContext';
-import { NO_GRANTS, type AgentGrants } from '../../lib/agentAccess/scope';
+import { NO_GRANTS, NO_WRITE, type AgentGrants } from '../../lib/agentAccess/scope';
+import { agentSteps, parseAgentUndo, undoForAgent, type AgentUndoOutcome } from '../../lib/agentAccess/write';
 import type { AppData } from '../../model';
 import type { AgentAccessClient, AgentAccessResult, AgentAccessStatus, AgentActivityRow } from '../../vite-env';
 import { agentName } from './agents';
@@ -38,7 +39,12 @@ const ACTIONS: Record<string, string> = {
   read: 'Read',
   tasks: 'Listed tasks',
   today: 'Looked at today',
+  planning: 'Looked at Planning',
   session: 'Started a terminal session',
+  add_note: 'Added a note',
+  add_task: 'Added a task',
+  set_status: 'Changed a task’s status',
+  plan: 'Moved a task in Planning',
 };
 
 function PinDialog({ title, detail, confirmLabel, onCancel, onSubmit }: {
@@ -105,7 +111,7 @@ const canConnect = (status: AgentAccessStatus, stamp: string | undefined) =>
 export function AgentAccessSettings() {
   const toast = useToast();
   const { confirm } = useConfirm();
-  const { setAgentAccessStamp, flushPendingSave, isPersistBlocked, getLatestSnapshot } = useAppDataActions();
+  const { setAgentAccessStamp, flushPendingSave, isPersistBlocked, getLatestSnapshot, update } = useAppDataActions();
   const stamp = useAppDataSelector(selectStamp);
   const noteGroups = useAppDataSelector(selectNoteGroups);
   const todoGroups = useAppDataSelector(selectTodoGroups);
@@ -220,6 +226,7 @@ export function AgentAccessSettings() {
   const assistants = status.clients.filter((c) => c.kind !== 'cli');
   const commands = status.clients.filter((c) => c.kind === 'cli');
   const openLists = openListNames(status.grants ?? NO_GRANTS, noteGroups, todoGroups);
+  const writeLists = openListNames(status.grants?.write ?? NO_WRITE, noteGroups, todoGroups);
   const badge = !status.enabled ? 'Off' : stale ? 'Needs you' : status.paused ? 'Paused' : 'On';
 
   const blocked = status.noKey
@@ -234,7 +241,7 @@ export function AgentAccessSettings() {
   const askToConfirm = () =>
     setPinAsk({
       title: 'Confirm agent access',
-      detail: `Only confirm if these are the assistants and lists you want: ${assistants.map((c) => nameOf(c)).join(', ') || 'no assistant'}; ${openLists.join(', ') || 'no list'}.`,
+      detail: `Only confirm if these are the assistants and lists you want: ${assistants.map((c) => nameOf(c)).join(', ') || 'no assistant'}; ${openLists.join(', ') || 'no list'}${writeLists.length ? `; they can also change ${writeLists.join(', ')}` : ''}.`,
       confirmLabel: 'Confirm',
       confirms: true,
       run: (pin) => access.setEnabled({ enabled: true, pin }),
@@ -258,10 +265,15 @@ export function AgentAccessSettings() {
       closePicker();
       toast.showSuccess('Lists saved');
     } else if (result.needsPin) {
+      const adds = openListNames(grants.write ?? NO_WRITE, noteGroups, todoGroups);
       setPinAsk({
-        title: 'Open these lists to assistants?',
-        detail: 'The assistants you connect can read every note and task in them. What they read goes to their provider.',
-        confirmLabel: 'Open lists',
+        title: adds.length ? 'Give assistants these lists?' : 'Open these lists to assistants?',
+        detail:
+          'The assistants you connect can read every note and task in them. What they read goes to their provider.' +
+          (adds.length
+            ? ` In ${adds.join(', ')} they can also add and change things without asking you${assistants.length ? ` (${assistants.map(nameOf).join(', ')})` : ''}. You can undo each change here.`
+            : ''),
+        confirmLabel: adds.length ? 'Allow' : 'Open lists',
         run: (pin) => access.setGrants({ grants, pin }),
         done: () => {
           setDraft(grants);
@@ -285,7 +297,7 @@ export function AgentAccessSettings() {
 
   const showSetup = async (clientId: string, name: string) => {
     const result = await access.setup({ clientId });
-    if (result.ok) setSetup({ title: `Set up ${name}`, note: 'The first time it asks for something, Cadence asks you.', steps: result.steps });
+    if (result.ok) setSetup({ title: `Set up ${name}`, note: 'Cadence is already set up for it; this is what its own settings need.', steps: result.steps });
     else toast.showError('Could not show the setup', result.error);
   };
 
@@ -326,11 +338,53 @@ export function AgentAccessSettings() {
     if (r.action === 'restarted') return 'The record starts here. What was in it before was removed or could not be opened.';
     if (r.action === 'shortened') return `${r.records} older ${r.records === 1 ? 'line was' : 'lines were'} removed because there were too many.`;
     const who = agentName(r.kind) ?? status.command.name;
-    const what = r.outcome === 'denied' ? 'You said no' : (ACTIONS[r.action] ?? r.action);
+    const done = ACTIONS[r.action] ?? r.action;
+    const what =
+      r.outcome === 'denied'
+        ? 'You said no'
+        : r.outcome === 'refused'
+          ? `${done}: not done`
+          : r.outcome === 'started' || r.outcome === 'unconfirmed'
+            ? `${done}: Cadence closed or locked before this was confirmed`
+            : done;
     const records = r.records === 0 ? '' : ` · ${r.records === 1 ? titleOf(r.ids[0]!) : `${r.records} records`}`;
     const hidden = r.hidden === 0 ? '' : ` · ${r.hidden} hidden ${r.hidden === 1 ? 'value' : 'values'}`;
     const times = (r.times ?? 1) > 1 ? ` · ${r.times} times` : '';
-    return `${who}: ${what}${records}${hidden}${times}`;
+    return `${who}: ${what}${records}${hidden}${times}${r.undone ? ' · undone' : ''}`;
+  };
+
+  /** Runs in this window, which holds the workspace; the record in main only learns that it was done. */
+  const undoChange = async (row: AgentActivityRow) => {
+    const undo = parseAgentUndo(row.undo);
+    if (!undo || !row.key) return;
+    const steps = agentSteps(activity?.rows ?? [], undo.id);
+    const attempt = (anyway: boolean): AgentUndoOutcome | null => {
+      let outcome: AgentUndoOutcome | null = null;
+      const written = update((data) => {
+        outcome = undoForAgent(data, undo, { anyway, steps });
+        return outcome.ok ? outcome.data : data;
+      });
+      return written ? outcome : null;
+    };
+    let outcome = attempt(false);
+    if (outcome && !outcome.ok && outcome.error === 'changed' && (undo.kind === 'added_note' || undo.kind === 'added_task')) {
+      const yes = await confirm({
+        title: 'Archive it anyway?',
+        description: 'It was changed after the assistant added it. It moves to the archive as it is now, with those changes.',
+        confirmLabel: 'Archive',
+      });
+      if (!yes) return;
+      outcome = attempt(true);
+    }
+    if (!outcome) return void toast.showError('Not undone', 'Your workspace is not being saved right now, so nothing was changed.');
+    if (!outcome.ok) {
+      toast.showError('Not undone', outcome.error === 'gone' ? 'It is no longer there, or already in the archive.' : 'It was changed again since, so it stays as it is.');
+      return;
+    }
+    await flushPendingSave().catch(() => toast.showError('Not saved yet', 'The change is undone here but could not be written to disk yet.'));
+    toast.showSuccess(undo.kind === 'added_note' || undo.kind === 'added_task' ? 'Moved to the archive' : 'Undone');
+    await access.undone({ key: row.key, ...(outcome.step ? { step: outcome.step } : {}) }).catch(() => undefined);
+    showActivity();
   };
 
   const showActivity = () => void access.activity().then(setActivity, () => setActivity({ rows: [] }));
@@ -340,7 +394,12 @@ export function AgentAccessSettings() {
       <ul>
         {activity.rows.map((r, i) => (
           <li key={`${r.at}-${i}`}>
-            <span className="muted small">{new Date(r.at).toLocaleString()}</span> {activityText(r)}
+            <span className="muted small">{new Date(r.at).toLocaleString()}</span> {activityText(r)}{' '}
+            {r.undo && !r.undone ? (
+              <Button type="button" variant="ghost" aria-label={`Undo: ${activityText(r)}`} onClick={() => void undoChange(r)}>
+                Undo
+              </Button>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -348,7 +407,7 @@ export function AgentAccessSettings() {
   ) : (
     <div>
       <Button type="button" variant="secondary" onClick={showActivity}>
-        Show what assistants read
+        Show what assistants did
       </Button>
     </div>
   );
@@ -417,7 +476,7 @@ export function AgentAccessSettings() {
   return (
     <CollapsibleCard id="agent-access" title="Agent access" defaultOpen={false} badge={badge}>
       <div className="stack agent-access">
-        <p>Let an AI assistant on this Mac read the lists you choose. It can’t change anything.</p>
+        <p>Let an AI assistant on this Mac read the lists you choose, and add to the ones you allow.</p>
         {notice}
 
         {status.enabled ? (
@@ -442,6 +501,13 @@ export function AgentAccessSettings() {
                     {openLists.length > SHOWN_LISTS ? ` and ${openLists.length - SHOWN_LISTS} more` : ''}
                   </span>
                 ) : null}
+                {openLists.length > 0 ? (
+                  <span className="muted small">
+                    {writeLists.length === 0
+                      ? 'They can’t change anything.'
+                      : `They can add and change: ${writeLists.slice(0, SHOWN_LISTS).join(', ')}${writeLists.length > SHOWN_LISTS ? ` and ${writeLists.length - SHOWN_LISTS} more` : ''}. Undo is under More.`}
+                  </span>
+                ) : null}
               </div>
               <span ref={changeButton}>
                 <Button type="button" variant="secondary" aria-label="Change what assistants can see" disabled={busy} onClick={openPicker}>
@@ -462,7 +528,7 @@ export function AgentAccessSettings() {
                   </Button>
                 </div>
 
-                <h4>What assistants read</h4>
+                <h4>What assistants did</h4>
                 {activityList}
 
                 <h4>Terminal command</h4>
@@ -490,7 +556,8 @@ export function AgentAccessSettings() {
                   <li>What an assistant reads goes to its provider, for example OpenAI or Anthropic.</li>
                   <li>Locked and archived notes, people, teams and images are never shared.</li>
                   <li>Values that look like passwords or keys are hidden, but Cadence cannot recognize every one.</li>
-                  <li>Cadence asks you before an assistant reads anything, and shares nothing while it is locked.</li>
+                  <li>Connecting an assistant with your PIN is the permission. It lasts until you disconnect it. Nothing is shared while Cadence is locked.</li>
+                  <li>Assistants can’t delete anything or rewrite your text. What they add or change is listed above, with Undo, for 30 days.</li>
                 </ul>
               </div>
             </details>
@@ -505,7 +572,7 @@ export function AgentAccessSettings() {
             </div>
             {hasHistory ? (
               <details className="agent-access__more">
-                <summary>What assistants read before</summary>
+                <summary>What assistants did before</summary>
                 {activityList}
               </details>
             ) : null}
@@ -526,7 +593,7 @@ export function AgentAccessSettings() {
         >
           <div className="stack agent-access">
             <p className="muted">
-              Every connected assistant can read the lists you tick. Values that look like passwords or keys are hidden, but
+              Every connected assistant can read the lists you tick, and change those where you allow it. Values that look like passwords or keys are hidden, but
               Cadence cannot recognize every one, so look at the preview.
             </p>
             <AgentListPicker grants={draft} onChange={setDraft} onPreview={setPreview} disabled={busy} />

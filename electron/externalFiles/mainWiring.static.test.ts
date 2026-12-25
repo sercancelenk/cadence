@@ -29,11 +29,11 @@ describe('file mode wiring in main.cjs', () => {
     const b = between("app.on('before-quit'", '\n});');
     const qc = b.indexOf('holdQuitForQuickCapture()');
     const ef = b.indexOf('holdQuitForExternalFiles()');
-    const flush = b.indexOf('requestRendererFlushBeforeQuit()');
+    const flush = b.indexOf('quitSave.request()');
     expect(qc).toBeGreaterThan(-1);
     expect(ef).toBeGreaterThan(qc);
     expect(flush).toBeGreaterThan(ef);
-    expect(b).toContain('!pendingQuitFlushTimeout && holdQuitForExternalFiles()');
+    expect(b).toContain('!quitSave.isWaiting() && holdQuitForExternalFiles()');
   });
 
   it('second-instance and launch argv go through filePathsFromArgv; markReady runs after the window exists', () => {

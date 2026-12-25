@@ -1,13 +1,14 @@
 import { parseRichDoc } from '../richText';
+import { fileAttachmentFromAttrs } from '../richTextFileAttachment';
 import type { NoteRevisionSnapshot } from './types';
 
-function countImagesInBody(body: string, bodyFormat?: 'markdown' | 'prosemirror'): number {
+function countInBody(kind: 'image' | 'file', body: string, bodyFormat?: 'markdown' | 'prosemirror'): number {
   if (bodyFormat !== 'prosemirror' || !body.trim()) return 0;
   try {
     const doc = parseRichDoc(body);
     let count = 0;
-    const walk = (node: { type?: string; content?: unknown[] }) => {
-      if (node.type === 'image') count += 1;
+    const walk = (node: { type?: string; attrs?: Record<string, unknown>; content?: unknown[] }) => {
+      if (node.type === 'image' && !!fileAttachmentFromAttrs(node.attrs) === (kind === 'file')) count += 1;
       if (Array.isArray(node.content)) {
         for (const child of node.content) {
           if (child && typeof child === 'object') walk(child as { type?: string; content?: unknown[] });
@@ -43,12 +44,14 @@ export function buildNoteRevisionSummary(
     if (delta > 0) parts.push(`+${delta} characters`);
     else if (delta < 0) parts.push(`${delta} characters`);
 
-    const prevImages = countImagesInBody(prev.body, prev.bodyFormat);
-    const nextImages = countImagesInBody(next.body, next.bodyFormat);
+    const prevImages = countInBody('image', prev.body, prev.bodyFormat);
+    const nextImages = countInBody('image', next.body, next.bodyFormat);
     if (nextImages > prevImages) {
       const added = nextImages - prevImages;
       parts.push(added === 1 ? 'Image added' : `${added} images added`);
     }
+    const files = countInBody('file', next.body, next.bodyFormat) - countInBody('file', prev.body, prev.bodyFormat);
+    if (files > 0) parts.push(files === 1 ? 'File added' : `${files} files added`);
   } else {
     parts.push('Snapshot saved');
   }

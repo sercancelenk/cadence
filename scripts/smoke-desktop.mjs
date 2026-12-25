@@ -191,8 +191,10 @@ async function workspaceScenario() {
   await page.mouse.up();
   const wanted = [names[2], names[0], names[1]];
   await until('drag moves the list', async () => String(await listNames(page)) === String(wanted), 5000).catch(() => undefined);
-  check(String(await listNames(page)) === String(wanted), 'dragging the grip moves a list to the top', `${await listNames(page)} instead of ${wanted}`);
+  check(String(await listNames(page)) === String(wanted), 'dragging moves a list to the top', `${await listNames(page)} instead of ${wanted}`);
   const order = await listNames(page);
+
+  await fileScenario(run);
 
   // JSON / YAML.
   await goto(page, '#/utilities/structured');
@@ -263,6 +265,40 @@ async function workspaceScenario() {
   else await agentAccessAbsent(page);
   check(run.problems.length === 0, 'no page error', run.problems.join(' | '));
   await run.stop();
+}
+
+/** A file goes into a note, is encrypted on disk, and comes back out through Open and Save a copy. */
+async function fileScenario({ app, page }) {
+  const dir = tempDir();
+  const source = path.join(dir, 'Smoke report.pdf');
+  const bytes = Buffer.from(`%PDF-1.7 ${'attached by the smoke run '.repeat(200)}`);
+  fs.writeFileSync(source, bytes);
+  await goto(page, '#/notes');
+  await page.getByRole('button', { name: 'New note or list' }).click();
+  await page.getByRole('menuitem', { name: 'New note' }).click();
+  await page.locator('.ProseMirror[contenteditable="true"]').first().click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: /^Attach files/ }).click();
+  await (await chooser).setFiles(source);
+  const chip = page.locator('.rich-editor-file').first();
+  await chip.waitFor();
+  check(/Smoke report\.pdf/.test(await chip.innerText()), 'an attached file shows in the note');
+
+  // The system's own viewer and dialog cannot be clicked from here: record the first, answer the second.
+  const target = path.join(dir, 'saved.pdf');
+  await app.evaluate(({ shell, dialog }, filePath) => {
+    shell.openPath = async (p) => ((globalThis.smokeOpened = p), '');
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, target);
+  await chip.getByRole('button', { name: /^Open/ }).click();
+  const opened = await until('the file opens', () => app.evaluate(() => globalThis.smokeOpened));
+  check(fs.readFileSync(opened).equals(bytes), 'Open hands over the same bytes');
+  await chip.getByRole('button', { name: /^Save a copy/ }).click();
+  await until('the copy is saved', async () => fs.existsSync(target));
+  check(fs.readFileSync(target).equals(bytes), 'Save a copy writes the same bytes');
+  const stored = path.join(await app.evaluate(({ app: a }) => a.getPath('userData')), 'attachments');
+  const files = fs.readdirSync(stored, { recursive: true }).filter((n) => /-file-[a-z0-9]+\.cadenc$/.test(String(n)));
+  check(files.length === 1 && !fs.readFileSync(path.join(stored, String(files[0])), 'utf8').includes('smoke run'), 'the file is encrypted on disk');
 }
 
 async function agentAccessAbsent(page) {
@@ -378,7 +414,7 @@ async function agentScenario(run, lists, userData) {
   const found = await helper(file, ['mcp', clientFile], hello + call(2, search, { query: 'Smoke' }), (o) => /"id":2\b/.test(o));
   check(found.out.includes('Smoke open note') && !found.out.includes('Smoke closed note'), 'an agent finds the open note and not the closed one', found.err || found.out);
   check(!found.out.includes('kedi1234'), 'the password never reaches the agent');
-  check((await app.evaluate(() => globalThis.__asked)).some((m) => /read Cadence/.test(m)), 'the user was asked first');
+  check((await app.evaluate(() => globalThis.__asked)).length === 0, 'the PIN was the permission: no question for each chat');
 
   if (process.env.CI) {
     await realAgents(page, startWizard);
@@ -428,7 +464,7 @@ async function awayAndBack(run, file, clientFile, { hello, rpc, call }, userData
   await until('the helper connects again', async () => out.includes('list_changed'), 20_000);
   child.stdin.write(rpc(4, 'tools/list', {}) + call(5, 'cadence_search'));
   await until('answers after Cadence came back', async () => answer(4) && answer(5));
-  check(answer(4).result.tools.length === 5 && answer(5).result.content[0].text.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
+  check(answer(4).result.tools.length === 10 && answer(5).result.content[0].text.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
   child.stdin.end();
   return next;
 }

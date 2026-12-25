@@ -233,7 +233,11 @@
 }
 
 /* Native <select> / <option> — prevent black-on-black OS menus in dark */
-:root:not([data-theme='light']) select,
+:root:not([data-theme='light']) select {
+  color-scheme: dark;
+}
+/* The language picker of a code block has its own look, the same in both themes (richtext.css, note-content.css). */
+:root:not([data-theme='light']) select:where(:not(.rich-editor-codeblock__lang-select)),
 :root:not([data-theme='light']) .select,
 :root:not([data-theme='light']) .backup-snapshots__select {
   color-scheme: dark;

@@ -1,11 +1,7 @@
-/**
- * The grip is the sidebar's only HTML5 drag source. Reordering is refused by
- * every sort mode except manual, but moving a note between lists still works
- * under other modes — so the handle stays visible (subtle) either way.
- */
+/** Dragging itself is covered in NotesSidebarDrag.test.tsx. */
 
-import { fireEvent, render } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import type { Note } from '../../model';
 import { NotesListRow, type NotesListRowProps } from './NotesListRow';
 
@@ -28,12 +24,7 @@ function renderRow(isManual: boolean, overrides: Partial<NotesListRowProps> = {}
     onNoteContextMenu: () => {},
     decrypted: null,
     isManual,
-    isDragging: false,
-    isDropTarget: false,
-    onDragStart: () => {},
-    onDragOver: () => {},
-    onDrop: () => {},
-    onDragEnd: () => {},
+    today: '2026-01-01',
     ...overrides,
   };
   const { container } = render(<NotesListRow {...props} />);
@@ -43,40 +34,21 @@ function renderRow(isManual: boolean, overrides: Partial<NotesListRowProps> = {}
 }
 
 describe('NotesListRow', () => {
-  it('offers a real draggable grip under manual sort', () => {
+  it('shows the grip under manual sort', () => {
     const row = renderRow(true);
-    const handle = row.querySelector('.notes-page__drag-handle');
-    expect(handle).not.toBeNull();
-    expect(handle?.getAttribute('draggable')).toBe('true');
-    expect(handle?.classList.contains('notes-page__drag-handle--subtle')).toBe(false);
+    expect(row.querySelector('.notes-page__drag-handle')?.classList.contains('notes-page__drag-handle--subtle')).toBe(false);
     expect(row.classList.contains('notes-page__list-row--manual')).toBe(true);
   });
 
-  it('keeps a subtle draggable grip when the sort mode will not reorder', () => {
-    // Without a handle, non-manual modes had no way to start a drag (the row
-    // button swallows HTML5 dragstart), so move-between-lists was dead too.
-    const row = renderRow(false);
-    const handle = row.querySelector('.notes-page__drag-handle');
-    expect(handle).not.toBeNull();
-    expect(handle?.getAttribute('draggable')).toBe('true');
+  it('keeps a subtle grip under the other sort modes, where a note can still move to another list', () => {
+    const handle = renderRow(false).querySelector('.notes-page__drag-handle');
     expect(handle?.classList.contains('notes-page__drag-handle--subtle')).toBe(true);
   });
 
-  it('does not mark the row or the click button as the drag source', () => {
+  it('adds no native drag source and no extra tab stop or role to the row', () => {
     const row = renderRow(true);
-    expect(row.getAttribute('draggable')).toBeNull();
-    expect(row.querySelector('.notes-page__list-item')?.getAttribute('draggable')).toBe('false');
-  });
-
-  it('starts a drag from the grip, not from the title button', () => {
-    const onDragStart = vi.fn();
-    const row = renderRow(true, { onDragStart });
-    const handle = row.querySelector('.notes-page__drag-handle');
-    if (!handle) throw new Error('missing handle');
-
-    fireEvent.dragStart(handle);
-    expect(onDragStart).toHaveBeenCalledTimes(1);
-    expect(onDragStart.mock.calls[0]?.[1]).toBe('a');
+    expect(row.querySelector('[draggable]')).toBeNull();
+    for (const attr of ['draggable', 'role', 'tabindex']) expect(row.getAttribute(attr), attr).toBeNull();
   });
 
   it('scopes the ellipsis class to the title text, not the pin or the lock', () => {

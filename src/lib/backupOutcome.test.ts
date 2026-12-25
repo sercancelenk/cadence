@@ -5,7 +5,7 @@ describe('describeRestoreOutcome', () => {
   it('is complete and quiet about gaps when nothing was lost', () => {
     const o = describeRestoreOutcome({ attachmentsRestored: 3, attachmentsFailed: 0, historyIncomplete: false });
     expect(o.incomplete).toBe(false);
-    expect(o.detail).toContain('3 images restored');
+    expect(o.detail).toContain('3 images or files restored');
     expect(o.detail).not.toMatch(/could not/i);
   });
 
@@ -18,13 +18,13 @@ describe('describeRestoreOutcome', () => {
   it('names the images that could not be copied and marks the restore incomplete', () => {
     const o = describeRestoreOutcome({ attachmentsRestored: 2, attachmentsFailed: 1 });
     expect(o.incomplete).toBe(true);
-    expect(o.detail).toContain('1 image could not be copied');
+    expect(o.detail).toContain('1 image or file could not be copied');
   });
 
   it('counts images that could not be read (encrypted for another account) as a gap too', () => {
     const o = describeRestoreOutcome({ attachmentsRestored: 0, attachmentsSkipped: 4 });
     expect(o.incomplete).toBe(true);
-    expect(o.detail).toContain('4 images could not be read');
+    expect(o.detail).toContain('4 images or files could not be read');
   });
 
   it('marks an unfinished note history', () => {
@@ -47,7 +47,7 @@ describe('describeRestoreOutcome', () => {
   it('tells a browser user which images need the desktop app', () => {
     const o = describeRestoreOutcome({ attachmentsEncryptedSkipped: 2 }, 'import');
     expect(o.incomplete).toBe(true);
-    expect(o.detail).toContain('2 encrypted images need the desktop app to import');
+    expect(o.detail).toContain('2 encrypted images or files need the desktop app to import');
     expect(o.detail).not.toMatch(/re-export/i);
   });
 });

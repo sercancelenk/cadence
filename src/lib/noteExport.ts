@@ -1,7 +1,7 @@
 /**
  * Note → file text for "Save to computer" (Cmd+S).
  *
- * Images are exported as `[image: alt]` placeholders: attachment URIs only
+ * Images and files are exported as `[image: alt]` and `[file: name]` placeholders: attachment URIs only
  * resolve inside Cadence, so a link to them would be a dead reference in the
  * saved file.
  */
@@ -9,7 +9,8 @@
 import { generateHTML } from '@tiptap/html';
 import type { RichTextDoc } from './richText';
 import { createRichTextExtensions } from './richTextEditorExtensions';
-import { serializeRichNodesToClipboardPlainText } from './richTextClipboard';
+import { fileAttachmentFromAttrs } from './richTextFileAttachment';
+import { orderedListStart, serializeRichNodesToClipboardPlainText } from './richTextClipboard';
 
 export type NoteExportFormat = 'md' | 'txt' | 'html';
 
@@ -36,6 +37,8 @@ export function exportFileName(title: string, format: NoteExportFormat): string 
 
 function imageToPlaceholder(node: RichTextDoc): RichTextDoc {
   if (node.type === 'image') {
+    const file = fileAttachmentFromAttrs(node.attrs);
+    if (file) return { type: 'paragraph', content: [{ type: 'text', text: `[file: ${file.name}]` }] };
     const alt = typeof node.attrs?.alt === 'string' ? node.attrs.alt.trim() : '';
     return {
       type: 'paragraph',
@@ -90,9 +93,9 @@ function indentContinuation(text: string, width: number): string {
     .join('\n');
 }
 
-function markdownListItem(item: RichTextDoc, marker: string): string {
+function markdownListItem(item: RichTextDoc, marker: string, indent = marker.length): string {
   const body = (item.content ?? []).map(markdownBlock).filter(Boolean).join('\n');
-  return marker + indentContinuation(body, marker.length);
+  return marker + indentContinuation(body, indent);
 }
 
 function markdownTable(table: RichTextDoc): string {
@@ -125,10 +128,13 @@ function markdownBlock(node: RichTextDoc): string {
     case 'bulletList':
       return (node.content ?? []).map((i) => markdownListItem(i, '- ')).join('\n');
     case 'orderedList':
-      return (node.content ?? []).map((i, n) => markdownListItem(i, `${n + 1}. `)).join('\n');
+      return (node.content ?? [])
+        .map((i, n) => markdownListItem(i, `${orderedListStart(node) + n}. `))
+        .join('\n');
     case 'taskList':
       return (node.content ?? [])
-        .map((i) => markdownListItem(i, i.attrs?.checked ? '- [x] ' : '- [ ] '))
+        // The box is text of the item: what is nested lines up under it, or it stops being a list.
+        .map((i) => markdownListItem(i, i.attrs?.checked ? '- [x] ' : '- [ ] ', 2))
         .join('\n');
     case 'blockquote':
       return (node.content ?? [])

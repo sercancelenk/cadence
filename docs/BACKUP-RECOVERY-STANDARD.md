@@ -7,7 +7,7 @@ This builds on `docs/rules/zero-data-loss.md` (the trust invariant) and does not
 ## Vocabulary
 
 - **Workspace**: the notes/tasks data file (and its monthly shards).
-- **Sidecars**: files that belong to the workspace but live beside it: images (`attachments/`) and note history
+- **Sidecars**: files that belong to the workspace but live beside it: images and files attached to notes (`attachments/`) and note history
   (`note-history/`).
 - **Sealed**: encrypted under the account's data key, which is derived from the account password.
 - **Snapshot**: an automatic copy under `backups/<userId>/` (workspace + hardlinked sidecars).
@@ -142,6 +142,43 @@ File mode edits the user's own `.md` / `.txt` file in place. Its safety copies s
   no symlink, resolved path as expected; a root that is itself a symlink means nothing is deleted), and it removes only
   backup names this module writes, their temp files, and the folders left empty. The user's file is never touched by it.
 Enforced by: `externalFiles/sessionBackups.test.ts`, `externalFiles/mainWiring.static.test.ts`, `backupRecoveryStandard.test.ts`.
+
+**B15. Files attached to notes are attachments, with three rules of their own.**
+A file (`electron/fileAttachments.cjs`) is stored, sealed, snapshotted, exported, re-keyed and restored by the same code as
+an image; its id ends in `-file-<random>`. "Image" in the rules above and in field names covers both; what the user reads
+says "images or files".
+- An unused file **or image** is deleted only after 7 days without a reference. `attachments/<userId>/unused-files.json` adds
+  the time up, at most a day per gap, so a wrong clock never makes one due at once; a lost or damaged record starts the wait
+  over. Until then it is still part of backups.
+- What cannot come back whole is refused when it is added: an empty file (backups count it as unreadable) and a file in our own
+  sealed format (an import could not tell it from the seal around it).
+- `opened-files/` holds readable copies for the program that shows a file. It is emptied at lock, sign-out, quit and start-up, and is
+  never part of a backup.
+Enforced by: `fileAttachments.test.ts`.
+
+**B16. The unencrypted image copies of older versions go only when the encrypted image is proven.**
+Desktop versions up to 2026.12.97 also kept every image in the window's IndexedDB. `electron/plainImageCopies.cjs` and
+`src/lib/retirePlainImageCopies.ts` remove those copies one at a time:
+- A copy goes only after the encrypted image was read back from disk, opened under the current key and found to hold the same bytes.
+- A missing encrypted image that something uses is written from the copy first. A damaged one is set aside as
+  `<id>.cadenc.unreadable` and then replaced. Only bytes that are an image repair anything.
+- No key, another account, a different image, a failed write or a failed check: the copy stays, and so does the fallback that
+  shows it. The next pass tries again.
+- A copy that no note, task or version uses, with no encrypted image, is left from a deleted image. It is not written back
+  into the attachments (it would reappear in backups); it waits the same 7 days and then goes, unless a snapshot that can
+  still be restored mentions it or a locked version does not say which images it uses.
+- An image that was put back or repaired is listed in `attachments/<userId>/repaired-images.json`: a snapshot may use it
+  without holding it in a form that opens, so the clean-up leaves it alone until no snapshot mentions it.
+- No copy goes before the current key is on record (`key-salts/<userId>.json`, `electron/keySalts.cjs`): its salt, the scrypt settings
+  and the envelope its recovery codes open, all of which `accounts.json` holds for the current key anyway. No password, no key in the clear.
+  2026.10.82 to 2026.10.84 leave images behind under the old key when the password is changed or reset there; with this
+  record the earlier password or codes still open them. While an entry is there they also open snapshots of that time, so entries
+  do not linger: new codes replace the envelope at once, and a password change made here drops the replaced entry once every
+  file was carried over (it stays when one did not open). Never clean this file up on a guess, and never leave it out of a
+  move of the data folder.
+The browser version keeps its images in IndexedDB.
+Enforced by: `plainImageCopies.test.ts`, `src/lib/retirePlainImageCopies.test.ts`, `keySalts.test.ts`, `compat/passwordChange.test.ts`
+(data of people who changed the password in those releases), `downgrade-check.mjs` (a repaired image; a password changed there).
 
 ## Checklist for a new persisted artifact (a new file kind next to the workspace)
 

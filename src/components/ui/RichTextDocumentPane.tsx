@@ -20,9 +20,11 @@ export type RichTextDocumentPaneProps = {
   minHeight?: number;
   attachmentScope?: RichTextAttachmentScope;
   attachmentUserId?: string;
-  /** Shown in the chrome row (gesture tips or read-only label). */
+  /** Shown above the text (for example a read-only label). */
   chromeHint?: string;
   className?: string;
+  /** The look of a note's content (note-content.css): title line, headings, lists, tables. */
+  noteLook?: boolean;
   /** Focus the editor surface once when mounted editable (e.g. new note). */
   autoFocusEditor?: boolean;
   onEditorAutoFocusHandled?: () => void;
@@ -36,9 +38,6 @@ export type RichTextDocumentPaneProps = {
   /** Notes only: passed to the editor (RichTextEditor `busyProbeNoteId`). */
   busyProbeNoteId?: string;
 };
-
-const EDITABLE_CHROME_HINT =
-  'Type / for blocks · Select text for format bubble · Double-click images · ⌘/Ctrl+click links';
 
 /**
  * Shared note/document chrome: always-edit when unlocked, with sticky toolbar
@@ -57,6 +56,7 @@ export function RichTextDocumentPane({
   attachmentUserId,
   chromeHint,
   className = '',
+  noteLook = false,
   autoFocusEditor = false,
   onEditorAutoFocusHandled,
   onCreateTaskFromSelection,
@@ -94,19 +94,14 @@ export function RichTextDocumentPane({
     if (!editable) setToolbarMountEl(null);
   }, [editable]);
 
-  const hint = chromeHint ?? (editable ? EDITABLE_CHROME_HINT : undefined);
-
   return (
-    <div className={`rich-doc-pane${className ? ` ${className}` : ''}`}>
+    <div className={`rich-doc-pane${noteLook ? ' rich-doc-pane--note' : ''}${className ? ` ${className}` : ''}`}>
       <div className="rich-doc-pane__chrome">
-        <div className="rich-doc-pane__status" aria-label={editable ? 'Editor' : 'Read-only'}>
-          {editable ? (
-            <span className="rich-doc-pane__kbd-hint muted small">
-              / blocks · ⌘B bold · ⌘I italic · ⌘Z undo
-            </span>
-          ) : null}
-          {hint ? <span className="rich-doc-pane__hint muted small">{hint}</span> : null}
-        </div>
+        {chromeHint ? (
+          <div className="rich-doc-pane__status" aria-label={editable ? 'Editor' : 'Read-only'}>
+            <span className="rich-doc-pane__hint muted small">{chromeHint}</span>
+          </div>
+        ) : null}
         {editable ? (
           <div ref={setToolbarMountEl} className="rich-doc-pane__toolbar-host" />
         ) : null}

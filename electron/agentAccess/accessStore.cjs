@@ -39,8 +39,11 @@ const EMPTY_GRANTS = Object.freeze({
 });
 
 /**
- * @typedef {{ noteLists: string[]; unlistedNotes: boolean; taskLists: string[]; hiddenNotes: string[]; hiddenTasks: string[] }} Grants
- * @typedef {{ id: string; kind: string; secret: string; createdAt: string; paused?: boolean; entry?: 'pending' | 'added'; entryName?: string }} Client
+ * @typedef {{ noteLists: string[]; unlistedNotes: boolean; taskLists: string[] }} WriteGrants lists agents may also change
+ * @typedef {{ noteLists: string[]; unlistedNotes: boolean; taskLists: string[]; hiddenNotes: string[]; hiddenTasks: string[]; write?: WriteGrants }} Grants
+ * @typedef {{ id: string; kind: string; secret: string; createdAt: string; paused?: boolean; allowed?: boolean; entry?: 'pending' | 'added'; entryName?: string }} Client
+ *   `allowed`: the user let it in for as long as it is connected here, so it is not asked about at each session. Agents
+ *   connected before this existed have it once the user says yes to them. The `cadence` command never has it.
  *   `entry`: the line Cadence puts into the agent's settings itself, and its name there. Without it the user does that.
  * @typedef {{ enabled: boolean; stamp: string; grants: Grants; clients: Client[]; paused?: boolean; recorded?: boolean; laterClients?: object[] }} AccessState laterClients: of kinds only a later version knows; they cannot connect here and are kept as they are
  *   `recorded`: the activity record has at least one line, so a missing one was deleted
@@ -59,13 +62,36 @@ function parseGrants(raw) {
   const hiddenNotes = idList(raw.hiddenNotes);
   const hiddenTasks = idList(raw.hiddenTasks);
   if (!noteLists || !taskLists || !hiddenNotes || !hiddenTasks || typeof raw.unlistedNotes !== 'boolean') return null;
-  return { noteLists, unlistedNotes: raw.unlistedNotes, taskLists, hiddenNotes, hiddenTasks };
+  const grants = { noteLists, unlistedNotes: raw.unlistedNotes, taskLists, hiddenNotes, hiddenTasks };
+  if (raw.write === undefined) return grants;
+  const write = parseWrite(raw.write, grants);
+  if (!write) return null;
+  return write.noteLists.length || write.unlistedNotes || write.taskLists.length ? { ...grants, write } : grants;
 }
 
-/** Whether `next` shows anything `current` did not. Opening needs the PIN, closing does not. */
+/** Never wider than what is open for reading. @returns {WriteGrants | null} */
+function parseWrite(raw, grants) {
+  const noteLists = idList(raw?.noteLists);
+  const taskLists = idList(raw?.taskLists);
+  if (!noteLists || !taskLists || typeof raw.unlistedNotes !== 'boolean') return null;
+  return {
+    noteLists: noteLists.filter((id) => grants.noteLists.includes(id)),
+    unlistedNotes: raw.unlistedNotes && grants.unlistedNotes,
+    taskLists: taskLists.filter((id) => grants.taskLists.includes(id)),
+  };
+}
+
+const NO_WRITE = Object.freeze({ noteLists: [], unlistedNotes: false, taskLists: [] });
+
+/** Whether `next` shows, or lets agents change, anything `current` did not. Opening needs the PIN, closing does not. */
 function opensMore(current, next) {
   const added = (from, to) => to.some((id) => !from.includes(id));
+  const before = current.write ?? NO_WRITE;
+  const after = next.write ?? NO_WRITE;
   return (
+    added(before.noteLists, after.noteLists) ||
+    added(before.taskLists, after.taskLists) ||
+    (after.unlistedNotes && !before.unlistedNotes) ||
     added(current.noteLists, next.noteLists) ||
     added(current.taskLists, next.taskLists) ||
     (next.unlistedNotes && !current.unlistedNotes) ||
@@ -85,6 +111,7 @@ function parseClient(raw) {
     secret: raw.secret,
     createdAt: raw.createdAt,
     ...(raw.paused === true ? { paused: true } : {}),
+    ...(raw.allowed === true && raw.kind !== 'cli' ? { allowed: true } : {}),
     ...((raw.entry === 'pending' || raw.entry === 'added') && ENTRY_NAME_RE.test(raw.entryName)
       ? { entry: raw.entry, entryName: raw.entryName }
       : {}),
@@ -178,6 +205,7 @@ function createAccessStore(deps) {
 module.exports = {
   CLIENT_KINDS,
   EMPTY_GRANTS,
+  NO_WRITE,
   MAX_CLIENTS,
   parseGrants,
   opensMore,

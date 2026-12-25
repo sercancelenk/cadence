@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appDataToPersistJson, normalizeData, type AppData } from '../core/model';
 import { STORAGE_PREFIX } from '../lib/appBranding';
 import {
+  DRAFT_UNSAVED,
   registerBeforeFlushHook,
+  trackUserOperation,
   sealWorkspaceForSignOut,
   unsealWorkspace,
   userOperationsInFlight,
@@ -183,6 +185,72 @@ describe('Electron: unmount writes only what is not on disk', () => {
     }
     expect(inFlightDuringDrain).toBe(1);
     expect(userOperationsInFlight()).toBe(0);
+  });
+
+  describe('the answer to a quit', () => {
+    const io = { ok: false, reason: 'io', error: 'disk full' } as never;
+    async function ready() {
+      const fake = install(JSON.parse(storedJson('stored')) as unknown);
+      await mount();
+      await act(async () => void api.update((d) => withMarker(d, 'typed'), 'typing'));
+      return fake;
+    }
+    const answer = async ({ cadence, quit }: Awaited<ReturnType<typeof ready>>) => {
+      await act(async () => quit());
+      await waitFor(() => expect(cadence.notifyFlushDone).toHaveBeenCalled());
+      return cadence.notifyFlushDone.mock.calls.at(-1);
+    };
+
+    it('says saved once the last edit is on disk, and closing the window writes it no second time', async () => {
+      const fake = await ready();
+      expect(await answer(fake)).toEqual([{ saved: true }]);
+      await act(async () => {
+        window.dispatchEvent(new Event('beforeunload'));
+        window.dispatchEvent(new Event('pagehide'));
+      });
+      expect(fake.saves).toEqual(['typed']);
+    });
+
+    it('says not saved when the last write fails; the edit stays and the next save has it', async () => {
+      const fake = await ready();
+      fake.cadence.flushPendingSaveSync.mockReturnValueOnce(io);
+      expect(await answer(fake)).toEqual([{ saved: false }]);
+      expect(fake.saves).toEqual([]);
+      // Back at work: leaving the window saves only what still waits, and this does.
+      await act(async () => void window.dispatchEvent(new Event('blur')));
+      await waitFor(() => expect(fake.saves).toEqual(['typed']));
+    });
+
+    it('after "Quit anyway" the closing window tries once more', async () => {
+      const fake = await ready();
+      fake.cadence.flushPendingSaveSync.mockReturnValueOnce(io);
+      await answer(fake);
+      await act(async () => void window.dispatchEvent(new Event('beforeunload')));
+      expect(fake.saves).toEqual(['typed']);
+    });
+
+    it('says not saved while an editor holds a draft it could not hand over', async () => {
+      const fake = await ready();
+      const off = registerBeforeFlushHook(() => DRAFT_UNSAVED);
+      expect(await answer(fake)).toEqual([{ saved: false }]);
+      off();
+      expect(await answer(fake)).toEqual([{ saved: true }]);
+    });
+
+    it('waits for an image that is still being stored, with the text already on disk', async () => {
+      const fake = await ready();
+      let stored!: () => void;
+      void trackUserOperation(async () => {
+        await new Promise<void>((r) => (stored = r));
+        api.update((d) => withMarker(d, 'with image'), 'typing');
+      });
+      await act(async () => fake.quit());
+      expect(fake.saves).toEqual(['typed']);
+      expect(fake.cadence.notifyFlushDone).not.toHaveBeenCalled();
+      await act(async () => stored());
+      await waitFor(() => expect(fake.cadence.notifyFlushDone).toHaveBeenCalledWith({ saved: true }));
+      expect(fake.saves).toEqual(['typed', 'with image']);
+    });
   });
 
   it('a seal that fails leaves the workspace unsealed by itself (no unseal call needed)', async () => {

@@ -11,6 +11,13 @@ struct SchedulePayload: Decodable {
   let source: String?
 }
 
+// Outside an app bundle UNUserNotificationCenter.current() does not fail, it crashes the program, and the crash report
+// lands in Cadence's folder. Say so instead; Cadence then stops calling (adapters/macos.cjs).
+if Bundle.main.bundleIdentifier == nil || Bundle.main.bundleURL.pathExtension != "app" {
+  print("{\"ok\":false,\"error\":\"no-app-bundle\"}")
+  exit(3)
+}
+
 let center = UNUserNotificationCenter.current()
 
 func waitFor(_ work: (@escaping () -> Void) -> Void) {

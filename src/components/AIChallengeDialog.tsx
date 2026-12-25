@@ -143,7 +143,7 @@ export function AIChallengeDialog({ open, onClose, text, target, beforeApply, no
     (!configured
       ? {
           message:
-            "You haven't configured an AI provider yet. Open Settings → AI Assistant to connect one (a hosted provider, or your own gateway).",
+            "AI is not connected yet. Open Settings → AI Assistant to set it up.",
           canOpenSettings: true,
         }
       : null);

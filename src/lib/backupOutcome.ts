@@ -13,7 +13,7 @@ export type RestoreCounts = {
 /** A restore brings back a snapshot of this device; an import brings in a backup file. */
 export type RestoreContext = 'restore' | 'import';
 
-const images = (n: number) => `${n} image${n === 1 ? '' : 's'}`;
+const images = (n: number) => (n === 1 ? '1 image or file' : `${n} images or files`);
 
 /**
  * The sentence for a finished restore. The workspace is always already replaced when this is called, so a gap
@@ -28,7 +28,7 @@ export function describeRestoreOutcome(c: RestoreCounts, context: RestoreContext
   if (restored > 0) parts.push(`${images(restored)} restored.`);
   if (failed > 0) parts.push(`${images(failed)} could not be copied.`);
   if (skipped > 0) parts.push(`${images(skipped)} could not be read — re-export a full backup from the source account.`);
-  if (sealed > 0) parts.push(`${sealed} encrypted ${sealed === 1 ? 'image needs' : 'images need'} the desktop app to import.`);
+  if (sealed > 0) parts.push(`${sealed} encrypted ${sealed === 1 ? 'image or file needs' : 'images or files need'} the desktop app to import.`);
   if (c.historyIncomplete) parts.push('Some note history could not be brought back.');
   const incomplete = failed > 0 || skipped > 0 || sealed > 0 || !!c.historyIncomplete;
   if (incomplete) {

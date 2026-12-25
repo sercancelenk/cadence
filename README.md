@@ -34,7 +34,7 @@ A planner that doesn't ship your day to someone else's server. Four trade-offs w
 |---|---|
 | 🔒 **100% local-first** | Every keystroke is written to your machine, not to a server. Atomic `fsync`'ed writes, 50 rolling auto-snapshots, refuse-to-overwrite guard, in-app recovery UI. A power loss or kernel panic can't lose acknowledged data. |
 | 🛡️ **Encrypted at rest** | The desktop data file is wrapped in **AES-256-GCM** with a key derived from your account password via `scrypt`. Notes get an opt-in passphrase lockbox on top (PBKDF2-SHA-256, 200k iters → AES-256-GCM, non-extractable `CryptoKey`). |
-| 🤖 **AI is opt-in, BYO key** | Bring your own API key for **Anthropic Claude**, **OpenAI** or **Google Gemini**, or point Cadence at your own **gateway** (OmniRoute, LiteLLM, Ollama, a company proxy) in any of four API formats. Calls go directly from your device to the provider — no Cadence proxy, no telemetry. Off completely until you pick a provider. |
+| 🤖 **AI is opt-in, BYO key** | Point Cadence at your own **AI gateway** (OmniRoute, LiteLLM, Ollama, a company proxy) in any of four API formats. Calls go directly from your device to that address — no Cadence proxy, no telemetry. Off completely until you set one up. |
 | 📖 **Open source, no upsell** | The codebase is on GitHub under MIT. No accounts in the cloud, no premium tier, no waitlist. The desktop app auto-updates straight from GitHub Releases. |
 
 > **About the name** — Cadence is the new name for the project formerly called *Leeadman*. The desktop app auto-migrates legacy data on first launch (it copies `Leeadman/` → `Cadence/`, renaming the `leeadman-*` files to `cadence-*`; the legacy folder stays as a safety net). See [Migration notes](#migration-notes-from-leeadman) at the bottom if you're coming from a pre-rename build.
@@ -130,8 +130,8 @@ A quick tour of the desktop app. Every page below is the **macOS Electron build*
 | 🤝 **Prepare a 1:1** | Follow-ups, open goals, feedback and questions from one person's records; people data. |
 | 🔎 **Ask your workspace** | Answers from your own notes and tasks with [n] citations and links; optional search by meaning. |
 | 🧱 **Feedback → SBI** | Rewrite feedback as Situation / Behavior / Impact using only what you wrote; people data, so only to connections you allow. |
-| 🎛️ **Three providers, one switch** | Anthropic Claude, OpenAI ChatGPT, Google Gemini. One dropdown to swap. |
-| 🛑 **Off completely** | No provider configured, no AI — the rest of the app behaves identically. AI is gated behind "is a provider configured?", so an offline workspace is the default, not a degraded mode. |
+| 🎛️ **One simple setup** | Your gateway's address, key and model name. Anthropic, OpenAI and Gemini as direct choices are built in but ship turned off; a policy can turn them on. |
+| 🛑 **Off completely** | No gateway set up, no AI — the rest of the app behaves identically. AI is gated behind "is a connection set up?", so an offline workspace is the default, not a degraded mode. |
 
 ### Distribution
 
@@ -386,14 +386,14 @@ The `/todos` page scales as your lists grow:
 
 ### AI Assistant (BYO API key)
 
-Every task row has an **Ask AI** button as soon as you connect a provider in *Settings → AI Assistant*. The assistant takes the task title + optional Markdown details and returns a structured next-action plan, rendered as Markdown in a side dialog.
+Every task row has an **Ask AI** button as soon as you connect your gateway in *Settings → AI Assistant*. The assistant takes the task title + optional Markdown details and returns a structured next-action plan, rendered as Markdown in a side dialog.
 
-- **Bring your own key** — pick a provider, paste your API key, optionally override the model name. There is **no proxy**; calls go from this device straight to the provider you chose. The provider sees your task title/body but not your other data.
-- **Providers supported**
+- **Your own connection** — enter your gateway's address, a key if it needs one, and the model name. There is **no Cadence proxy**; calls go from this device straight to that address. Whoever runs it sees your task title/body but not your other data.
+- **Custom gateway** — your own router or proxy (OmniRoute, LiteLLM, Ollama, a company gateway). *More options* holds the **API format** (OpenAI Chat Completions, OpenAI Responses, Anthropic Messages or Google Gemini), the auth header, how the key is written, extra headers and the request path. On desktop the request is made by the app itself (no CORS needed); plain `http://` is accepted only for localhost and private-network addresses. Failures offer copyable diagnostic details with secrets hidden.
+- **Hosted providers (turned off as shipped)** — these stay in the code and appear when `aiHostedProviders` is `true` in `electron/defaultPolicy.json` or in an organization's `policy.json`. Keys saved for them in earlier versions are kept.
   - **Anthropic Claude** — default `claude-sonnet-5-5`. Suggested: `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5-5`.
   - **OpenAI ChatGPT** — default `gpt-5.4-mini`. Suggested: `gpt-5.4-mini`, `gpt-5.5`, `gpt-5.6`. *(`gpt-4o-mini`, `gpt-4o` and `gpt-4.1-mini` have an announced shutdown on 2027-01-14.)*
   - **Google Gemini** — default `gemini-3.8-flash`. Suggested: `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`. *(Gemini 1.x and `gemini-2.0-flash` are retired and return HTTP 404; the Settings UI surfaces a one-click fix.)*
-  - **Custom gateway** — your own router or proxy (OmniRoute, LiteLLM, Ollama, a company gateway). Enter its base URL, the model name and (if needed) an API key, then pick the **API format** it speaks: OpenAI Chat Completions, OpenAI Responses, Anthropic Messages or Google Gemini. *Advanced* lets you set the auth header, how the key is written, extra headers and the request path. On desktop the request is made by the app itself (no CORS needed); plain `http://` is accepted only for localhost and private-network addresses. Failures offer copyable diagnostic details with secrets hidden.
 - **Test connection** button — sends a one-token round-trip so you can verify the key + model before relying on it during a real task.
 - **Follow-up turns** — keep chatting in the dialog (Enter sends, Shift+Enter for newlines). Markdown answers render with headings, lists, code blocks and tables.
 - **Append to task** — copy the assistant's answer straight into the task's Markdown details so it sticks around.
@@ -1057,7 +1057,13 @@ The service worker uses network-first for navigation, so a second visit when onl
 <details>
 <summary><strong>I forgot my account password</strong></summary>
 
-Passwords are not recoverable (they're stored as salted scrypt hashes locally). You can edit `cadence-accounts.json` in `~/Library/Application Support/Cadence/` and remove the user entry, then sign up again. Your workspace JSON file is named `cadence-data-<userId>.json` — keep it if you want to import it into the new account.
+Nobody can reset it for you: your notes are encrypted with a key made from your password, and that key never leaves your device. In the desktop app, use the first of these that fits:
+
+1. **You have your recovery codes.** On the sign-in screen (or the PIN lock screen) open *Recover with codes* and set a new password. Your notes stay as they are. If you chose to keep the codes on this Mac, the same page can use them after Touch ID or your Mac password.
+2. **Cadence is still open or signed in.** Do not sign out: signing out deletes the key this computer remembers. Go to *Settings → Data & backup → Export backup*, which does not ask for the password. Go on only if Cadence says *Backup saved*; if it says *incomplete*, something is missing from the file, so stay signed in. Then sign out, create a new account with a different email, and import the file. Keep the `.zip` until you have checked your notes there. Locked notes still need their own Notes passphrase.
+3. **You have an exported backup or a daily backup folder.** Create a new account with a different email and import it: a `.zip` with *Import backup*, a daily folder with *Advanced → Import a backup folder*. They are not encrypted, so no password is needed.
+
+Without any of these the notes cannot be opened again, by you or by us. The automatic snapshots inside the app do not help, because they are encrypted with the same password. Do not delete or edit `cadence-accounts.json` or `cadence-data-<userId>.json`: a data file imported into a new account cannot be opened, and recovery codes need the account record.
 
 </details>
 
@@ -1080,7 +1086,7 @@ Don't panic — your data is still on disk. Open *Settings → Backups & recover
 <details>
 <summary><strong>Gemini Test connection returns HTTP 404 with "model not found"</strong></summary>
 
-Google retired the Gemini 1.x family in late 2025 and `gemini-2.0-flash` / `gemini-2.0-flash-lite` on 2026-06-01. Open *Settings → AI Assistant*, click the inline **gemini-3.8-flash** suggestion (or any other current model from the list), Save, then run **Test connection** again. Google limits the 2.5 models to users who already use them, so use the 3.x models for anything new.
+This applies where hosted providers are turned on. Google retired the Gemini 1.x family in late 2025 and `gemini-2.0-flash` / `gemini-2.0-flash-lite` on 2026-06-01. Open *Settings → AI Assistant*, click the inline **gemini-3.8-flash** suggestion (or any other current model from the list), Save, then run **Test connection** again. Google limits the 2.5 models to users who already use them, so use the 3.x models for anything new.
 
 </details>
 

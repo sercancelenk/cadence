@@ -12,9 +12,68 @@ rather than per build number.
 
 ## Unreleased
 
+### Agent access: one permission, Planning, and changes you allow
+
+- **No more questions for each chat.** Connecting an assistant with your PIN is the permission, until you disconnect it. One connected with an earlier version is asked about once more. Pause, lock and disconnect stop it at once, as before.
+- **Assistants can see Planning**, all five boxes, for the task lists you opened.
+- **Assistants can add notes and tasks, set a task's status and move it between the boxes of Planning**, only in lists where you allow it with your PIN. All lists start read-only. Nothing can be deleted and your text cannot be rewritten.
+- **Undo for every change**, for 30 days, under *More* → *What assistants did*. Undoing an added task asks first only when you changed it since.
+- **Data format:** unchanged. What an assistant adds is an ordinary note or task; it carries the optional `quickCaptureId` that quick capture already uses. Going back to an earlier version drops the write permission and asks for each session again.
+
+### AI Assistant: your own gateway, and a simpler screen
+
+- **Settings → AI Assistant asks for three things:** gateway address, API key and model. Everything else is folded under *More options* and *Use more than one gateway*; both start open when something saved there is in effect.
+- **Anthropic, OpenAI and Gemini as direct choices are turned off**, also for people who already use them. Their saved connections and keys are not deleted or changed: the screen says why AI stopped, and offers *Remove saved key*. Saving a gateway keeps the old connection next to it.
+- **Nothing is sent somewhere you did not choose.** If the connection chosen for a task is turned off, the task stops and names it; Cadence does not fall back to another connection.
+- **Profiles say what they do with AI:** *Work — Standard* uses AI Assistant only through your own or your company's gateway; *Work — Strict* turns AI off, the gateway included. Only the descriptions changed.
+- **Policy:** new `features.aiHostedProviders`. Every install starts with the value in `electron/defaultPolicy.json` (`false`); an organization's `policy.json` can set it. **Changed for existing policies:** one that allows AI but does not have the new key no longer offers the hosted providers; add `"aiHostedProviders": true` to keep them. Enforced in the desktop main process.
+- **Data format:** unchanged. Older releases read and keep the same settings.
+- **AI compatibility:** the hosted providers are off as shipped; formats and limits of the custom gateway are unchanged.
+
+### Notes: a clearer page
+
+- **Note content reads better.** The first line stands out as the title, headings step down evenly, and tables, code, quotes, checkboxes and links have a calmer look. Ticked items are struck through. The same in version history and archived notes.
+- **The formatting toolbar uses icons**. The tips above the text are gone; `/` for blocks is in the placeholder of an empty note.
+- **Every list has its own colour** on its folder tile, and sub-lists take their parent's. Colours are worked out from the lists, nothing is stored.
+- **Notes take two lines in the sidebar** instead of three: the time sits next to the title (the hour today, *Yesterday*, then the date), with the full date on hover.
+
+### Notes: dragging like Planning, and markdown that keeps its marks
+
+- **Lists and notes in the sidebar drag like Planning cards**: press anywhere on the row, the row lifts off under the pointer and the others make room. Letting go outside the sidebar changes nothing. What a drag can do is the same as before: a list moves among the lists next to it, a note moves inside its list or to another list. **Alt+↑** / **Alt+↓** and the menus still work.
+- **Fixed: checkboxes in markdown.** `- [ ]` and `- [x]` lines in an opened or pasted `.md` text, or in a note from an old release, became plain bullets and lost their mark. They are checkboxes now, ticked where they were ticked.
+- **Fixed: small headings.** `####`, `#####` and `######` were shown as plain text; they are headings now, and stay headings in an export.
+- **Fixed: exports.** A numbered list that starts at another number keeps it, and nested checkboxes stay nested.
+- **Data format:** unchanged. Opening a note does not rewrite it. Older releases show the small headings as large ones and keep them.
+
+### Images: only the encrypted copy (desktop)
+
+- **The desktop app no longer keeps a second, unencrypted copy of images.** Until now every image was also stored in the window's own database, which is not encrypted. New images go only to the encrypted store.
+- **Existing copies are removed in the background**, each one only after its encrypted image was read back and holds the same picture. A missing or damaged encrypted image is first put back from the copy. When that cannot be shown, the copy stays and Cadence tries again later. Nothing changes in your notes. The browser version is not affected.
+- **If you changed your password in 2026.10.82, 2026.10.83 or 2026.10.84 before this update,** your images were left under the old password. Cadence now encrypts them again under your current one. Do not go back to one of those three versions to change the password: images and files would not open afterwards.
+- **A removed image now waits at least 7 days** before it is deleted, like attached files, so an undo or a cut and paste between notes keeps it.
+
+### Notes: attach files
+
+- **Attach any file to a note** with the **paperclip** button, by pasting it, or by dropping it on the note. It shows with its name, type and size, and has **Open** and **Save a copy**. Up to 25 MB a file and 500 MB together.
+- **Files are kept like images:** encrypted on the desktop, part of every snapshot, daily backup and exported backup, carried through a password change.
+- **Open is for documents and media only** and shows a read-only copy. Programs, scripts, web pages, archives and Office files that can hold macros can only be saved as a copy. On macOS and Windows copies carry the system's "came from elsewhere" mark.
+- **A removed file waits at least 7 days** before it is deleted, so an undo brings it back.
+- **Dropping a text document** (`.md`, `.txt`, `.html`) on a note still opens it as a new note; use the **paperclip** button to attach one.
+- **Data format:** unchanged. An attached file is stored as an image element whose id marks it as a file, which every supported release keeps. An older release shows the file's name in place of a picture and cannot open it; the file stays. `docs/COMPATIBILITY.md` lists two limits.
+
+### Forgotten password
+
+- **A reminder before it is too late (desktop).** With no saved recovery codes and no backup outside Cadence from the last 30 days, a banner says that a forgotten password would lock your notes for good, and leads to both fixes. *Later* hides it for two weeks. Signing out in that state asks first.
+- **Keep recovery codes on this Mac (optional).** When codes are shown, at sign-up or in Settings, *Keep on this Mac* locks a copy with the Secure Enclave. The recovery page can use it after Touch ID or the Mac password, which macOS asks for every time. Needs Apple silicon or a T2 chip.
+- **Codes from sign-up count as saved only once you confirmed them**, for accounts created from this version on.
+- **Fixed documentation:** the README's advice for a forgotten password could not work and is replaced; the privacy policy now says that exported backups are not encrypted.
+- **Fixed: new recovery codes that did not work.** Codes made before a password change and confirmed after it were saved as if they were good. Cadence now says that they are out of date and asks for a new set.
+- **Data format:** the workspace and the account record are unchanged. Two new small files per account (`cadence-wayback-*`, `cadence-codesafe-*`); older releases ignore them.
+- New native helper `cadence-keysafe` in the macOS app.
+
 ### Notes: put lists in your own order
 
-- **Drag a list by its grip** to place it before or after its neighbours, or use **Move up** / **Move down** in its right-click menu, or **Alt+↑** / **Alt+↓** on a focused list. Sub-lists are ordered inside their own list, and a list always moves with everything in it. Dragging never puts a list inside another one; **Move to** still does that.
+- **Drag a list** to place it before or after its neighbours, or use **Move up** / **Move down** in its right-click menu, or **Alt+↑** / **Alt+↓** on a focused list. Sub-lists are ordered inside their own list, and a list always moves with everything in it. Dragging never puts a list inside another one; **Move to** still does that.
 - **Move to list** on a note now shows the lists in the same order as the sidebar.
 - **Data format:** unchanged. The order is stored in the `sortOrder` every list already has, so older releases show the same order. Archived lists keep their place for when they are restored.
 

@@ -132,7 +132,7 @@ You do **not** need the enterprise DMG. Three practical options, strictest last:
 ### Option 1 — In-app preset (easiest)
 
 1. **Settings → App profile**
-2. Choose **Work-Strict** (no sync, no AI, no JSON export) or **Work-Standard** (no sync only).
+2. Choose **Work-Strict** (no sync, no AI, not even through a company gateway, no JSON export) or **Work-Standard** (no sync; AI Assistant only through your own or a company gateway).
 3. Done. Stored in `localStorage` on this device.
 
 You can change it back anytime — there is no IT lock.
@@ -186,6 +186,8 @@ When the app resolves features:
 See `src/lib/features.tsx` → `resolveFeatures()`.
 
 **`features.games` is the exception to "the preset decides":** under a `policy.json` or the enterprise build, the Games page is **off unless the policy sets `"features": { "games": true }`**, whatever the preset. A policy written before this flag existed has no `games` key, so it keeps games off. Without a policy, the user preset decides (Personal and Work-Standard on, Work-Strict off). **`features.agentAccess` follows the same rule**, and also needs `features.ai`.
+
+**`features.aiHostedProviders`** (Anthropic, OpenAI and Gemini next to the custom gateway) does not depend on the preset either. A `policy.json` value wins; without one, every install, managed or not, uses the policy file that ships inside the app, `electron/defaultPolicy.json`. It is `false` there. To open the hosted providers for everyone in a later version, change that one value; nothing else in the code has to change, and connections people saved earlier work again.
 
 **Always set `preset` in a `policy.json`.** A policy that sets only individual flags (including only `"features": { "games": true }`) is applied on the `work-standard` base (the `Cadence for Work` build uses `work-strict`), and because the policy wins over the user preset it overrides a stricter preset the user picked (for example Work-Strict), turning AI and data export back on.
 

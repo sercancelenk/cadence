@@ -212,7 +212,7 @@ describe('running', () => {
   it('works with extra connections alone, after the default was removed', async () => {
     aiSettings = { gatewayFormat: 'openai-chat', connections: [{ id: 'c1', name: 'Company gateway', provider: 'gateway', baseUrl: 'https://gw.example.com/v1', model: 'm' }] };
     mount();
-    expect(screen.queryByText(/haven.t configured an AI provider/i)).toBeNull();
+    expect(screen.queryByText(/AI is not connected yet/i)).toBeNull();
     await run([{ title: 'x' }]);
     expect(runAiTask).toHaveBeenCalledTimes(1);
   });
@@ -297,7 +297,7 @@ describe('when it does not work', () => {
   it('without a configured provider it is blocked at once and never calls the runner', () => {
     aiSettings = undefined;
     mount();
-    expect(screen.getByText(/haven.t configured an AI provider/i)).toBeTruthy();
+    expect(screen.getByText(/AI is not connected yet/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open AI settings' })).toBeTruthy();
     expect(runAiTask).not.toHaveBeenCalled();
   });

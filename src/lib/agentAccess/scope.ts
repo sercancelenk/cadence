@@ -17,7 +17,23 @@ export type AgentGrants = {
   /** Records hidden one by one, even inside an open list. */
   hiddenNotes: readonly string[];
   hiddenTasks: readonly string[];
+  /** Lists agents may also change; each is open for reading as well. Absent: none, which is what older settings mean. */
+  write?: AgentWriteGrants;
 };
+
+export type AgentWriteGrants = {
+  /** New notes may be added here. */
+  noteLists: readonly string[];
+  /** New notes may be added in no list. */
+  unlistedNotes: boolean;
+  /** Tasks may be added here, and the tasks here changed. */
+  taskLists: readonly string[];
+};
+
+/** The requests that change something. Kept here because this module is always loaded; main has the same list. */
+export const AGENT_WRITES: readonly string[] = ['add_note', 'add_task', 'set_status', 'plan'];
+
+export const NO_WRITE: AgentWriteGrants = Object.freeze({ noteLists: [], unlistedNotes: false, taskLists: [] });
 
 export const NO_GRANTS: AgentGrants = Object.freeze({
   noteLists: [],
@@ -32,6 +48,17 @@ function idList(value: unknown): string[] | null {
   return value.every((v) => typeof v === 'string' && v.length > 0 && v.length <= 200) ? [...new Set(value as string[])] : null;
 }
 
+/** `write` without what is not open for reading; undefined when nothing is left. */
+export function writeWithin(grants: AgentGrants, write: AgentWriteGrants | undefined): AgentWriteGrants | undefined {
+  if (!write) return undefined;
+  const next = {
+    noteLists: write.noteLists.filter((id) => grants.noteLists.includes(id)),
+    unlistedNotes: write.unlistedNotes && grants.unlistedNotes,
+    taskLists: write.taskLists.filter((id) => grants.taskLists.includes(id)),
+  };
+  return next.noteLists.length || next.unlistedNotes || next.taskLists.length ? next : undefined;
+}
+
 /** Grants from an untrusted value. Anything malformed closes everything: half-read grants could drop a "hide". */
 export function parseAgentGrants(raw: unknown): AgentGrants {
   if (!raw || typeof raw !== 'object') return NO_GRANTS;
@@ -41,7 +68,14 @@ export function parseAgentGrants(raw: unknown): AgentGrants {
   const hiddenNotes = idList(r.hiddenNotes);
   const hiddenTasks = idList(r.hiddenTasks);
   if (!noteLists || !taskLists || !hiddenNotes || !hiddenTasks || typeof r.unlistedNotes !== 'boolean') return NO_GRANTS;
-  return { noteLists, taskLists, hiddenNotes, hiddenTasks, unlistedNotes: r.unlistedNotes };
+  const grants = { noteLists, taskLists, hiddenNotes, hiddenTasks, unlistedNotes: r.unlistedNotes };
+  if (r.write === undefined) return grants;
+  const w = (r.write ?? {}) as Record<string, unknown>;
+  const writeNotes = idList(w.noteLists);
+  const writeTasks = idList(w.taskLists);
+  if (!writeNotes || !writeTasks || typeof w.unlistedNotes !== 'boolean') return NO_GRANTS;
+  const write = writeWithin(grants, { noteLists: writeNotes, taskLists: writeTasks, unlistedNotes: w.unlistedNotes });
+  return write ? { ...grants, write } : grants;
 }
 
 export type AgentScope = {

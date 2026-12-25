@@ -11,7 +11,7 @@ export const PIN = '1234';
 export const NOTE_IDS_WITH_HISTORY = ['note-compat-0001', 'note-compat-0002', 'note-compat-0003'];
 
 // Distinct bytes per image so a swapped or damaged image is noticed.
-const png = (n) => Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.from(`image-${n}-`.repeat(40))]);
+export const png = (n) => Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.from(`image-${n}-`.repeat(40))]);
 export const IMAGES = { 'attachment-compat-0001': png(1), 'attachment-compat-0002': png(2) };
 export const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -104,6 +104,28 @@ export async function readBack(h) {
 // ---------------------------------------------------------------------------------------------------------------
 
 export const ARCHIVE_IMAGES = { 'attachment-arch-0001': png(11), 'attachment-arch-0002': png(12) };
+export const REPAIRED_ID = 'attachment-repaired-0001';
+export const REPAIRED_IMAGE = png(13);
+/** A file attached to a note: larger than any image may be, and the exact node the editor writes (richTextFileAttachment.ts). */
+export const FILE_ID = 'note-note-file-0001-file-0a1b2c3d4e5f';
+export const FILE_BYTES = Buffer.alloc(4 * 1024 * 1024, 'attached file bytes ');
+export const FILE_NODE = {
+  type: 'image',
+  attrs: { src: `cadence-attachment://${FILE_ID}`, alt: 'Quarterly report.pdf', title: 'PDF · 4.0 MB', attachmentId: FILE_ID, width: null, height: null },
+};
+export const FILE_DOC = {
+  type: 'doc',
+  content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'The report:' }] },
+    FILE_NODE,
+    { type: 'image', attrs: { src: `cadence-attachment://${REPAIRED_ID}`, alt: null, title: null, attachmentId: REPAIRED_ID, width: null, height: null } },
+    { type: 'paragraph' },
+  ],
+};
+const fileNote = () => ({
+  id: 'note-file-0001', title: 'Note with a file', body: JSON.stringify(FILE_DOC), bodyFormat: 'prosemirror',
+  bodyPlainText: 'The report:\nQuarterly report.pdf', locked: false, createdAt: T, updatedAt: T,
+});
 /** The one note the older build edits to force a real save. It is excluded from the "unchanged" comparison. */
 export const EDITED_NOTE_ID = 'note-compat-0001';
 
@@ -157,6 +179,24 @@ export const archiveRecords = () => ({
   ],
 });
 
+/** A note and a task as an AI agent adds them (src/lib/agentAccess/write.ts). */
+const agentRecords = () => {
+  const text = (value) => ({ type: 'paragraph', content: [{ type: 'text', text: value }] });
+  const box = (value, checked) => ({ type: 'taskItem', attrs: { checked }, content: [text(value)] });
+  const body = JSON.stringify({
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Plan by an agent' }] },
+      { type: 'taskList', content: [box('Call Dana', false), box('Mail', true)] },
+    ],
+  });
+  const base = { bodyFormat: 'prosemirror', createdAt: T, updatedAt: T };
+  return {
+    note: { ...base, id: 'note-agent-0001', title: 'Plan by an agent', body, bodyPlainText: 'Plan by an agent\nCall Dana\nMail', groupId: 'ng-arch-0001', locked: false, pinned: false, quickCaptureId: 'agent-note-0001' },
+    task: { ...base, id: 'td-agent-0001', title: 'Task by an agent', body, bodyPlainText: 'Plan by an agent', groupId: 'tg-arch-0001', status: 'todo', done: false, dueAt: '2027-01-05T09:00:00.000Z', priority: 'high', planInHub: true, planImportant: true, planUrgent: true, planOrder: 1024, quickCaptureId: 'agent-task-0001' },
+  };
+};
+
 /** What the archive actions are applied to. `allTabs`: the second scenario, where no visible Document / JSON tab is left. */
 export const ARCHIVE_TARGETS = (actions, allTabs) => [
   (d) => actions.setDocumentTabArchived(d, 'doc-arch-0001', true),
@@ -181,9 +221,9 @@ export function withArchiveRecords(d) {
     people: [...d.people, ...extra.people],
     items: [...d.items, ...extra.items],
     noteGroups: [...d.noteGroups, ...extra.noteGroups],
-    notes: [...d.notes, ...extra.notes],
+    notes: [...d.notes, ...extra.notes, agentRecords().note],
     todoGroups: [...d.todoGroups, ...extra.todoGroups],
-    todoItems: [...d.todoItems, ...extra.todoItems],
+    todoItems: [...d.todoItems, ...extra.todoItems, agentRecords().task],
     utilityDocumentTabs: extra.utilityDocumentTabs,
     activeDocumentTabId: 'doc-active-0001',
     utilityDocument: { body: 'Legacy single document', updatedAt: T },
@@ -229,10 +269,16 @@ export async function seedArchive(h, uid, renderer, { allTabs }) {
     const r = await h.invoke('attachment:write', { attachmentId: id, dataBase64: bytes.toString('base64') });
     if (!r.ok) throw new Error(`attachment ${id} failed`);
   }
+  // One more the way a missing image is put back from an older version's unencrypted copy (plainImageCopies.cjs).
+  const repaired = await h.invoke('plainImageCopies:settle', { userId: uid, attachmentId: REPAIRED_ID, bytes: REPAIRED_IMAGE });
+  if (!repaired.removable) throw new Error(`image repair failed: ${repaired.reason}`);
+  const file = await h.invoke('attachedFile:write', { attachmentId: FILE_ID, bytes: FILE_BYTES });
+  if (!file.ok) throw new Error(`attached file failed: ${file.error}`);
   // Loaded here, not at the top: renderer.mjs needs esbuild, which the vitest (jsdom) import of this file must not pull in.
   const { rendererSave } = await import('./renderer.mjs');
   await rendererSave(h, renderer, uid, (d) => {
-    let next = renderer.model.normalizeData(withLockedNotes(withArchiveRecords(d)));
+    const records = withLockedNotes(withArchiveRecords(d));
+    let next = renderer.model.normalizeData({ ...records, notes: [...records.notes, fileNote()] });
     for (const apply of ARCHIVE_TARGETS(renderer.actions, allTabs)) next = apply(next);
     return next;
   });
@@ -263,7 +309,7 @@ const sansFlags = (r) => Object.fromEntries(Object.entries(r).filter(([k]) => !F
 export async function readArchive(h) {
   const stored = await h.invoke('data:load');
   const images = {};
-  for (const id of Object.keys(ARCHIVE_IMAGES)) {
+  for (const id of [...Object.keys(ARCHIVE_IMAGES), FILE_ID, REPAIRED_ID]) {
     const r = await h.invoke('attachment:read', { attachmentId: id });
     if (r.ok) images[id] = sha(Buffer.from(r.dataBase64, 'base64'));
   }

@@ -166,6 +166,7 @@ export function NotesVersionHistoryPanel({
                       attachmentUserId={attachmentUserId}
                       chromeHint="Read-only preview of this saved version"
                       className="notes-version-history__preview-pane"
+                      noteLook
                     />
                   </>
                 ) : (

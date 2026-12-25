@@ -3,6 +3,7 @@ import { BrowserRouter, HashRouter, Navigate, Route, Routes, useLocation } from 
 import { AccountProvider, useAccount } from './providers/AccountContext';
 import { usePersistentStorageRequest } from './lib/storageDurability';
 import { AuthGate, AuthProvider } from './providers/AuthContext';
+import { useRetirePlainImageCopies } from './hooks/useRetirePlainImageCopies';
 import { AppDataProvider, useElectronReminderBridge, usePersistStatus, usePwaReminderBridge, useReminderWatcher } from './providers/AppDataContext';
 import { Layout } from './components/Layout';
 import { TeamLayout } from './components/TeamLayout';
@@ -14,6 +15,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { AiLauncher } from './components/AiLauncher';
 import { NotesUnlockProvider } from './providers/NotesUnlockContext';
 import { WelcomeTour } from './components/WelcomeTour';
+import { useAnswerQuitSave } from './hooks/useAnswerQuitSave';
 import { useAppDeepLink } from './hooks/useAppDeepLink';
 import { useConnectLink } from './features/agentAccess/useConnectLink';
 import { FeaturesProvider } from './lib/features';
@@ -202,6 +204,7 @@ function MobileStartRedirect({ children }: { children: ReactElement }) {
 }
 
 export default function App() {
+  useAnswerQuitSave();
   return (
     <HistoryRouter basename={routerBasename}>
       <ThemeProvider>
@@ -255,6 +258,7 @@ function AppRoutes() {
   useElectronReminderBridge();
   usePwaReminderBridge();
   useReminderWatcher();
+  useRetirePlainImageCopies();
   return (
     <>
       <CommandPalette />

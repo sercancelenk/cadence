@@ -31,6 +31,7 @@ function readJson(relPath) {
 const MAC_HELPERS = [
   { name: 'cadence-notify-schedule', from: 'electron/reminder/native/cadence-notify-schedule', script: 'build:reminder-helper' },
   { name: 'cadence-agent', from: 'electron/agentAccess/native/cadence-agent', script: 'build:agent-helper' },
+  { name: 'cadence-keysafe', from: 'electron/codeSafe/native/cadence-keysafe', script: 'build:agent-helper' },
 ];
 
 function validateMacBlock(label, mac) {

@@ -32,10 +32,21 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 - On desktop, use **←** in the list header to hide the sidebar for a full-width editor; **☰** in the note header brings it back.
 - **Preview** is default; switch to **Write** for the formatting toolbar.
 - **Pin** important notes; use **Manual** sort mode to drag-reorder within the pinned tier.
-- **Order your lists**: drag a list by the grip at its left edge, right-click it and choose **Move up** / **Move down**, or focus it and press **⌥↑** / **⌥↓** (**Alt+↑** / **Alt+↓** on Windows). A list moves among the lists next to it, with its sub-lists and notes; to put it inside another list use **Move to**. New lists still start at the top.
+- **In a note**: type `/` for blocks, select text for the format bubble, double-click an image to enlarge it, **⌘-click** (**Ctrl+click** on Windows) a link to open it.
+- **Drag a note** to reorder it in its list (this switches the sort to **Manual**), or onto another list to move it there.
+- **Order your lists**: drag a list, right-click it and choose **Move up** / **Move down**, or focus it and press **⌥↑** / **⌥↓** (**Alt+↑** / **Alt+↓** on Windows). A list moves among the lists next to it, with its sub-lists and notes; to put it inside another list use **Move to**. New lists still start at the top.
 - **Lock** sensitive notes with a workspace passphrase (PBKDF2 → AES-256-GCM).
 - **Version history** (desktop): open the clock icon on a note to browse and restore earlier revisions.
 - **Sticky notes** (macOS desktop app): **Pin to desktop** (the sticky-note icon in the note header, or right-click a note in the list) shows the note as a small window on your desktop, on every Space. A sticky shows the note read-only; you can tick its task boxes, and double-click or **Open in Cadence** opens the note here. Up to 8 notes can be pinned; locked notes can't be. Where a sticky sits, its size and color are remembered on this Mac only and are not part of your workspace. While Cadence is locked, every sticky is hidden and emptied. A note that was last saved in the older markdown format shows its task boxes read-only until you edit it once in Cadence. **⌘H** (Hide Cadence) and **Hide Others** also hide the sticky notes.
+
+### Files in notes
+
+- **Add a file** with the **paperclip button** in the note's toolbar, paste it, or drop it on the note. A file can be up to 25 MB, all attached files together 500 MB. Dropping a `.md`, `.txt` or `.html` file opens it as a new note instead; use the button to attach one.
+- **Open** (desktop) shows documents, pictures, audio and video in the program your computer uses for them. It is a **read-only copy**: changes made there are not saved in the note. The copy is not encrypted; Cadence removes it when it locks, when you sign out and when you quit.
+- **Save a copy** puts the file where you choose. Programs, scripts, web pages, archives and Office files that can hold macros can only be saved, not opened from the note: be sure where such a file came from.
+- **Delete** the file from the note like any other text. Undo brings it back; the file itself (an image too) is deleted once no note or saved version has used it for at least 7 days.
+- Files are included in snapshots, daily backups and **Export backup**, so large files make each of those backups larger (snapshots share them). A browser cannot import a backup over 250 MB; the desktop app can. Google Drive sync does not upload images or files.
+- An older Cadence shows only the file's name. The file is kept.
 
 ### Open files from Finder (File mode, desktop app)
 
@@ -119,6 +130,12 @@ Recovery codes are **optional** and **local to this device** — like a crypto w
 | **After password change** | Old codes are cleared — generate a new set in Settings. |
 | **Forgot password** | Sign-in screen → **Recover account** → enter email, all 8 codes, and a new password. |
 
+**Keep on this Mac (optional, macOS app):** when codes are shown, *Keep on this Mac* also stores them here, locked by the Mac's Secure Enclave. If you lose both the password and the codes, the recovery page can use them after Touch ID or your Mac password. Already have an account? Make a new set in **Settings → Recovery codes** and choose it there; the old codes stop working once you confirm the new ones. Anyone who can confirm with Touch ID or the Mac password can use this copy, even with a PIN set, and it is lost with the Mac, so save the codes elsewhere too. It needs a Mac with Apple silicon or a T2 chip.
+
+**The reminder:** if you have anything in Cadence but no saved codes and no backup outside Cadence from the last 30 days, a banner says so. *Later* hides it for two weeks. Signing out asks first, because after that only the password opens your notes.
+
+**Lost the password and the codes?** See *I forgot my account password* in the README. If Cadence is still signed in, export a backup before you sign out.
+
 **Important:** Save codes somewhere safe (password manager or printout). Cadence never stores the plain codes — only an encrypted envelope. When you regenerate codes, the previous set stays active until you confirm you saved the new set.
 
 ---
@@ -131,7 +148,7 @@ Everything lives under **Settings → Data & backup → Backup & recovery**. The
 
 Cadence keeps up to **50 rolling snapshots** (default) at launch, sign-in and before saves. Safety copies taken before an import, restore, password change or account recovery are kept **separately** (the newest 50), so routine snapshots never push them out. Each snapshot shows team / task / note counts so you can pick the right one.
 
-- **How many to keep:** under **How many backups to keep** you can choose 10 / 20 / 30 / 50 routine snapshots and 3 / 7 / 14 / 30 daily backup folders. Images are shared between snapshots and cost little disk space; each daily folder holds a full copy of your images, so that is the setting that decides disk use.
+- **How many to keep:** under **How many backups to keep** you can choose 10 / 20 / 30 / 50 routine snapshots and 3 / 7 / 14 / 30 daily backup folders. Images and files are shared between snapshots and cost little disk space; each daily folder holds a full copy of them, so that is the setting that decides disk use.
 - **Lowering a value deletes older backups.** Cadence tells you how many will go and waits for your confirmation; Cancel changes nothing. The newest backup is always kept, and raising a value deletes nothing.
 
 - **Restore** always snapshots your *current* state first — you can undo a bad restore.
@@ -142,7 +159,7 @@ Cadence keeps up to **50 rolling snapshots** (default) at launch, sign-in and be
 
 **Settings → Data & backup → Backup & recovery** has one **Export backup** and one **Import backup**.
 
-- **Export backup** saves a single `.zip` file. On the desktop app it holds everything: notes, tasks, teams, settings, **all images** and **note version history**. In a browser it holds notes, tasks, settings and images (version history only exists in the desktop app). AI keys are never included, and the file is **not encrypted**, so keep it private.
+- **Export backup** saves a single `.zip` file. On the desktop app it holds everything: notes, tasks, teams, settings, **all images and attached files** and **note version history**. In a browser it holds notes, tasks, settings, images and files (version history only exists in the desktop app). AI keys are never included, and the file is **not encrypted**, so keep it private.
 - **Import backup** opens the file and **shows what is inside first** (how many notes, tasks, images, versions of history, and when it was made). Then you choose:
   - **Add to what's here** (the default): keeps everything you have now and adds what is missing. Nothing is overwritten or deleted. Importing the same file twice changes nothing.
   - **Replace what's here**: your notes, tasks and settings become exactly this backup. A safety copy of your current data is saved first and can be restored from *Automatic snapshots*.
@@ -205,17 +222,18 @@ Cadence has no sync service. Live LAN pairing and Google Drive sync were retired
 
 **Settings → Integrations → AI assistant**
 
-- Bring your own API key (Anthropic, OpenAI, or Google Gemini).
-- **Connections and routing.** Under *Connections* you can add more than one connection (for example a company gateway and a local Ollama) and, under *Feature routing*, choose which one serves *Notes and tasks* and which serves *People data*. *Test connection* also checks that the connection returns reliable JSON, which task extraction needs.
-- **People data stays local unless you allow otherwise.** That means Ask AI on a person's own tasks and goals and the feedback rewrite. AI on that kind of data only uses a connection with *Allow people data* switched on; a model running on this computer is on by default (if that address is a router that forwards to a cloud provider, switch it off for that connection).
-- **If a connection's JSON check says "unreliable"**, tasks that need structured replies (Extract tasks, Challenge, Break down, the feedback rewrite) are blocked on it. If you know the model handles it, switch on *Use for JSON tasks anyway* on that connection.
+- **Connect your own AI gateway** (a router, a proxy or a model server, including one your company runs). Enter three things from whoever runs it: the **gateway address** (it usually ends in `/v1`, for example `https://gateway.example.com/v1`), an **API key** if it needs one, and the **model** name exactly as the gateway lists it. Press *Save*, then *Test connection*.
+- **If you used Anthropic, OpenAI or Gemini directly before:** those choices are turned off. The screen says so, your key stays on this device unused, and Cadence sends nothing to another connection in its place. Set up a gateway to use AI again, or press *Remove saved key*.
+- **1:1 notes and feedback stay out unless you allow them.** The switch *AI may read 1:1 notes and feedback* covers them, Ask AI on a person's own tasks and goals, and the feedback rewrite. A model running on this computer is allowed by default (if that address is a router that forwards to a cloud provider, switch it off).
+- **If the test says structured answers will not work well**, tools that need them (Extract tasks, Challenge, Break down, the feedback rewrite) are blocked on that connection. If you know the model handles it, switch on *Use it for tools such as Extract tasks although the test failed*.
+- **More options** is for gateways that need more. Leave it closed unless whoever runs yours tells you otherwise.
+  - **API format** — *OpenAI Chat Completions* (the default and most common), *OpenAI Responses*, *Anthropic Messages* or *Google Gemini*. Tools you already use against the gateway (Codex, OpenCode, …) usually tell you which provider type they use.
+  - The header the key goes in (for example `api-key` or `x-api-key`), whether it is sent as `Bearer <key>`, on its own, or not as a header at all, extra headers such as a tenant id (one `Name: value` per line), and the request path if your gateway does not use the standard one. The path may end in a `?query` (for example `?api-version=2024-02-01`), and `{model}` and `{apiKey}` are replaced by the model name and your key. A line there shows the exact address requests go to.
+  - Checks for reading images and for live replies, and the optional model for search by meaning.
+- **Use more than one gateway** adds more connections (for example a company gateway and a local Ollama) and lets you choose which one serves *Notes and tasks* and which serves *1:1 notes, feedback and tasks of a person*.
+- **When Test connection fails**, open **Diagnostic details**: it lists the address, header names (values hidden), the HTTP status and the start of the answer, with your key masked, so it is safe to paste into a bug report or send to your gateway's administrator.
+- Plain `http://` is accepted only for localhost and private-network addresses; use `https://` for anything remote. On the desktop app the request is made by Cadence itself, so the gateway does not need to allow browser (CORS) requests; in the web app it does. See [AI integration](./AI-INTEGRATION.md) for the full list of formats and limits.
 - **Where AI starts:** type `/extract`, `/visualize` or `/challenge` in a note, select text and use the ✨ menu, press ⌘K and choose *AI: Extract tasks from notes*, *AI: Weekly digest*, *AI: Ask your workspace* or *AI: Diagram from a screenshot*, or use *Ask AI* and *Break down* on a task. In Ask AI, *Focus* switches between a plan, a risk check and a first-15-minutes list. Every result shows what was read; click it to see exactly what was sent.
-- **Or point Cadence at your own gateway or router** (a router, a proxy or a model server, including one your company runs): choose *Custom gateway*, pick the template for the API format it speaks (or fill the fields yourself), and enter its base URL (usually ending in `/v1`, e.g. `https://gateway.example.com/v1`), the model name exactly as the gateway lists it, and an API key if it needs one.
-  - Every provider choice shows an **info box** under the dropdown: where requests go, how they are authenticated, what is sent and the limits.
-  - **API format** — pick what the gateway speaks: *OpenAI Chat Completions* (the default and most common), *OpenAI Responses*, *Anthropic Messages* or *Google Gemini*. Tools you already use against the gateway (Codex, OpenCode, …) usually tell you which provider type they use.
-  - **Advanced** — the header the key goes in (for example `api-key` or `x-api-key`), whether it is sent as `Bearer <key>`, on its own, or not as a header at all, extra headers such as a tenant id (one `Name: value` per line), and the request path if your gateway does not use the standard one. The path may end in a `?query` (for example `?api-version=2024-02-01`), and `{model}` and `{apiKey}` are replaced by the model name and your key. A line under the form shows the exact address requests go to.
-  - *Test connection* checks everything. If it fails, open **Diagnostic details**: it lists the address, header names (values hidden), the HTTP status and the start of the answer, with your key masked, so it is safe to paste into a bug report or send to your gateway's administrator.
-  - Plain `http://` is accepted only for localhost and private-network addresses; use `https://` for anything remote. On the desktop app the request is made by Cadence itself, so the gateway does not need to allow browser (CORS) requests; in the web app it does. See [AI integration](./AI-INTEGRATION.md) for the full list of formats and limits.
 - **Task extractor** turns meeting notes into an ordered task list.
 - **Coaching** gives next actions on a single stuck task.
 - **Visualize** — select text in a note (or use `/visualize`) to turn it into a Mermaid flowchart, sequence or state diagram. You see the picture first; *Insert diagram* adds it as a new block after your selection.
@@ -241,12 +259,12 @@ Cadence has no sync service. Live LAN pairing and Google Drive sync were retired
 
 ## AI agents on your Mac (optional)
 
-An AI assistant on your Mac, such as the ChatGPT app, Codex, Claude Code, Cursor or OpenCode, can read the notes and tasks you choose. It cannot change anything. This is off until you turn it on, and it needs a PIN.
+An AI assistant on your Mac, such as the ChatGPT app, Codex, Claude Code, Cursor or OpenCode, can read the notes and tasks you choose, see them in Planning, and add to the lists where you allow it. It can never delete anything or rewrite your text. This is off until you turn it on, and it needs a PIN.
 
 1. Open **Settings → Integrations → Agent access**, press **Connect an assistant** and pick yours.
-2. Tick the note and task lists it may read and enter your PIN. If you have no PIN yet, you set one here with your account password.
+2. Tick the note and task lists it may read, and next to a list whether it may also add or change things there, and enter your PIN. If you have no PIN yet, you set one here with your account password.
 3. Cadence shows the one entry it adds to the agent's own settings. Press **Connect**. Cursor asks you once more in its own window. For OpenCode and other agents, or if you prefer, Cadence shows what to add yourself.
-4. Quit the ChatGPT app and open it again, or start a new session of your agent. Then ask something, for example "make me a plan for today from my Cadence notes and tasks". Cadence asks you once for each new session.
+4. Quit the ChatGPT app and open it again, or start a new session of your agent. Then ask something, for example "make me a plan for today from my Cadence notes and tasks". Cadence does not ask again: your PIN was the permission, until you disconnect the assistant. One you connected with an earlier version is asked about once more.
 
 | Choose | And use Cadence in |
 |---|---|
@@ -259,12 +277,15 @@ An AI assistant on your Mac, such as the ChatGPT app, Codex, Claude Code, Cursor
 Good to know:
 
 - All connected agents share the same open lists. **Change**, under *What they can see*, opens them; **Preview** next to a list shows it exactly as an agent sees it, and lets you hide single notes and tasks.
+- **What an assistant may change:** in a note list with *Can add notes*, add new notes. In a task list with *Can add and change tasks*, add tasks, mark them to do, in progress, done or cancelled, and move them between the boxes of Planning. You open this per list, with your PIN; every connected assistant gets it.
+- **Undo:** *Show what assistants did*, under *More*, lists every change for 30 days. **Undo** moves an added note or task to the archive, and puts a status or a place in Planning back as long as you have not changed it since.
+- The assistant's own app may still ask you before it changes something; that question comes from the app, not from Cadence.
 - **Disconnect**, in the ⋯ menu next to an assistant, deletes the agent's key and takes only Cadence's own entry out of its settings. Entries you or other programs made are never changed. Before it changes a settings file itself, Cadence keeps a copy of it in its own data folder.
 - What an agent reads goes to the AI provider that agent uses. Open only the lists it needs.
 - Values that look like passwords, keys, card numbers, IBANs or Turkish ID numbers are replaced with `⟦hidden:…⟧`. Cadence cannot recognize every secret, so look at the preview first.
 - Locked and archived notes, people, teams, images and version history are never given. Agents get nothing while Cadence is locked.
 - A note or task you move into an open list becomes readable. A list you make inside an open one starts closed.
-- If you say no twice, that agent is paused until you resume it. After many different notes in a short time, Cadence asks again.
+- If you say no twice, that agent is paused until you resume it. After very many notes or changes in a short time, Cadence asks before it goes on.
 - **Pause all** and **Turn off agent access**, under *More*, work at once, and **Pause** is in the menu bar menu too. What an agent already read stays with it.
 - After restoring a backup, agents get nothing until you confirm the lists again.
 
@@ -352,7 +373,7 @@ To add a link, select text and use **Link** in the formatting bar that appears a
 
 ## Privacy in one paragraph
 
-Your workspace data file, images and note version history are encrypted on disk (desktop). Everything is stored locally, and never sent to Cadence servers. Network use is limited to: GitHub Releases (auto-update) and your chosen AI provider (if configured). An AI agent you connect passes what it reads to its own provider. No telemetry.
+Your workspace data file, images, attached files and note version history are encrypted on disk (desktop). Everything is stored locally, and never sent to Cadence servers. Network use is limited to: GitHub Releases (auto-update) and the AI gateway you set up (if any). An AI agent you connect passes what it reads to its own provider. No telemetry.
 
 ---
 
