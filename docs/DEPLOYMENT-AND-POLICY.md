@@ -132,7 +132,7 @@ You do **not** need the enterprise DMG. Three practical options, strictest last:
 ### Option 1 — In-app preset (easiest)
 
 1. **Settings → App profile**
-2. Choose **Work-Strict** (no sync, no AI, no JSON export) or **Work-Standard** (no sync only).
+2. Choose **Work-Strict** (no sync, no AI, not even through a company gateway, no JSON export) or **Work-Standard** (no sync; AI Assistant only through your own or a company gateway).
 3. Done. Stored in `localStorage` on this device.
 
 You can change it back anytime — there is no IT lock.

@@ -134,6 +134,10 @@ export const PRESETS: Record<PresetName, Features> = {
   },
 };
 
+/**
+ * Shown only where the user picks a profile, which a managed install does not offer, so what the text says about
+ * hosted providers follows the shipped value.
+ */
 export const PRESET_LABELS: Record<PresetName, { title: string; description: string }> = {
   personal: {
     title: 'Personal',
@@ -142,13 +146,16 @@ export const PRESET_LABELS: Record<PresetName, { title: string; description: str
   },
   'work-standard': {
     title: 'Work — Standard',
-    description:
-      'Keep company data on this device. AI assistance and backup export stay available. Best for most company laptops.',
+    description: `Keep company data on this device. ${
+      HOSTED_PROVIDERS_SHIPPED
+        ? 'AI Assistant and backup export stay available.'
+        : 'AI Assistant works only through your own or your company’s gateway. Backup export stays available.'
+    } Best for most company laptops.`,
   },
   'work-strict': {
     title: 'Work — Strict',
     description:
-      'Lock down all data-out paths: no AI providers, no exports. App updates still work so security patches arrive. Best for regulated industries.',
+      'Lock down all data-out paths: AI is off, your company’s gateway included, and so are exports. App updates still work so security patches arrive. Best for regulated industries.',
   },
 };
 

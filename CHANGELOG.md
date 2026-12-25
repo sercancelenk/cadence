@@ -17,6 +17,7 @@ rather than per build number.
 - **Settings → AI Assistant asks for three things:** gateway address, API key and model. Everything else is folded under *More options* and *Use more than one gateway*; both start open when something saved there is in effect.
 - **Anthropic, OpenAI and Gemini as direct choices are turned off**, also for people who already use them. Their saved connections and keys are not deleted or changed: the screen says why AI stopped, and offers *Remove saved key*. Saving a gateway keeps the old connection next to it.
 - **Nothing is sent somewhere you did not choose.** If the connection chosen for a task is turned off, the task stops and names it; Cadence does not fall back to another connection.
+- **Profiles say what they do with AI:** *Work — Standard* uses AI Assistant only through your own or your company's gateway; *Work — Strict* turns AI off, the gateway included. Only the descriptions changed.
 - **Policy:** new `features.aiHostedProviders`. Every install starts with the value in `electron/defaultPolicy.json` (`false`); an organization's `policy.json` can set it. **Changed for existing policies:** one that allows AI but does not have the new key no longer offers the hosted providers; add `"aiHostedProviders": true` to keep them. Enforced in the desktop main process.
 - **Data format:** unchanged. Older releases read and keep the same settings.
 - **AI compatibility:** the hosted providers are off as shipped; formats and limits of the custom gateway are unchanged.

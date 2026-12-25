@@ -3,7 +3,7 @@ import { emptyData, normalizeData } from '../../core/model';
 import { updateAISettings } from '../../core/actions';
 import type { AISettings } from '../../model';
 import shipped from '../../../electron/defaultPolicy.json';
-import { parsePolicy, resolveFeatures } from '../features';
+import { PRESET_LABELS, PRESETS, parsePolicy, resolveFeatures } from '../features';
 import { askAI } from '../ai';
 import { hasUsableConnection, listConnections, resolveConnection, turnedOffDefaultAsExtra } from './connections';
 import { embedTexts } from './embeddings';
@@ -35,6 +35,13 @@ describe('what ships', () => {
     expect(resolveFeatures(null, 'work-standard').features.aiHostedProviders).toBe(false);
     const silent = parsePolicy({ path: '/p', features: { ai: true } });
     expect(resolveFeatures(silent, null).features).toMatchObject({ ai: true, aiHostedProviders: false });
+  });
+
+  it('the profile descriptions say what the profiles do with AI', () => {
+    expect(PRESETS['work-standard']).toMatchObject({ ai: true, aiHostedProviders: false });
+    expect(PRESET_LABELS['work-standard'].description).toContain('AI Assistant works only through your own or your company’s gateway');
+    expect(PRESETS['work-strict']).toMatchObject({ ai: false, agentAccess: false });
+    expect(PRESET_LABELS['work-strict'].description).toContain('AI is off, your company’s gateway included');
   });
 
   it('a policy turns them on with one key, but never without ai, and a value that is not a boolean is ignored', () => {
