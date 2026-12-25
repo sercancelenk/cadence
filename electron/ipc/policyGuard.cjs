@@ -12,6 +12,8 @@ const POLICY_MESSAGES = {
   ai: 'AI features are disabled by your organization policy.',
   aiPeople:
     'AI features for 1:1 notes, feedback and other people data are disabled by your organization policy.',
+  aiHostedProviders:
+    'Anthropic, OpenAI and Gemini are turned off. Cadence sends AI requests only to your own gateway. Set one up in Settings → AI Assistant.',
   aiFocusNote: 'Custom AI focus notes are disabled by your organization policy.',
   dataExport:
     'Data export and import are disabled by your organization policy. Contact your IT administrator if you need this enabled.',

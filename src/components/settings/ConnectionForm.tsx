@@ -6,6 +6,7 @@ import { useConfirm } from '../ui/ConfirmProvider';
 import { AiProviderInfo } from './AiProviderInfo';
 import { askAI, AIError, defaultModel } from '../../lib/ai';
 import { mergeCapabilities, probeJsonCapability, probeStreamingCapability, probeVisionCapability } from '../../lib/ai/capabilities';
+import { hostedProvidersAllowed } from '../../lib/ai/hostedProviders';
 import { GATEWAY_TEMPLATES } from '../../lib/aiPresets';
 import {
   formatHeaderLines,
@@ -62,8 +63,9 @@ function identityOf(s: ConnectionFormSaved | undefined): string {
 }
 
 /**
- * Provider, key, model and the gateway fields, with the info box, templates, preview,
+ * Address, key and model, with everything a gateway rarely needs under "More options", plus
  * Test connection and the JSON probe. Used for the default connection and for every extra one.
+ * The provider choice, its info box and the templates appear only where hosted providers are allowed.
  */
 export function ConnectionForm({
   saved,
@@ -79,7 +81,10 @@ export function ConnectionForm({
 }: ConnectionFormProps) {
   const { confirm } = useConfirm();
   const ai = saved;
-  const [provider, setProvider] = useState<AIProvider | ''>(ai?.provider ?? '');
+  const hostedAllowed = hostedProvidersAllowed();
+  /** Without hosted providers there is nothing to choose: the form is a gateway from the start. */
+  const noProvider: AIProvider | '' = hostedAllowed ? '' : 'gateway';
+  const [provider, setProvider] = useState<AIProvider | ''>(ai?.provider ?? noProvider);
   const [apiKey, setApiKey] = useState(ai?.apiKey ?? '');
   const [model, setModel] = useState(ai?.model ?? '');
   const [embeddingModel, setEmbeddingModel] = useState(ai?.embeddingModel ?? '');
@@ -105,7 +110,7 @@ export function ConnectionForm({
 
   // Re-sync local state when the underlying AppData changes (e.g. after replaceAll on import).
   useEffect(() => {
-    setProvider(ai?.provider ?? '');
+    setProvider(ai?.provider ?? noProvider);
     setApiKey(ai?.apiKey ?? '');
     setModel(ai?.model ?? '');
     setBaseUrl(ai?.baseUrl ?? '');
@@ -118,10 +123,12 @@ export function ConnectionForm({
     setHeadersText(savedHeadersText);
   }, [
     ai?.provider,
+    noProvider,
     ai?.apiKey,
     ai?.model,
     ai?.baseUrl,
-    ai?.gatewayFormat,
+    // The default format may be stored or not (it doubles as a compatibility marker); that is not a change.
+    ai?.gatewayFormat ?? 'openai-chat',
     ai?.authHeader,
     ai?.authScheme,
     ai?.requestPath,
@@ -314,7 +321,7 @@ export function ConnectionForm({
           }
         : {}),
     });
-    setProvider('');
+    setProvider(noProvider);
     setApiKey('');
     setModel('');
     setBaseUrl('');
@@ -420,51 +427,50 @@ export function ConnectionForm({
     }
   };
 
+  /** Saved values that live under "More options": it starts open then, so nothing that is in effect is hidden. */
+  const hasMoreSaved = !!(
+    (ai?.gatewayFormat && ai.gatewayFormat !== 'openai-chat') ||
+    ai?.authHeader ||
+    ai?.authScheme ||
+    ai?.requestPath ||
+    ai?.maxTokensField ||
+    ai?.embeddingModel ||
+    ai?.extraHeaders?.length
+  );
   const isDesktop = typeof window !== 'undefined' && !!window.cadence;
 
   return (
     <>
-      <label className="field">
-        <span>Provider</span>
-        <select
-          className="input"
-          value={provider}
-          onChange={(e) => selectProvider(e.target.value as AIProvider | '')}
-        >
-          {allowDisabled ? (
-            <option value="">— Disabled —</option>
-          ) : (
-            <option value="" disabled>
-              Choose a provider…
-            </option>
-          )}
-          {AI_PROVIDER_OPTIONS.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <AiProviderInfo provider={provider} />
-
-      {isGateway ? (
-        <label className="field">
-          <span>Start from a template</span>
-          <select className="input" value="" onChange={(e) => void applyTemplate(e.target.value)}>
-            <option value="">Choose a template to fill the fields below…</option>
-            {GATEWAY_TEMPLATES.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label} — {t.hint}
-              </option>
-            ))}
-          </select>
-        </label>
+      {hostedAllowed ? (
+        <>
+          <label className="field">
+            <span>Provider</span>
+            <select
+              className="input"
+              value={provider}
+              onChange={(e) => selectProvider(e.target.value as AIProvider | '')}
+            >
+              {allowDisabled ? (
+                <option value="">— Disabled —</option>
+              ) : (
+                <option value="" disabled>
+                  Choose a provider…
+                </option>
+              )}
+              {AI_PROVIDER_OPTIONS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <AiProviderInfo provider={provider} />
+        </>
       ) : null}
 
       {isGateway ? (
         <label className="field">
-          <span>Base URL</span>
+          <span>Gateway address</span>
           <input
             className="input"
             autoComplete="off"
@@ -476,8 +482,7 @@ export function ConnectionForm({
             onChange={(e) => setBaseUrl(e.target.value)}
           />
           <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
-            Include the version segment (usually <code>/v1</code>). Plain <code>http://</code> is only accepted for
-            localhost and private-network addresses; use <code>https://</code> for anything remote.
+            It usually ends in <code>/v1</code>. Whoever runs the gateway can read what you send to it.
             {isDesktop ? '' : ' In the web build the gateway must allow browser (CORS) requests.'}
           </span>
           {baseUrl.trim() && gatewayUrl && !gatewayUrl.ok ? (
@@ -488,32 +493,129 @@ export function ConnectionForm({
         </label>
       ) : null}
 
-      {isGateway ? (
-        <>
-          <label className="field">
-            <span>API format</span>
-            <select
-              className="input"
-              value={gatewayFormat}
-              onChange={(e) => setGatewayFormat(e.target.value as GatewayFormat)}
+      <label className="field">
+        <span>
+          API key {isGateway ? <em className="muted">(leave empty if your gateway needs none)</em> : null}
+        </span>
+        <div className="row" style={{ gap: 6 }}>
+          <input
+            className="input"
+            type={showKey ? 'text' : 'password'}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder={isGateway ? '' : 'sk-…   /   AIza…'}
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            style={{ flex: 1 }}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            aria-pressed={showKey}
+            aria-label={showKey ? 'Hide API key' : 'Show API key'}
+            onClick={() => setShowKey((v) => !v)}
+          >
+            {showKey ? 'Hide' : 'Show'}
+          </Button>
+        </div>
+      </label>
+
+      <label className="field">
+        <span>Model {placeholderModel ? <em className="muted">(default: {placeholderModel})</em> : null}</span>
+        <input
+          className="input"
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder={
+            isGateway ? 'The model name your gateway uses' : placeholderModel || 'Choose a provider first'
+          }
+          value={model}
+          onChange={(e) => setModel(e.target.value)}
+        />
+        {modelExamples.length > 0 ? (
+          <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
+            Suggested: {modelExamples.map((m, i) => (
+              <span key={m}>
+                <button
+                  type="button"
+                  className="auth-link auth-link--inline"
+                  onClick={() => setModel(m)}
+                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+                >
+                  {m}
+                </button>
+                {i < modelExamples.length - 1 ? ', ' : ''}
+              </span>
+            ))}
+          </span>
+        ) : null}
+        {modelIsRetiredGemini ? (
+          <span
+            className="small"
+            style={{
+              marginTop: 6,
+              display: 'block',
+              padding: '6px 10px',
+              borderRadius: 6,
+              background: 'rgba(220, 38, 38, 0.08)',
+              border: '1px solid var(--danger)',
+              color: 'var(--text)',
+            }}
+          >
+            Heads up: Google retired Gemini 1.x (late 2025) and gemini-2.0-flash (2026-06-01); they return HTTP 404. Click{' '}
+            <button
+              type="button"
+              className="auth-link auth-link--inline"
+              onClick={() => setModel(defaultModel('gemini'))}
+              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: 600 }}
             >
-              {GATEWAY_FORMAT_OPTIONS.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
+              {defaultModel('gemini')}
+            </button>{' '}
+            to switch to a current model.
+          </span>
+        ) : null}
+      </label>
+
+      <details className="ai-more" open={hasMoreSaved}>
+        <summary>More options</summary>
+        {isGateway && hostedAllowed ? (
+          <label className="field">
+            <span>Start from a template</span>
+            <select className="input" value="" onChange={(e) => void applyTemplate(e.target.value)}>
+              <option value="">Choose a template to fill the fields below…</option>
+              {GATEWAY_TEMPLATES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label} — {t.hint}
                 </option>
               ))}
             </select>
-            <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
-              The request format your gateway expects. If you configure other coding tools against it, the provider
-              type they use (OpenAI-compatible, Anthropic, Gemini) tells you which one to pick.
-            </span>
           </label>
+        ) : null}
+        {isGateway ? (
+          <>
+            <label className="field">
+              <span>API format</span>
+              <select
+                className="input"
+                value={gatewayFormat}
+                onChange={(e) => setGatewayFormat(e.target.value as GatewayFormat)}
+              >
+                {GATEWAY_FORMAT_OPTIONS.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+              <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
+                Most gateways are OpenAI-compatible. Change this only if whoever runs yours tells you to.
+              </span>
+            </label>
 
-          <details className="field">
-            <summary className="small" style={{ cursor: 'pointer' }}>
-              Advanced: authentication, extra headers, request path
-            </summary>
-            <label className="field" style={{ marginTop: 8 }}>
+            <label className="field">
               <span>
                 Auth header <em className="muted">(default: {gatewayDefaults.authHeader})</em>
               </span>
@@ -569,7 +671,7 @@ export function ConnectionForm({
                 onChange={(e) => setRequestPath(e.target.value)}
               />
               <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
-                Appended to the base URL; may end in a <code>?query</code>. <code>{'{model}'}</code> and{' '}
+                Added after the gateway address; may end in a <code>?query</code>. <code>{'{model}'}</code> and{' '}
                 <code>{'{apiKey}'}</code> are replaced by the model name and your API key.
               </span>
             </label>
@@ -591,129 +693,57 @@ export function ConnectionForm({
                 One <code>Name: value</code> per line. Stored with your other settings, encrypted on desktop.
               </span>
             </label>
-          </details>
-
-          {parsedHeaders && !parsedHeaders.ok ? (
-            <span className="small" style={{ display: 'block', color: 'var(--danger)' }}>
-              {parsedHeaders.error}
+            {gatewayPreview?.ok ? (
+              <span className="muted small" style={{ display: 'block', wordBreak: 'break-all' }}>
+                Requests go to <code>POST {gatewayPreview.url}</code>
+              </span>
+            ) : null}
+          </>
+        ) : null}
+        {provider && provider !== 'anthropic' && !(isGateway && gatewayFormat === 'anthropic') ? (
+          <label className="field">
+            <span>
+              Embedding model <em className="muted">(optional, for search by meaning)</em>
             </span>
-          ) : gatewayCheck && !gatewayCheck.ok && gatewayUrl?.ok ? (
-            <span className="small" style={{ display: 'block', color: 'var(--danger)' }}>
-              {gatewayCheck.error}
-            </span>
-          ) : gatewayPreview?.ok ? (
-            <span className="muted small" style={{ display: 'block', wordBreak: 'break-all' }}>
-              Requests go to <code>POST {gatewayPreview.url}</code>
-            </span>
-          ) : null}
-        </>
-      ) : null}
-
-      <label className="field">
-        <span>
-          API key {isGateway ? <em className="muted">(optional — leave empty if your gateway needs none)</em> : null}
-        </span>
-        <div className="row" style={{ gap: 6 }}>
-          <input
-            className="input"
-            type={showKey ? 'text' : 'password'}
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="sk-…   /   AIza…"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            style={{ flex: 1 }}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            aria-pressed={showKey}
-            aria-label={showKey ? 'Hide API key' : 'Show API key'}
-            onClick={() => setShowKey((v) => !v)}
-          >
-            {showKey ? 'Hide' : 'Show'}
+            <input
+              className="input"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder={
+                provider === 'openai' ? 'text-embedding-3-small' : provider === 'gemini' ? 'gemini-embedding-001' : 'Embedding model your gateway offers'
+              }
+              value={embeddingModel}
+              onChange={(e) => setEmbeddingModel(e.target.value)}
+            />
+          </label>
+        ) : null}
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          <Button type="button" variant="ghost" disabled={!provider || !canSave || capCheck?.state === 'running'} onClick={() => void checkCapability('vision')}>
+            Check images
+          </Button>
+          <Button type="button" variant="ghost" disabled={!provider || !canSave || capCheck?.state === 'running'} onClick={() => void checkCapability('streaming')}>
+            Check live replies
           </Button>
         </div>
-      </label>
-
-      <label className="field">
-        <span>Model {placeholderModel ? <em className="muted">(default: {placeholderModel})</em> : null}</span>
-        <input
-          className="input"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          placeholder={
-            isGateway ? 'Model name as your gateway lists it, e.g. if/kimi-k2-thinking' : placeholderModel || 'Choose a provider first'
-          }
-          value={model}
-          onChange={(e) => setModel(e.target.value)}
-        />
-        {modelExamples.length > 0 ? (
-          <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
-            Suggested: {modelExamples.map((m, i) => (
-              <span key={m}>
-                <button
-                  type="button"
-                  className="auth-link auth-link--inline"
-                  onClick={() => setModel(m)}
-                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-                >
-                  {m}
-                </button>
-                {i < modelExamples.length - 1 ? ', ' : ''}
-              </span>
-            ))}
-          </span>
+        {capCheck && capCheck.state !== 'running' ? (
+          <p className="muted small" role="status" style={{ marginTop: 4 }}>
+            {capCheck.kind === 'vision' ? 'Images' : 'Live replies'}:{' '}
+            {capCheck.state === 'ok' ? 'ok' : capCheck.state === 'no' ? 'not supported' : 'could not be checked (try again)'}
+            {capCheck.state !== 'unknown' && !capCheck.remembered ? ' · Not saved: save the connection, then check again.' : ''}
+          </p>
         ) : null}
-        {modelIsRetiredGemini ? (
-          <span
-            className="small"
-            style={{
-              marginTop: 6,
-              display: 'block',
-              padding: '6px 10px',
-              borderRadius: 6,
-              background: 'rgba(220, 38, 38, 0.08)',
-              border: '1px solid var(--danger)',
-              color: 'var(--text)',
-            }}
-          >
-            Heads up: Google retired Gemini 1.x (late 2025) and gemini-2.0-flash (2026-06-01); they return HTTP 404. Click{' '}
-            <button
-              type="button"
-              className="auth-link auth-link--inline"
-              onClick={() => setModel(defaultModel('gemini'))}
-              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: 600 }}
-            >
-              {defaultModel('gemini')}
-            </button>{' '}
-            to switch to a current model.
-          </span>
-        ) : null}
-      </label>
+      </details>
 
-      {provider && provider !== 'anthropic' && !(isGateway && gatewayFormat === 'anthropic') ? (
-        <label className="field">
-          <span>
-            Embedding model <em className="muted">(optional, for search by meaning)</em>
-          </span>
-          <input
-            className="input"
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder={
-              provider === 'openai' ? 'text-embedding-3-small' : provider === 'gemini' ? 'gemini-embedding-001' : 'Embedding model your gateway offers'
-            }
-            value={embeddingModel}
-            onChange={(e) => setEmbeddingModel(e.target.value)}
-          />
-        </label>
+      {parsedHeaders && !parsedHeaders.ok ? (
+        <span className="small" style={{ display: 'block', color: 'var(--danger)' }}>
+          {parsedHeaders.error}
+        </span>
+      ) : gatewayCheck && !gatewayCheck.ok && gatewayUrl?.ok ? (
+        <span className="small" style={{ display: 'block', color: 'var(--danger)' }}>
+          {gatewayCheck.error}
+        </span>
       ) : null}
 
       <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
@@ -736,21 +766,6 @@ export function ConnectionForm({
         ) : null}
         {savedAt ? <span className="muted small">Saved at {savedAt}</span> : null}
       </div>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-        <Button type="button" variant="ghost" disabled={!provider || !canSave || capCheck?.state === 'running'} onClick={() => void checkCapability('vision')}>
-          Check images
-        </Button>
-        <Button type="button" variant="ghost" disabled={!provider || !canSave || capCheck?.state === 'running'} onClick={() => void checkCapability('streaming')}>
-          Check live replies
-        </Button>
-      </div>
-      {capCheck && capCheck.state !== 'running' ? (
-        <p className="muted small" role="status" style={{ marginTop: 4 }}>
-          {capCheck.kind === 'vision' ? 'Images' : 'Live replies'}:{' '}
-          {capCheck.state === 'ok' ? 'ok' : capCheck.state === 'no' ? 'not supported' : 'could not be checked (try again)'}
-          {capCheck.state !== 'unknown' && !capCheck.remembered ? ' · Not saved: save the connection, then check again.' : ''}
-        </p>
-      ) : null}
 
       {testStatus.kind === 'ok' && testStatus.message ? (
         <p className="muted small" role="status" style={{ marginTop: 8, color: 'var(--ok)' }}>
@@ -759,13 +774,12 @@ export function ConnectionForm({
       ) : null}
       {testStatus.kind === 'ok' && jsonProbe ? (
         <p className="muted small" role="status" style={{ marginTop: 4 }}>
-          JSON replies:{' '}
           {jsonProbe.state === 'ok'
-            ? 'ok'
+            ? 'It also gives the structured answers that tools such as Extract tasks need.'
             : jsonProbe.state === 'no-json'
-              ? 'unreliable'
-              : 'could not be checked (try Test connection again)'}
-          {jsonProbe.state !== 'unknown' && !jsonProbe.remembered ? ' · Not saved: save the connection, then test again.' : ''}
+              ? 'Tools that need structured answers, such as Extract tasks, will not work well with this model.'
+              : 'Could not check whether tools such as Extract tasks will work. Press Test connection again.'}
+          {jsonProbe.state !== 'unknown' && !jsonProbe.remembered ? ' Not saved: save the connection, then test again.' : ''}
         </p>
       ) : null}
       {testStatus.kind === 'error' && testStatus.message ? (

@@ -59,19 +59,27 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Connections list', () => {
-  it('lists the default first and then the extras, with a JSON chip each', () => {
+  it('lists the default first and then the extras, with the test result each', () => {
     mount({ ...base, defaultMeta: { name: 'Work OpenAI', capabilities: ['json'], probedAt: '2026-10-24T09:00:00.000Z' }, connections: [company, ollama] });
     const names = within(screen.getByRole('list', { name: 'Connections' })).getAllByRole('listitem').map((li) => li.getAttribute('aria-label'));
     expect(names).toEqual(['Work OpenAI', 'Company gateway', 'Ollama']);
-    expect(within(row('Work OpenAI')).getByText('JSON: ok')).toBeTruthy();
-    expect(within(row('Company gateway')).getByText('JSON: ok')).toBeTruthy();
-    expect(within(row('Ollama')).getByText('JSON: untested')).toBeTruthy();
+    expect(within(row('Work OpenAI')).getByText('Tested')).toBeTruthy();
+    expect(within(row('Company gateway')).getByText('Tested')).toBeTruthy();
+    expect(within(row('Ollama')).getByText('Not tested')).toBeTruthy();
     expect(within(row('Company gateway')).getByText(/ai\.corp\.example\.com/)).toBeTruthy();
   });
 
-  it('shows "unreliable" for a connection that was probed and found without JSON', () => {
-    mount({ ...base, defaultMeta: { probedAt: '2026-10-24T09:00:00.000Z' } });
-    expect(within(row('OpenAI ChatGPT')).getByText('JSON: unreliable')).toBeTruthy();
+  it('warns about a connection that was probed and found without JSON', () => {
+    mount({ ...base, defaultMeta: { probedAt: '2026-10-24T09:00:00.000Z' }, connections: [ollama] });
+    expect(within(row('OpenAI ChatGPT')).getByText('Some tools may fail')).toBeTruthy();
+  });
+
+  it('with only the main connection there is no list and nothing to route, just its permission', () => {
+    mount(base);
+    expect(screen.queryByRole('list', { name: 'Connections' })).toBeNull();
+    expect(screen.queryByLabelText('Notes and tasks')).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Allow people data on OpenAI ChatGPT' }));
+    expect(lastPatch().defaultMeta).toEqual({ allowPeopleData: true });
   });
 
   it('shows nothing to list without a configured default or extras', () => {
@@ -120,7 +128,7 @@ describe('embedding model on an extra connection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add connection' }));
     type(screen.getByLabelText('Connection name'), 'Local');
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'gateway' } });
-    type(screen.getByLabelText(/^Base URL/), 'http://localhost:11434/v1');
+    type(screen.getByLabelText(/^Gateway address/), 'http://localhost:11434/v1');
     type(screen.getByLabelText(/^Model/), 'llama3');
     type(screen.getByLabelText(/^Embedding model/), 'nomic-embed-text');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -135,7 +143,7 @@ describe('adding, editing and removing connections', () => {
     const save = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
     type(screen.getByLabelText('Connection name'), 'Ollama at home');
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'gateway' } });
-    type(screen.getByLabelText(/^Base URL/), 'http://localhost:11434/v1');
+    type(screen.getByLabelText(/^Gateway address/), 'http://localhost:11434/v1');
     type(screen.getByLabelText(/^Model/), 'llama3');
     expect(save().disabled).toBe(false);
     fireEvent.click(save());
@@ -150,7 +158,7 @@ describe('adding, editing and removing connections', () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'Add connection' }));
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'gateway' } });
-    type(screen.getByLabelText(/^Base URL/), 'http://localhost:11434/v1');
+    type(screen.getByLabelText(/^Gateway address/), 'http://localhost:11434/v1');
     type(screen.getByLabelText(/^Model/), 'llama3');
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true); // no name yet
     expect(screen.queryByRole('option', { name: '— Disabled —' })).toBeNull();
@@ -222,7 +230,7 @@ describe('adding, editing and removing connections', () => {
     it('is cleared when the address changes: a different destination needs a new decision', () => {
       mount({ ...base, connections: [allowed] });
       fireEvent.click(screen.getByRole('button', { name: 'Edit Ollama' }));
-      type(screen.getByLabelText(/^Base URL/), 'https://remote.example.com/v1');
+      type(screen.getByLabelText(/^Gateway address/), 'https://remote.example.com/v1');
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       const saved = upsertAIConnection.mock.calls.at(-1)?.[0];
       expect(saved.baseUrl).toBe('https://remote.example.com/v1');
@@ -271,10 +279,10 @@ describe('adding, editing and removing connections', () => {
 describe('capability chips', () => {
   it('shows Images and Live only for a connection that was checked for them', () => {
     mount({ ...base, connections: [{ ...company, capabilities: ['json', 'vision', 'streaming'] }, ollama] });
-    expect(within(row('Company gateway')).getByText('Images: ok')).toBeTruthy();
-    expect(within(row('Company gateway')).getByText('Live: ok')).toBeTruthy();
-    expect(within(row('Ollama')).queryByText('Images: ok')).toBeNull();
-    expect(within(row('Ollama')).queryByText('Live: ok')).toBeNull();
+    expect(within(row('Company gateway')).getByText('Reads images')).toBeTruthy();
+    expect(within(row('Company gateway')).getByText('Live replies')).toBeTruthy();
+    expect(within(row('Ollama')).queryByText('Reads images')).toBeNull();
+    expect(within(row('Ollama')).queryByText('Live replies')).toBeNull();
   });
 });
 
@@ -307,18 +315,18 @@ describe('JSON override', () => {
     expect(screen.queryByRole('checkbox', { name: /for JSON tasks anyway/ })).toBeNull();
     cleanup();
     mount({ ...base, connections: [{ ...unreliable, jsonOverride: true }] });
-    expect(within(row('Ollama')).getByText('JSON: allowed by you')).toBeTruthy();
+    expect(within(row('Ollama')).getByText('Allowed by you')).toBeTruthy();
     expect((within(row('Ollama')).getByRole('checkbox', { name: /for JSON tasks anyway/ }) as HTMLInputElement).checked).toBe(true);
   });
 });
 
 describe('feature routing', () => {
   const content = () => screen.getByLabelText('Notes and tasks') as HTMLSelectElement;
-  const people = () => screen.getByLabelText(/^People data/) as HTMLSelectElement;
+  const people = () => screen.getByLabelText(/^1:1 notes, feedback and tasks/) as HTMLSelectElement;
 
   it('offers the default and every extra, and writes the choice', () => {
     mount({ ...base, connections: [company, ollama] });
-    expect(Array.from(content().options).map((o) => o.textContent)).toEqual(['Default (OpenAI ChatGPT)', 'Company gateway', 'Ollama']);
+    expect(Array.from(content().options).map((o) => o.textContent)).toEqual(['Main connection (OpenAI ChatGPT)', 'Company gateway', 'Ollama']);
     expect(content().value).toBe('default');
     fireEvent.change(people(), { target: { value: 'c-ollama' } });
     expect(setAIRoute).toHaveBeenLastCalledWith('people', 'c-ollama');

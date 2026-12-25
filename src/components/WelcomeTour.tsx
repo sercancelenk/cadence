@@ -259,8 +259,7 @@ export function WelcomeTour() {
           </li>
           {features.ai ? (
             <li>
-              Add an AI provider key in Settings → AI assistant if you want intelligent note &amp;
-              todo extraction.
+              Connect AI in Settings → AI Assistant if you want help with your notes and tasks.
             </li>
           ) : null}
           <li>

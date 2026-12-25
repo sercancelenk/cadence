@@ -1,6 +1,7 @@
 import type { AIProvider, AISettings, GatewayFormat } from '../model';
 import { AI_PROVIDER_OPTIONS } from '../model';
 import { gatewayFormatDefaults, normalizeGatewayBaseUrl, resolveGatewayRequest } from './aiGatewayUrl';
+import { isProviderTurnedOff } from './ai/hostedProviders';
 import { HOSTED_CONNECTIONS, type GatewayConnection, type HostedProvider } from './aiPresets';
 import type { DataClass } from './ai/types';
 import { clip } from './ai/prompts/shared';
@@ -559,6 +560,18 @@ function exchangeDiagnostic(opts: {
   return lines.join('\n');
 }
 
+/** What the desktop main process checks against `features.aiHostedProviders`. */
+function connectionKindOf(provider: AIProvider): 'hosted' | 'gateway' {
+  return provider === 'gateway' ? 'gateway' : 'hosted';
+}
+
+/** Hosted providers this install does not allow are refused before anything is sent (in the web app this is the only check). */
+function assertProviderAllowed(provider: AIProvider): void {
+  if (isProviderTurnedOff(provider)) {
+    throw new AIError(`${providerName(provider)} is turned off. Set up your own gateway in Settings → AI Assistant.`, { provider });
+  }
+}
+
 /**
  * Sends one request. In the desktop app the main process performs the HTTP call
  * (no CSP/CORS, target re-validated, `ai` policy enforced there). In the web
@@ -572,6 +585,7 @@ async function callGateway(
   conn: GatewayConnection,
   provider: AIProvider,
 ): Promise<AskAIResult> {
+  assertProviderAllowed(provider);
   const format: GatewayFormat = conn.gatewayFormat ?? 'openai-chat';
   const bridge = typeof window !== 'undefined' ? window.cadence : undefined;
   // Streaming is used when the caller wants the text as it grows, the connection can be streamed,
@@ -609,6 +623,7 @@ async function callGateway(
         body,
         // Never defaulted: the main process rejects a request without a class.
         dataClass: a.dataClass,
+        connectionKind: connectionKindOf(provider),
       };
       const r =
         streaming && bridge.aiGatewayStream
@@ -742,6 +757,7 @@ export async function postConnectionJson(opts: {
   signal?: AbortSignal;
 }): Promise<{ status: number; text: string; secrets: string[]; diagnostic: (extra?: { error?: string }) => string }> {
   const { conn, provider, apiKey, model, signal } = opts;
+  assertProviderAllowed(provider);
   const format: GatewayFormat = conn.gatewayFormat ?? 'openai-chat';
   const target = resolveGatewayRequest({ ...conn, requestPath: opts.requestPath }, model, apiKey);
   if (!target.ok) throw new AIError(target.error, { provider });
@@ -766,6 +782,7 @@ export async function postConnectionJson(opts: {
         headers: target.headers,
         body,
         dataClass: opts.dataClass,
+        connectionKind: connectionKindOf(provider),
       });
       if (!r.ok) {
         if ('aborted' in r && r.aborted) throw new DOMException('Request cancelled.', 'AbortError');
@@ -856,12 +873,12 @@ function friendlyStatus(status: number, provider: AIProvider): string {
   }
   if (status === 404) {
     if (provider === 'gateway') {
-      return 'The gateway answered HTTP 404: the model or the request path was not found. Check the model name, the base URL, the API format and the request path.';
+      return 'The gateway answered HTTP 404: the model or the request path was not found. Check the model name, the gateway address, the API format and the request path.';
     }
     return `${name} could not find that model (HTTP 404). Check the model name in Settings.`;
   }
   if (status === 405 && provider === 'gateway') {
-    return 'The gateway answered HTTP 405: it does not accept this request at this address. Check the API format, the base URL and the request path.';
+    return 'The gateway answered HTTP 405: it does not accept this request at this address. Check the API format, the gateway address and the request path.';
   }
   if (status === 429) return `${name} rate-limited the request (HTTP 429). Try again in a moment.`;
   if (status >= 500) return `${name} is having trouble (HTTP ${status}). Try again later.`;

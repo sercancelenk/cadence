@@ -78,15 +78,27 @@ export function restoreAiSecrets(imported: AppData, local: AppData): AppData {
   const mine = local.aiSettings;
   if (!inc || !mine) return imported;
 
+  // A hosted provider is one fixed destination, and Cadence may have moved it between the default and the extra
+  // connections since the backup. Its key follows it there, unless this device holds different keys for it.
+  const hostedKey = (provider: string | undefined): string | undefined => {
+    if (!provider || provider === 'gateway') return undefined;
+    const keys = new Set([mine, ...(mine.connections ?? [])].filter((c) => c.provider === provider && c.apiKey).map((c) => c.apiKey));
+    return keys.size === 1 ? [...keys][0] : undefined;
+  };
+
   const next: AISettings = { ...inc };
   if (!inc.apiKey && mine.apiKey && sameDestination(inc, mine)) next.apiKey = mine.apiKey;
+  if (!next.apiKey) next.apiKey = hostedKey(inc.provider) ?? next.apiKey;
   if (!inc.extraHeaders?.length && mine.extraHeaders?.length && sameDestination(inc, mine)) {
     next.extraHeaders = mine.extraHeaders;
   }
-  if (inc.connections && mine.connections) {
+  if (inc.connections) {
     next.connections = inc.connections.map((c): AIConnection => {
       const own = mine.connections?.find((m) => m.id === c.id);
-      if (!own || !sameDestination(c, own)) return c;
+      if (!own || !sameDestination(c, own)) {
+        const key = c.apiKey ? undefined : hostedKey(c.provider);
+        return key ? { ...c, apiKey: key } : c;
+      }
       return {
         ...c,
         ...(!c.apiKey && own.apiKey ? { apiKey: own.apiKey } : {}),

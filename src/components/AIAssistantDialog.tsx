@@ -321,10 +321,9 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
     >
       {!hasUsableConnection(aiSettings) ? (
         <div className="ai-dialog__empty">
-          <p>You haven't configured an AI provider yet.</p>
+          <p>AI is not connected yet.</p>
           <p className="muted small">
-            Open <strong>Settings → AI Assistant</strong> to choose a provider (Claude, ChatGPT, Gemini) or your own
-            gateway. Keys live only on this device.
+            Set it up in <strong>Settings → AI Assistant</strong>. Your key stays on this device.
           </p>
           <Button type="button" variant="primary" onClick={openSettings}>
             Open AI settings

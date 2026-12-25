@@ -34,7 +34,7 @@ function isPrivateHttpHost(hostname: string): boolean {
 
 export function normalizeGatewayBaseUrl(raw: string): GatewayUrlResult {
   const input = raw.trim();
-  if (!input) return { ok: false, error: 'Enter the gateway base URL, e.g. http://localhost:20128/v1.' };
+  if (!input) return { ok: false, error: 'Enter the gateway address, e.g. http://localhost:20128/v1.' };
   let u: URL;
   try {
     u = new URL(input);

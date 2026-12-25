@@ -14,6 +14,8 @@
  * `api.openai.com`. The port is not part of the match.
  */
 
+const { requirePolicyFeature, requireDataClassPolicy } = require('./policyGuard.cjs');
+
 const MAX_ENTRIES = 100;
 
 /**
@@ -79,16 +81,17 @@ function requireAiHost(baseUrl, allowed) {
 }
 
 /**
- * `features.aiPeople` and `features.aiFocusNote` from policy.json: booleans only.
+ * `features.aiPeople`, `features.aiFocusNote` and `features.aiHostedProviders` from policy.json: booleans only.
  *
  * @param {unknown} features
- * @returns {{ aiPeople?: boolean; aiFocusNote?: boolean }}
+ * @returns {{ aiPeople?: boolean; aiFocusNote?: boolean; aiHostedProviders?: boolean }}
  */
 function parseAiPolicyFlags(features) {
   const out = {};
   if (!features || typeof features !== 'object') return out;
   if (typeof features.aiPeople === 'boolean') out.aiPeople = features.aiPeople;
   if (typeof features.aiFocusNote === 'boolean') out.aiFocusNote = features.aiFocusNote;
+  if (typeof features.aiHostedProviders === 'boolean') out.aiHostedProviders = features.aiHostedProviders;
   return out;
 }
 
@@ -117,14 +120,30 @@ function resolveAiSubFlag(explicit, aiAllowed) {
 }
 
 /**
- * The checks every AI request from the renderer passes before it is made: AI allowed, host
- * allowed, and the data class declared and allowed. `null` means go ahead; anything else is
+ * Hosted providers (Anthropic, OpenAI, Gemini) need `aiHostedProviders`: the policy's value, else the one shipped in
+ * `defaultPolicy.json`. The request says whether it comes from a hosted provider or the user's own gateway; one that
+ * does not say is refused while hosted providers are off.
+ */
+function requireConnectionKind(kind, isFeatureAllowed) {
+  if (kind === 'gateway' || isFeatureAllowed('aiHostedProviders')) return null;
+  if (kind === 'hosted') return requirePolicyFeature('aiHostedProviders', isFeatureAllowed);
+  return { ok: false, reason: 'invalid-request', error: 'The request did not say which kind of AI connection it uses.' };
+}
+
+/** @param {boolean | undefined} explicit the policy.json value */
+function resolveHostedProviders(explicit, shipped = require('../defaultPolicy.json')) {
+  return typeof explicit === 'boolean' ? explicit : shipped?.features?.aiHostedProviders === true;
+}
+
+/**
+ * The checks every AI request from the renderer passes before it is made: AI allowed, hosted
+ * providers allowed if it uses one, host allowed, and the data class declared and allowed. `null` means go ahead; anything else is
  * the answer to return to the renderer.
  */
 function guardAiGatewayRequest(req, { isFeatureAllowed, allowedHosts }) {
-  const { requirePolicyFeature, requireDataClassPolicy } = require('./policyGuard.cjs');
   return (
     requirePolicyFeature('ai', isFeatureAllowed) ||
+    requireConnectionKind(req?.connectionKind, isFeatureAllowed) ||
     requireAiHost(req?.baseUrl, allowedHosts) ||
     requireDataClassPolicy(req?.dataClass, isFeatureAllowed)
   );
@@ -132,6 +151,8 @@ function guardAiGatewayRequest(req, { isFeatureAllowed, allowedHosts }) {
 
 module.exports = {
   guardAiGatewayRequest,
+  requireConnectionKind,
+  resolveHostedProviders,
   parseAllowedHosts,
   isAiHostAllowed,
   requireAiHost,

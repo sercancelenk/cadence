@@ -37,6 +37,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { HOSTED_PROVIDERS_SHIPPED, setHostedProvidersAllowed } from './ai/hostedProviders';
 
 // ───────────────────────────────────────────────────────────────────────────
 // Types
@@ -64,6 +65,11 @@ export type Features = {
   aiPeople: boolean;
   /** The constrained "Focus note" on AI prompts. Follows `ai` unless the policy sets it. */
   aiFocusNote: boolean;
+  /**
+   * Anthropic, OpenAI and Gemini next to the custom gateway. Needs `ai` too. Unless the policy sets it, every install
+   * uses the value shipped in `electron/defaultPolicy.json`.
+   */
+  aiHostedProviders: boolean;
   /** Backup-as-file export from Settings → Backups & Recovery. */
   dataExport: boolean;
   /** Periodic + manual update check against GitHub Releases. */
@@ -91,6 +97,7 @@ export const PRESETS: Record<PresetName, Features> = {
     ai: true,
     aiPeople: true,
     aiFocusNote: true,
+    aiHostedProviders: HOSTED_PROVIDERS_SHIPPED,
     dataExport: true,
     updateCheck: true,
     games: true,
@@ -104,6 +111,7 @@ export const PRESETS: Record<PresetName, Features> = {
     ai: true,
     aiPeople: true,
     aiFocusNote: true,
+    aiHostedProviders: HOSTED_PROVIDERS_SHIPPED,
     dataExport: true,
     updateCheck: true,
     games: true,
@@ -118,6 +126,7 @@ export const PRESETS: Record<PresetName, Features> = {
     ai: false,
     aiPeople: false,
     aiFocusNote: false,
+    aiHostedProviders: false,
     dataExport: false,
     updateCheck: true,
     games: false,
@@ -197,6 +206,7 @@ export type PolicyPayload = {
     ai?: boolean;
     aiPeople?: boolean;
     aiFocusNote?: boolean;
+    aiHostedProviders?: boolean;
     dataExport?: boolean;
     updateCheck?: boolean;
     games?: boolean;
@@ -237,6 +247,7 @@ export function parsePolicy(raw: unknown): PolicyPayload | null {
     if (typeof f.ai === 'boolean') out.ai = f.ai;
     if (typeof f.aiPeople === 'boolean') out.aiPeople = f.aiPeople;
     if (typeof f.aiFocusNote === 'boolean') out.aiFocusNote = f.aiFocusNote;
+    if (typeof f.aiHostedProviders === 'boolean') out.aiHostedProviders = f.aiHostedProviders;
     if (typeof f.dataExport === 'boolean') out.dataExport = f.dataExport;
     if (typeof f.updateCheck === 'boolean') out.updateCheck = f.updateCheck;
     if (typeof f.games === 'boolean') out.games = f.games;
@@ -268,13 +279,21 @@ function withCloudSyncDisabled(features: Features): Features {
   };
 }
 
-/** `ai` plus its two sub-flags: unless the policy sets them, they follow the resolved `ai`. */
+/**
+ * `ai` plus its sub-flags: unless the policy sets them, people data and the focus note follow the resolved `ai`, and
+ * the hosted providers follow the value shipped with the app.
+ */
 function aiFlags(
   f: PolicyPayload['features'] | undefined,
   baseAi: boolean,
-): Pick<Features, 'ai' | 'aiPeople' | 'aiFocusNote'> {
+): Pick<Features, 'ai' | 'aiPeople' | 'aiFocusNote' | 'aiHostedProviders'> {
   const ai = f?.ai ?? baseAi;
-  return { ai, aiPeople: f?.aiPeople ?? ai, aiFocusNote: f?.aiFocusNote ?? ai };
+  return {
+    ai,
+    aiPeople: f?.aiPeople ?? ai,
+    aiFocusNote: f?.aiFocusNote ?? ai,
+    aiHostedProviders: ai && (f?.aiHostedProviders ?? HOSTED_PROVIDERS_SHIPPED),
+  };
 }
 
 export function resolveFeatures(
@@ -421,6 +440,8 @@ export function FeaturesProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => {
     const eff = resolveFeatures(policy, userPreset);
+    // Before the children render, so no screen is drawn with the old value.
+    setHostedProvidersAllowed(eff.features.aiHostedProviders);
     return {
       ...eff,
       loading,

@@ -2,16 +2,14 @@ import { useState } from 'react';
 import { useCopy } from '../../lib/clipboard';
 import { useAppData } from '../../AppDataContext';
 import { useFeatures } from '../../lib/features';
-import { listConnections, type ConnectionView } from '../../lib/ai/connections';
-import { AI_PROVIDER_OPTIONS, DEFAULT_CONNECTION_ID, MAX_AI_CONNECTIONS } from '../../model';
+import { listConnections, providerLabel, resolveConnection, type ConnectionView } from '../../lib/ai/connections';
+import { DEFAULT_CONNECTION_ID, MAX_AI_CONNECTIONS } from '../../model';
 import type { AIConnection } from '../../model';
 import type { AISettingsPatch } from '../../core/actions';
 import { Button } from '../ui/Button';
 import { IcTrash } from '../icons';
 import { useConfirm } from '../ui/ConfirmProvider';
 import { ConnectionForm } from './ConnectionForm';
-
-const providerLabel = (p: string) => AI_PROVIDER_OPTIONS.find((o) => o.value === p)?.label ?? p;
 
 function hostOf(baseUrl: string | undefined): string {
   try {
@@ -71,15 +69,17 @@ function connectionFromPatch(
   return next;
 }
 
-function jsonChip(view: ConnectionView): string {
-  if (!view.probed) return 'JSON: untested';
-  if (view.capabilities.includes('json')) return 'JSON: ok';
-  return view.jsonOverride ? 'JSON: allowed by you' : 'JSON: unreliable';
+/** What the last Test connection found, in the user's words. */
+function testedChip(view: ConnectionView): string {
+  if (!view.probed) return 'Not tested';
+  if (view.capabilities.includes('json')) return 'Tested';
+  return view.jsonOverride ? 'Allowed by you' : 'Some tools may fail';
 }
 
 /**
- * Connections, which connection each kind of task uses, and what AI is allowed to see.
- * The default connection itself is edited in the form above this component.
+ * What AI may see, and (folded away until it is used) extra connections and which one each kind of
+ * task uses. The default connection itself is edited in the form above this component. Hosted
+ * providers that are turned off are not listed here; `HostedProvidersOff` shows them.
  */
 export function AiConnectionsSettings() {
   const { data, updateAISettings, upsertAIConnection, patchAIConnection, removeAIConnection, setAIRoute } = useAppData();
@@ -87,9 +87,13 @@ export function AiConnectionsSettings() {
   const { confirm } = useConfirm();
   const { copy, statusOf } = useCopy();
   const ai = data.aiSettings;
-  const views = listConnections(ai);
+  const saved = listConnections(ai);
+  const views = saved.filter((v) => !v.turnedOff);
   const extras = ai?.connections ?? [];
-  const defaultView = views.find((v) => v.isDefault);
+  const defaultView = saved.find((v) => v.isDefault);
+  const single = views.length === 1 && views[0]!.isDefault ? views[0]! : null;
+  const hasExtras = views.some((v) => !v.isDefault);
+  const hasRoute = !!(ai?.routing?.content || ai?.routing?.people);
 
   /** `null` = closed, `'new'` = adding, otherwise the id being edited. */
   const [editing, setEditing] = useState<string | 'new' | null>(null);
@@ -131,7 +135,7 @@ export function AiConnectionsSettings() {
   const removeConnection = async (view: ConnectionView) => {
     const ok = await confirm({
       title: 'Remove connection?',
-      description: `“${view.name}” and its saved key will be removed from this device. Anything routed to it goes back to the default connection.`,
+      description: `“${view.name}” and its saved key will be removed from this device. What used it goes back to the main connection.`,
       confirmLabel: 'Remove',
       danger: true,
     });
@@ -145,7 +149,10 @@ export function AiConnectionsSettings() {
 
   const routeSelect = (key: 'content' | 'people', label: string, disabled: boolean) => {
     const routed = ai?.routing?.[key];
-    const exists = !routed || views.some((v) => v.id === routed);
+    const target = routed ? saved.find((v) => v.id === routed) : undefined;
+    const exists = !routed || !!target;
+    const resolved = resolveConnection(ai, key, '');
+    const off = !resolved.ok && resolved.reason === 'provider-off' ? resolved.name : '';
     return (
       <div className="field">
         <label>
@@ -157,7 +164,7 @@ export function AiConnectionsSettings() {
             onChange={(e) => setRoute(key, e.target.value)}
           >
             <option value={DEFAULT_CONNECTION_ID}>
-              {defaultView ? `Default (${defaultView.name})` : 'Default'}
+              {defaultView ? `Main connection (${defaultView.name}${defaultView.turnedOff ? ', turned off' : ''})` : 'Main connection'}
             </option>
             {views
               .filter((v) => !v.isDefault)
@@ -166,11 +173,17 @@ export function AiConnectionsSettings() {
                   {v.name}
                 </option>
               ))}
+            {target?.turnedOff && !target.isDefault ? <option value={target.id}>{target.name} (turned off)</option> : null}
           </select>
         </label>
         {!exists ? (
           <span className="muted small" style={{ display: 'block', marginTop: 4 }}>
-            The connection selected here no longer exists; the default is used.
+            The connection selected here no longer exists; the main connection is used.
+          </span>
+        ) : null}
+        {off ? (
+          <span className="small" style={{ display: 'block', marginTop: 4 }}>
+            {off} is turned off, so nothing is sent until you choose another connection.
           </span>
         ) : null}
       </div>
@@ -182,127 +195,141 @@ export function AiConnectionsSettings() {
     { key: 'extractionGuidance' as const, label: 'Extraction instructions', copy: 'Copy extraction instructions', remove: 'Remove extraction instructions', text: ai?.extractionGuidance?.trim() },
   ].filter((l) => l.text);
 
+  const permissions = (view: ConnectionView, alone: boolean) => (
+    <>
+      <label className="ai-conn__switch">
+        <input
+          type="checkbox"
+          aria-label={`Allow people data on ${view.name}`}
+          checked={view.allowsPeopleData}
+          disabled={!features.aiPeople}
+          onChange={(e) => setPeopleAllowed(view, e.target.checked)}
+        />
+        <span className="small">{alone ? 'AI may read 1:1 notes and feedback' : '1:1 notes and feedback'}</span>
+      </label>
+      {view.probed && !view.capabilities.includes('json') ? (
+        <label className="ai-conn__switch">
+          <input
+            type="checkbox"
+            aria-label={`Use ${view.name} for JSON tasks anyway`}
+            checked={view.jsonOverride}
+            onChange={(e) => setJsonOverride(view, e.target.checked)}
+          />
+          <span className="small">Use it for tools such as Extract tasks although the test failed</span>
+        </label>
+      ) : null}
+    </>
+  );
+
   return (
     <div className="ai-connections">
-      <h4 className="ai-section-title">Connections</h4>
+      {single ? <div className="ai-permissions">{permissions(single, true)}</div> : null}
       {views.length > 0 ? (
-        <ul className="ai-conn-list" aria-label="Connections">
-          {views.map((view) => (
-            <li key={view.id} className="ai-conn" aria-label={view.name}>
-              <div className="ai-conn__main">
-                <strong>{view.name}</strong>
-                <span className="muted small">
-                  {providerLabel(view.settings.provider ?? '')}
-                  {hostOf(view.settings.baseUrl) ? ` · ${hostOf(view.settings.baseUrl)}` : ''}
-                  {view.isDefault ? ' · edited above' : ''}
-                </span>
-              </div>
-              <span className="ai-conn__chip">{jsonChip(view)}</span>
-              {view.capabilities.includes('vision') ? <span className="ai-conn__chip">Images: ok</span> : null}
-              {view.capabilities.includes('streaming') ? <span className="ai-conn__chip">Live: ok</span> : null}
-              {view.probed && !view.capabilities.includes('json') ? (
-                <label className="ai-conn__switch">
-                  <input
-                    type="checkbox"
-                    aria-label={`Use ${view.name} for JSON tasks anyway`}
-                    checked={view.jsonOverride}
-                    onChange={(e) => setJsonOverride(view, e.target.checked)}
-                  />
-                  <span className="small">Use for JSON tasks anyway</span>
-                </label>
-              ) : null}
-              <label className="ai-conn__switch">
-                <input
-                  type="checkbox"
-                  aria-label={`Allow people data on ${view.name}`}
-                  checked={view.allowsPeopleData}
-                  disabled={!features.aiPeople}
-                  onChange={(e) => setPeopleAllowed(view, e.target.checked)}
-                />
-                <span className="small">Allow people data</span>
-              </label>
-              {!view.isDefault ? (
-                <div className="ai-conn__actions">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    aria-label={`Edit ${view.name}`}
-                    disabled={!!editing}
-                    onClick={() => startEdit(view.id)}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    icon={<IcTrash size={16} />}
-                    aria-label={`Remove ${view.name}`}
-                    onClick={() => void removeConnection(view)}
-                  >
-                    Remove
-                  </Button>
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <p className="muted small">
+          Off means AI never gets your 1:1 notes and feedback. A model on this computer is allowed from the start; if it
+          passes requests on to another service, switch this off.
+        </p>
       ) : null}
-
-      {editing ? (
-        <div className="ai-conn-editor">
-          <label className="field">
-            <span>Connection name</span>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="For example: Company gateway" />
-          </label>
-          <ConnectionForm
-            key={editing}
-            saved={editingConnection}
-            savedCapabilities={editingConnection?.capabilities}
-            allowDisabled={false}
-            canRemove={false}
-            saveBlocked={!name.trim()}
-            extraDirty={!!editingConnection && name.trim() !== editingConnection.name}
-            onSave={saveConnection}
-            onRemove={() => {}}
-            onProbed={(meta) => {
-              // A probe finishes seconds after it started; patching by id on the latest data means
-              // it can never bring back a connection that was removed meanwhile.
-              if (editingConnection) patchAIConnection(editingConnection.id, meta);
-            }}
-          />
-          <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
-            Cancel
-          </Button>
-        </div>
-      ) : (
-        <>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={extras.length >= MAX_AI_CONNECTIONS}
-            onClick={() => startEdit('new')}
-          >
-            Add connection
-          </Button>
-          {extras.length >= MAX_AI_CONNECTIONS ? (
-            <span className="muted small"> You can keep up to {MAX_AI_CONNECTIONS} connections.</span>
-          ) : null}
-        </>
-      )}
-
-      <h4 className="ai-section-title">Feature routing</h4>
-      <p className="muted small">Choose which connection serves each kind of AI task.</p>
-      {routeSelect('content', 'Notes and tasks', false)}
-      {routeSelect('people', 'People data (1:1, feedback, a person\'s tasks)', !features.aiPeople)}
-
-      <h4 className="ai-section-title">Privacy</h4>
-      <p className="muted small">
-        AI only sees what you start it on, and each result shows what was read and what was sent. 1:1 notes and
-        feedback only go to connections you allow; a model running on this computer is allowed by default. If that address is a router that forwards to another provider, switch the permission off for it.
-      </p>
       {!features.aiPeople ? (
         <p className="small">Your organization turned off AI for 1:1 notes and feedback.</p>
       ) : null}
+
+      <details className="ai-more" open={hasExtras || hasRoute}>
+        <summary>Use more than one gateway</summary>
+        {hasExtras ? (
+          <ul className="ai-conn-list" aria-label="Connections">
+            {views.map((view) => (
+              <li key={view.id} className="ai-conn" aria-label={view.name}>
+                <div className="ai-conn__main">
+                  <strong>{view.name}</strong>
+                  <span className="muted small">
+                    {[hostOf(view.settings.baseUrl) || providerLabel(view.settings.provider!), view.isDefault ? 'main connection, edited above' : '']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </div>
+                <span className="ai-conn__chip">{testedChip(view)}</span>
+                {view.capabilities.includes('vision') ? <span className="ai-conn__chip">Reads images</span> : null}
+                {view.capabilities.includes('streaming') ? <span className="ai-conn__chip">Live replies</span> : null}
+                {permissions(view, false)}
+                {!view.isDefault ? (
+                  <div className="ai-conn__actions">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-label={`Edit ${view.name}`}
+                      disabled={!!editing}
+                      onClick={() => startEdit(view.id)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      icon={<IcTrash size={16} />}
+                      aria-label={`Remove ${view.name}`}
+                      onClick={() => void removeConnection(view)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {editing ? (
+          <div className="ai-conn-editor">
+            <label className="field">
+              <span>Connection name</span>
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="For example: Company gateway" />
+            </label>
+            <ConnectionForm
+              key={editing}
+              saved={editingConnection}
+              savedCapabilities={editingConnection?.capabilities}
+              allowDisabled={false}
+              canRemove={false}
+              saveBlocked={!name.trim()}
+              extraDirty={!!editingConnection && name.trim() !== editingConnection.name}
+              onSave={saveConnection}
+              onRemove={() => {}}
+              onProbed={(meta) => {
+                // A probe finishes seconds after it started; patching by id on the latest data means
+                // it can never bring back a connection that was removed meanwhile.
+                if (editingConnection) patchAIConnection(editingConnection.id, meta);
+              }}
+            />
+            <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
+              Cancel
+            </Button>
+          </div>
+        ) : (
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={extras.length >= MAX_AI_CONNECTIONS}
+              onClick={() => startEdit('new')}
+            >
+              Add connection
+            </Button>
+            {extras.length >= MAX_AI_CONNECTIONS ? (
+              <span className="muted small"> You can keep up to {MAX_AI_CONNECTIONS} connections.</span>
+            ) : null}
+          </>
+        )}
+
+        {hasExtras || hasRoute ? (
+          <>
+            <h4 className="ai-section-title">Which one to use</h4>
+            {routeSelect('content', 'Notes and tasks', false)}
+            {routeSelect('people', '1:1 notes, feedback and tasks of a person', !features.aiPeople)}
+          </>
+        ) : null}
+      </details>
+
       {legacy.length > 0 ? (
         <div className="ai-legacy">
           <h5 className="ai-legacy__title">Previous instructions</h5>

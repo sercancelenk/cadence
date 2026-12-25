@@ -116,7 +116,7 @@ describe('what Test connection says stays true', () => {
     expect(screen.getByText(/Connection works/).getAttribute('role')).toBe('status');
     fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: 'llama3:70b' } });
     expect(screen.queryByText(/Connection works/)).toBeNull();
-    expect(screen.queryByText(/JSON replies/)).toBeNull();
+    expect(screen.queryByText(/structured answers|Could not check whether/)).toBeNull();
   });
 
   it('an error is announced as an alert, and also clears when the form is edited', async () => {
@@ -145,7 +145,7 @@ describe('JSON check in Test connection', () => {
     fireEvent.click(testBtn());
     await waitFor(() => expect(h.onProbed).toHaveBeenCalledTimes(1));
     expect(h.onProbed.mock.calls[0][0].capabilities).toEqual(['json']);
-    expect(screen.getByText(/JSON replies: ok/)).toBeTruthy();
+    expect(screen.getByText(/structured answers that tools such as Extract tasks need/)).toBeTruthy();
   });
 
   it('a model that answers without JSON is recorded as unreliable', async () => {
@@ -155,7 +155,7 @@ describe('JSON check in Test connection', () => {
     fireEvent.click(testBtn());
     await waitFor(() => expect(h.onProbed).toHaveBeenCalledTimes(1));
     expect(h.onProbed.mock.calls[0][0].capabilities).toEqual([]);
-    expect(screen.getByText(/JSON replies: unreliable/)).toBeTruthy();
+    expect(screen.getByText(/will not work well with this model/)).toBeTruthy();
   });
 
   it('a failed probe request is not recorded: a rate limit must not block Extract tasks', async () => {
@@ -163,7 +163,7 @@ describe('JSON check in Test connection', () => {
     render(<ConnectionForm saved={saved} {...h} />);
     askAI.mockResolvedValueOnce(reply('ok')).mockRejectedValueOnce(new Error('HTTP 429'));
     fireEvent.click(testBtn());
-    await waitFor(() => expect(screen.getByText(/could not be checked/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/could not check whether tools such as/i)).toBeTruthy());
     expect(h.onProbed).not.toHaveBeenCalled();
     expect(screen.queryByText(/unreliable/)).toBeNull();
   });

@@ -190,6 +190,7 @@ const {
   guardAiGatewayRequest,
   parseAiPolicyFlags,
   parseGamesPolicyFlag,
+  resolveHostedProviders,
   resolveAiSubFlag,
 } = require('./ipc/aiHostPolicy.cjs');
 const { createGatewayClient } = require('./aiGateway.cjs');
@@ -5702,6 +5703,11 @@ function isFeatureAllowed(featurePath) {
   if (featurePath === 'agentAccess') {
     const granted = policy || enterprise ? policy?.features?.agentAccess === true : true;
     return granted && isFeatureAllowed('ai') === true;
+  }
+
+  // Policy, else the value shipped with the app, whatever the preset or build.
+  if (featurePath === 'aiHostedProviders') {
+    return isFeatureAllowed('ai') === true && resolveHostedProviders(policy?.features?.aiHostedProviders);
   }
 
   // The AI sub-flags have no preset of their own: unless the policy sets them above, they

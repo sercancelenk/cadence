@@ -21,14 +21,20 @@ Cadence groups its outbound / data-leaving features into these flags:
 | Flag | What it gates | Why an admin might disable it |
 | --- | --- | --- |
 | `features.sync.cloud` | Google Drive sync (E2E-encrypted snapshots in the user's own Drive) | Prevent any cloud upload of company data |
-| `features.ai` | Bring-your-own-key AI assistant (hosted providers or a user-defined gateway; the desktop app makes the request itself) | Block company content from reaching LLM providers |
+| `features.ai` | Bring-your-own-key AI assistant (a user-defined gateway, or hosted providers where `features.aiHostedProviders` allows them; the desktop app makes the request itself) | Block company content from reaching LLM providers |
 | `features.aiPeople` | AI on 1:1 notes, feedback and other people data. Absent = follows `features.ai`. Enforced in the main process for every request the app labels as people data (the label comes from the app; the main process cannot inspect the text) | Let employees use AI on content but never on people data |
 | `features.aiFocusNote` | The short, constrained "focus note" that older stored instructions are applied as. Absent = follows `features.ai` | Keep prompts exactly as shipped |
+| `features.aiHostedProviders` | Anthropic, OpenAI and Google Gemini as direct choices next to the custom gateway. **Absent = the value shipped with the app (`electron/defaultPolicy.json`), which is off**, whatever the preset. `true` brings them back; never on without `features.ai`. While off they are not shown, saved keys for them are kept but not used, and the main process refuses their requests. It concerns the built-in choices, not addresses: a user can still type any address into the gateway form, so use `features.aiAllowedHosts` to limit where requests may go | Everyone uses the company gateway (the default), or opt a fleet in with `true` |
 | `features.aiAllowedHosts` | Optional list of hosts AI requests may go to, e.g. `["api.openai.com", "*.corp.example.com"]`. `*.suffix` matches subdomains only. Absent = no host restriction. Present = restricted: entries are bare host names (no `https://`, port or path), the port is not part of the match, and a list with no valid entry allows nothing. Enforced in the desktop app's main process for every AI request (not in the web build) | Let employees use AI, but only through an approved gateway |
 | `features.dataExport` | "Export JSON" button in Settings → Backup | Block USB / personal-email exfiltration |
 | `features.updateCheck` | Periodic + manual GitHub Releases ping | Required only for fully air-gapped deployments |
 | `features.games` | The "Games" menu item and `/games/*` pages (offline puzzles; they never touch workspace data). **Off on any managed install unless the policy sets `true`**, whatever its preset; a policy written before this flag existed therefore keeps games off | Keep break-time games off company laptops (the default) or opt a fleet in with `true` |
 | `features.agentAccess` | Agent access (macOS app): AI agents on the same computer, such as Claude Code, reading the note and task lists the user opened. **Off on any managed install unless the policy sets `true`**, whatever its preset, and always off when `features.ai` is `false`, because what an agent reads goes to its model provider. Enforced in the main process. `features.aiAllowedHosts` cannot apply here: Cadence does not see where the agent connects | Keep company notes away from agents Cadence cannot control (the default) |
+
+> **Changed meaning for existing policies:** a `policy.json` written before `features.aiHostedProviders` existed does
+> not mention it, so after the update its users can no longer use Anthropic, OpenAI or Gemini directly, also when
+> `features.ai` is `true` or `features.aiAllowedHosts` lists one of them. To keep that, add
+> `"aiHostedProviders": true`.
 
 > **Legacy flag:** `features.sync.lan` is still accepted for backward
 > compatibility with older `policy.json` files, but same-Wi-Fi LAN sync has
