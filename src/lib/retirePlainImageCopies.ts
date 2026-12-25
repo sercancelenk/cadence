@@ -29,7 +29,12 @@ export async function retirePlainImageCopies(
 ): Promise<{ removed: number; kept: number }> {
   const result = { removed: 0, kept: 0 };
   const cad = window.cadence;
-  if (!cad?.plainImageCopiesSort || !cad.plainImageCopySettle || !(await hasCopies(userId))) return result;
+  if (!cad?.plainImageCopiesSort || !cad.plainImageCopySettle) return result;
+  if (!(await hasCopies(userId))) {
+    // Nothing left to remove; main still looks after the images it repaired earlier.
+    await cad.plainImageCopiesSort({ userId, ids: [] });
+    return result;
+  }
 
   const keys = await withAttachmentDb(userId, 'readonly', (store) => store.getAllKeys());
   if (keys.length > 0) {

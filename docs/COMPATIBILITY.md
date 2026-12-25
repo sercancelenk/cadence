@@ -64,6 +64,10 @@ new thing must exist in every fixture from now on) for anything new that older d
   gone is an accident the copy used to hide: an older build deletes an image the moment no note uses it, so an
   image removed and brought back with undo **there** is missing after the next start, as is one only its unreadable note
   history used.
+- **Changing the password in 2026.10.82, 2026.10.83 or 2026.10.84 after a downgrade.** Those releases encrypt only the notes
+  and tasks again and leave images, attached files and versions under the old password, whose key they do not keep.
+  Their own images still showed because of the unencrypted copy. After this build removed it, the images and files stay on
+  disk but no longer open, there or here. Every later release carries them along. Notes and tasks are unaffected.
 - **The fixtures were made with a stubbed Electron**, so they prove the data layer, not the window, menus or packaging.
   Packaging is checked by the beta release (`docs/RELEASING.md`).
 

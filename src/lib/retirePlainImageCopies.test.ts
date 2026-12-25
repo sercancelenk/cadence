@@ -116,6 +116,7 @@ describe('removing the unencrypted image copies', () => {
 
   it('does nothing where there are no copies, and never in a browser', async () => {
     expect(await run()).toEqual({ removed: 0, kept: 0 });
+    expect(sort).toHaveBeenCalledWith({ userId: UID, ids: [] }); // main still looks after repaired images
     expect(dbs.size).toBe(0);
     copies('image-0001');
     delete (window as { cadence?: unknown }).cadence;

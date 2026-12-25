@@ -165,7 +165,10 @@ Desktop versions up to 2026.12.97 also kept every image in the window's IndexedD
 - No key, another account, a different image, a failed write or a failed check: the copy stays, and so does the fallback that
   shows it. The next pass tries again.
 - A copy that no note, task or version uses, with no encrypted image, is left from a deleted image. It is not written back
-  into the attachments (it would reappear in backups); it waits the same 7 days and then goes.
+  into the attachments (it would reappear in backups); it waits the same 7 days and then goes, unless a snapshot that can
+  still be restored mentions it or a locked version does not say which images it uses.
+- An image that was put back or repaired is listed in `attachments/<userId>/repaired-images.json`: a snapshot may use it
+  without holding it in a form that opens, so the clean-up leaves it alone until no snapshot mentions it.
 The browser version keeps its images in IndexedDB.
 Enforced by: `plainImageCopies.test.ts`, `src/lib/retirePlainImageCopies.test.ts`, `downgrade-check.mjs` (a repaired image).
 

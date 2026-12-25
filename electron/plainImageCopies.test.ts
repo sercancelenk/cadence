@@ -141,20 +141,21 @@ describe('when the disk or the key does not play along', () => {
       keyFor: () => KEY,
       earlierKeysFor: () => [OLD_KEY],
       pathFor,
-      recordPathFor: () => path.join(dir, 'record.json'),
+      recordPathFor: (_uid: string, name: string) => path.join(dir, name),
       isEnvelope: isEncryptedEnvelope,
       open: decryptBuffer,
       seal: encryptBuffer,
       writeFile: (f: string, b: Buffer) => (fs.writeFileSync(f, b), true),
       usedIds: () => new Set(),
+      usedBySnapshots: async () => new Set(),
       ...over,
     });
     return { copies, sealed: pathFor('u', ID, true), dir };
   }
 
-  it('keeps the copy with no key, a failed write, or a write that does not read back', () => {
+  it('keeps the copy with no key, a failed write, or a write that does not read back', async () => {
     expect(make({ keyFor: () => null }).copies.settle('u', ID, IMAGE)).toEqual({ removable: false, reason: 'no-key' });
-    expect(make({ keyFor: () => null }).copies.sort('u', [ID], 1).ok).toBe(false);
+    expect((await make({ keyFor: () => null }).copies.sort('u', [ID], 1)).ok).toBe(false);
     expect(make({ writeFile: () => false }).copies.settle('u', ID, IMAGE)).toEqual({ removable: false, reason: 'write-failed' });
     const lying = make({ writeFile: (f: string, b: Buffer) => (fs.writeFileSync(f, b.subarray(0, 40)), true) });
     expect(lying.copies.settle('u', ID, IMAGE)).toEqual({ removable: false, reason: 'not-verified' });
@@ -179,10 +180,10 @@ describe('when the disk or the key does not play along', () => {
     expect(m.copies.settle('u', ID, IMAGE)).toEqual({ removable: false, reason: 'different' });
   });
 
-  it('lets no copy expire while it is unknown what the workspace uses', () => {
+  it('lets no copy expire while it is unknown what the workspace uses', async () => {
     const m = make({ usedIds: () => null });
-    fs.writeFileSync(path.join(m.dir, 'record.json'), JSON.stringify({ at: 1, unused: { [ID]: 30 * DAY } }));
-    expect(m.copies.sort('u', [ID], DAY)).toEqual({ ok: true, check: [], expired: [] });
+    fs.writeFileSync(path.join(m.dir, 'unused-browser-copies.json'), JSON.stringify({ at: 1, unused: { [ID]: 30 * DAY } }));
+    expect(await m.copies.sort('u', [ID], DAY)).toEqual({ ok: true, check: [], expired: [] });
   });
 });
 
@@ -202,11 +203,82 @@ describe('copies nothing uses any more', () => {
     expect(await a.sort()).toEqual({ ok: true, check: [], expired: [ID] });
   });
 
+  it('are kept while a snapshot still has the note with the image', async () => {
+    const a = await account();
+    await a.save(ID);
+    await a.save(); // the first change of a session is snapshotted
+    fs.mkdirSync(a.dir, { recursive: true });
+    fs.writeFileSync(path.join(a.dir, 'unused-browser-copies.json'), JSON.stringify({ at: Date.now(), unused: { [ID]: 7 * DAY } }));
+    for (let i = 0; i < 2; i += 1) expect(await a.sort()).toEqual({ ok: true, check: [], expired: [] });
+    fs.rmSync(path.join(a.h.userDataDir, 'backups'), { recursive: true });
+    expect(await a.sort()).toEqual({ ok: true, check: [], expired: [ID] });
+  });
+
+  it('are kept while a locked version does not say which images it uses', async () => {
+    const a = await account();
+    await a.save();
+    const cipher = { v: 1, ivB64: 'YWJj', cipherB64: 'YWJj', saltB64: 'YWJj' };
+    const append = (extra: object) =>
+      a.h.invoke('noteHistory:append', { noteId: 'note-0001', trigger: 'manual', title: 'v', summary: 's', locked: true, cipher, bodyFormat: 'markdown', ...extra });
+    const due = () => fs.writeFileSync(path.join(a.dir, 'unused-browser-copies.json'), JSON.stringify({ at: Date.now(), unused: { [ID]: 7 * DAY } }));
+    await a.write('note-n9-0a1b2c3d4e5f'); // the folder exists
+    expect((await append({ attachmentIds: [] })).ok).toBe(true);
+    due();
+    expect((await a.sort()).expired).toEqual([ID]);
+    expect((await append({})).ok).toBe(true);
+    due();
+    expect((await a.sort()).expired).toEqual([]);
+  });
+
   it('are checked, not dropped, when only a version of a note uses them', async () => {
     const a = await account();
     await a.save();
     await a.h.invoke('noteHistory:append', { noteId: 'note-0001', trigger: 'manual', title: 'v1', summary: '', locked: false, body: `![x](cadence-attachment://${ID})`, bodyFormat: 'markdown' });
     expect((await a.sort()).check).toEqual([ID]);
+  });
+});
+
+describe('an image a snapshot uses but cannot open', () => {
+  it('is repaired, survives the clean-up, and shows after that snapshot is restored', async () => {
+    const a = await account();
+    await a.write();
+    const damaged = fs.readFileSync(a.sealed(), 'utf8').replace(/"ct":"..../, '"ct":"AAAA');
+    fs.rmSync(a.sealed());
+    fs.writeFileSync(a.sealed(), damaged);
+    await a.save(ID);
+    await a.save(); // takes the snapshot that has the note with the image, and the damaged file
+    const dir = path.join(a.h.userDataDir, 'backups', a.uid);
+    const snapshot = fs.readdirSync(dir).filter((n) => /^data-pre-save.*Z\.json$/.test(n)).sort()[0]!;
+    expect((await a.settle()).reason).toBe('repaired');
+
+    const unused = path.join(a.dir, 'unused-files.json');
+    fs.writeFileSync(unused, JSON.stringify({ at: Date.now(), unused: { [ID]: 7 * DAY } }));
+    await a.sort([]);
+    expect(await a.h.invoke('attachment:gc', {})).toMatchObject({ ok: true, pruned: 0 });
+    const restored = await a.h.invoke('data:restoreFromSource', { filePath: path.join(dir, snapshot) });
+    expect(restored.ok, restored.error).toBe(true);
+    expect((await a.read())?.equals(IMAGE)).toBe(true);
+
+    // Once no snapshot mentions it, it is an unused image like any other.
+    await a.save();
+    fs.rmSync(path.join(a.h.userDataDir, 'backups'), { recursive: true });
+    await a.sort([]);
+    expect(fs.existsSync(path.join(a.dir, 'repaired-images.json'))).toBe(false);
+    fs.writeFileSync(unused, JSON.stringify({ at: Date.now(), unused: { [ID]: 7 * DAY } }));
+    expect((await a.h.invoke('attachment:gc', {})).pruned).toBe(1);
+  });
+
+  it('is reported as failed when the restore finds nothing that opens', async () => {
+    const a = await account();
+    await a.write();
+    const damaged = fs.readFileSync(a.sealed(), 'utf8').replace(/"ct":"..../, '"ct":"AAAA');
+    fs.rmSync(a.sealed());
+    fs.writeFileSync(a.sealed(), damaged);
+    await a.save(ID);
+    await a.save();
+    const dir = path.join(a.h.userDataDir, 'backups', a.uid);
+    const snapshot = fs.readdirSync(dir).filter((n) => /^data-pre-save.*Z\.json$/.test(n)).sort()[0]!;
+    expect(await a.h.invoke('data:restoreFromSource', { filePath: path.join(dir, snapshot) })).toMatchObject({ ok: true, attachmentsRestored: 0, attachmentsFailed: 1 });
   });
 });
 

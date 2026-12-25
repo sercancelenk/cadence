@@ -54,7 +54,7 @@ function writeInputFromSnapshot(
       ...base,
       cipher: snapshot.cipher,
       bodyFormat: snapshot.bodyFormat,
-      ...(snapshot.attachmentRefs?.length ? { attachmentIds: snapshot.attachmentRefs } : {}),
+      ...(snapshot.attachmentRefs ? { attachmentIds: snapshot.attachmentRefs } : {}),
       // No `plainContentSignature`: it is derived from the plaintext and must never be stored (T006).
     };
   }
