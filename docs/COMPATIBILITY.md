@@ -58,6 +58,12 @@ new thing must exist in every fixture from now on) for anything new that older d
   cannot open or save the file. Two limits: when the user deletes the file from the note there, it is deleted at once
   instead of after 7 days; and 2026.10.82 to 2026.10.84 skip files larger than 3 MB when they **import** a `.zip`
   (they say how many could not be read; the `.zip` keeps them, and a folder import takes them).
+- **Images after a downgrade, without the second copy.** This build removes the unencrypted IndexedDB copy older desktop
+  versions kept of every image, once the encrypted one is proven. Every release in the window reads the encrypted image
+  first, so images that notes and tasks use show there as before (`downgrade-check.mjs` reads them without any IndexedDB). What is
+  gone is an accident the copy used to hide: an older build deletes an image the moment no note uses it, so an
+  image removed and brought back with undo **there** is missing after the next start, as is one only its unreadable note
+  history used.
 - **The fixtures were made with a stubbed Electron**, so they prove the data layer, not the window, menus or packaging.
   Packaging is checked by the beta release (`docs/RELEASING.md`).
 

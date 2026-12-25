@@ -208,6 +208,7 @@ const {
   mayBeSealed,
   createFileCopies,
 } = require('./fileAttachments.cjs');
+const { createPlainImageCopies, UNUSED_COPIES_RECORD_NAME } = require('./plainImageCopies.cjs');
 const {
   checkOpenableNoteFile,
   checkSaveTargetFree,
@@ -1392,8 +1393,6 @@ function attachmentPathForUser(userId, attachmentId, encrypted) {
   return path.join(attachmentsDirForUser(userId), `${safe}${ext}`);
 }
 
-const ATTACHMENT_DRAFT_GRACE_MS = 24 * 60 * 60 * 1000;
-
 function listAttachmentIdsOnDisk(userId) {
   const dir = attachmentsDirForUser(userId);
   if (!fs.existsSync(dir)) return [];
@@ -1458,40 +1457,19 @@ function pruneOrphanAttachments(userId, payload) {
     for (const id of historyRefs.ids) {
       referenced.add(id);
     }
-    const now = Date.now();
-    let pruned = 0;
-    const unusedFiles = [];
-    for (const id of listAttachmentIdsOnDisk(userId)) {
-      if (referenced.has(id)) continue;
-      if (isFileAttachmentId(id)) {
-        unusedFiles.push(id);
-        continue;
-      }
-      if (id.includes('-new-')) {
-        const encPath = attachmentPathForUser(userId, id, true);
-        const plainPath = attachmentPathForUser(userId, id, false);
-        const p =
-          (encPath && fs.existsSync(encPath) && encPath) ||
-          (plainPath && fs.existsSync(plainPath) && plainPath) ||
-          null;
-        if (p) {
-          const age = now - fs.statSync(p).mtimeMs;
-          if (age < ATTACHMENT_DRAFT_GRACE_MS) continue;
-        }
-      }
-      deleteAttachmentFiles(userId, id);
-      pruned += 1;
-    }
-    pruned += pruneUnusedFiles(userId, unusedFiles, now);
-    return { ok: true, pruned };
+    const unused = listAttachmentIdsOnDisk(userId).filter((id) => !referenced.has(id));
+    return { ok: true, pruned: pruneUnusedAttachments(userId, unused, Date.now()) };
   } catch (err) {
     console.warn('[cadence] attachment GC failed', err);
     return { ok: false, error: String(err?.message || err) };
   }
 }
 
-/** Attached files wait before they go, so an undo right after a delete still finds them (fileAttachments.cjs). */
-function pruneUnusedFiles(userId, unusedIds, now) {
+/**
+ * Images and files wait before they go (fileAttachments.cjs): an undo after a delete, a cut in one note before the
+ * paste in another, or a draft not saved yet still needs them.
+ */
+function pruneUnusedAttachments(userId, unusedIds, now) {
   const recordPath = path.join(attachmentsDirForUser(userId), UNUSED_RECORD_NAME);
   const hadRecord = fs.existsSync(recordPath);
   if (!unusedIds.length && !hadRecord) return 0;
@@ -4961,6 +4939,49 @@ function attachedFileRequest(payload) {
   if (!attachmentId || !isFileAttachmentId(attachmentId)) return { refused: { ok: false, error: 'Invalid attachment id.' } };
   return { uid, attachmentId, name: safeFileName(payload.name) };
 }
+
+const plainImageCopies = createPlainImageCopies({
+  fs,
+  keyFor: (uid) => dataKeys.get(uid) ?? null,
+  earlierKeysFor: (uid) => previousKeysFor(uid),
+  pathFor: attachmentPathForUser,
+  recordPathFor: (uid) => path.join(attachmentsDirForUser(uid), UNUSED_COPIES_RECORD_NAME),
+  isEnvelope: isEncryptedEnvelope,
+  open: decryptBuffer,
+  seal: encryptBuffer,
+  writeFile: writeBinaryFile,
+  usedIds: (uid) => {
+    const r = readUserDataResult(uid);
+    if (!r.ok || !r.data || isFutureDataVersion(r.data) || payloadHasUnscannableLockedNote(r.data)) return null;
+    const history = collectReferencedAttachmentsFromNoteHistory(uid);
+    return history.complete ? new Set([...collectReferencedAttachmentIdsFromPayload(r.data), ...history.ids]) : null;
+  },
+});
+
+/** The account must still be the one the window's copies belong to; after a switch the next pass picks them up. */
+const isSignedInAs = (userId) => typeof userId === 'string' && !!userId && readSessionUserId() === userId;
+
+ipcMain.handle('plainImageCopies:sort', (_evt, { userId, ids } = {}) => {
+  if (!isSignedInAs(userId) || !Array.isArray(ids)) return { ok: false, reason: 'session' };
+  try {
+    return plainImageCopies.sort(userId, ids.filter((id) => typeof id === 'string' && sanitizeAttachmentId(id) === id), Date.now());
+  } catch (err) {
+    console.warn('[cadence] could not sort the unencrypted image copies', err?.code || err?.message);
+    return { ok: false, reason: 'error' };
+  }
+});
+
+ipcMain.handle('plainImageCopies:settle', (_evt, { userId, attachmentId, bytes } = {}) => {
+  if (!isSignedInAs(userId) || sanitizeAttachmentId(attachmentId) !== attachmentId || !ArrayBuffer.isView(bytes)) {
+    return { removable: false, reason: 'session' };
+  }
+  try {
+    return plainImageCopies.settle(userId, attachmentId, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+  } catch (err) {
+    console.warn('[cadence] kept an unencrypted image copy', err?.code || err?.message);
+    return { removable: false, reason: 'error' };
+  }
+});
 
 const FILE_NOT_ON_DEVICE = 'This file is not on this device. A full backup from the device it was added on brings it back.';
 

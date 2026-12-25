@@ -3,6 +3,7 @@ import { BrowserRouter, HashRouter, Navigate, Route, Routes, useLocation } from 
 import { AccountProvider, useAccount } from './providers/AccountContext';
 import { usePersistentStorageRequest } from './lib/storageDurability';
 import { AuthGate, AuthProvider } from './providers/AuthContext';
+import { useRetirePlainImageCopies } from './hooks/useRetirePlainImageCopies';
 import { AppDataProvider, useElectronReminderBridge, usePersistStatus, usePwaReminderBridge, useReminderWatcher } from './providers/AppDataContext';
 import { Layout } from './components/Layout';
 import { TeamLayout } from './components/TeamLayout';
@@ -255,6 +256,7 @@ function AppRoutes() {
   useElectronReminderBridge();
   usePwaReminderBridge();
   useReminderWatcher();
+  useRetirePlainImageCopies();
   return (
     <>
       <CommandPalette />

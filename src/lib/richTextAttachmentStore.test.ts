@@ -349,3 +349,25 @@ describe('attached files', () => {
     expect(await store.openFileAttachment(f)).toMatch(/not saved in the note/);
   });
 });
+
+describe('images on the desktop', () => {
+  const id = 'note-doc1-abc123456789';
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+    delete (window as { cadence?: unknown }).cadence;
+  });
+
+  it('go only to the encrypted store, and an old copy still shows when that store cannot give the image', async () => {
+    const idb = installMockIndexedDB();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no protocol')));
+    const attachmentWrite = vi.fn(async () => ({ ok: true }));
+    (window as { cadence?: unknown }).cadence = { attachmentWrite, attachmentRead: async () => ({ ok: false }) };
+    const store = await import('./richTextAttachmentStore');
+    await store.importAttachmentBlob('u1', id, new Blob(['img']), 'image/webp');
+    expect(attachmentWrite).toHaveBeenCalledTimes(1);
+    expect(idb.__store.size).toBe(0);
+    idb.__store.set(store.attachmentDbName('u1'), new Map([[id, new Blob(['old copy'])]]));
+    expect(await (await store.readAttachmentBlobForSync(id, 'u1'))!.text()).toBe('old copy');
+  });
+});

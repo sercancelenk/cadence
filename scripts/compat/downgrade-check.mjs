@@ -24,7 +24,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { editorRoundTrip, loadRenderer, rendererSave } from './renderer.mjs';
-import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, FILE_DOC, FILE_ID, PASSWORD, canon, compareArchive, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
+import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, FILE_DOC, FILE_ID, PASSWORD, REPAIRED_ID, canon, compareArchive, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -149,7 +149,7 @@ async function scenario(name, { allTabs }, ctx) {
     console.log(`    as saved by ${commit.slice(0, 7)}               : ${JSON.stringify({ activeDocumentTabId: b.stored.activeDocumentTabId ?? null, activeStructuredTabId: b.stored.activeStructuredTabId ?? null })}`);
     console.log(`    as read by the current build   : ${JSON.stringify(currentView)}`);
     console.log(`    as saved by the current build  : ${JSON.stringify({ activeDocumentTabId: c.stored.activeDocumentTabId ?? null, activeStructuredTabId: c.stored.activeStructuredTabId ?? null })}`);
-    for (const id of [...Object.keys(ARCHIVE_IMAGES), FILE_ID]) if (!c.images[id]) fail(`image ${id} is missing after step c`);
+    for (const id of [...Object.keys(ARCHIVE_IMAGES), FILE_ID, REPAIRED_ID]) if (!c.images[id]) fail(`image ${id} is missing after step c`);
   } catch (err) {
     fail(err instanceof Error ? err.stack ?? err.message : String(err));
   } finally {

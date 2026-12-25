@@ -42,7 +42,7 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 - **Add a file** with **File** in the note's toolbar, paste it, or drop it on the note. A file can be up to 25 MB, all attached files together 500 MB. Dropping a `.md`, `.txt` or `.html` file opens it as a new note instead; use the button to attach one.
 - **Open** (desktop) shows documents, pictures, audio and video in the program your computer uses for them. It is a **read-only copy**: changes made there are not saved in the note. The copy is not encrypted; Cadence removes it when it locks, when you sign out and when you quit.
 - **Save a copy** puts the file where you choose. Programs, scripts, web pages, archives and Office files that can hold macros can only be saved, not opened from the note: be sure where such a file came from.
-- **Delete** the file from the note like any other text. Undo brings it back; the file itself is deleted once no note or saved version has used it for at least 7 days.
+- **Delete** the file from the note like any other text. Undo brings it back; the file itself (an image too) is deleted once no note or saved version has used it for at least 7 days.
 - Files are included in snapshots, daily backups and **Export backup**, so large files make each of those backups larger (snapshots share them). A browser cannot import a backup over 250 MB; the desktop app can. Google Drive sync does not upload images or files.
 - An older Cadence shows only the file's name. The file is kept.
 

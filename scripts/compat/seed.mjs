@@ -104,6 +104,8 @@ export async function readBack(h) {
 // ---------------------------------------------------------------------------------------------------------------
 
 export const ARCHIVE_IMAGES = { 'attachment-arch-0001': png(11), 'attachment-arch-0002': png(12) };
+export const REPAIRED_ID = 'attachment-repaired-0001';
+export const REPAIRED_IMAGE = png(13);
 /** A file attached to a note: larger than any image may be, and the exact node the editor writes (richTextFileAttachment.ts). */
 export const FILE_ID = 'note-note-file-0001-file-0a1b2c3d4e5f';
 export const FILE_BYTES = Buffer.alloc(4 * 1024 * 1024, 'attached file bytes ');
@@ -113,7 +115,12 @@ export const FILE_NODE = {
 };
 export const FILE_DOC = {
   type: 'doc',
-  content: [{ type: 'paragraph', content: [{ type: 'text', text: 'The report:' }] }, FILE_NODE, { type: 'paragraph' }],
+  content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'The report:' }] },
+    FILE_NODE,
+    { type: 'image', attrs: { src: `cadence-attachment://${REPAIRED_ID}`, alt: null, title: null, attachmentId: REPAIRED_ID, width: null, height: null } },
+    { type: 'paragraph' },
+  ],
 };
 const fileNote = () => ({
   id: 'note-file-0001', title: 'Note with a file', body: JSON.stringify(FILE_DOC), bodyFormat: 'prosemirror',
@@ -244,6 +251,9 @@ export async function seedArchive(h, uid, renderer, { allTabs }) {
     const r = await h.invoke('attachment:write', { attachmentId: id, dataBase64: bytes.toString('base64') });
     if (!r.ok) throw new Error(`attachment ${id} failed`);
   }
+  // One more the way a missing image is put back from an older version's unencrypted copy (plainImageCopies.cjs).
+  const repaired = await h.invoke('plainImageCopies:settle', { userId: uid, attachmentId: REPAIRED_ID, bytes: REPAIRED_IMAGE });
+  if (!repaired.removable) throw new Error(`image repair failed: ${repaired.reason}`);
   const file = await h.invoke('attachedFile:write', { attachmentId: FILE_ID, bytes: FILE_BYTES });
   if (!file.ok) throw new Error(`attached file failed: ${file.error}`);
   // Loaded here, not at the top: renderer.mjs needs esbuild, which the vitest (jsdom) import of this file must not pull in.
@@ -281,7 +291,7 @@ const sansFlags = (r) => Object.fromEntries(Object.entries(r).filter(([k]) => !F
 export async function readArchive(h) {
   const stored = await h.invoke('data:load');
   const images = {};
-  for (const id of [...Object.keys(ARCHIVE_IMAGES), FILE_ID]) {
+  for (const id of [...Object.keys(ARCHIVE_IMAGES), FILE_ID, REPAIRED_ID]) {
     const r = await h.invoke('attachment:read', { attachmentId: id });
     if (r.ok) images[id] = sha(Buffer.from(r.dataBase64, 'base64'));
   }

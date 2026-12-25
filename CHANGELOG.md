@@ -12,6 +12,12 @@ rather than per build number.
 
 ## Unreleased
 
+### Images: only the encrypted copy (desktop)
+
+- **The desktop app no longer keeps a second, unencrypted copy of images.** Until now every image was also stored in the window's own database, which is not encrypted. New images go only to the encrypted store.
+- **Existing copies are removed in the background**, each one only after its encrypted image was read back and holds the same picture. A missing or damaged encrypted image is first put back from the copy. When that cannot be shown, the copy stays and Cadence tries again later. Nothing changes in your notes. The browser version is not affected.
+- **A removed image now waits at least 7 days** before it is deleted, like attached files, so an undo or a cut and paste between notes keeps it.
+
 ### Notes: attach files
 
 - **Attach any file to a note** with the **File** button, by pasting it, or by dropping it on the note. It shows with its name, type and size, and has **Open** and **Save a copy**. Up to 25 MB a file and 500 MB together.
