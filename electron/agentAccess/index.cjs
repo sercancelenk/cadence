@@ -48,6 +48,8 @@ function listAgentAccessFiles(dataDir, accountId, fs = nodeFs) {
  *   newId: () => string;
  *   sendToMain: (channel: string, payload: unknown) => boolean;
  *   openLink?: (url: string) => Promise<void>;
+ *   openWith?: (app: string, file: string) => Promise<void>;
+ *   icon?: () => Buffer | null;
  *   connector?: ReturnType<typeof createAgentConnector>;
  *   showQuestion: (question: object, signal: AbortSignal) => Promise<boolean | null>;
  *   log?: (message: string) => void;
@@ -74,6 +76,11 @@ function createDesktopAgentAccess(deps) {
       // The link, or the helper itself in an entry made by hand from an earlier build's steps.
       ourCommands: () => [getLink().path, deps.helperPath()],
       openLink: deps.openLink ?? (async () => {}),
+      openWith: deps.openWith ?? (async () => {}),
+      icon: deps.icon,
+      // Loaded only when needed: it brings the MCP package.
+      tools: () => require('./tools.cjs').TOOLS,
+      isConnected: (id) => access.status().clients.some((c) => c.id === id && c.connected),
       fs,
     }));
 
@@ -194,7 +201,7 @@ function createDesktopAgentAccess(deps) {
 
   /** Installed agents, found without starting any of them. */
   function agents() {
-    return { found: getConnector().found(), automatic: ['claude-code', 'codex', 'cursor'].filter(getConnector().supports) };
+    return { found: getConnector().found(), automatic: ['claude-code', 'claude-app', 'codex', 'cursor'].filter(getConnector().supports) };
   }
 
   async function connect(request) {

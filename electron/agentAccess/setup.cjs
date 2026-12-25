@@ -32,6 +32,8 @@ function connectSteps(c) {
       };
     case 'codex':
       return { steps: [{ label: 'Run in a terminal', text: `codex mcp add ${c.name} -- ${run}` }] };
+    case 'claude-app':
+      return { steps: [{ label: 'Claude Desktop: Settings > Developer > Edit Config. Add this, then quit and reopen the app', text: mcpJson }] };
     case 'opencode':
       return { steps: [{ label: 'Run in a terminal', text: `opencode mcp add ${c.name} --global -- ${run}` }] };
     case 'cursor':

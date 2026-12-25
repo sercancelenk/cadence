@@ -23,6 +23,7 @@ const ENTRY_NAME_RE = /^[a-z][a-z0-9-]{0,40}$/;
 const MAX_IDS = 10_000;
 const CLIENT_KINDS = Object.freeze({
   'claude-code': 'Claude Code',
+  'claude-app': 'Claude Desktop',
   codex: 'Codex',
   cursor: 'Cursor',
   opencode: 'OpenCode',

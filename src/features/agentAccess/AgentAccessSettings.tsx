@@ -235,7 +235,7 @@ export function AgentAccessSettings() {
     if (!result.ok || !result.byHand?.length) return;
     setSetup({
       title: 'Delete what is left',
-      note: 'The agent is disconnected and can read nothing. Cadence did not change these settings, so its entry is still there.',
+      note: 'The agent is disconnected and can read nothing. Cadence could not take its own entry out of these settings, so it is still there.',
       steps: result.byHand.map((b) => ({ label: `${b.agent}: ${b.where}`, text: b.text })),
     });
   };
@@ -251,7 +251,7 @@ export function AgentAccessSettings() {
   const disconnect = async (id: string, name: string) => {
     const yes = await confirm({
       title: `Disconnect ${name}?`,
-      description: 'Its key stops working now, and the entry Cadence added is taken out of its settings. What it already read stays with it.',
+      description: 'Its key stops working now, and Cadence takes its own entry out of its settings, or tells you how. What it already read stays with it.',
       confirmLabel: 'Disconnect',
       danger: true,
     });

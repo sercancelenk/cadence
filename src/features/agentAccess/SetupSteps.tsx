@@ -11,12 +11,16 @@ export function SetupSteps({ steps }: { steps: SetupStep[] }) {
       {steps.map((step) => (
         <div key={step.label} className="stack" style={{ gap: 6 }}>
           <strong>{step.label}</strong>
-          <pre className="agent-access__code">{step.text}</pre>
-          <div>
-            <Button type="button" variant="secondary" onClick={() => void copy(step.label, step.text)}>
-              {statusOf(step.label) === 'copied' ? 'Copied' : statusOf(step.label) === 'failed' ? 'Copy failed' : 'Copy'}
-            </Button>
-          </div>
+          {step.text ? (
+            <>
+              <pre className="agent-access__code">{step.text}</pre>
+              <div>
+                <Button type="button" variant="secondary" onClick={() => void copy(step.label, step.text)}>
+                  {statusOf(step.label) === 'copied' ? 'Copied' : statusOf(step.label) === 'failed' ? 'Copy failed' : 'Copy'}
+                </Button>
+              </div>
+            </>
+          ) : null}
         </div>
       ))}
     </div>

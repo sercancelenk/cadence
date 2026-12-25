@@ -5,6 +5,7 @@
  *
  *   Claude Code  its own command. `~/.claude.json` also holds its state and is rewritten while it runs, so it is only read.
  *   Codex        one table at the end of `~/.codex/config.toml`, which its terminal, editor and desktop versions share.
+ *   Claude app   an extension it installs after asking the user (claudeApp.cjs). Only the user can uninstall it.
  *   Cursor       its install link; Cursor asks the user itself. Removal takes one entry out of `~/.cursor/mcp.json`.
  *
  * An entry is Cadence's when it starts the helper with one of our client files. Any other entry of the same name is
@@ -15,12 +16,14 @@ const nodeFs = require('fs');
 const path = require('path');
 const { createSettingsFiles } = require('./settingsFile.cjs');
 const { createClaudeProgram } = require('./claudeProgram.cjs');
+const { createClaudeApp } = require('./claudeApp.cjs');
 const { removeJsonMember } = require('./json.cjs');
 const { scanToml, parseString, parseStringArray, startsWithPath } = require('./toml.cjs');
 
 const NAME_RE = /^[a-z][a-z0-9-]{0,40}$/;
 const CODEX_MARK = '# Added by Cadence. Disconnect in Cadence to remove it.';
-const CURSOR_WAIT_MS = 3 * 60_000;
+/** How long the user has to say yes in the other program. */
+const USER_WAIT_MS = 3 * 60_000;
 const POLL_MS = 700;
 /** Claude Code's file grows with its state. */
 const MAX_CLAUDE_JSON = 200 * 1024 * 1024;
@@ -46,13 +49,18 @@ const readable = (text, home) =>
  *   clientsDir: string;
  *   backupDir: string;
  *   openLink: (url: string) => Promise<void>;
+ *   openWith: (app: string, file: string) => Promise<void>;
+ *   icon?: () => Buffer | null;
+ *   tools?: () => { name: string; description: string }[];
+ *   isConnected?: (clientId: string) => boolean;
  *   appDirs?: string[];
  *   fs?: typeof nodeFs;
  *   claude?: ReturnType<typeof createClaudeProgram>;
  *   files?: ReturnType<typeof createSettingsFiles>;
- *   cursorWaitMs?: number;
+ *   userWaitMs?: number;
  *   pollMs?: number;
  * }} deps clientsDir: where our client files are; an entry that points there is ours.
+ *   isConnected: whether that client has proved its key just now.
  */
 function createAgentConnector(deps) {
   const { home } = deps;
@@ -60,6 +68,15 @@ function createAgentConnector(deps) {
   const claude = deps.claude ?? createClaudeProgram({ home, fs });
   const files = deps.files ?? createSettingsFiles({ backupDir: deps.backupDir, fs });
   const appDirs = deps.appDirs ?? ['/Applications', path.join(home, 'Applications')];
+  const claudeApp = createClaudeApp({
+    home,
+    workDir: path.dirname(deps.clientsDir),
+    appDirs,
+    icon: deps.icon ?? (() => null),
+    tools: deps.tools ?? (() => []),
+    openWith: deps.openWith,
+    fs,
+  });
   const claudeJson = path.join(home, '.claude.json');
   const codexToml = path.join(home, '.codex', 'config.toml');
   const cursorJson = path.join(home, '.cursor', 'mcp.json');
@@ -127,6 +144,7 @@ function createAgentConnector(deps) {
     const before = files.read(codexToml);
     if (before.state === 'refused') return { ok: false, error: 'settings' };
     if (before.state === 'missing') {
+      fs.mkdirSync(path.dirname(codexToml), { recursive: true });
       files.create(codexToml, codexBlock(name, server).join('\n'));
       return { ok: true };
     }
@@ -203,15 +221,33 @@ function createAgentConnector(deps) {
     return `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${encodeURIComponent(config)}`;
   }
 
-  async function cursorAdd(name, server, signal) {
-    await deps.openLink(cursorLink(name, server));
-    const until = Date.now() + (deps.cursorWaitMs ?? CURSOR_WAIT_MS);
+  /** The other program asks the user; this waits for the answer to show. */
+  async function untilAdded(kind, name, server, signal) {
+    const until = Date.now() + (deps.userWaitMs ?? USER_WAIT_MS);
     while (Date.now() < until) {
       if (signal?.aborted) return { ok: false, error: 'cancelled' };
-      if (isEntryFor('cursor', name, server)) return { ok: true };
+      if (isEntryFor(kind, name, server)) return { ok: true };
       await new Promise((resolve) => setTimeout(resolve, deps.pollMs ?? POLL_MS));
     }
     return { ok: false, error: 'timeout' };
+  }
+
+  async function cursorAdd(name, server, signal) {
+    await deps.openLink(cursorLink(name, server));
+    return untilAdded('cursor', name, server, signal);
+  }
+
+  // ---------- Claude app ----------
+
+  /** @returns {Entry} */
+  function claudeAppEntry(name) {
+    const found = claudeApp.installed(name);
+    return found ? whose(found.server.command, found.server.args) : { state: 'free' };
+  }
+
+  async function claudeAppAdd(name, server, signal) {
+    const offered = await claudeApp.offer(name, server);
+    return offered.ok ? untilAdded('claude-app', name, server, signal) : offered;
   }
 
   // ---------- All ----------
@@ -226,8 +262,22 @@ function createAgentConnector(deps) {
       remove: (name) => claudeRun(['mcp', 'remove', '--scope', 'user', name]),
       byHand: (name) => ({ where: 'Run in a terminal', text: `claude mcp remove --scope user ${name}` }),
     },
+    'claude-app': {
+      found: () => claudeApp.found(),
+      where: 'The Claude app asks you to install it',
+      entry: claudeAppEntry,
+      text: (name, s) => JSON.stringify({ [name]: { command: s.command, args: s.args } }, null, 2),
+      add: claudeAppAdd,
+      // It asks the user, and installs a newer one over an older one.
+      replaces: true,
+      remove: async () => {},
+      byHand: (name) =>
+        claudeApp.installed(name)?.by === 'file'
+          ? { where: 'Delete from claude_desktop_config.json (Settings > Developer > Edit Config)', text: `"${name}"` }
+          : { where: 'Uninstall Cadence in its Settings, under Extensions', text: '' },
+    },
     codex: {
-      found: () => fs.existsSync(path.dirname(codexToml)),
+      found: () => fs.existsSync(path.dirname(codexToml)) || appDirs.some((dir) => fs.existsSync(path.join(dir, 'ChatGPT.app'))),
       where: '~/.codex/config.toml',
       entry: (name) => fileEntry(codexToml, tomlEntry, name),
       text: (name, s) => codexBlock(name, s).join('\n').trimEnd(),
@@ -250,7 +300,10 @@ function createAgentConnector(deps) {
 
   function isEntryFor(kind, name, server) {
     const e = agent(kind).entry(name);
-    return e.state === 'ours' && e.clientId === path.basename(server.args[1], '.json') && e.command === server.command;
+    const id = path.basename(server.args[1], '.json');
+    // The Claude app starts an extension as soon as it is installed: that proves it, wherever the app keeps it.
+    if (kind === 'claude-app' && deps.isConnected?.(id)) return true;
+    return e.state === 'ours' && e.clientId === id && e.command === server.command;
   }
 
   /** Adding never throws: a file or program that fails is an answer. @returns {Promise<Outcome>} */
@@ -262,7 +315,7 @@ function createAgentConnector(deps) {
       if (now.state === 'taken') return { ok: false, error: 'taken' };
       if (now.state === 'unknown') return { ok: false, error: 'settings' };
       if (isEntryFor(kind, name, server)) return { ok: true };
-      if (now.state === 'ours' && !(await remove(kind, name)).ok) return { ok: false, error: 'settings' };
+      if (now.state === 'ours' && !a.replaces && !(await remove(kind, name)).ok) return { ok: false, error: 'settings' };
       const done = await a.add(name, server, signal);
       if (isEntryFor(kind, name, server)) return { ok: true };
       return done.ok ? { ok: false, error: 'failed' } : done;

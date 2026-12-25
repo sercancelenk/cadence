@@ -207,7 +207,7 @@ describe('AgentAccessSettings', () => {
       await show();
       press('Connect an agent');
       // What is installed comes first.
-      await within(await dialog()).findByRole('button', { name: /Claude Code/ });
+      await within(await dialog()).findByRole('button', { name: /^Claude Code/ });
       const names = within(await dialog()).getAllByRole('button').map((b) => b.textContent ?? '');
       expect(names.findIndex((n) => n.includes('Codex'))).toBeLessThan(names.findIndex((n) => n.includes('Claude Code')));
       await click(/Codex/);
@@ -331,6 +331,25 @@ describe('AgentAccessSettings', () => {
       await click('Cancel');
       await screen.findByText('[mcp_servers.cadence]');
       expect(api.revoke).not.toHaveBeenCalled();
+    });
+
+    it('says where a connection works, and that an extension in the Claude app is uninstalled there', async () => {
+      await show();
+      press('Connect an agent');
+      expect((await within(await dialog()).findByRole('button', { name: /^Codex/ })).textContent).toContain('ChatGPT app');
+      await click(/^Claude Desktop/);
+      fireEvent.click(within(await dialog()).getByRole('checkbox', { name: 'Home' }));
+      await type('PIN', '1234');
+      await click('Open lists and continue');
+      await screen.findByText(/The Claude app opens and asks you/);
+      await click('Connect');
+      await screen.findByText('Cadence is set up for Claude Desktop');
+      await click('Done');
+      api.revoke!.mockImplementationOnce(async () => ({ ...changed({ clients: [] }), byHand: [{ agent: 'Claude Desktop', where: 'Uninstall Cadence in its Settings, under Extensions', text: '' }] }));
+      press('Disconnect');
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
+      expect(await screen.findByText('Claude Desktop: Uninstall Cadence in its Settings, under Extensions')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
     });
 
     it('one left unfinished can be finished later, and stays listed when the window is closed', async () => {

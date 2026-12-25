@@ -753,6 +753,22 @@ const agentAccess = createDesktopAgentAccess({
     if (!url.startsWith('cursor://')) throw new Error('unexpected link');
     await shell.openExternal(url);
   },
+  // Only the extension made for the Claude app (electron/agentAccess/connect/claudeApp.cjs), and only with that app.
+  openWith: (target, file) =>
+    new Promise((resolve, reject) => {
+      if (path.basename(target) !== 'Claude.app' || path.extname(file) !== '.mcpb') return reject(new Error('unexpected file'));
+      require('child_process').execFile('/usr/bin/open', ['-a', target, file], { timeout: 20_000 }, (err) => (err ? reject(err) : resolve()));
+    }),
+  icon: () => {
+    for (const folder of ['dist', 'public']) {
+      try {
+        return fs.readFileSync(path.join(__dirname, '..', folder, 'icon-512.png'));
+      } catch {
+        /* the other one */
+      }
+    }
+    return null;
+  },
   showQuestion: askAboutAgent,
   log: (message) => console.log('[cadence]', message),
 });

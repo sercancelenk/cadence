@@ -39,7 +39,7 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
       ourCommands: () => [server.command],
       openLink: async (url: string) => void links.push(url),
       appDirs: [at('Apps')],
-      cursorWaitMs: 60,
+      userWaitMs: 60,
       pollMs: 5,
       claude: {
         present: () => true,
@@ -334,7 +334,7 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
         const config = JSON.parse(Buffer.from(u.searchParams.get('config')!, 'base64').toString());
         setTimeout(() => put('.cursor/mcp.json', JSON.stringify({ mcpServers: { ...others, [u.searchParams.get('name')!]: config } }, null, 2)), 15);
       };
-      const c = make({ openLink, cursorWaitMs: 2_000 });
+      const c = make({ openLink, userWaitMs: 2_000 });
       expect(await c.add('cursor', NAME, server)).toEqual({ ok: true });
       expect(await c.remove('cursor', NAME)).toEqual({ ok: true });
       expect(json('.cursor/mcp.json')).toEqual({ mcpServers: others });
@@ -356,11 +356,88 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
     });
   });
 
+  describe('Claude app', () => {
+    const SUPPORT = 'Library/Application Support/Claude';
+    let opened: string[][];
+    let installs: boolean;
+    const zipEntries = (file: string) => {
+      const b = fs.readFileSync(file);
+      const out: Record<string, Buffer> = {};
+      for (let i = 0; b.readUInt32LE(i) === 0x04034b50; ) {
+        const size = b.readUInt32LE(i + 18);
+        const nameLength = b.readUInt16LE(i + 26);
+        out[b.toString('utf8', i + 30, i + 30 + nameLength)] = b.subarray(i + 30 + nameLength, i + 30 + nameLength + size);
+        i += 30 + nameLength + size;
+      }
+      return out;
+    };
+    const app = (over = {}) =>
+      make({
+        icon: () => Buffer.from('png'),
+        tools: () => [{ name: 'cadence_lists', description: 'Lists' }],
+        // What the Claude app does once the user presses Install.
+        openWith: async (target: string, file: string) => {
+          opened.push([target, file]);
+          if (!installs) return;
+          for (const [name, bytes] of Object.entries(zipEntries(file))) {
+            put(`${SUPPORT}/Claude Extensions/local.mcpb.cadence.cadence/${name}`, '');
+            fs.writeFileSync(at(`${SUPPORT}/Claude Extensions/local.mcpb.cadence.cadence/${name}`), bytes);
+          }
+        },
+        ...over,
+      });
+    beforeEach(() => {
+      opened = [];
+      installs = true;
+      fs.mkdirSync(at('Apps/Claude.app'), { recursive: true });
+    });
+
+    it('hands it an extension that names the helper and holds no key, and waits until it is installed', async () => {
+      const c = app();
+      expect(await c.add('claude-app', NAME, server)).toEqual({ ok: true });
+      expect(opened[0]![0]).toBe(at('Apps/Claude.app'));
+      const files = zipEntries(opened[0]![1]!);
+      expect(Object.keys(files)).toEqual(['manifest.json', 'README.txt', 'icon.png']);
+      const manifest = JSON.parse(String(files['manifest.json']));
+      expect(manifest).toMatchObject({ name: NAME, display_name: 'Cadence', icon: 'icon.png', server: { type: 'binary', mcp_config: server } });
+      expect(manifest.version).toMatch(/^\d+\.\d+\.\d+$/);
+      // Again for a new client: installed over the one before, without taking anything out first.
+      expect(await c.add('claude-app', NAME, serverFor('claude-2'))).toEqual({ ok: true });
+      expect(c.entry('claude-app', NAME)).toMatchObject({ state: 'ours', clientId: 'claude-2' });
+      expect(await c.remove('claude-app', NAME, 'claude-2')).toMatchObject({ ok: false, byHand: { where: expect.stringContaining('Uninstall'), text: '' } });
+      expect(fs.existsSync(at(`${SUPPORT}/Claude Extensions/local.mcpb.cadence.cadence/manifest.json`))).toBe(true);
+    });
+
+    it('takes a client that proved its key as the yes, and no answer as none', async () => {
+      installs = false;
+      expect(await app().add('claude-app', NAME, server)).toEqual({ ok: false, error: 'timeout' });
+      expect(await app({ isConnected: (id: string) => id === 'codex-1' }).add('claude-app', NAME, server)).toEqual({ ok: true });
+      const stop = new AbortController();
+      stop.abort();
+      expect(await app().add('claude-app', NAME, server, stop.signal)).toEqual({ ok: false, error: 'cancelled' });
+      fs.rmSync(at('Apps/Claude.app'), { recursive: true });
+      expect(await app().add('claude-app', NAME, server)).toEqual({ ok: false, error: 'not-found' });
+    });
+
+    it('knows its entry in the settings file, never writes there, and leaves another extension of that name alone', async () => {
+      const text = JSON.stringify({ mcpServers: { cadence: server }, preferences: { a: 1 } });
+      put(`${SUPPORT}/claude_desktop_config.json`, text);
+      const c = app();
+      expect(await c.remove('claude-app', NAME)).toMatchObject({ ok: false, byHand: { text: '"cadence"' } });
+      expect(read(`${SUPPORT}/claude_desktop_config.json`)).toBe(text);
+      put(`${SUPPORT}/Claude Extensions/x/manifest.json`, JSON.stringify({ name: NAME, server: { mcp_config: { command: 'theirs', args: [] } } }));
+      put(`${SUPPORT}/Claude Extensions/broken/manifest.json`, '{');
+      expect(await c.add('claude-app', NAME, server)).toEqual({ ok: false, error: 'taken' });
+      expect(opened).toEqual([]);
+    });
+  });
+
   it('finds what is installed without starting anything', () => {
     expect(make({ claude: { present: () => false } }).found()).toEqual([]);
     fs.mkdirSync(at('.codex'));
     fs.mkdirSync(at('Apps/Cursor.app'), { recursive: true });
-    expect(make().found()).toEqual(['claude-code', 'codex', 'cursor']);
+    fs.mkdirSync(at('Apps/Claude.app'));
+    expect(make().found()).toEqual(['claude-code', 'claude-app', 'codex', 'cursor']);
     expect(ran).toEqual([]);
   });
 

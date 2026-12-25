@@ -22,9 +22,13 @@ type Step =
 
 const START_AGAIN: Record<string, string> = {
   'claude-code': 'Open a new Claude Code session',
-  codex: 'Restart Codex and open a new chat',
+  'claude-app': 'Open a new chat in the Claude app',
+  codex: 'Restart Codex, and the ChatGPT app if you use it there, and open a new chat',
   cursor: 'Open a new chat in Cursor',
 };
+
+/** These ask the user in their own window before they add anything. */
+const ASKS_THERE = ['cursor', 'claude-app'];
 
 function failureText(reason: string, agent: string): { title: string; text: string } {
   switch (reason) {
@@ -33,7 +37,7 @@ function failureText(reason: string, agent: string): { title: string; text: stri
     case 'settings':
       return { title: `Cadence does not change these ${agent} settings`, text: 'The file is a link, or written in a way Cadence cannot change safely. You can add Cadence yourself.' };
     case 'timeout':
-      return { title: `${agent} did not answer`, text: agent === 'Cursor' ? 'Its install question may still be open: say yes there, then try again.' : 'Try again, or add Cadence yourself.' };
+      return { title: `${agent} did not answer`, text: ASKS_THERE.some((k) => agentLabel(k) === agent) ? 'Its install question may still be open: say yes there, then try again. You can also add Cadence yourself.' : 'Try again, or add Cadence yourself.' };
     default:
       return { title: `Cadence could not be added to ${agent}`, text: 'Try again, or add Cadence yourself.' };
   }
@@ -174,7 +178,7 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
         go({ at: 'done' });
       } else if (r.reason === 'cancelled') {
         await showPlan(entryName);
-        setError('If Cursor still asks to install Cadence, say no there or press Connect again.');
+        setError(`If the install question is still open in ${agent}, say no there or press Connect again.`);
       } else if (r.reason === 'taken') {
         return showPlan(entryName);
       } else {
@@ -218,8 +222,11 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
           ) : (
             [...first, ...rest].map((a) => (
               <button key={a.kind} type="button" className="agent-access__choice" onClick={() => choose(a.kind)}>
-                <strong>{a.label}</strong>
-                <span className="muted small">{found.includes(a.kind) ? 'Found on this Mac' : a.kind === 'other' || a.kind === 'opencode' ? 'You add it yourself' : 'Not found'}</span>
+                <span className="agent-access__choice-name">
+                  <strong>{a.label}</strong>
+                  <span className="muted small">{a.covers}</span>
+                </span>
+                {found.includes(a.kind) ? <span className="muted small">Found</span> : null}
               </button>
             ))
           )}
@@ -301,12 +308,14 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
                 ? 'Cadence runs Claude Code’s own command:'
                 : kind === 'cursor'
                   ? 'Cursor opens and asks you to install this:'
+                  : kind === 'claude-app'
+                    ? 'The Claude app opens and asks you to install Cadence, which starts this. It is then listed there with your other connectors:'
                   : `Cadence adds this to the end of ${plan.where}, which the ChatGPT app uses too. It keeps a copy of the file first.`}
             </p>
             <pre className="agent-access__code">{plan.text}</pre>
             <p className="muted">
               Nothing else in {agent} changes. {plan.state === 'ours' ? 'This replaces the entry Cadence added before. ' : ''}
-              Disconnecting removes only this.
+              {kind === 'claude-app' ? 'Disconnecting ends its access at once; you uninstall it there.' : 'Disconnecting removes only this.'}
             </p>
           </>
         );
@@ -328,9 +337,9 @@ export function ConnectAgentDialog({ api, status, change, resume, onClose }: {
       break;
     }
     case 'adding':
-      body = <p role="status">{kind === 'cursor' ? 'Say yes in Cursor to finish.' : `Adding Cadence to ${agent}…`}</p>;
+      body = <p role="status">{ASKS_THERE.includes(kind) ? `Say yes in ${agent} to finish.` : `Adding Cadence to ${agent}…`}</p>;
       footer =
-        kind === 'cursor' ? (
+        ASKS_THERE.includes(kind) ? (
           <Button type="button" variant="secondary" onClick={() => void api.cancelEntry()}>
             Cancel
           </Button>

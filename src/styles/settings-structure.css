@@ -488,6 +488,11 @@
   text-align: start;
   cursor: pointer;
 }
+.agent-access__choice-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
 .agent-access__choice:hover {
   background: var(--surface-hover);
 }
