@@ -467,6 +467,8 @@ export type AgentEntryPlan = {
   otherName: string;
   /** unknown: the settings are not ones Cadence changes. */
   state: 'free' | 'ours' | 'taken' | 'unknown';
+  /** With `taken`: another copy of Cadence, or another data folder, made that entry. */
+  byCadence?: boolean;
   where: string;
   text: string;
 };
@@ -548,7 +550,10 @@ interface CadenceApi {
         expectedGeneration?: number,
       ) => import('./lib/appDataSave').SaveDataResult;
       onRequestFlush?: (cb: () => void) => () => void;
-      notifyFlushDone?: () => void;
+      /** `saved: false`: something the user wrote is not on disk, so main asks before it quits. */
+      notifyFlushDone?: (answer: { saved: boolean }) => void;
+      /** Whether this page answers `onRequestFlush`; until it says so, a quit waits for nothing. */
+      notifyFlushReady?: (ready: boolean) => void;
       dataListSources?: () => Promise<DataSources>;
       dataPreviewSource?: (payload: { filePath: string }) => Promise<{ ok: boolean; info?: DataFileInfo; error?: string }>;
       dataRestoreFromSource?: (payload: { filePath: string }) => Promise<{

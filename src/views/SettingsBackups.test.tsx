@@ -80,7 +80,7 @@ const handlers = {
   onImportFolder: vi.fn(),
 };
 
-function mount(over: { canExport?: boolean; importBusy?: boolean } = {}) {
+function mount(over: { canExport?: boolean; exportOffBy?: string; importBusy?: boolean } = {}) {
   window.localStorage.setItem(`${STORAGE_PREFIX}:settings:section:backups`, '1');
   return render(<BackupsRecoverySection canExport importBusy={false} {...handlers} fileInput={null} {...over} />);
 }
@@ -94,6 +94,16 @@ describe('Settings → Backup & recovery', () => {
     Object.values(handlers).forEach((f) => f.mockClear());
     ui.confirm.mockResolvedValue(true);
     workspace.unreadable = false;
+  });
+
+  it('says who turned Export and Import off instead of only leaving the buttons out', async () => {
+    mount({ canExport: false, exportOffBy: 'the app profile (Work — Strict)' });
+    expect(await screen.findByText('Export and Import are turned off by the app profile (Work — Strict).')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Import backup' })).toBeNull();
+    cleanup();
+    mount();
+    expect(await screen.findByRole('button', { name: 'Import backup' })).toBeTruthy();
+    expect(screen.queryByText(/turned off by/)).toBeNull();
   });
   afterEach(() => {
     cleanup();

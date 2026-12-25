@@ -110,7 +110,7 @@ export function RemindersSettingsSection() {
         <p className="muted" style={{ marginTop: 8 }}>
           {status.osScheduling
             ? 'Reminders are registered with macOS and can fire when Cadence is quit. Allow notifications in System Settings → Notifications → Cadence.'
-            : 'In development (npm run dev), reminders fire while the app is open only — allow notifications for Electron in System Settings → Notifications. Quit-after-fire needs a packaged Cadence.app build.'}
+            : 'Reminders fire while Cadence is running, also with its window closed when it stays in the menu bar. After you quit Cadence they wait until you open it again. Allow notifications for Cadence in System Settings → Notifications.'}
           {status.osError ? ` (${status.osError})` : null}
         </p>
       ) : isElectron && status?.platform === 'win32' ? (
@@ -518,6 +518,7 @@ export function Settings() {
             <>
               <BackupsRecoverySection
                 canExport={features.dataExport}
+                exportOffBy={managed ? 'your organization' : `the app profile (${resolveAppProfileLabel(features, managed, source).label})`}
                 importBusy={importBusy || transfer.busy}
                 onSetImportBusy={setImportBusy}
                 onExportBackup={() => void transfer.exportBackup()}
@@ -1052,6 +1053,7 @@ export function AISettingsSection() {
 
 export function BackupsRecoverySection({
   canExport,
+  exportOffBy,
   importBusy,
   onSetImportBusy,
   onExportBackup,
@@ -1063,6 +1065,8 @@ export function BackupsRecoverySection({
   webStatus,
 }: {
   canExport: boolean;
+  /** Who turned export and import off, for the line shown in their place. */
+  exportOffBy?: string;
   importBusy?: boolean;
   onSetImportBusy?: (busy: boolean) => void;
   onExportBackup: () => void;
@@ -1137,10 +1141,6 @@ export function BackupsRecoverySection({
     }, 10_000);
     return () => window.clearInterval(timer);
   }, [watchingMirror]);
-
-  if (!isElectron && !canExport) {
-    return null;
-  }
 
   const restore = async (filePath: string, label: string) => {
     if (busy || importBusy) return;
@@ -1316,7 +1316,11 @@ export function BackupsRecoverySection({
             </details>
           </div>
         </>
-      ) : null}
+      ) : (
+        <p className="muted small">
+          Export and Import are turned off by {exportOffBy ?? 'the app profile'}.
+        </p>
+      )}
 
       {isElectron ? (
         <>
