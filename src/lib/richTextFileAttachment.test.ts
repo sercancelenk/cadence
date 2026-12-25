@@ -129,7 +129,13 @@ describe('files in a paste or drop', () => {
 
 describe('where an attachment goes', () => {
   const text = (t: string) => ({ type: 'paragraph', ...(t ? { content: [{ type: 'text', text: t }] } : {}) });
-  const editorWith = (...content: object[]) => new Editor({ extensions: createRichTextExtensions(''), content: { type: 'doc', content } });
+  const editors: Editor[] = [];
+  afterEach(() => editors.splice(0).forEach((e) => e.destroy()));
+  const editorWith = (...content: object[]) => {
+    const editor = new Editor({ extensions: createRichTextExtensions(''), content: { type: 'doc', content } });
+    editors.push(editor);
+    return editor;
+  };
   const shape = (ed: Editor) =>
     (ed.getJSON().content ?? []).map((n) => (n.type === 'image' ? 'FILE' : `${n.type}:${JSON.stringify(n).match(/"text":"([^"]*)"/)?.[1] ?? ''}`));
 

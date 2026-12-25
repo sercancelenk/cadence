@@ -18,6 +18,7 @@ import { runBeforeFlushHooks } from '../lib/pendingSaveFlush';
 
 vi.mock('../components/ui/RichTextBubbleToolbar', () => ({ RichTextBubbleToolbar: () => null }));
 vi.mock('../components/ui/Toast', () => ({
+  useOptionalToast: () => null,
   useToast: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn(), showInfo: vi.fn() }),
 }));
 vi.mock('../components/SavedFlash', () => ({ SavedFlashConnected: () => null }));
