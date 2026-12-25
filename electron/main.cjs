@@ -209,6 +209,7 @@ const {
   mayBeSealed,
   createFileCopies,
 } = require('./fileAttachments.cjs');
+const { createPlainImageCopies } = require('./plainImageCopies.cjs');
 const {
   checkOpenableNoteFile,
   checkSaveTargetFree,
@@ -1393,8 +1394,6 @@ function attachmentPathForUser(userId, attachmentId, encrypted) {
   return path.join(attachmentsDirForUser(userId), `${safe}${ext}`);
 }
 
-const ATTACHMENT_DRAFT_GRACE_MS = 24 * 60 * 60 * 1000;
-
 function listAttachmentIdsOnDisk(userId) {
   const dir = attachmentsDirForUser(userId);
   if (!fs.existsSync(dir)) return [];
@@ -1459,40 +1458,20 @@ function pruneOrphanAttachments(userId, payload) {
     for (const id of historyRefs.ids) {
       referenced.add(id);
     }
-    const now = Date.now();
-    let pruned = 0;
-    const unusedFiles = [];
-    for (const id of listAttachmentIdsOnDisk(userId)) {
-      if (referenced.has(id)) continue;
-      if (isFileAttachmentId(id)) {
-        unusedFiles.push(id);
-        continue;
-      }
-      if (id.includes('-new-')) {
-        const encPath = attachmentPathForUser(userId, id, true);
-        const plainPath = attachmentPathForUser(userId, id, false);
-        const p =
-          (encPath && fs.existsSync(encPath) && encPath) ||
-          (plainPath && fs.existsSync(plainPath) && plainPath) ||
-          null;
-        if (p) {
-          const age = now - fs.statSync(p).mtimeMs;
-          if (age < ATTACHMENT_DRAFT_GRACE_MS) continue;
-        }
-      }
-      deleteAttachmentFiles(userId, id);
-      pruned += 1;
-    }
-    pruned += pruneUnusedFiles(userId, unusedFiles, now);
-    return { ok: true, pruned };
+    const repaired = plainImageCopies.repairedIds(userId);
+    const unused = listAttachmentIdsOnDisk(userId).filter((id) => !referenced.has(id) && !repaired.has(id));
+    return { ok: true, pruned: pruneUnusedAttachments(userId, unused, Date.now()) };
   } catch (err) {
     console.warn('[cadence] attachment GC failed', err);
     return { ok: false, error: String(err?.message || err) };
   }
 }
 
-/** Attached files wait before they go, so an undo right after a delete still finds them (fileAttachments.cjs). */
-function pruneUnusedFiles(userId, unusedIds, now) {
+/**
+ * Images and files wait before they go (fileAttachments.cjs): an undo after a delete, a cut in one note before the
+ * paste in another, or a draft not saved yet still needs them.
+ */
+function pruneUnusedAttachments(userId, unusedIds, now) {
   const recordPath = path.join(attachmentsDirForUser(userId), UNUSED_RECORD_NAME);
   const hadRecord = fs.existsSync(recordPath);
   if (!unusedIds.length && !hadRecord) return 0;
@@ -1533,7 +1512,8 @@ function snapshotAttachmentsForUser(userId, label, ts) {
  *  - `{ seal }`  it was sealed under an earlier password: these bytes, sealed under the current key;
  *  - `{ skip }`  it opens under no key we hold while the image already in place opens fine, so copying
  *                it over would trade a good image for one nobody can open;
- *  - `{}`        copy it as it is (opens now, is not sealed, or there is nothing in place to protect).
+ *  - `{ unopened }` it opens under no key we hold and nothing good is in place: copied, but reported as failed;
+ *  - `{}`        copy it as it is (it opens now, or is not sealed).
  */
 function planBackupImage(userId, backupFile, liveFile) {
   const key = dataKeys.get(userId);
@@ -1555,7 +1535,7 @@ function planBackupImage(userId, backupFile, liveFile) {
   } catch {
     /* nothing in place: keep the copy, it is all there is */
   }
-  return {};
+  return { unopened: true };
 }
 
 /**
@@ -1580,8 +1560,9 @@ function restoreAttachmentsFromBackupDir(userId, backupAttDir) {
     // leaves those snapshots holding exactly what they always held.
     const live = path.join(liveDir, name);
     const tmp = `${live}.restore.tmp`;
+    let plan = null;
     try {
-      const plan = planBackupImage(userId, path.join(backupAttDir, name), live);
+      plan = planBackupImage(userId, path.join(backupAttDir, name), live);
       if (plan.skip) {
         console.warn('[cadence] kept the current image; the snapshot copy cannot be opened', name);
         failed += 1;
@@ -1597,6 +1578,10 @@ function restoreAttachmentsFromBackupDir(userId, backupAttDir) {
         /* never created, or already gone */
       }
       console.warn('[cadence] could not restore an image from the snapshot', name, err);
+      failed += 1;
+      continue;
+    }
+    if (plan?.unopened) {
       failed += 1;
       continue;
     }
@@ -4962,6 +4947,71 @@ function attachedFileRequest(payload) {
   if (!attachmentId || !isFileAttachmentId(attachmentId)) return { refused: { ok: false, error: 'Invalid attachment id.' } };
   return { uid, attachmentId, name: safeFileName(payload.name) };
 }
+
+const plainImageCopies = createPlainImageCopies({
+  fs,
+  keyFor: (uid) => dataKeys.get(uid) ?? null,
+  earlierKeysFor: (uid) => previousKeysFor(uid),
+  pathFor: attachmentPathForUser,
+  recordPathFor: (uid, name) => path.join(attachmentsDirForUser(uid), name),
+  isEnvelope: isEncryptedEnvelope,
+  open: decryptBuffer,
+  seal: encryptBuffer,
+  writeFile: writeBinaryFile,
+  usedIds: (uid) => {
+    const r = readUserDataResult(uid);
+    if (!r.ok || !r.data || isFutureDataVersion(r.data) || payloadHasUnscannableLockedNote(r.data)) return null;
+    const history = collectReferencedAttachmentsFromNoteHistory(uid);
+    return history.complete && !history.unknownLocked ? new Set([...collectReferencedAttachmentIdsFromPayload(r.data), ...history.ids]) : null;
+  },
+  usedBySnapshots: attachmentIdsInSnapshots,
+});
+
+/**
+ * Which of `ids` the account's automatic snapshots mention. Hands the event loop back after every file. A snapshot
+ * that opens under no key we hold cannot be restored either, so it holds nothing back; one that cannot be read does.
+ */
+async function attachmentIdsInSnapshots(uid, ids) {
+  const dir = backupsDirForUser(uid);
+  const found = new Set();
+  if (!fs.existsSync(dir)) return found;
+  for (const name of fs.readdirSync(dir)) {
+    if (!/^data-.*\.json$/.test(name) || found.size === ids.length) continue;
+    const r = readParsedFile(uid, path.join(dir, name), { tryPreviousKeys: true });
+    if (r.reason === 'io' || r.reason === 'no-key') return new Set(ids);
+    if (r.ok) {
+      const text = JSON.stringify(r.parsed);
+      for (const id of ids) if (text.includes(id)) found.add(id);
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  return found;
+}
+
+/** The account must still be the one the window's copies belong to; after a switch the next pass picks them up. */
+const isSignedInAs = (userId) => typeof userId === 'string' && !!userId && readSessionUserId() === userId;
+
+ipcMain.handle('plainImageCopies:sort', async (_evt, { userId, ids } = {}) => {
+  if (!isSignedInAs(userId) || !Array.isArray(ids)) return { ok: false, reason: 'session' };
+  try {
+    return await plainImageCopies.sort(userId, ids.filter((id) => typeof id === 'string' && sanitizeAttachmentId(id) === id), Date.now());
+  } catch (err) {
+    console.warn('[cadence] could not sort the unencrypted image copies', err?.code || err?.message);
+    return { ok: false, reason: 'error' };
+  }
+});
+
+ipcMain.handle('plainImageCopies:settle', (_evt, { userId, attachmentId, bytes } = {}) => {
+  if (!isSignedInAs(userId) || sanitizeAttachmentId(attachmentId) !== attachmentId || !ArrayBuffer.isView(bytes)) {
+    return { removable: false, reason: 'session' };
+  }
+  try {
+    return plainImageCopies.settle(userId, attachmentId, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+  } catch (err) {
+    console.warn('[cadence] kept an unencrypted image copy', err?.code || err?.message);
+    return { removable: false, reason: 'error' };
+  }
+});
 
 const FILE_NOT_ON_DEVICE = 'This file is not on this device. A full backup from the device it was added on brings it back.';
 

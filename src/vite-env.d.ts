@@ -678,6 +678,16 @@ interface CadenceApi {
         encrypted?: boolean;
       }) => Promise<{ ok: boolean; error?: string }>;
       attachmentGc?: () => Promise<{ ok: boolean; pruned?: number; error?: string }>;
+      /** Removing the unencrypted image copies older versions left in IndexedDB (electron/plainImageCopies.cjs). */
+      plainImageCopiesSort?: (payload: {
+        userId: string;
+        ids: string[];
+      }) => Promise<{ ok: boolean; reason?: string; check?: string[]; expired?: string[] }>;
+      plainImageCopySettle?: (payload: {
+        userId: string;
+        attachmentId: string;
+        bytes: Uint8Array;
+      }) => Promise<{ removable: boolean; reason: string }>;
       /** Files attached to notes (electron/fileAttachments.cjs). */
       attachedFileWrite?: (payload: { attachmentId: string; bytes: Uint8Array }) => Promise<{ ok: boolean; error?: string }>;
       attachedFileStatus?: (payload: {

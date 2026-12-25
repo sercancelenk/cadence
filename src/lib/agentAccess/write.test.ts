@@ -1,12 +1,18 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { emptyData, normalizeData, type AppData, type NoteGroup, type TodoGroup, type TodoItem } from '../../core/model';
 import { getSchema } from '@tiptap/core';
 import { createRichTextExtensions } from '../richTextEditorExtensions';
 import { reminderNotifyKey } from '../reminderNotify';
+import { collectReferencedAttachmentIds } from '../richTextAttachmentIndex';
 import { agentNoteBody, agentTaskBody } from './noteBody';
 import { parseAgentGrants, type AgentGrants } from './scope';
 import { answerAgent } from './view';
 import { AGENT_REPEAT_MS, parseAgentUndo, undoForAgent, writeForAgent, type AgentUndo, type AgentWriteRequest } from './write';
+
+const { collectReferencedAttachmentIdsFromPayload } = createRequire(import.meta.url)('../../../electron/attachmentRefs.cjs') as {
+  collectReferencedAttachmentIdsFromPayload: (payload: AppData) => Set<string>;
+};
 
 const AT = '2026-12-20T09:00:00.000Z';
 const NOW = new Date();
@@ -127,6 +133,19 @@ describe('adding', () => {
     const note: AgentWriteRequest = { tool: 'add_note', title: 'A', text: 'b', listId: 'open' };
     const n = ok(write(base(), note));
     expect(ok(write(n.data, note)).answer.result).toMatchObject({ alreadyThere: true });
+  });
+
+  it('keeps an image or file the user put into an added note in use after an undo', () => {
+    const o = ok(write(base(), { tool: 'add_note', title: 'A', listId: 'open' }));
+    const id = o.undo!.id;
+    const body = JSON.stringify({ type: 'doc', content: [{ type: 'image', attrs: { attachmentId: 'picture-00000001' } }] });
+    const filled = { ...o.data, notes: o.data.notes.map((n) => (n.id === id ? { ...n, body, bodyFormat: 'prosemirror' as const } : n)) };
+    const undone = undoForAgent(filled, o.undo!, { anyway: true });
+    if (!undone.ok) throw new Error(undone.error);
+    expect(undone.data.notes.find((n) => n.id === id)).toMatchObject({ archived: true, body });
+    expect(collectReferencedAttachmentIds(undone.data)).toContain('picture-00000001');
+    // The clean-up runs in main, over the saved workspace.
+    expect([...collectReferencedAttachmentIdsFromPayload(undone.data)]).toContain('picture-00000001');
   });
 
   it.each<[string, AgentWriteRequest, string]>([

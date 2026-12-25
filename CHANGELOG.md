@@ -45,13 +45,19 @@ rather than per build number.
 - **Fixed: exports.** A numbered list that starts at another number keeps it, and nested checkboxes stay nested.
 - **Data format:** unchanged. Opening a note does not rewrite it. Older releases show the small headings as large ones and keep them.
 
+### Images: only the encrypted copy (desktop)
+
+- **The desktop app no longer keeps a second, unencrypted copy of images.** Until now every image was also stored in the window's own database, which is not encrypted. New images go only to the encrypted store.
+- **Existing copies are removed in the background**, each one only after its encrypted image was read back and holds the same picture. A missing or damaged encrypted image is first put back from the copy. When that cannot be shown, the copy stays and Cadence tries again later. Nothing changes in your notes. The browser version is not affected.
+- **A removed image now waits at least 7 days** before it is deleted, like attached files, so an undo or a cut and paste between notes keeps it.
+
 ### Notes: attach files
 
-- **Attach any file to a note** with the **File** button, by pasting it, or by dropping it on the note. It shows with its name, type and size, and has **Open** and **Save a copy**. Up to 25 MB a file and 500 MB together.
+- **Attach any file to a note** with the **paperclip** button, by pasting it, or by dropping it on the note. It shows with its name, type and size, and has **Open** and **Save a copy**. Up to 25 MB a file and 500 MB together.
 - **Files are kept like images:** encrypted on the desktop, part of every snapshot, daily backup and exported backup, carried through a password change.
 - **Open is for documents and media only** and shows a read-only copy. Programs, scripts, web pages, archives and Office files that can hold macros can only be saved as a copy. On macOS and Windows copies carry the system's "came from elsewhere" mark.
 - **A removed file waits at least 7 days** before it is deleted, so an undo brings it back.
-- **Dropping a text document** (`.md`, `.txt`, `.html`) on a note still opens it as a new note; use the **File** button to attach one.
+- **Dropping a text document** (`.md`, `.txt`, `.html`) on a note still opens it as a new note; use the **paperclip** button to attach one.
 - **Data format:** unchanged. An attached file is stored as an image element whose id marks it as a file, which every supported release keeps. An older release shows the file's name in place of a picture and cannot open it; the file stays. `docs/COMPATIBILITY.md` lists two limits.
 
 ### Notes: put lists in your own order

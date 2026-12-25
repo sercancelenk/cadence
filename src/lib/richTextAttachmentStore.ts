@@ -26,6 +26,8 @@ const IDB_NAME = `${STORAGE_PREFIX}-attachments`;
 const IDB_VERSION = 1;
 const IDB_STORE = 'blobs';
 
+export const attachmentDbName = (userId: string): string => `${IDB_NAME}-${userId}`;
+
 const blobUrlCache = new Map<string, string>();
 
 function base64ToBlob(b64: string, mimeType: string): Blob {
@@ -45,7 +47,7 @@ export function electronAttachmentsAvailable(): boolean {
 
 function idbOpen(userId: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(`${IDB_NAME}-${userId}`, IDB_VERSION);
+    const req = indexedDB.open(attachmentDbName(userId), IDB_VERSION);
     req.onerror = () => reject(req.error ?? new Error('IndexedDB open failed.'));
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -86,6 +88,26 @@ export class AttachmentNotSavedError extends Error {
   }
 }
 
+/** One request against the store, settled only when its transaction is: a delete that did not commit is a failure. */
+export async function withAttachmentDb<T>(
+  userId: string,
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  const db = await idbOpen(userId);
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, mode);
+      const req = run(tx.objectStore(IDB_STORE));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = () => reject(tx.error ?? new Error('IndexedDB request failed.'));
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB request was aborted.'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
 async function idbGet(userId: string, attachmentId: string): Promise<Blob | null> {
   const db = await idbOpen(userId);
   return new Promise((resolve, reject) => {
@@ -112,25 +134,6 @@ async function storeViaElectron(
   if (!r?.ok) throw new Error(r?.error ?? 'Could not save image attachment.');
 }
 
-async function mirrorAttachmentToIdb(
-  userId: string,
-  attachmentId: string,
-  blob: Blob,
-): Promise<void> {
-  const ids = new Set<string>();
-  if (userId) ids.add(userId);
-  const sessionId = await fetchRichTextAttachmentUserId(userId);
-  if (sessionId) ids.add(sessionId);
-  for (const uid of ids) {
-    try {
-      await idbPut(uid, attachmentId, blob);
-      return;
-    } catch {
-      /* try next scope */
-    }
-  }
-}
-
 /**
  * Compress, persist as a sidecar attachment, return stable URI for JSON.
  */
@@ -145,7 +148,6 @@ export async function storeRichTextImage(
 
   if (hasElectronAttachments()) {
     await storeViaElectron(attachmentId, compressed.blob, compressed.mimeType);
-    await mirrorAttachmentToIdb(userId, attachmentId, compressed.blob);
   } else {
     try {
       await idbPut(userId, attachmentId, compressed.blob);
@@ -188,7 +190,7 @@ function looksSealed(bytes: Uint8Array): boolean {
   }
 }
 
-/** Stores the bytes as they are. Unlike images there is no second copy in IndexedDB on the desktop: it is not encrypted there. */
+/** Stores the bytes as they are. On the desktop only the encrypted store gets them: IndexedDB is not encrypted. */
 async function putFile(userId: string, attachmentId: string, blob: Blob): Promise<void> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   if (looksSealed(bytes)) throw new Error('This is an encrypted Cadence data file. It cannot be attached to a note.');
@@ -276,7 +278,8 @@ async function loadAttachmentBlob(id: string, userId: string): Promise<Blob | nu
     /* not in Electron or protocol unavailable */
   }
 
-  // 3) IndexedDB — try session scope then prop scope (PWA + Electron mirror).
+  // 3) IndexedDB: the browser's store, and on the desktop the copies older versions left there until
+  // `retirePlainImageCopies` has proven the encrypted image. Session scope first, then prop scope.
   const idbScopes = new Set<string>();
   if (userId) idbScopes.add(userId);
   const sessionId = await fetchRichTextAttachmentUserId(userId);
@@ -427,7 +430,6 @@ export async function importAttachmentBlob(
   const type = mimeType || blob.type || 'image/webp';
   if (hasElectronAttachments()) {
     await storeViaElectron(attachmentId, blob, type);
-    await mirrorAttachmentToIdb(userId, attachmentId, blob);
   } else {
     await idbPut(userId, attachmentId, blob);
   }

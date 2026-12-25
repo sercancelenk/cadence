@@ -359,7 +359,7 @@ describe('archived records in the current build', () => {
   });
 
   it('the attachment clean-up keeps images used only by an archived note or an archived person item, and still removes a real orphan', async () => {
-    const { h } = await archivedAccount('archived-gc@example.com');
+    const { h, uid } = await archivedAccount('archived-gc@example.com');
     const orphan = 'attachment-orphan-0001';
     expect((await h.invoke('attachment:write', { attachmentId: orphan, dataBase64: Buffer.from('orphan-bytes-'.repeat(10)).toString('base64') })).ok).toBe(true);
     const stored = await h.invoke('data:load');
@@ -369,6 +369,11 @@ describe('archived records in the current build', () => {
     expect(String(note.body)).toContain('attachment-arch-0001');
     expect(String(item.body)).toContain('attachment-arch-0002');
 
+    // The first pass only starts the wait (docs/BACKUP-RECOVERY-STANDARD.md, B15); once it is over the orphan goes.
+    expect(await h.invoke('attachment:gc', {})).toMatchObject({ ok: true, pruned: 0 });
+    const record = path.join(h.userDataDir, 'attachments', uid, 'unused-files.json');
+    expect(Object.keys(JSON.parse(fs.readFileSync(record, 'utf8')).unused)).toEqual([orphan]);
+    fs.writeFileSync(record, JSON.stringify({ at: Date.now(), unused: { [orphan]: 7 * 24 * 60 * 60 * 1000 } }));
     const gc = await h.invoke('attachment:gc', {});
     expect(gc.ok, gc.error).toBe(true);
     expect(gc.pruned).toBe(1);

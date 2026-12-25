@@ -272,13 +272,15 @@ function collectAttachmentIdsFromBody(body, bodyFormat) {
 /**
  * Attachment ids still referenced by saved revisions. `complete` is false when
  * some revision could not be opened: the caller must then not delete anything
- * on the strength of this list.
+ * on the strength of this list. `unknownLocked`: a locked revision does not say which images it uses (older builds
+ * wrote no list both for "none" and for "not known").
  */
 function collectReferencedAttachmentsFromNoteHistory(userId) {
   const ids = new Set();
   let complete = true;
+  let unknownLocked = false;
   const root = noteHistoryRootForUser(userId);
-  if (!root || !fs.existsSync(root)) return { ids, complete };
+  if (!root || !fs.existsSync(root)) return { ids, complete, unknownLocked };
   let noteDirs;
   try {
     noteDirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory());
@@ -308,13 +310,15 @@ function collectReferencedAttachmentsFromNoteHistory(userId) {
             const safe = typeof id === 'string' ? id.trim() : '';
             if (safe) ids.add(safe);
           }
+        } else {
+          unknownLocked = true;
         }
         continue;
       }
       for (const id of collectAttachmentIdsFromBody(payload.body, payload.bodyFormat)) ids.add(id);
     }
   }
-  return { ids, complete };
+  return { ids, complete, unknownLocked };
 }
 
 function collectReferencedAttachmentIdsFromNoteHistory(userId) {
@@ -353,7 +357,8 @@ function appendNoteRevision(userId, payload) {
       ? {
           cipher: payload.cipher,
           bodyFormat: payload.bodyFormat === 'markdown' || payload.bodyFormat === 'prosemirror' ? payload.bodyFormat : undefined,
-          ...(Array.isArray(payload.attachmentIds) && payload.attachmentIds.length
+          // An empty list is information ("uses no images"); no list means nobody looked.
+          ...(Array.isArray(payload.attachmentIds)
             ? { attachmentIds: payload.attachmentIds.filter((id) => typeof id === 'string' && id.trim()) }
             : {}),
           ...(typeof payload.plainContentSignature === 'string' && payload.plainContentSignature
