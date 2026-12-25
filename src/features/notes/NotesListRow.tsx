@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef } from 'react';
 import { IcGrip, IcLock, IcUnlock } from '../../components/icons';
 import type { Note } from '../../model';
-import { noteDisplayTitle, noteSidebarPreview } from './noteDisplay';
+import { noteDisplayTitle, noteSidebarPreview, noteTimeLabel } from './noteDisplay';
 import { noteDragId } from './sidebarDragRules';
 import { useSidebarSortable } from './useSidebarSortable';
 import type { RichTextBodyFields } from '../../lib/richTextBody';
@@ -15,6 +15,8 @@ export type NotesListRowProps = {
   onNoteContextMenu: (id: string, event: React.MouseEvent) => void;
   decrypted: ({ noteId: string } & RichTextBodyFields) | null;
   isManual: boolean;
+  /** Local `YYYY-MM-DD`, for the short time label. */
+  today: string;
   nested?: boolean;
 };
 
@@ -31,6 +33,7 @@ export const NotesListRow = memo(function NotesListRow({
   onNoteContextMenu,
   decrypted,
   isManual,
+  today,
   nested = false,
 }: NotesListRowProps) {
   const drag = useSidebarSortable(noteDragId(n.id));
@@ -104,11 +107,15 @@ export const NotesListRow = memo(function NotesListRow({
               </span>
             )
           ) : null}
+          <time
+            className="notes-page__list-time"
+            dateTime={n.updatedAt}
+            title={new Date(n.updatedAt).toLocaleString()}
+          >
+            {noteTimeLabel(n.updatedAt, today)}
+          </time>
         </div>
         <div className="notes-page__list-preview">{preview}</div>
-        <time className="notes-page__list-time" dateTime={n.updatedAt}>
-          {new Date(n.updatedAt).toLocaleString()}
-        </time>
       </button>
     </li>
   );

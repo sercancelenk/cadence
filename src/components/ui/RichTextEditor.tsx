@@ -21,6 +21,7 @@ import { availableAiActions, type AiHost } from '../../lib/ai/entryPoints';
 import type { AiEditorTarget } from '../../lib/ai/editorTarget';
 import { readRichTextToolbarState } from '../../lib/richTextToolbarState';
 import { useEditorToolbarState } from '../../hooks/useEditorToolbarState';
+import { EditorIcon } from './EditorIcon';
 import { RichTextBubbleToolbar } from './RichTextBubbleToolbar';
 import {
   attachmentUri,
@@ -1086,42 +1087,42 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) 
           active={active.bold}
           onClick={() => run(() => editor.chain().focus().toggleBold().run())}
         >
-          B
+          <EditorIcon name="bold" />
         </ToolbarButton>
         <ToolbarButton
           title="Italic (⌘I)"
           active={active.italic}
           onClick={() => run(() => editor.chain().focus().toggleItalic().run())}
         >
-          <em>I</em>
+          <EditorIcon name="italic" />
         </ToolbarButton>
         <ToolbarButton
           title="Underline (⌘U)"
           active={active.underline}
           onClick={() => run(() => editor.chain().focus().toggleUnderline().run())}
         >
-          <span className="rich-editor__u">U</span>
+          <EditorIcon name="underline" />
         </ToolbarButton>
         <ToolbarButton
           title="Strikethrough"
           active={active.strike}
           onClick={() => run(() => editor.chain().focus().toggleStrike().run())}
         >
-          <s>S</s>
+          <EditorIcon name="strike" />
         </ToolbarButton>
         <ToolbarButton
           title="Highlight"
           active={active.highlight}
           onClick={() => run(() => editor.chain().focus().toggleHighlight().run())}
         >
-          HL
+          <EditorIcon name="highlight" />
         </ToolbarButton>
         <ToolbarButton
           title="Inline code"
           active={active.code}
           onClick={() => run(() => editor.chain().focus().toggleCode().run())}
         >
-          {'</>'}
+          <EditorIcon name="code" />
         </ToolbarButton>
         <ToolbarButton
           title="Clear formatting"
@@ -1129,7 +1130,7 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) 
             run(() => editor.chain().focus().unsetAllMarks().clearNodes().run())
           }
         >
-          ⌫
+          <EditorIcon name="clear" />
         </ToolbarButton>
       </ToolbarGroup>
 
@@ -1139,7 +1140,7 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) 
           active={active.paragraph}
           onClick={() => run(() => editor.chain().focus().setParagraph().run())}
         >
-          ¶
+          <EditorIcon name="text" />
         </ToolbarButton>
         <ToolbarButton
           title="Heading 1"
@@ -1167,7 +1168,7 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) 
           active={active.blockquote}
           onClick={() => run(() => editor.chain().focus().toggleBlockquote().run())}
         >
-          ❝
+          <EditorIcon name="quote" />
         </ToolbarButton>
       </ToolbarGroup>
 
@@ -1177,21 +1178,21 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) 
           active={active.bulletList}
           onClick={() => run(() => editor.chain().focus().toggleBulletList().run())}
         >
-          •
+          <EditorIcon name="bullets" />
         </ToolbarButton>
         <ToolbarButton
           title="Numbered list"
           active={active.orderedList}
           onClick={() => run(() => editor.chain().focus().toggleOrderedList().run())}
         >
-          1.
+          <EditorIcon name="numbers" />
         </ToolbarButton>
         <ToolbarButton
           title="Checkbox list"
           active={active.taskList}
           onClick={() => run(() => editor.chain().focus().toggleTaskList().run())}
         >
-          ☐
+          <EditorIcon name="tasks" />
         </ToolbarButton>
       </ToolbarGroup>
 
@@ -1212,7 +1213,7 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) 
             })
           }
         >
-          {'{ }'}
+          <EditorIcon name="codeBlock" />
         </ToolbarButton>
         <ToolbarButton
           title="Mermaid diagram"
@@ -1226,33 +1227,31 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) 
             })
           }
         >
-          ◇
+          <EditorIcon name="diagram" />
         </ToolbarButton>
         <ToolbarButton
           title="Horizontal divider"
           onClick={() => run(() => editor.chain().focus().setHorizontalRule().run())}
         >
-          ―
+          <EditorIcon name="divider" />
         </ToolbarButton>
         <ToolbarButton title="Add link" active={active.link} onClick={openLinkEditor}>
-          Link
+          <EditorIcon name="link" />
         </ToolbarButton>
-        <ToolbarButton
-          title="Remove link"
-          disabled={!active.link}
-          onClick={() => run(() => editor.chain().focus().unsetLink().run())}
-        >
-          Unlink
-        </ToolbarButton>
+        {active.link ? (
+          <ToolbarButton title="Remove link" onClick={() => run(() => editor.chain().focus().unsetLink().run())}>
+            <EditorIcon name="unlink" />
+          </ToolbarButton>
+        ) : null}
         <ToolbarButton
           title="Insert image"
           active={imageOpen}
           onClick={openImageEditor}
         >
-          Img
+          <EditorIcon name="image" />
         </ToolbarButton>
         <ToolbarButton title="Insert date" active={dateOpen} onClick={openDateEditor}>
-          Date
+          <EditorIcon name="date" />
         </ToolbarButton>
         <ToolbarButton
           title="Insert table (3×3 with header)"
@@ -1266,7 +1265,7 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) 
             )
           }
         >
-          ⊞
+          <EditorIcon name="table" />
         </ToolbarButton>
       </ToolbarGroup>
 
@@ -1311,14 +1310,14 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) 
           disabled={!active.canUndo}
           onClick={() => run(() => editor.chain().focus().undo().run())}
         >
-          ↶
+          <EditorIcon name="undo" />
         </ToolbarButton>
         <ToolbarButton
           title="Redo (⌘⇧Z)"
           disabled={!active.canRedo}
           onClick={() => run(() => editor.chain().focus().redo().run())}
         >
-          ↷
+          <EditorIcon name="redo" />
         </ToolbarButton>
       </ToolbarGroup>
 

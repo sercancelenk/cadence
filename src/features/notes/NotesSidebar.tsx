@@ -16,6 +16,7 @@ import { NotesGroupTree } from './NotesGroupTree';
 import { NotesListRow } from './NotesListRow';
 import { NotesSidebarDrag } from './NotesSidebarDrag';
 import { noteDragId } from './sidebarDragRules';
+import { useLocalDay } from './useLocalDay';
 import type { NoteDrop } from './useNotesSidebarDnD';
 import { describeGroupDeletion, type GroupForest } from './noteGroupForest';
 import { SORT_OPTIONS, type NoteSortMode } from './notePreferences';
@@ -92,6 +93,7 @@ export const NotesSidebar = memo(function NotesSidebar({
 }: NotesSidebarProps) {
   const { confirm } = useConfirm();
   const isManual = sortMode === 'manual';
+  const today = useLocalDay();
 
   const [newListOpen, setNewListOpen] = useState(false);
   const [newListName, setNewListName] = useState('');
@@ -167,8 +169,9 @@ export const NotesSidebar = memo(function NotesSidebar({
       onNoteContextMenu,
       decrypted,
       isManual,
+      today,
     }),
-    [selectedId, onNoteClick, onNoteContextMenu, decrypted, isManual],
+    [selectedId, onNoteClick, onNoteContextMenu, decrypted, isManual, today],
   );
 
   return (

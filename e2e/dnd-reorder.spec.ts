@@ -94,7 +94,7 @@ test('notes: a note dragged by its row reorders down and up (auto-switches to Ma
 
   const titles = () =>
     page
-      .locator('.notes-page__list-title')
+      .locator('.notes-page__list-title-text')
       .allTextContents()
       .then((all) => all.filter((t) => t.includes(String(stamp))).map((t) => t.trim()));
 

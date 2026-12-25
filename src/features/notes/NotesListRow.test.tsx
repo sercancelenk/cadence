@@ -24,6 +24,7 @@ function renderRow(isManual: boolean, overrides: Partial<NotesListRowProps> = {}
     onNoteContextMenu: () => {},
     decrypted: null,
     isManual,
+    today: '2026-01-01',
     ...overrides,
   };
   const { container } = render(<NotesListRow {...props} />);

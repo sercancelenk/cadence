@@ -9,13 +9,14 @@ import {
 } from '@dnd-kit/core';
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { IcFolderGradient } from '../../components/icons';
+import { IcListFolder } from '../../components/icons';
 import type { DropPlacement } from '../../lib/listReorder';
 import type { RichTextBodyFields } from '../../lib/richTextBody';
 import type { NoteGroup } from '../../model';
 import { PlanningPointerSensor } from '../planning/planningDragSensors';
 import { noteDisplayTitle, noteSidebarPreview } from './noteDisplay';
 import type { GroupForest } from './noteGroupForest';
+import { noteListTones, toneOfList } from './noteListTones';
 import {
   indexSidebar,
   moveTargetListId,
@@ -120,8 +121,13 @@ export function NotesSidebarDrag({
                   <span className="notes-page__list-preview">{noteSidebarPreview(note, decrypted) || '—'}</span>
                 </>
               ) : (
-                <span className="notes-drag-overlay__list">
-                  <IcFolderGradient size={16} className="notes-page__group-folder" />
+                <span
+                  className="notes-drag-overlay__list"
+                  data-tone={toneOfList(groups, noteListTones(groups), dragged.id)}
+                >
+                  <span className="notes-list-tile">
+                    <IcListFolder size={15} />
+                  </span>
                   <span className="notes-page__group-name">{nameOf(dragged)}</span>
                 </span>
               )}

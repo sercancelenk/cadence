@@ -194,11 +194,24 @@ describe('NotesGroupTree actions', () => {
 });
 
 describe('NotesGroupTree list icon', () => {
-  it('marks every list row with the yellow gradient folder, but not the action buttons', () => {
+  const tile = (name: string) =>
+    screen.getByText(name).closest('.notes-page__group-toggle')!.querySelector('.notes-list-tile')!;
+
+  it('gives every list one tile, an open folder only while it is open', () => {
+    setup({ groups: [g('work'), g('sub', { parentId: 'work' }), g('home')], expanded: ['work'] });
+    expect(document.querySelectorAll('.notes-list-tile')).toHaveLength(3);
+    const path = (name: string) => tile(name).querySelector('path')!.getAttribute('d');
+    expect(path('Home')).toBe(path('Sub'));
+    expect(path('Work')).not.toBe(path('Home'));
+  });
+
+  it('sets the colour on top-level lists; a sub-list inherits it', () => {
     setup({ groups: [g('work'), g('sub', { parentId: 'work' }), g('home')] });
-    expect(document.querySelectorAll('[data-list-icon]')).toHaveLength(3);
-    const ids = [...document.querySelectorAll('linearGradient')].map((x) => x.id);
-    expect(new Set(ids).size).toBe(3);
+    const holder = (name: string) => tile(name).closest('.notes-page__group-holder')!;
+    expect(holder('Work').getAttribute('data-tone')).toBeTruthy();
+    expect(holder('Home').getAttribute('data-tone')).not.toBe(holder('Work').getAttribute('data-tone'));
+    expect(holder('Sub').getAttribute('data-tone')).toBeNull();
+    expect(holder('Sub').closest('[data-tone]')).toBe(holder('Work'));
   });
 });
 

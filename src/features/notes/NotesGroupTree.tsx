@@ -3,10 +3,10 @@ import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactN
 import { createPortal } from 'react-dom';
 import {
   IcArchive,
-  IcChevronDown,
+  IcChevronRight,
   IcFolder,
-  IcFolderGradient,
   IcGrip,
+  IcListFolder,
   IcPlus,
   IcTrash,
 } from '../../components/icons';
@@ -14,6 +14,7 @@ import type { Note, NoteGroup } from '../../model';
 import type { DropPlacement } from '../../lib/listReorder';
 import { NotesGroupContextMenu } from './NotesGroupContextMenu';
 import { moveTargets, type GroupNode } from './noteGroupForest';
+import { noteListTones, type NoteListTone } from './noteListTones';
 import { listDragId, noteDragId } from './sidebarDragRules';
 import { useSidebarSortable } from './useSidebarSortable';
 
@@ -69,10 +70,13 @@ type HeadDrag = Pick<ReturnType<typeof useSidebarSortable>, 'handleRef' | 'handl
 function ListHolder({
   groupId,
   className,
+  tone,
   children,
 }: {
   groupId: string;
   className: string;
+  /** Top-level lists only; everything inside inherits the colour. */
+  tone: NoteListTone | undefined;
   children: (head: HeadDrag) => ReactNode;
 }) {
   const { rowRef, handleRef, handleProps, style, isDragging } = useSidebarSortable(listDragId(groupId));
@@ -80,6 +84,7 @@ function ListHolder({
     <li
       ref={rowRef}
       style={style}
+      data-tone={tone}
       className={`${className}${isDragging ? ' notes-page__group-holder--dragging' : ''}`}
     >
       {children({ handleRef, handleProps })}
@@ -121,6 +126,8 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
 
   const byId = useMemo(() => indexNodes(nodes), [nodes]);
+
+  const tones = useMemo(() => noteListTones(allGroups), [allGroups]);
 
   const positions = useMemo(() => indexPositions(nodes), [nodes]);
 
@@ -178,6 +185,7 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
       <ListHolder
         key={g.id}
         groupId={g.id}
+        tone={tones.get(g.id)}
         className={[
           'notes-page__group-holder',
           expanded ? 'notes-page__group-holder--open' : '',
@@ -261,9 +269,11 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                   title={ROW_HINT}
                 >
                   <span className={`notes-page__group-chev${expanded ? ' notes-page__group-chev--open' : ''}`}>
-                    <IcChevronDown size={14} />
+                    <IcChevronRight size={14} />
                   </span>
-                  <IcFolderGradient size={16} className="notes-page__group-folder" />
+                  <span className="notes-list-tile">
+                    <IcListFolder size={15} open={expanded} />
+                  </span>
                   <span
                     className="notes-page__group-name"
                     title={`${g.name} · ${ROW_HINT}`}

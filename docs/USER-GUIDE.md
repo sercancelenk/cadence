@@ -32,6 +32,7 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 - On desktop, use **←** in the list header to hide the sidebar for a full-width editor; **☰** in the note header brings it back.
 - **Preview** is default; switch to **Write** for the formatting toolbar.
 - **Pin** important notes; use **Manual** sort mode to drag-reorder within the pinned tier.
+- **In a note**: type `/` for blocks, select text for the format bubble, double-click an image to enlarge it, **⌘-click** (**Ctrl+click** on Windows) a link to open it.
 - **Drag a note** to reorder it in its list (this switches the sort to **Manual**), or onto another list to move it there.
 - **Order your lists**: drag a list, right-click it and choose **Move up** / **Move down**, or focus it and press **⌥↑** / **⌥↓** (**Alt+↑** / **Alt+↓** on Windows). A list moves among the lists next to it, with its sub-lists and notes; to put it inside another list use **Move to**. New lists still start at the top.
 - **Lock** sensitive notes with a workspace passphrase (PBKDF2 → AES-256-GCM).

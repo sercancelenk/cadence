@@ -1,0 +1,216 @@
+/* How a note's content reads (RichTextDocumentPane `noteLook`): the Notes editor, version history and archive.
+   Looks only: nothing here changes what is stored. Sizes are in em, so they follow "Editor size". */
+
+.rich-doc-pane--note {
+  /* Text column width. `none` fills the pane; a length (44rem) centres a column of that width. */
+  --note-measure: none;
+  --note-line: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+/* —— Frame: the text sits on the page itself, no box around it —— */
+.rich-doc-pane--note .rich-doc-pane__chrome {
+  padding: 0 14px;
+  background: var(--shell-panel);
+  box-shadow: 0 1px 0 var(--border);
+}
+.rich-doc-pane--note .rich-doc-pane__toolbar-host .rich-editor__toolbar {
+  gap: 2px 4px;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+}
+.rich-doc-pane--note .rich-editor__group {
+  border-right-color: var(--border);
+}
+.rich-doc-pane--note .rich-editor {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap {
+  max-width: var(--note-measure);
+  margin-inline: auto;
+  padding: 22px 26px 40px;
+  line-height: 1.48;
+}
+
+/* —— Headings —— */
+.rich-doc-pane--note .rich-editor__surface .tiptap h1 {
+  margin: 1.1em 0 0.4em;
+  font-size: 1.55em;
+  line-height: 1.25;
+  letter-spacing: -0.022em;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap h2 {
+  margin: 1.1em 0 0.4em;
+  font-size: 1.32em;
+  line-height: 1.3;
+  letter-spacing: -0.018em;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap h3 {
+  margin: 1em 0 0.3em;
+  font-size: 1.13em;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap :is(h4, h5, h6) {
+  margin: 0.95em 0 0.25em;
+  font-size: 1em;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap h5 {
+  font-size: 0.93em;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap h6 {
+  color: var(--muted);
+  font-size: 0.88em;
+}
+/* The first line is the note's title, whatever block it is written in (the sidebar shows it as one too). */
+.rich-doc-pane--note .rich-editor__surface .tiptap > :is(p, h1, h2, h3, h4, h5, h6):first-child {
+  margin: 0 0 0.45em;
+  color: inherit;
+  font-size: 1.8em;
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.028em;
+}
+
+/* —— Text and lists —— */
+.rich-doc-pane--note .rich-editor__surface .tiptap :is(p, ul, ol) {
+  margin: 0.18em 0;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap :is(ul, ol) {
+  padding-left: 1.5em;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap li {
+  margin: 0.06em 0;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap :is(li, th, td) p {
+  margin: 0;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap li::marker {
+  color: color-mix(in srgb, var(--accent) 80%, var(--muted));
+  font-weight: 600;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap a {
+  text-decoration-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap :is(mark, .rich-editor-highlight) {
+  padding: 0.05em 0.2em;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--warn) 30%, transparent);
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap blockquote {
+  margin: 0.8em 0;
+  padding: 0.15em 0 0.15em 16px;
+  border-left: 3px solid var(--accent);
+  color: color-mix(in srgb, var(--text) 80%, var(--muted));
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap hr {
+  margin: 1.5em 0;
+  border-top-color: var(--border-strong);
+}
+
+/* —— Checkboxes —— */
+.rich-doc-pane--note .rich-editor__surface .tiptap ul[data-type='taskList'] {
+  padding-left: 0;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap ul[data-type='taskList'] li {
+  gap: 10px;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap ul[data-type='taskList'] li > label {
+  margin-top: 0.18em;
+  line-height: 0;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap ul[data-type='taskList'] input[type='checkbox'] {
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--text) 45%, transparent);
+  border-radius: 5px;
+  background: transparent;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap ul[data-type='taskList'] input[type='checkbox']:checked {
+  --note-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a1408' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  border-color: var(--accent);
+  background: var(--accent) var(--note-tick) center / 12px no-repeat;
+}
+:root[data-theme='light']
+  .rich-doc-pane--note
+  .rich-editor__surface
+  .tiptap
+  ul[data-type='taskList']
+  input[type='checkbox']:checked {
+  --note-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap li[data-checked='true'] > div > p {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+/* High-contrast modes drop backgrounds, and with them the tick: use the system checkbox there. */
+@media (forced-colors: active) {
+  .rich-doc-pane--note .rich-editor__surface .tiptap ul[data-type='taskList'] input[type='checkbox'] {
+    appearance: auto;
+  }
+}
+
+/* —— Code —— */
+.rich-doc-pane--note .rich-editor__surface .tiptap :not(pre) > code {
+  padding: 0.14em 0.4em;
+  border: 1px solid var(--note-line);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: inherit;
+  font-size: 0.86em;
+}
+.rich-doc-pane--note .rich-editor-codeblock {
+  margin: 0.8em 0;
+  border-color: var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.rich-doc-pane--note .rich-editor-codeblock.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+.rich-doc-pane--note .rich-editor-codeblock__chrome {
+  padding: 7px 10px 0;
+  border-bottom: 0;
+  background: transparent;
+}
+.rich-doc-pane--note .rich-editor-codeblock--collapsed .rich-editor-codeblock__chrome {
+  padding-bottom: 7px;
+}
+.rich-doc-pane--note .rich-editor-codeblock__lang-select {
+  background-color: transparent;
+}
+.rich-doc-pane--note .rich-editor-codeblock__pre {
+  padding: 8px 16px 14px !important;
+}
+
+/* —— Tables: rows apart by thin lines, one rounded frame —— */
+.rich-doc-pane--note .rich-editor__surface .tiptap .tableWrapper {
+  margin: 0.8em 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap :is(th, td) {
+  padding: 7px 13px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--note-line);
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap tr:last-child > :is(th, td) {
+  border-bottom: 0;
+}
+.rich-doc-pane--note .rich-editor__surface .tiptap th {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: color-mix(in srgb, var(--text) 70%, var(--muted));
+  text-align: left;
+}
