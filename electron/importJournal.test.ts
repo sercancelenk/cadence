@@ -265,6 +265,12 @@ describe('an import that was cut off', () => {
     await next.invoke('account:login', { email: EMAIL, password: PASSWORD });
     await vi.waitFor(() => expect(fs.existsSync(spare)).toBe(false));
     expect(fs.existsSync(old)).toBe(true);
+    // Nor when the user lowers how many are kept.
+    const ask = await next.invoke('backupRetention:set', { snapshotRoutineKeep: 10 });
+    expect(ask).toMatchObject({ ok: false, needsConfirm: true });
+    expect(await next.invoke('backupRetention:set', { snapshotRoutineKeep: 10, confirmed: true, expectedWillDelete: ask.willDelete })).toMatchObject({ ok: true });
+    expect(fs.existsSync(newer(0))).toBe(false);
+    expect(fs.existsSync(old)).toBe(true);
   });
 
   it('works for a restored snapshot and an imported folder too', async () => {

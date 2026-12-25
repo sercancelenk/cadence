@@ -1720,10 +1720,8 @@ function importPortableAttachmentBytes(userId, attachmentId, raw) {
     if (isEncryptedEnvelope(asText)) {
       const key = dataKeys.get(userId);
       // An older export of this account can be from before a password change.
-      for (const k of key ? [key, ...previousKeysFor(userId)] : []) {
-        plain = decryptBuffer(asText, k);
-        if (plain != null) break;
-      }
+      plain = key ? decryptBuffer(asText, key) : null;
+      for (const earlier of key && plain == null ? previousKeysFor(userId) : []) plain ??= decryptBuffer(asText, earlier);
     } else {
       plain = raw;
     }
@@ -2453,18 +2451,21 @@ function restoreWorkspaceAfterFailedKeyChange(userId, snapshotPath, inMemoryWork
  * Trim `backups/<user>/` to the user's retention choice (default: the
  * long-standing 50 routine sets, restore points kept apart). Best-effort.
  */
-function pruneBackups(userId, dir, protect = []) {
-  // A restore that was cut off still needs its snapshot.
-  const neededToFinish = importJournal
+/** Snapshots that a cut-off restore still needs to be finished; no clean-up may take them. */
+function snapshotsStillNeeded(userId) {
+  return importJournal
     .unfinished(userId)
     .filter((e) => e.kind === 'snapshot')
     .map((e) => backupSnapshotKey(path.basename(e.path)));
+}
+
+function pruneBackups(userId, dir, protect = []) {
   try {
     pruneSnapshotDir({
       fs,
       path,
       dir,
-      limits: { routineKeep: readSnapshotPrefs(retentionDeps(userId)).routineKeep, protect: [...protect, ...neededToFinish] },
+      limits: { routineKeep: readSnapshotPrefs(retentionDeps(userId)).routineKeep, protect: [...protect, ...snapshotsStillNeeded(userId)] },
     });
   } catch (err) {
     console.warn('[cadence] prune backups failed', err);
@@ -4124,6 +4125,7 @@ function retentionDeps(userId) {
     userId,
     appSlug: APP_SLUG,
     backupsDir: backupsDirForUser(userId),
+    protectSnapshots: snapshotsStillNeeded(userId),
     writeJsonText,
   };
 }

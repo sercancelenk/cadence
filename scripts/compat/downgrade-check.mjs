@@ -26,7 +26,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { editorRoundTrip, loadRenderer, rendererSave } from './renderer.mjs';
-import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, FILE_DOC, FILE_ID, PASSWORD, REPAIRED_ID, canon, compareArchive, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
+import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, FILE_DOC, FILE_ID, PASSWORD, PIN, REPAIRED_ID, canon, compareArchive, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -142,7 +142,7 @@ async function scenario(name, { allTabs }, ctx) {
     again = loadMain(currentMain, { userDataDir: copy });
     const relogin = await again.invoke('account:login', { email: EMAIL, password: NEW_PASSWORD });
     if (!relogin.ok) throw new Error(`the current build cannot sign in again: ${relogin.error}`);
-    await again.invoke('auth:status');
+    await again.invoke('auth:verify', { pin: PIN });
     const { imports } = await again.invoke('backupImport:unfinished');
     if (imports.length !== 1 || imports[0].id !== 'cut-off') fail('the note about a cut-off import did not survive the older build');
     const currentView = activeIds(ctx.current, b.stored);

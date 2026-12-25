@@ -133,7 +133,7 @@ function changeRetention(deps, request) {
     fs: deps.fs,
     path: deps.path,
     dir: deps.backupsDir,
-    limits: { routineKeep },
+    limits: { routineKeep, protect: deps.protectSnapshots ?? [] },
   };
 
   const willDelete = {
