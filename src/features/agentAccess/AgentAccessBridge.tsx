@@ -3,6 +3,7 @@ import { useSession } from '../../providers/AuthContext';
 import { useAppDataActions, usePersistStatus } from '../../providers/AppDataContext';
 import { useFeatures } from '../../lib/features';
 import type { AppData } from '../../model';
+import { agentWritesHeld } from '../../lib/agentAccess/hold';
 import { AGENT_WRITES, parseAgentGrants } from '../../lib/agentAccess/scope';
 import type { AgentRequest } from '../../lib/agentAccess/view';
 import type { AgentWriteOutcome, AgentWriteRequest } from '../../lib/agentAccess/write';
@@ -39,6 +40,8 @@ export function AgentAccessBridge() {
       if (!s.active) return { ok: false, error: 'locked' };
       if (s.isWorkspaceUnreadable()) return { ok: false, error: 'not_ready' };
       if (s.isPersistBlocked()) return { ok: false, error: 'not_writable' };
+      // Nothing below waits before the change is made, so one check is enough.
+      if (agentWritesHeld()) return { ok: false, error: 'not_ready' };
       if (typeof stamp !== 'string' || !stamp) return { ok: false, error: 'confirm_again' };
       if (typeof newId !== 'string' || !/^[0-9a-f-]{36}$/.test(newId)) return { ok: false, error: 'bad_request' };
       const open = parseAgentGrants(grants);

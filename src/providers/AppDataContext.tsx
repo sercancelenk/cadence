@@ -404,7 +404,8 @@ type Api = {
     opts?: { typing?: boolean },
   ) => boolean;
   removeNote: (id: string) => void;
-  setNotesLock: (lock: NotesLock | undefined) => void;
+  /** False when the change was refused (saving is blocked). */
+  setNotesLock: (lock: NotesLock | undefined) => boolean;
   patchUtilityDocument: (
     patch: Partial<Pick<UtilityDocument, 'body' | 'bodyFormat' | 'bodyPlainText'>>,
   ) => void;

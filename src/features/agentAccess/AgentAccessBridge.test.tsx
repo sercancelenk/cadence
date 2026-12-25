@@ -27,6 +27,7 @@ vi.mock('../../providers/AppDataContext', () => ({
   }),
 }));
 
+import { withoutAgentWrites } from '../../lib/agentAccess/hold';
 import { AgentAccessBridge } from './AgentAccessBridge';
 
 const AT = '2026-12-20T09:00:00.000Z';
@@ -155,6 +156,18 @@ describe('AgentAccessBridge', () => {
       const over = prepare();
       expect(await send({ ...add, ...over })).toMatchObject({ ok: false, error });
       expect([store.updates, flush.mock.calls.length]).toEqual([0, 0]);
+    });
+
+    it('writes nothing while the password is being changed, and works again afterwards', async () => {
+      render(<AgentAccessBridge />);
+      await withoutAgentWrites(async () => {
+        expect(await send(add)).toMatchObject({ ok: false, error: 'not_ready' });
+        expect([store.updates, store.data.notes.length]).toEqual([0, 2]);
+        // Reading goes on.
+        expect(await send()).toMatchObject({ ok: true });
+      });
+      await expect(withoutAgentWrites(() => Promise.reject(new Error('no')))).rejects.toThrow('no');
+      expect(await send(add)).toMatchObject({ ok: true, undo: { kind: 'added_note' } });
     });
 
     it('checks again on the workspace it writes to', async () => {
