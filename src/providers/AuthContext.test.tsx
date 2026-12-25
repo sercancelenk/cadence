@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerFlushPendingSave, unregisterFlushPendingSave } from '../lib/pendingSaveFlush';
 import { AuthGate, AuthProvider, useSession } from './AuthContext';
 
 type VerifyReply = { ok: boolean; lockedOut?: boolean; retryAfterMs?: number; error?: string };
@@ -141,6 +142,61 @@ describe('AuthGate', () => {
     }
     await typePinAndSubmit(field, '0000');
     expect(await screen.findByText(/Too many attempts/)).toBeTruthy();
+  });
+});
+
+describe('a PIN file that cannot be trusted', () => {
+  function withStatus(authStatus: () => Promise<unknown>) {
+    installBridge((pin) => ({ ok: pin === '1234' }));
+    (window as unknown as { cadence: { authStatus: unknown } }).cadence.authStatus = authStatus;
+    render(
+      <AuthProvider>
+        <AuthGate>
+          <div>workspace</div>
+        </AuthGate>
+      </AuthProvider>,
+    );
+  }
+
+  it('goes straight to the account password when the PIN cannot be read, with recovery codes as the other way in', async () => {
+    withStatus(async () => ({ enabled: true, needsAccountPassword: true }));
+    expect(await screen.findByPlaceholderText('Account password')).toBeTruthy();
+    expect(screen.getByText(/can't be read/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /back to pin entry/i })).toBeNull();
+  });
+
+  it('opens account recovery only once the latest edits are on disk', async () => {
+    let failing = true;
+    registerFlushPendingSave(async () => {
+      if (failing) throw new Error('disk full');
+    });
+    window.location.hash = '';
+    withStatus(async () => ({ enabled: true, needsAccountPassword: true }));
+    const go = await screen.findByRole('button', { name: /recovery codes/i });
+    fireEvent.click(go);
+    expect(await screen.findByText(/could not be saved yet/)).toBeTruthy();
+    expect(window.location.hash).toBe('');
+    failing = false;
+    fireEvent.click(go);
+    await waitFor(() => expect(window.location.hash).toBe('#/recover?from=lock'));
+    window.location.hash = '';
+    unregisterFlushPendingSave();
+  });
+
+  it('says that the PIN file was changed, and still takes the PIN', async () => {
+    withStatus(async () => ({ enabled: true, pinFileChanged: true }));
+    const input = await screen.findByPlaceholderText('PIN');
+    expect(screen.getByText(/changed or removed outside this version/)).toBeTruthy();
+    await typePinAndSubmit(input, '1234');
+    expect(await screen.findByText('workspace')).toBeTruthy();
+  });
+
+  it('starts locked when the PIN status cannot be read at all', async () => {
+    withStatus(async () => {
+      throw new Error('no answer');
+    });
+    expect(await screen.findByPlaceholderText('PIN')).toBeTruthy();
+    expect(screen.queryByText('workspace')).toBeNull();
   });
 });
 

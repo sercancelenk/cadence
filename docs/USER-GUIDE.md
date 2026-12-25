@@ -32,6 +32,7 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 - On desktop, use **←** in the list header to hide the sidebar for a full-width editor; **☰** in the note header brings it back.
 - **Preview** is default; switch to **Write** for the formatting toolbar.
 - **Pin** important notes; use **Manual** sort mode to drag-reorder within the pinned tier.
+- **Order your lists**: drag a list by the grip at its left edge, right-click it and choose **Move up** / **Move down**, or focus it and press **⌥↑** / **⌥↓** (**Alt+↑** / **Alt+↓** on Windows). A list moves among the lists next to it, with its sub-lists and notes; to put it inside another list use **Move to**. New lists still start at the top.
 - **Lock** sensitive notes with a workspace passphrase (PBKDF2 → AES-256-GCM).
 - **Version history** (desktop): open the clock icon on a note to browse and restore earlier revisions.
 - **Sticky notes** (macOS desktop app): **Pin to desktop** (the sticky-note icon in the note header, or right-click a note in the list) shows the note as a small window on your desktop, on every Space. A sticky shows the note read-only; you can tick its task boxes, and double-click or **Open in Cadence** opens the note here. Up to 8 notes can be pinned; locked notes can't be. Where a sticky sits, its size and color are remembered on this Mac only and are not part of your workspace. While Cadence is locked, every sticky is hidden and emptied. A note that was last saved in the older markdown format shows its task boxes read-only until you edit it once in Cadence. **⌘H** (Hide Cadence) and **Hide Others** also hide the sticky notes.
@@ -64,6 +65,7 @@ Double-click a `.md`, `.markdown` or `.txt` file and choose Cadence (**Open With
 Scratch pads under **Tools**. They are not notes or to-dos, but they are saved with your workspace like everything else.
 
 - **Document** and **JSON / YAML** both work in tabs: **＋** adds one, double-click (or **F2**) renames it, **←/→** moves between tabs. Closing a tab that has content asks first.
+- **JSON / YAML** buttons show what the text is, and clicking the other one converts it. Cadence asks first when something cannot be carried over (YAML comments, for example); *Cancel* leaves the text and the language as they were, and **⌘Z** takes a conversion back. YAML pasted into a JSON tab only gets its label corrected, and text with a syntax error is not converted. **Diff** has its own language for both sides.
 - **Move to Notes** turns the open tab into a note and removes it from Tools. Pick a list or no list. A JSON / YAML tab becomes a note with a code block.
 - **⌘S** saves right now. **⇧⌘S** saves the open tab as a file: type the extension you want in the save window (Document: `.md`, `.txt` or `.html`; JSON / YAML: any).
 - Notes lists are shown with a yellow folder.
@@ -237,6 +239,41 @@ Cadence has no sync service. Live LAN pairing and Google Drive sync were retired
 
 ---
 
+## AI agents on your Mac (optional)
+
+An AI assistant on your Mac, such as the ChatGPT app, Codex, Claude Code, Cursor or OpenCode, can read the notes and tasks you choose. It cannot change anything. This is off until you turn it on, and it needs a PIN.
+
+1. Open **Settings → Integrations → Agent access**, press **Connect an assistant** and pick yours.
+2. Tick the note and task lists it may read and enter your PIN. If you have no PIN yet, you set one here with your account password.
+3. Cadence shows the one entry it adds to the agent's own settings. Press **Connect**. Cursor asks you once more in its own window. For OpenCode and other agents, or if you prefer, Cadence shows what to add yourself.
+4. Quit the ChatGPT app and open it again, or start a new session of your agent. Then ask something, for example "make me a plan for today from my Cadence notes and tasks". Cadence asks you once for each new session.
+
+| Choose | And use Cadence in |
+|---|---|
+| Claude Code | the terminal, and the Code tab of the Claude app (a new local session) |
+| ChatGPT and Codex | the ChatGPT app on this Mac (Work with this computer selected, and Codex), the terminal and your editor. Ordinary Chat, work that runs in the cloud and ChatGPT on the web may not offer Cadence |
+| Cursor | the Cursor app and its terminal agent |
+
+**Start from the chat instead.** An assistant that can run commands on your Mac can open the same window for you. Paste this into ChatGPT (Work on this computer, or Codex): *Connect Cadence: run `open "cadence://connect?agent=chatgpt"`*. In Claude Code: *Connect Cadence: run `open "cadence://connect?agent=claude-code"`*. Cadence must be open and unlocked. The command only opens the window; you choose the lists and enter the PIN yourself.
+
+Good to know:
+
+- All connected agents share the same open lists. **Change**, under *What they can see*, opens them; **Preview** next to a list shows it exactly as an agent sees it, and lets you hide single notes and tasks.
+- **Disconnect**, in the ⋯ menu next to an assistant, deletes the agent's key and takes only Cadence's own entry out of its settings. Entries you or other programs made are never changed. Before it changes a settings file itself, Cadence keeps a copy of it in its own data folder.
+- What an agent reads goes to the AI provider that agent uses. Open only the lists it needs.
+- Values that look like passwords, keys, card numbers, IBANs or Turkish ID numbers are replaced with `⟦hidden:…⟧`. Cadence cannot recognize every secret, so look at the preview first.
+- Locked and archived notes, people, teams, images and version history are never given. Agents get nothing while Cadence is locked.
+- A note or task you move into an open list becomes readable. A list you make inside an open one starts closed.
+- If you say no twice, that agent is paused until you resume it. After many different notes in a short time, Cadence asks again.
+- **Pause all** and **Turn off agent access**, under *More*, work at once, and **Pause** is in the menu bar menu too. What an agent already read stays with it.
+- After restoring a backup, agents get nothing until you confirm the lists again.
+
+**From a terminal:** *Install the cadence command*, under *More* on the same screen, adds `cadence`. `cadence today`, `cadence search kafka`, `cadence tasks --due 7` and `cadence read <id>` show the same open lists, masked the same way. Cadence asks before each command; `eval "$(cadence session)"` stops the questions in that terminal for 15 minutes, except for commands whose output goes into a pipe or a file.
+
+On a company-managed install this appears only if your IT administrator has switched it on.
+
+---
+
 ## Games
 
 The **Games** button in the top bar opens a small break room with three games: 2048, Pathway and Sudoku. Games run offline on this device. Your best score, solved puzzles, best times and the game in progress are saved per account on this device only; they are not part of your workspace, backups or sync, and a backup does not carry them. Leave a game at any time and it is waiting where you left it. On a company-managed install the Games button appears only if your IT administrator has switched it on.
@@ -315,7 +352,7 @@ To add a link, select text and use **Link** in the formatting bar that appears a
 
 ## Privacy in one paragraph
 
-Your workspace data file, images and note version history are encrypted on disk (desktop). Everything is stored locally, and never sent to Cadence servers. Network use is limited to: GitHub Releases (auto-update) and your chosen AI provider (if configured). No telemetry.
+Your workspace data file, images and note version history are encrypted on disk (desktop). Everything is stored locally, and never sent to Cadence servers. Network use is limited to: GitHub Releases (auto-update) and your chosen AI provider (if configured). An AI agent you connect passes what it reads to its own provider. No telemetry.
 
 ---
 

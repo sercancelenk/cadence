@@ -30,6 +30,7 @@ function setup(over: Partial<NotesSidebarProps> = {}) {
     onRemoveGroup: () => {},
     onSetGroupArchived: () => {},
     onMoveGroup: () => {},
+    onReorderGroup: () => {},
     isGroupExpanded: () => true,
     onToggleGroup: () => {},
     onExpandGroup: () => {},

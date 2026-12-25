@@ -31,6 +31,20 @@ const labels = (items: MenuItem[]) => items.map((i) => (i.type === 'separator' ?
 const focus = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, title: `Task ${i}`, done: i === 1 }));
 const secretTitles = ['Task 0', '✓ Task 1', 'Task 2'];
 
+describe('agent access in the menu', () => {
+  const base = { signedIn: true, contentAllowed: true, showFocusInMenu: false, focusItems: [] };
+  const menu = (agentAccess?: { on: boolean; paused: boolean }, over = {}) =>
+    labels(buildTrayMenuTemplate({ ...base, ...over, agentAccess } as State, () => undefined)).filter((l) => l?.includes('agent'));
+
+  it('pauses and resumes while it is on, and is absent otherwise', () => {
+    expect(menu({ on: true, paused: false })).toEqual(['Pause agent access']);
+    expect(menu({ on: true, paused: true })).toEqual(['Resume agent access']);
+    expect(menu({ on: false, paused: false })).toEqual([]);
+    expect(menu(undefined)).toEqual([]);
+    expect(menu({ on: true, paused: false }, { contentAllowed: false })).toEqual([]);
+  });
+});
+
 describe('buildTrayMenuTemplate', () => {
   it('locked: no content, only a disabled notice, Open and Quit', () => {
     const items = buildTrayMenuTemplate(

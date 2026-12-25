@@ -80,6 +80,7 @@ jobs:
         run: |
           node scripts/validate-release-config.mjs --check-version
           npm run build:reminder-helper
+          npm run build:agent-helper
           node scripts/validate-release-config.mjs --check-helper
         env:
           CADENCE_UNIVERSAL_HELPER: '1'

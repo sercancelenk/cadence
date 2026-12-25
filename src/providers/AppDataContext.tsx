@@ -244,6 +244,8 @@ type Api = {
    */
   isWorkspaceUnreadable: () => boolean;
   rememberTeam: (teamId: string) => void;
+  /** Ties the workspace to the current agent access settings (`AppData.agentAccessStamp`). */
+  setAgentAccessStamp: (stamp: string) => void;
   addTeam: (name: string) => void;
   updateTeam: (teamId: string, patch: Partial<Pick<Team, 'name' | 'status'>>) => boolean;
   removeTeam: (teamId: string) => void;
@@ -443,7 +445,10 @@ type Api = {
   patchStructuredTab: (
     id: string,
     patch: Partial<
-      Pick<UtilityStructuredTab, 'content' | 'diffContentLeft' | 'diffContent' | 'language' | 'mode'>
+      Pick<
+        UtilityStructuredTab,
+        'content' | 'diffContentLeft' | 'diffContent' | 'language' | 'diffLanguage' | 'mode'
+      >
     >,
   ) => void;
   /** Explicit Save for Utilities → ERD. Pass `id` to update; omit to create. */
@@ -1937,6 +1942,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       isPersistBlocked: () => persistBlockedRef.current,
       isWorkspaceUnreadable: () => workspaceUnreadableRef.current,
       rememberTeam: (teamId) => update((x) => setLastTeamIdFn(x, teamId)),
+      setAgentAccessStamp: (stamp) =>
+        update((x) => (x.agentAccessStamp === stamp ? x : { ...x, agentAccessStamp: stamp })),
       update,
       addTeam: (name) => update((x) => addTeamFn(x, name)),
       updateTeam: (teamId, patch) => update((x) => updateTeamFn(x, teamId, patch)),
@@ -2147,6 +2154,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       isPersistBlocked: () => actionsBridgeRef.current.isPersistBlocked(),
       isWorkspaceUnreadable: () => actionsBridgeRef.current.isWorkspaceUnreadable(),
       rememberTeam: (teamId: string) => actionsBridgeRef.current.rememberTeam(teamId),
+      setAgentAccessStamp: (stamp: string) => actionsBridgeRef.current.setAgentAccessStamp(stamp),
       addTeam: (name: string) => actionsBridgeRef.current.addTeam(name),
       updateTeam: (teamId: string, patch: Parameters<Api['updateTeam']>[1]) =>
         actionsBridgeRef.current.updateTeam(teamId, patch),

@@ -70,12 +70,17 @@
       {
         "from": "electron/reminder/native/cadence-notify-schedule",
         "to": "MacOS/helpers/cadence-notify-schedule"
+      },
+      {
+        "from": "electron/agentAccess/native/cadence-agent",
+        "to": "MacOS/helpers/cadence-agent"
       }
     ],
     "binaries": [
-      "Contents/MacOS/helpers/cadence-notify-schedule"
+      "Contents/MacOS/helpers/cadence-notify-schedule",
+      "Contents/MacOS/helpers/cadence-agent"
     ],
-    "x64ArchFiles": "**/cadence-notify-schedule",
+    "x64ArchFiles": "**/{cadence-notify-schedule,cadence-agent}",
     "target": [
       {
         "target": "dmg",

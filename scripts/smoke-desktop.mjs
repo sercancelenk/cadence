@@ -1,0 +1,520 @@
+#!/usr/bin/env node
+/**
+ * Clicks through the real desktop app the way a user would and checks what survives a restart:
+ * list order, the JSON / YAML buttons, the PIN lock, agent access (macOS) and data written by an older release.
+ *
+ *   node scripts/smoke-desktop.mjs [path to the packaged executable]
+ *
+ * Without a path it runs this checkout's `electron/` with the built `dist/` (`npm run build:web` first).
+ * It only uses throwaway data folders (CADENCE_USER_DATA_DIR). It uses the real keychain, and on macOS with
+ * CI=true it also installs the terminal command into ~/.local/bin and connects the real Claude Code and Codex, so run
+ * that on a throwaway machine.
+ * Screenshots of a failed run: CADENCE_SMOKE_SHOTS=<folder>.
+ */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron as electron } from 'playwright';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const executablePath = process.argv[2] ? path.resolve(process.argv[2]) : undefined;
+const shots = process.env.CADENCE_SMOKE_SHOTS;
+const isMac = process.platform === 'darwin';
+const mod = isMac ? 'Meta' : 'Control';
+const EMAIL = 'smoke@example.invalid';
+const PASSWORD = 'smoke-password-123';
+const PIN = '4826';
+
+const temp = [];
+/** Short on purpose: the agent socket lies in this folder, and a macOS socket path has room for 103 bytes. */
+const tempDir = () => {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'cad-'));
+  temp.push(dir);
+  return dir;
+};
+
+let failed = 0;
+const check = (ok, what, detail = '') => {
+  console.log(`${ok ? '✓' : '✗'} ${what}${ok || !detail ? '' : `: ${detail}`}`);
+  if (!ok) failed += 1;
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(what, probe, ms = 15_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await probe().catch(() => undefined);
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await sleep(150);
+  }
+}
+
+let current = null;
+async function launch(userData) {
+  const args = [];
+  if (!executablePath) {
+    // No keyring on a bare Linux machine: let Chromium's own store stand in for the keychain.
+    if (process.platform === 'linux') {
+      const hook = path.join(tempDir(), 'hook.cjs');
+      fs.writeFileSync(hook, "require('electron').app.whenReady().then(() => require('electron').safeStorage.setUsePlainTextEncryption(true));\n");
+      args.push('--no-sandbox', '-r', hook);
+    }
+    args.push(root);
+  }
+  const app = await electron.launch({ executablePath, args, env: { ...process.env, CADENCE_USER_DATA_DIR: userData }, timeout: 90_000 });
+  const page = await app.firstWindow();
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  await page.waitForLoadState('domcontentloaded');
+  current = { app, page };
+  return { app, page, problems, stop: () => app.close() };
+}
+
+const goto = async (page, hash) => {
+  await page.evaluate((h) => void (location.hash = h), hash);
+  await sleep(300);
+};
+const lockScreen = (page) => page.getByPlaceholder('PIN', { exact: true });
+const signedIn = (page) => page.getByRole('button', { name: 'Account menu' }).first();
+
+/** The welcome tour opens a moment after a new account; closed the way a user closes it. */
+async function closeTour(page) {
+  const tour = page.locator('.welcome-tour__backdrop');
+  await tour.waitFor({ timeout: 6000 }).catch(() => undefined);
+  for (let i = 0; i < 14 && (await tour.isVisible().catch(() => false)); i += 1) {
+    const personal = tour.getByRole('button', { name: /^Personal\b/ });
+    if (await personal.isVisible().catch(() => false)) await personal.click();
+    const box = tour.getByRole('checkbox', { name: /saved these codes/i });
+    if (await box.isVisible().catch(() => false)) await box.check();
+    for (const name of [/get started/i, /^skip$/i, /^(next|i saved them)/i]) {
+      const button = tour.getByRole('button', { name }).first();
+      if ((await button.isVisible().catch(() => false)) && (await button.isEnabled())) {
+        await button.click();
+        break;
+      }
+    }
+    await sleep(300);
+  }
+}
+
+async function register(page) {
+  await page.getByText(/sign in/i).first().waitFor({ timeout: 60_000 });
+  await goto(page, '#/register');
+  await page.getByPlaceholder('e.g. Jane Doe').fill('Smoke');
+  await page.locator('input[type="email"]').fill(EMAIL);
+  await page.locator('input[type="password"]').nth(0).fill(PASSWORD);
+  await page.locator('input[type="password"]').nth(1).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await signedIn(page).waitFor({ timeout: 60_000 });
+  await closeTour(page);
+}
+
+async function signInIfAsked(page, email = EMAIL, password = PASSWORD) {
+  await until('sign-in, lock screen or workspace', async () =>
+    (await lockScreen(page).isVisible()) || (await signedIn(page).isVisible()) || (await page.locator('input[type="email"]').isVisible()), 60_000);
+  if (!(await page.locator('input[type="email"]').isVisible())) return false;
+  await page.locator('input[type="email"]').fill(email);
+  await page.locator('input[type="password"]').first().fill(password);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await until('signed in', async () => (await lockScreen(page).isVisible()) || (await signedIn(page).isVisible()), 60_000);
+  return true;
+}
+
+async function unlock(page, pin) {
+  await lockScreen(page).fill(pin);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+}
+
+const listNames = (page) => page.locator('.notes-page__group-name').allInnerTexts();
+const editorText = (page, index = 0) =>
+  page.locator('.cm-content').nth(index).evaluate((el) => [...el.querySelectorAll('.cm-line')].map((l) => l.textContent).join('\n').trim());
+
+async function newList(page, name) {
+  await page.getByRole('button', { name: 'New note or list' }).click();
+  await page.getByRole('menuitem', { name: 'New list' }).click();
+  await page.getByRole('textbox', { name: 'New list name' }).fill(name);
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.locator('.notes-page__group-name', { hasText: name }).waitFor();
+}
+
+const goSettings = async (page, section) => {
+  await goto(page, '#/settings');
+  await page.getByRole('button', { name: section }).first().click();
+};
+
+/** Opens a settings card by its title when it is collapsed. */
+async function openCard(page, section, title, inside) {
+  await goSettings(page, section);
+  await page.getByRole('button', { name: title }).first().waitFor();
+  if (!(await inside.isVisible().catch(() => false))) await page.getByRole('button', { name: title }).first().click();
+  await inside.waitFor();
+}
+
+const language = (page, name) => page.getByRole('group', { name: 'Language' }).getByText(name, { exact: true });
+
+const chosen = (page) => page.getByRole('group', { name: 'Language' }).locator('[aria-current="true"]').innerText();
+
+async function typeInEditor(page, text) {
+  await page.locator('.cm-content').first().click();
+  await page.keyboard.press(`${mod}+a`);
+  await page.keyboard.insertText(text);
+}
+
+async function workspaceScenario() {
+  const userData = tempDir();
+  let run = await launch(userData);
+  let { page } = run;
+  await register(page);
+  check(await run.app.evaluate(({ app }) => app.getPath('userData')).then((d) => path.resolve(d) === path.resolve(userData)), 'uses the throwaway data folder');
+
+  // Lists: keyboard order and a real mouse drag.
+  await goto(page, '#/notes');
+  for (const name of ['Alpha', 'Beta', 'Gamma']) await newList(page, name);
+  const before = await listNames(page);
+  const last = before.at(-1);
+  await page.locator('.notes-page__group-toggle', { hasText: last }).focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await until('Alt+Up moves the list', async () => (await listNames(page)).at(-2) === last);
+  check(true, 'Alt+Up moves a list up');
+  const names = await listNames(page);
+  const head = (name) => page.locator('.notes-page__group-head', { hasText: name });
+  await head(names[2]).hover();
+  const from = await head(names[2]).locator('.notes-page__group-grip').boundingBox();
+  const to = await head(names[0]).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 8 });
+  await page.mouse.move(to.x + 40, to.y + 3, { steps: 4 });
+  await sleep(200);
+  await page.mouse.up();
+  const wanted = [names[2], names[0], names[1]];
+  await until('drag moves the list', async () => String(await listNames(page)) === String(wanted), 5000).catch(() => undefined);
+  check(String(await listNames(page)) === String(wanted), 'dragging the grip moves a list to the top', `${await listNames(page)} instead of ${wanted}`);
+  const order = await listNames(page);
+
+  // JSON / YAML.
+  await goto(page, '#/utilities/structured');
+  await page.locator('.cm-content').first().waitFor();
+  const empty = await editorText(page);
+  await language(page, 'YAML').click();
+  await until('empty document becomes YAML', async () => !/[{}]/.test(await editorText(page)));
+  check(true, 'an empty document leaves no {} behind in YAML');
+  await language(page, 'JSON').click();
+  await until('and back to JSON', async () => (await editorText(page)) === empty);
+  check(true, 'and is the empty JSON document again after switching back');
+  await typeInEditor(page, '{"name":"cadence","tags":["a","b"]}');
+  await language(page, 'YAML').click();
+  await until('converted', async () => /^name: cadence\ntags:/.test(await editorText(page)));
+  check(true, 'the YAML button converts JSON');
+  await page.locator('.cm-content').first().click();
+  await page.keyboard.press(`${mod}+z`);
+  await until('undo', async () => /^\{/.test(await editorText(page)) && (await chosen(page)) === 'JSON');
+  check(true, 'undo brings back the text and the language');
+  await language(page, 'YAML').click();
+  await until('converted again', async () => /^name: cadence/.test(await editorText(page)));
+  const yaml = await editorText(page);
+
+  // PIN.
+  await openCard(page, /^Account & security/, /PIN protection/, page.getByLabel('New PIN', { exact: true }));
+  await page.getByLabel('New PIN', { exact: true }).fill(PIN);
+  await page.getByLabel('Confirm PIN').fill(PIN);
+  await page.getByLabel('Account password (to create a PIN)').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create PIN' }).click();
+  await page.getByRole('button', { name: 'Lock now' }).click();
+  await lockScreen(page).waitFor();
+  await unlock(page, '0000');
+  await page.locator('.auth-err').waitFor();
+  check(await lockScreen(page).isVisible(), 'a wrong PIN keeps it locked');
+  await unlock(page, PIN);
+  await signedIn(page).waitFor();
+  check(true, 'the PIN unlocks');
+  await sleep(1000);
+  await run.stop();
+
+  const pinFile = path.join(userData, 'auth-lock.json');
+  check(fs.existsSync(pinFile), 'the PIN file older releases read is there');
+  for (const [what, damage] of [
+    ['deleted', () => fs.rmSync(pinFile)],
+    ['damaged', () => fs.writeFileSync(pinFile, 'x')],
+  ]) {
+    damage();
+    run = await launch(userData);
+    page = run.page;
+    const asked = await signInIfAsked(page);
+    if (isMac || process.platform === 'win32') check(!asked, `stays signed in after a restart (PIN file ${what})`);
+    check(await lockScreen(page).isVisible(), `asks for the PIN after the PIN file was ${what}`);
+    check((await page.getByText(order[0]).count()) === 0, `shows nothing of the workspace while locked (PIN file ${what})`);
+    await unlock(page, PIN);
+    await signedIn(page).waitFor();
+    if (what === 'deleted') await run.stop();
+  }
+
+  await goto(page, '#/notes');
+  await page.locator('.notes-page__group-name').first().waitFor();
+  check(String(await listNames(page)) === String(order), 'the list order survives restarts');
+  await goto(page, '#/utilities/structured');
+  await page.locator('.cm-content').first().waitFor();
+  await sleep(500);
+  check((await editorText(page)) === yaml && (await chosen(page)) === 'YAML', 'the converted document survives restarts');
+
+  if (isMac) run = await agentScenario(run, order, userData);
+  else await agentAccessAbsent(page);
+  check(run.problems.length === 0, 'no page error', run.problems.join(' | '));
+  await run.stop();
+}
+
+async function agentAccessAbsent(page) {
+  const status = await page.evaluate(() => window.cadence?.agentAccess?.status?.().catch(() => null) ?? null);
+  await goSettings(page, /^Integrations/);
+  await sleep(800);
+  check(!status?.enabled, 'agent access is off here');
+  check((await page.getByRole('button', { name: /Agent access/ }).count()) === 0, 'agent access is not offered here');
+}
+
+/** Runs the native helper with `args`; `input` is what an agent would write to it. */
+function helper(file, args, input, done) {
+  return new Promise((resolve) => {
+    const child = spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    let err = '';
+    const end = (code) => {
+      clearTimeout(timer);
+      child.kill();
+      resolve({ out, err, code });
+    };
+    const timer = setTimeout(() => end('timeout'), 30_000);
+    child.stdout.on('data', (d) => {
+      out += d;
+      if (done?.(out)) end(0);
+    });
+    child.stderr.on('data', (d) => (err += d));
+    child.on('error', (e) => {
+      err += e.message;
+      end('error');
+    });
+    child.on('close', end);
+    if (input) child.stdin.write(input);
+    else child.stdin.end();
+  });
+}
+
+async function agentScenario(run, lists, userData) {
+  const { app, page } = run;
+  const [openList, closedList] = lists;
+  // One note with a secret in the list that will be opened, one in a list that stays closed.
+  await goto(page, '#/notes');
+  for (const [list, text] of [[openList, 'Smoke open note\nPassword: kedi1234'], [closedList, 'Smoke closed note']]) {
+    await page.locator('.notes-page__group-head', { hasText: list }).hover();
+    await page.getByRole('button', { name: `Add note to ${list}` }).click();
+    const editor = page.locator('.ProseMirror').first();
+    await editor.waitFor();
+    await editor.click();
+    await page.keyboard.insertText(text);
+    await sleep(1200);
+  }
+
+  // The question is a native sheet that a script cannot press; answer it at Electron's dialog call instead.
+  await app.evaluate(({ dialog }) => {
+    globalThis.__asked = [];
+    globalThis.__answer = 'Allow';
+    dialog.showMessageBox = async (...a) => {
+      const options = a.at(-1);
+      globalThis.__asked.push(options.message);
+      const index = (options.buttons ?? []).indexOf(globalThis.__answer);
+      return { response: index < 0 ? options.cancelId ?? 0 : index, checkboxChecked: false };
+    };
+  });
+
+  const connectButton = page.getByRole('button', { name: /^Connect (an assistant|another)$/ });
+  const pinDialog = async (confirm) => {
+    const dialog = page.getByRole('dialog').last();
+    await dialog.getByLabel('PIN', { exact: true }).fill(PIN);
+    await dialog.getByRole('button', { name: confirm }).click();
+  };
+  /** The wizard up to the point where it shows what to add. */
+  const startWizard = async (agent) => {
+    await connectButton.click();
+    const dialog = page.getByRole('dialog').last();
+    await dialog.getByRole('button', { name: agent }).click();
+    await dialog.getByRole('checkbox', { name: openList, exact: true }).check();
+    await pinDialog('Open lists and continue');
+    await dialog.locator('.agent-access__code').first().waitFor();
+    return dialog;
+  };
+  await openCard(page, /^Integrations/, /^Agent access/, connectButton);
+  const manual = await startWizard(/^Another assistant/);
+  const settings = await manual.locator('.agent-access__code').first().innerText();
+  await manual.getByRole('button', { name: 'I added it' }).click();
+  await manual.getByRole('button', { name: 'Done' }).click();
+  check(true, 'the wizard opens one list with the PIN and connects an agent');
+
+  await page.getByRole('button', { name: 'Change what assistants can see' }).click();
+  await page.getByRole('button', { name: `Preview ${openList} as an assistant` }).click();
+  const preview = page.getByRole('dialog').last();
+  await preview.getByText('Smoke open note').first().click();
+  await until('preview text', async () => /⟦hidden:password⟧/.test(await preview.innerText()), 5000).catch(() => undefined);
+  const shown = await preview.innerText();
+  check(shown.includes('⟦hidden:password') && !shown.includes('kedi1234'), 'the preview masks the password', shown);
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Cancel' }).click();
+
+  const [entry] = Object.values(JSON.parse(settings).mcpServers);
+  const file = entry.command;
+  const clientFile = entry.args[1];
+  check(fs.existsSync(file) && fs.existsSync(clientFile), 'the shown settings name a helper and a client file that exist', settings);
+
+  const rpc = (id, method, params) => `${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`;
+  const call = (id, name, args = {}) => rpc(id, 'tools/call', { name, arguments: args });
+  const hello =
+    rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } }) +
+    `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`;
+  const listing = await helper(file, ['mcp', clientFile], hello + rpc(2, 'tools/list', {}), (o) => /"id":2\b/.test(o));
+  const tools = JSON.parse(listing.out.split('\n').find((l) => /"id":2\b/.test(l)) ?? '{}').result?.tools?.map((t) => t.name) ?? [];
+  check(tools.length > 0, 'the native helper reaches the app over its socket', listing.err || listing.out);
+  console.log(`  tools: ${tools.join(', ')}`);
+  const search = tools.find((t) => /search/.test(t));
+  const found = await helper(file, ['mcp', clientFile], hello + call(2, search, { query: 'Smoke' }), (o) => /"id":2\b/.test(o));
+  check(found.out.includes('Smoke open note') && !found.out.includes('Smoke closed note'), 'an agent finds the open note and not the closed one', found.err || found.out);
+  check(!found.out.includes('kedi1234'), 'the password never reaches the agent');
+  check((await app.evaluate(() => globalThis.__asked)).some((m) => /read Cadence/.test(m)), 'the user was asked first');
+
+  if (process.env.CI) {
+    await realAgents(page, startWizard);
+    await page.locator('.agent-access__more > summary').click();
+    await page.getByRole('button', { name: /^Install the cadence(-dev)? command$/ }).click();
+    await pinDialog('Install');
+    const cli = path.join(os.homedir(), '.local/bin', executablePath ? 'cadence' : 'cadence-dev');
+    await until('command file', async () => fs.existsSync(cli));
+    const lists1 = await helper(cli, ['lists']);
+    check(lists1.code === 0 && lists1.out.includes(openList) && !lists1.out.includes(closedList), 'the terminal command shows only the open list', lists1.err || lists1.out);
+    const lockNow = page.getByRole('button', { name: 'Lock now' });
+    await openCard(page, /^Account & security/, /PIN protection/, lockNow);
+    await lockNow.click();
+    await lockScreen(page).waitFor();
+    const locked = await helper(cli, ['lists']);
+    check(locked.code !== 0 && !locked.out.includes(openList), 'and nothing while Cadence is locked', locked.out);
+    await unlock(page, PIN);
+    await signedIn(page).waitFor();
+  }
+  if (process.env.CI) {
+    await goto(page, '#/notes');
+    await helper('/usr/bin/open', ['cadence://connect?agent=chatgpt']);
+    const asked = await until('wizard from a link', async () => /asked ChatGPT and Codex to connect/.test(await page.getByRole('dialog').last().innerText()), 10_000).catch(() => false);
+    check(asked, 'an agent’s link opens the wizard');
+    if (asked) await page.getByRole('dialog').last().getByRole('button', { name: 'Cancel' }).click();
+  }
+  return awayAndBack(run, file, clientFile, { hello, rpc, call }, userData);
+}
+
+/** Desktop apps start the helper once and keep it: Cadence may be closed then, and be opened only later. */
+async function awayAndBack(run, file, clientFile, { hello, rpc, call }, userData) {
+  await run.stop();
+  const child = spawn(file, ['mcp', clientFile], { stdio: ['pipe', 'pipe', 'inherit'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  const answer = (id) => out.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((m) => m?.id === id);
+  child.stdin.write(hello + rpc(2, 'tools/list', {}) + call(3, 'cadence_today'));
+  await until('answers while Cadence is closed', async () => answer(1) && answer(2) && answer(3));
+  check(answer(1).result?.capabilities && answer(3).result?.isError && /not open/.test(answer(3).result.content[0].text), 'the helper answers for itself while Cadence is closed', out);
+  const next = await launch(userData);
+  await signInIfAsked(next.page);
+  await next.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async (...a) => ({ response: (a.at(-1).buttons ?? []).indexOf('Allow') });
+  });
+  await unlock(next.page, PIN);
+  await signedIn(next.page).waitFor();
+  await until('the helper connects again', async () => out.includes('list_changed'), 20_000);
+  child.stdin.write(rpc(4, 'tools/list', {}) + call(5, 'cadence_search'));
+  await until('answers after Cadence came back', async () => answer(4) && answer(5));
+  check(answer(4).result.tools.length === 5 && answer(5).result.content[0].text.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
+  child.stdin.end();
+  return next;
+}
+
+/**
+ * Claude Code and Codex as installed on this machine: the wizard adds Cadence, the agent itself sees it, and
+ * disconnecting leaves their settings as they were. Only on throwaway machines: these are the real settings files.
+ */
+async function realAgents(page, startWizard) {
+  const home = os.homedir();
+  const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+  const claude = path.join(home, '.local/bin/claude');
+  const claudeServers = () => JSON.stringify(JSON.parse(read(path.join(home, '.claude.json')) ?? '{}').mcpServers ?? {});
+  const agents = [
+    { label: 'ChatGPT and Codex', program: 'codex', settings: () => read(path.join(home, '.codex/config.toml')), sees: (o) => o.includes('cadence-agent') },
+    // Claude Code starts the server to see whether it answers.
+    { label: 'Claude Code', program: claude, settings: claudeServers, sees: (o) => o.includes('cadence-agent') && /connected/i.test(o) },
+  ];
+  for (const { label, program, settings, sees } of agents) {
+    if ((await helper(program, ['--version'])).code !== 0) {
+      console.log(`  ${label} is not installed, not tried`);
+      continue;
+    }
+    const before = settings();
+    const dialog = await startWizard(new RegExp(`^${label}`));
+    await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+    const done = dialog.getByRole('button', { name: 'Done' });
+    await done.or(dialog.getByRole('alert')).first().waitFor({ timeout: 60_000 });
+    const added = await done.isVisible();
+    check(added, `Cadence adds itself to ${label}`, await dialog.innerText());
+    if (!added) {
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      continue;
+    }
+    await done.click();
+    const got = await helper(program, ['mcp', 'get', 'cadence']);
+    check(got.code === 0 && sees(got.out), `${label} sees Cadence`, got.err || got.out);
+    const row = page.locator('.agent-access__client', { hasText: label });
+    await row.getByRole('button', { name: `More for ${label}` }).click();
+    await page.getByRole('menuitem', { name: 'Disconnect' }).click();
+    await page.getByRole('dialog').last().getByRole('button', { name: 'Disconnect' }).click();
+    await row.waitFor({ state: 'detached' });
+    check(settings() === before, `disconnecting leaves the settings of ${label} as they were`, JSON.stringify([before, settings()]));
+  }
+}
+
+/** A data folder made by the oldest supported release opens here, with its notes and its PIN. */
+async function oldDataScenario() {
+  const fixtures = path.join(root, 'electron/compat/fixtures');
+  const label = fs.readdirSync(fixtures).sort()[0];
+  const expected = JSON.parse(fs.readFileSync(path.join(fixtures, label, 'expected.json'), 'utf8'));
+  const userData = tempDir();
+  fs.cpSync(path.join(fixtures, label, 'userData'), userData, { recursive: true });
+  for (const again of [false, true]) {
+    const run = await launch(userData);
+    await signInIfAsked(run.page, expected.email, expected.password);
+    if (await lockScreen(run.page).isVisible()) await unlock(run.page, expected.pin);
+    await signedIn(run.page).waitFor({ timeout: 60_000 });
+    await closeTour(run.page);
+    await goto(run.page, '#/notes');
+    const data = await run.page.evaluate(() => window.cadence.loadData());
+    const ids = new Set(data.notes.map((n) => n.id));
+    const todos = new Set(data.todoItems.map((t) => t.id));
+    check(
+      expected.notes.every((n) => ids.has(n.id)) && expected.todos.every((t) => todos.has(t.id)),
+      `${label} data opens with every note and task${again ? ', also after a restart' : ''}`,
+    );
+    await run.page.getByText('Plain body one').first().waitFor();
+    check(run.problems.length === 0, 'no page error', run.problems.join(' | '));
+    await run.stop();
+  }
+}
+
+for (const [name, scenario] of [['Workspace', workspaceScenario], ['Data of an older release', oldDataScenario]]) {
+  console.log(`\n${name}`);
+  try {
+    await scenario();
+  } catch (err) {
+    check(false, name, err instanceof Error ? err.message : String(err));
+    if (shots && current) {
+      fs.mkdirSync(shots, { recursive: true });
+      await current.page.screenshot({ path: path.join(shots, `${name.replace(/\W+/g, '-')}.png`), timeout: 5000 }).catch(() => undefined);
+    }
+    await current?.app.close().catch(() => undefined);
+  }
+}
+for (const dir of temp) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
+process.exit(failed ? 1 : 0);

@@ -28,8 +28,10 @@ function readJson(relPath) {
   return JSON.parse(fs.readFileSync(path.join(root, relPath), 'utf8'));
 }
 
-const MAC_HELPER_EXTRA_TO = 'MacOS/helpers/cadence-notify-schedule';
-const MAC_HELPER_BINARY = 'Contents/MacOS/helpers/cadence-notify-schedule';
+const MAC_HELPERS = [
+  { name: 'cadence-notify-schedule', from: 'electron/reminder/native/cadence-notify-schedule', script: 'build:reminder-helper' },
+  { name: 'cadence-agent', from: 'electron/agentAccess/native/cadence-agent', script: 'build:agent-helper' },
+];
 
 function validateMacBlock(label, mac) {
   if (!mac) {
@@ -39,22 +41,18 @@ function validateMacBlock(label, mac) {
   if (mac.bin) {
     fail(`${label}: mac.bin is invalid in electron-builder 25 — use extraFiles + binaries`);
   }
-  const hasHelperExtra = mac.extraFiles?.some((f) => f.to === MAC_HELPER_EXTRA_TO);
-  if (!hasHelperExtra) {
-    fail(
-      `${label}: mac.extraFiles must copy cadence-notify-schedule into ${MAC_HELPER_EXTRA_TO} (signing order)`,
-    );
-  }
-  if (!mac.binaries?.includes(MAC_HELPER_BINARY)) {
-    fail(`${label}: mac.binaries must list helper for signing/notarization`);
-  }
   const pattern = mac.x64ArchFiles;
-  if (!pattern) {
-    fail(`${label}: mac.x64ArchFiles is required for universal packaging`);
-  } else if (!minimatch(MAC_HELPER_BINARY, pattern, { matchBase: true })) {
-    fail(`${label}: x64ArchFiles "${pattern}" does not match ${MAC_HELPER_BINARY}`);
-  } else {
-    ok(`${label}: mac universal helper config`);
+  if (!pattern) fail(`${label}: mac.x64ArchFiles is required for universal packaging`);
+  for (const { name, from } of MAC_HELPERS) {
+    const extraTo = `MacOS/helpers/${name}`;
+    const binary = `Contents/${extraTo}`;
+    const problems = [
+      mac.extraFiles?.some((f) => f.from === from && f.to === extraTo) || `mac.extraFiles must copy ${name} into ${extraTo} (signing order)`,
+      mac.binaries?.includes(binary) || `mac.binaries must list ${name} for signing/notarization`,
+      !pattern || minimatch(binary, pattern, { matchBase: true }) || `x64ArchFiles "${pattern}" does not match ${binary}`,
+    ].filter((p) => p !== true);
+    for (const problem of problems) fail(`${label}: ${problem}`);
+    if (problems.length === 0) ok(`${label}: ${name} packaging`);
   }
 }
 
@@ -137,19 +135,21 @@ if (!fs.existsSync(path.join(root, 'build/entitlements.mac.plist'))) {
 }
 
 if (checkHelper && process.platform === 'darwin') {
-  const helper = path.join(root, 'electron/reminder/native/cadence-notify-schedule');
-  if (!fs.existsSync(helper)) {
-    fail('macOS helper missing — run npm run build:reminder-helper with CI=true');
-  } else {
+  for (const { name, from, script } of MAC_HELPERS) {
+    const helper = path.join(root, from);
+    if (!fs.existsSync(helper)) {
+      fail(`${name} missing — run npm run ${script} with CI=true`);
+      continue;
+    }
     try {
       const info = execFileSync('lipo', ['-info', helper], { encoding: 'utf8' }).trim();
       if (!info.includes('x86_64') || !info.includes('arm64')) {
-        fail(`macOS helper must be a universal fat binary for release: ${info}`);
+        fail(`${name} must be a universal fat binary for release: ${info}`);
       } else {
-        ok(`macOS helper binary: ${info}`);
+        ok(`${name}: ${info}`);
       }
     } catch {
-      fail('could not inspect macOS helper with lipo');
+      fail(`could not inspect ${name} with lipo`);
     }
   }
 }

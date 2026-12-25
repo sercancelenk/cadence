@@ -14,12 +14,24 @@ export function useDebouncedEmit(debounceMs: number, onEmit?: (value: string) =>
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingValue = useRef<string | null>(null);
 
-  const flush = useCallback((value: string) => {
+  /** The caller hands `value` to the parent itself: nothing scheduled earlier may follow it. */
+  const markEmitted = useCallback((value: string) => {
+    if (pending.current) {
+      clearTimeout(pending.current);
+      pending.current = null;
+    }
     pendingValue.current = null;
-    if (value === lastEmitted.current) return;
     lastEmitted.current = value;
-    onEmitRef.current?.(value);
   }, []);
+
+  const flush = useCallback(
+    (value: string) => {
+      const known = value === lastEmitted.current;
+      markEmitted(value);
+      if (!known) onEmitRef.current?.(value);
+    },
+    [markEmitted],
+  );
 
   const schedule = useCallback(
     (value: string) => {
@@ -61,5 +73,5 @@ export function useDebouncedEmit(debounceMs: number, onEmit?: (value: string) =>
     [flush],
   );
 
-  return { lastEmitted, flush, schedule };
+  return { lastEmitted, flush, markEmitted, schedule };
 }

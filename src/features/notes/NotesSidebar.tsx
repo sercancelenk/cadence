@@ -7,6 +7,7 @@ import {
 } from '../../components/icons';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import type { Note, NoteGroup } from '../../model';
+import type { DropPlacement } from '../../lib/listReorder';
 import type { RichTextBodyFields } from '../../lib/richTextBody';
 import { NotesHeaderMenu, type NotesHeaderMenuItem } from './NotesHeaderMenu';
 import { NotesIconButton } from './NotesIconButton';
@@ -37,6 +38,7 @@ export type NotesSidebarProps = {
   onRemoveGroup: (id: string) => void;
   onSetGroupArchived: (id: string, archived: boolean) => void;
   onMoveGroup: (id: string, newParentId: string | undefined) => void;
+  onReorderGroup: (id: string, targetId: string, placement: DropPlacement) => void;
   isGroupExpanded: (groupId: string) => boolean;
   onToggleGroup: (groupId: string) => void;
   onExpandGroup: (groupId: string) => void;
@@ -81,6 +83,7 @@ export const NotesSidebar = memo(function NotesSidebar({
   onRemoveGroup,
   onSetGroupArchived,
   onMoveGroup,
+  onReorderGroup,
   isGroupExpanded,
   onToggleGroup,
   onExpandGroup,
@@ -321,6 +324,7 @@ export const NotesSidebar = memo(function NotesSidebar({
             onRename={onRenameGroup}
             onSetArchived={onSetGroupArchived}
             onMove={onMoveGroup}
+            onReorder={onReorderGroup}
             onRequestDelete={(id) => void requestDeleteGroup(id)}
             dropTargetGroupId={dropTargetGroupId}
             onGroupDragOver={onGroupDragOver}

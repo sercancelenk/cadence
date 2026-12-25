@@ -427,6 +427,85 @@ interface ImportMetaEnv {
   readonly CADENCE_WEB_VERSION?: string;
 }
 
+export type AgentAccessClient = {
+  id: string;
+  kind: string;
+  name: string;
+  createdAt: string;
+  paused: boolean;
+  connected: boolean;
+  /** Cadence's entry in the agent's own settings; null when the user added it. */
+  entry: 'pending' | 'added' | null;
+  entryName: string | null;
+};
+export type AgentAccessStatus = {
+  supported: boolean;
+  allowed: boolean;
+  pinSet: boolean;
+  unreadable: boolean;
+  noKey: boolean;
+  enabled: boolean;
+  paused: boolean;
+  /** Must equal `AppData.agentAccessStamp`, or agents get nothing. */
+  stamp: string | null;
+  grants: import('./lib/agentAccess/scope').AgentGrants | null;
+  problem: string | null;
+  clients: AgentAccessClient[];
+  helperMissing: boolean;
+  /** Cadence runs from a disk image or a temporary copy. */
+  misplaced: boolean;
+  command: { name: string; installed: boolean; path: string };
+};
+export type AgentAccessResult =
+  /** `byHand`: entries the user has to delete from an agent's settings. */
+  | { ok: true; status: AgentAccessStatus; clientId?: string; byHand?: { agent: string; where: string; text: string }[] }
+  /** `status` comes along when part of the change was made. `reason`: why `addEntry` added nothing. */
+  | { ok: false; error: string; needsPin?: boolean; reason?: string; status?: AgentAccessStatus };
+export type AgentEntryPlan = {
+  ok: true;
+  entryName: string;
+  otherName: string;
+  /** unknown: the settings are not ones Cadence changes. */
+  state: 'free' | 'ours' | 'taken' | 'unknown';
+  where: string;
+  text: string;
+};
+export type AgentActivityRow = {
+  at: string;
+  client: string;
+  kind: string;
+  action: string;
+  outcome: string;
+  records: number;
+  hidden: number;
+  ids: string[];
+  /** How often, when more than once. */
+  times?: number;
+};
+export type AgentAccessApi = {
+  status: () => Promise<AgentAccessStatus>;
+  setEnabled: (p: { enabled: boolean; pin?: string }) => Promise<AgentAccessResult>;
+  setGrants: (p: { grants: import('./lib/agentAccess/scope').AgentGrants; pin?: string }) => Promise<AgentAccessResult>;
+  /** Installed agents, and those Cadence can add itself to. */
+  agents: () => Promise<{ found: string[]; automatic: string[] }>;
+  connect: (p: { kind: string; pin: string; grants: import('./lib/agentAccess/scope').AgentGrants }) => Promise<AgentAccessResult>;
+  plan: (p: { clientId: string; entryName?: string }) => Promise<AgentEntryPlan | { ok: false; error: string }>;
+  addEntry: (p: { clientId: string; entryName: string }) => Promise<AgentAccessResult>;
+  cancelEntry: () => Promise<unknown>;
+  addedByHand: (p: { clientId: string }) => Promise<AgentAccessResult>;
+  setup: (p: { clientId: string; entryName?: string }) => Promise<{ ok: true; steps: { label: string; text: string }[] } | { ok: false; error: string }>;
+  installCommand: (p: { pin: string }) => Promise<AgentAccessResult>;
+  revoke: (p: { clientId: string }) => Promise<AgentAccessResult>;
+  resumeClient: (p: { clientId: string }) => Promise<AgentAccessResult>;
+  setPaused: (p: { paused: boolean }) => Promise<AgentAccessResult>;
+  activity: () => Promise<{ rows: AgentActivityRow[] }>;
+  onChanged: (cb: () => void) => () => void;
+  onConnectAsked: (cb: (agent: string) => void) => () => void;
+  onRestamped: (cb: (p: { from: string[]; to: string }) => void) => () => void;
+  onRequest: (cb: (payload: unknown) => void) => () => void;
+  answer: (payload: unknown) => void;
+};
+
 /**
  * Electron IPC surface. Exposed under both `window.cadence` (canonical, new
  * name) and `window.leeadman` (legacy alias kept during the rename so the
@@ -434,6 +513,8 @@ interface ImportMetaEnv {
  * `window.cadence`.
  */
 interface CadenceApi {
+      /** AI agents reading the lists the user opened (macOS). */
+      agentAccess?: AgentAccessApi;
       loadData: () => Promise<unknown>;
       loadDataResult?: () => Promise<LoadResult>;
       /**
@@ -682,9 +763,15 @@ interface CadenceApi {
       aiGatewayAbort?: (requestId: string) => Promise<boolean>;
       installUpdate: () => Promise<{ ok: boolean; reason?: string; error?: string }>;
       onUpdaterEvent: (cb: (event: UpdaterEvent) => void) => () => void;
-      authStatus: () => Promise<{ enabled: boolean }>;
-      authSetPin: (payload: { pin: string; currentPin?: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
-      authVerify: (payload: { pin: string }) => Promise<{ ok: boolean; lockedOut?: boolean; retryAfterMs?: number; error?: string }>;
+      authStatus: () => Promise<{
+        enabled: boolean;
+        /** The saved PIN cannot be read: only the account password gets past the lock screen. */
+        needsAccountPassword?: boolean;
+        /** The PIN file is gone or no longer matches the PIN that applies (an older version, or something else, changed it). */
+        pinFileChanged?: boolean;
+      }>;
+      authSetPin: (payload: { pin: string; currentPin?: string; accountPassword?: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
+      authVerify: (payload: { pin: string }) => Promise<{ ok: boolean; lockedOut?: boolean; retryAfterMs?: number; needsAccountPassword?: boolean; error?: string }>;
       authClear: (payload: { pin: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
       authResetWithAccountPassword: (payload: { password: string }) => Promise<{ ok: boolean; error?: string; lockedOut?: boolean }>;
       accountSession: () => Promise<{

@@ -1,4 +1,5 @@
 import { uuid } from '../../lib/uuid';
+import { reorderIds, type DropPlacement } from '../../lib/listReorder';
 import { clearReminderNotifyKeys, reminderNotifyEntryId } from '../../lib/reminderNotify';
 import type {
   AIConnection,
@@ -45,6 +46,7 @@ import {
   skipLevelPersonIdForTeam,
   DEFAULT_STRUCTURED_CONTENT,
   MAX_NOTE_GROUP_DEPTH,
+  compareNoteGroups,
   effectiveParentId,
   groupDepth,
   groupDescendantIds,
@@ -1499,6 +1501,38 @@ export function moveNoteGroup(
   };
 }
 
+/**
+ * Place a list before/after another list under the same parent, by rewriting
+ * `sortOrder` of that parent's lists only. Archived lists there are counted too,
+ * so a restored list comes back to its place. Never changes a parent: `data` is
+ * returned unchanged for unknown ids, lists with different parents and no-ops.
+ */
+export function reorderNoteGroup(
+  data: AppData,
+  groupId: string,
+  targetId: string,
+  placement: DropPlacement,
+): AppData {
+  const groups = data.noteGroups;
+  if (!groups.some((g) => g.id === groupId) || !groups.some((g) => g.id === targetId)) return data;
+  const parent = effectiveParentId(groups, groupId);
+  if (effectiveParentId(groups, targetId) !== parent) return data;
+  const siblingIds = groups
+    .filter((g) => effectiveParentId(groups, g.id) === parent)
+    .sort(compareNoteGroups)
+    .map((g) => g.id);
+  const nextIds = reorderIds(siblingIds, groupId, targetId, placement);
+  if (!nextIds) return data;
+  const order = new Map(nextIds.map((id, i) => [id, i]));
+  return {
+    ...data,
+    noteGroups: groups.map((g) => {
+      const sortOrder = order.get(g.id);
+      return sortOrder === undefined || sortOrder === g.sortOrder ? g : { ...g, sortOrder };
+    }),
+  };
+}
+
 export function updateNoteGroup(
   data: AppData,
   groupId: string,
@@ -1707,7 +1741,10 @@ export function patchStructuredTab(
   data: AppData,
   id: string,
   patch: Partial<
-    Pick<UtilityStructuredTab, 'content' | 'diffContentLeft' | 'diffContent' | 'language' | 'mode'>
+    Pick<
+      UtilityStructuredTab,
+      'content' | 'diffContentLeft' | 'diffContent' | 'language' | 'diffLanguage' | 'mode'
+    >
   >,
 ): AppData {
   const tabs = data.utilityStructuredTabs ?? [];

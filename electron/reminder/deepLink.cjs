@@ -1,13 +1,24 @@
+/** Agents whose connect wizard a link may open: ChatGPT and Codex share one. Nothing else in such a link is looked at. */
+const CONNECT_AGENTS = new Map([
+  ['chatgpt', 'codex'],
+  ['codex', 'codex'],
+  ['claude-code', 'claude-code'],
+]);
+
 /**
  * Parse cadence:// deep links from notifications and external opens.
  * @param {string} url
- * @returns {{ kind: 'todo'; itemId: string } | { kind: 'team-item'; itemId: string } | null}
+ * @returns {{ kind: 'todo'; itemId: string } | { kind: 'team-item'; itemId: string } | { kind: 'connect'; agent: string } | null}
  */
 function parseCadenceDeepLink(url) {
   if (typeof url !== 'string' || !url.trim()) return null;
   try {
     const u = new URL(url);
     if (u.protocol !== 'cadence:') return null;
+    if (u.hostname.toLowerCase() === 'connect') {
+      const agent = CONNECT_AGENTS.get(u.searchParams.get('agent') ?? '');
+      return agent ? { kind: 'connect', agent } : null;
+    }
     const parts = [u.hostname, ...u.pathname.split('/').filter(Boolean)].filter(Boolean);
     if (parts.length < 2) return null;
     const kind = parts[0].toLowerCase();

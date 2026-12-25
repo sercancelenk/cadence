@@ -588,9 +588,10 @@ Standard shortcuts apply (⌘ Q, ⌘ W, ⌘ R, ⌘ F, ⌘ , …). The global **�
   - `leeadman-data.json` — legacy single-user file from pre-accounts versions (only present if you upgraded from an old install). Auto-imported on first login.
   - `backups/<userId>/data-<label>-<timestamp>.json` — rolling auto-snapshots (50 slots; labels include `launch`, `post-login`, `pre-save`, `pre-pwchange`, `pre-restore`).
   - `auth-lock.json` — optional PIN hash.
+  - `cadence-keycache-<userId>.bin` — the "stay signed in" key, wrapped by the OS keychain. While a PIN is set, `cadence-pinseal-<userId>.bin` takes its place and holds the key and the PIN hash together, so the lock does not depend on `auth-lock.json` alone.
 - **Encryption-at-rest** (Electron): your data file is wrapped in **AES-256-GCM**. The 256-bit key is derived from your password with `scrypt(password, encSalt)` at login and lives only in main-process memory until logout. Changing your password atomically decrypts with the old key, derives a fresh `encSalt`, and re-encrypts under the new key. Legacy plaintext files from older versions are upgraded silently on the first save after login.
 - **Refuse-to-overwrite guard**: when the data writer finds an existing file it can't decrypt with the in-memory key, it refuses to write — your data stays safe and the UI surfaces a banner pointing at *Settings → Backups & recovery*.
-- **PIN protection** is an additional launch-time UI barrier (not the encryption key). It can be enabled/disabled independently in Settings. If you forget it, the lock screen has a "Forgot PIN? Reset with account password" flow (rate-limited).
+- **PIN protection** is an additional launch-time UI barrier (not the encryption key). It can be enabled/disabled independently in Settings. If you forget it, the lock screen has a "Forgot PIN? Reset with account password" flow (rate-limited). A PIN file that is lost or damaged does not turn the lock off: your PIN keeps working, or Cadence asks for your account password. It is still a screen lock, not a defence against software running under your own user account.
 - **Mobile PWA**: data lives in the browser's `localStorage` for the Pages origin and is **not** encrypted by the app — rely on the device's keychain / disk encryption.
 - **No telemetry, no analytics.** Sync only happens when you explicitly use the LAN server (or Export/Import).
 - **Backups**: see [**Backups & recovery**](#backups--recovery). For manual portable backups use *Settings → Backup → Export JSON*; the export is the **decrypted** data so you can diff / migrate it. Treat it like a sensitive file. Use *Import JSON* to restore — it replaces your current data (and snapshots the old state first).
@@ -1064,6 +1065,8 @@ Passwords are not recoverable (they're stored as salted scrypt hashes locally). 
 <summary><strong>I forgot my PIN</strong></summary>
 
 The lock screen has a *Forgot PIN? Reset with account password* link. It asks for your account password (the one you sign in with), rate-limits attempts, and on success clears the PIN so you can set a new one. No terminal commands required.
+
+Forgot the password too? The same screen links to account recovery: your recovery codes set a new password, and that password removes the PIN.
 
 </details>
 

@@ -20,6 +20,7 @@ npm-ci-exit.txt
 .npm-audit-*.txt
 electron/reminder/native/cadence-notify-schedule
 electron/reminder/native-windows/out/
+electron/agentAccess/native/cadence-agent*
 *.log
 .env
 .env.local

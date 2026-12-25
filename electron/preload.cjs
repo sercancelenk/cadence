@@ -279,6 +279,54 @@ const api = {
   onStickiesToggleTask: (cb) => subscribeSticky('toggle', 'stickies:toggle-task', cb),
   /** { requestId, ok: true } or { requestId, ok: false, error: 'stale' | 'locked' | 'not-found' | 'failed' } */
   stickiesToggleResult: (result) => ipcRenderer.send('stickies:toggle-result', result),
+  // Agent access (electron/agentAccess/): AI agents reading the lists the user opened. Calls that change something
+  // answer { ok, status } or { ok: false, error }; store `status.stamp` in the workspace afterwards.
+  agentAccess: {
+    status: () => ipcRenderer.invoke('agentAccess:status'),
+    setEnabled: (payload) => ipcRenderer.invoke('agentAccess:setEnabled', payload),
+    setGrants: (payload) => ipcRenderer.invoke('agentAccess:setGrants', payload),
+    agents: () => ipcRenderer.invoke('agentAccess:agents'),
+    connect: (payload) => ipcRenderer.invoke('agentAccess:connect', payload),
+    /** What `addEntry` puts into the agent's own settings; show it before calling that. */
+    plan: (payload) => ipcRenderer.invoke('agentAccess:plan', payload),
+    addEntry: (payload) => ipcRenderer.invoke('agentAccess:addEntry', payload),
+    cancelEntry: () => ipcRenderer.invoke('agentAccess:cancelEntry'),
+    addedByHand: (payload) => ipcRenderer.invoke('agentAccess:addedByHand', payload),
+    setup: (payload) => ipcRenderer.invoke('agentAccess:setup', payload),
+    installCommand: (payload) => ipcRenderer.invoke('agentAccess:installCommand', payload),
+    revoke: (payload) => ipcRenderer.invoke('agentAccess:revoke', payload),
+    resumeClient: (payload) => ipcRenderer.invoke('agentAccess:resumeClient', payload),
+    setPaused: (payload) => ipcRenderer.invoke('agentAccess:setPaused', payload),
+    activity: () => ipcRenderer.invoke('agentAccess:activity'),
+    onChanged: (cb) => {
+      const listener = () => cb();
+      ipcRenderer.on('agent-access:changed', listener);
+      return () => ipcRenderer.removeListener('agent-access:changed', listener);
+    },
+    /** Main paused agents under a new stamp: { from, to }. */
+    onRestamped: (cb) => {
+      const listener = (_evt, payload) => cb(payload);
+      ipcRenderer.on('agent-access:restamped', listener);
+      return () => ipcRenderer.removeListener('agent-access:restamped', listener);
+    },
+    /** A link asked for the connect wizard of one known agent. */
+    onConnectAsked: (cb) => {
+      const listener = (_evt, agent) => cb(agent);
+      ipcRenderer.on('agent-access:connect-asked', listener);
+      return () => ipcRenderer.removeListener('agent-access:connect-asked', listener);
+    },
+    /** What an agent asks. Subscribe only while unlocked and loaded; answer every request with `answer`. */
+    onRequest: (cb) => {
+      const listener = (_evt, payload) => cb(payload);
+      ipcRenderer.on('agent-access:request', listener);
+      ipcRenderer.send('agent-access:listening', true);
+      return () => {
+        ipcRenderer.removeListener('agent-access:request', listener);
+        ipcRenderer.send('agent-access:listening', false);
+      };
+    },
+    answer: (payload) => ipcRenderer.send('agent-access:answer', payload),
+  },
   getBackgroundSettings: () => ipcRenderer.invoke('background:get'),
   setBackgroundSettings: (partial) => ipcRenderer.invoke('background:set', partial),
   // Keyboard shortcuts (electron/shortcuts/). get/set/reset answer

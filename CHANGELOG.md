@@ -12,6 +12,40 @@ rather than per build number.
 
 ## Unreleased
 
+### Notes: put lists in your own order
+
+- **Drag a list by its grip** to place it before or after its neighbours, or use **Move up** / **Move down** in its right-click menu, or **Alt+↑** / **Alt+↓** on a focused list. Sub-lists are ordered inside their own list, and a list always moves with everything in it. Dragging never puts a list inside another one; **Move to** still does that.
+- **Move to list** on a note now shows the lists in the same order as the sidebar.
+- **Data format:** unchanged. The order is stored in the `sortOrder` every list already has, so older releases show the same order. Archived lists keep their place for when they are restored.
+
+### JSON / YAML
+
+- **The JSON and YAML buttons convert the text**, and the separate *Convert* button is gone. Text that already is the other language only gets its label corrected; text with a syntax error is not converted and the message says why. One undo takes a conversion back, text and language together.
+- **Diff has its own language**, so converting in *Edit* no longer leaves the *Diff* sides mislabelled. Saved as an optional field; older releases ignore and keep it.
+- **An empty document follows the language.** Switching a new document to YAML no longer leaves `{ }` behind; switching back brings the empty JSON object back. Empty *Diff* sides do the same.
+- **Format, Compact and Stringify are saved.** Their result was only on screen until the next keystroke, so switching tabs, *Move to Notes* or saving to a file used the old text. The same in *Diff*.
+- **Format changes layout only.** YAML comments, tags, quotes and numbers such as `0644`, and in JSON long ids and repeated keys, stay exactly as written.
+- **Converting asks first** when something cannot be carried over (comments, tags, repeated keys, long or specially written numbers), and says what.
+- **Align keys is display only.** It no longer rewrites the saved text (it removed YAML comments and rounded long numbers). Both sides are read-only while it is on; turning it off brings back your own text with its undo history.
+- **Fixed:** in *Diff*, text typed just before the JSON / YAML toggle was clicked could be dropped.
+
+### Agent access (macOS)
+
+- **AI agents on your Mac can read the lists you open.** Settings → Integrations → Agent access: choose note and task lists, connect ChatGPT, Codex, Claude Code, Cursor, OpenCode or another MCP client, and Cadence asks you for each new session. Read only. Off by default; needs a PIN; closed while Cadence is locked. Passwords, keys, card numbers, IBANs and Turkish ID numbers are hidden where Cadence recognizes them. Locked and archived notes, people data and images are never given.
+- **Works with the ChatGPT app.** The Codex connection also serves the ChatGPT app (Work on this computer, and Codex). The connection survives closing and reopening Cadence. ChatGPT and Claude Code can open the connect window themselves with `cadence://connect`.
+- **Connecting needs no terminal.** For Claude Code, Codex and Cursor, Cadence shows the entry it adds to the agent's settings and adds it on your click; disconnecting takes only that entry out. For other agents it shows what to add.
+- **`cadence` command** for the same lists in a terminal (`cadence today`, `cadence search`, `cadence read`, `cadence tasks`), installed with a button.
+- **Policy:** `features.agentAccess`, off on managed installs unless the policy sets `true`, and never on without `features.ai`.
+- **Data format:** the workspace gets one optional text field, `agentAccessStamp` (a random value). Notes and tasks are unchanged, older releases keep the field, no migration.
+- New dependency: `@modelcontextprotocol/server` (Apache-2.0), loaded only when an agent connects. New native helper `cadence-agent` in the macOS app.
+
+### PIN lock
+
+- **The lock no longer depends on one file.** If the PIN file is missing, damaged or different, Cadence still asks for your PIN, and if it cannot check it, for your account password. Your PIN, notes and "stay signed in" carry over; nothing to set up again.
+- **Setting a first PIN asks for your account password**, because the PIN also decides what AI agents may read. Changing or removing a PIN works as before.
+- **A way back in without PIN and password.** The lock screen links to account recovery, so recovery codes work from there too.
+- **Going back to an older version** with a PIN set asks for your account password once. See `docs/COMPATIBILITY.md`.
+
 ### Security: dependency updates
 
 - **Shipped dependencies updated for known advisories, without major version bumps.** `npm audit --omit=dev` goes from 28 findings (1 critical, 18 high) to 10 (0 critical, 2 high). Tiptap 2.27.2 → 2.27.3 (the code block extensions from 2.11.5), electron-updater 6.8.3 → 6.8.12, markdown-it 14.2.0 → 14.3.4, mermaid 11.16.0 → 11.16.1, react-router-dom 6.30.4 → 6.30.6, plus in-range transitive updates (prosemirror-view 1.42.9, dompurify 3.5.1 and others).

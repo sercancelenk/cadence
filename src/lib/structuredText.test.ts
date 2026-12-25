@@ -12,9 +12,7 @@ import {
   validateStructuredText,
   canonicalizeStructuredTextForDiff,
   alignStructuredTextSidesForDiff,
-  applyStructuredEditToRawText,
   deepSortStructuredValue,
-  mergeStructuredEditPreservingKeyOrder,
   parseStructuredDocumentValue,
 } from './structuredText';
 
@@ -369,32 +367,6 @@ describe('alignStructuredTextSidesForDiff', () => {
 
   it('returns parse error from either side', () => {
     expect(alignStructuredTextSidesForDiff('{', '{}', 'json').ok).toBe(false);
-  });
-});
-
-describe('mergeStructuredEditPreservingKeyOrder', () => {
-  it('applies value edits without reordering top-level keys', () => {
-    const raw = { b: 2, a: 1 };
-    const edited = { a: 1, b: 3 };
-    expect(mergeStructuredEditPreservingKeyOrder(raw, edited)).toEqual({ b: 3, a: 1 });
-  });
-
-  it('preserves nested key order while updating values', () => {
-    const raw = { meta: { z: 1, a: 2 } };
-    const edited = { meta: { a: 5, z: 1 } };
-    expect(mergeStructuredEditPreservingKeyOrder(raw, edited)).toEqual({ meta: { z: 1, a: 5 } });
-  });
-});
-
-describe('applyStructuredEditToRawText', () => {
-  it('persists aligned-editor edits onto raw JSON key order', () => {
-    const raw = '{\n  "b": 2,\n  "a": 1\n}\n';
-    const edited = '{\n  "a": 1,\n  "b": 3\n}\n';
-    const result = applyStructuredEditToRawText(raw, edited, 'json');
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.text).toContain('"b": 3');
-    expect(result.text.indexOf('"b"')).toBeLessThan(result.text.indexOf('"a"'));
   });
 });
 

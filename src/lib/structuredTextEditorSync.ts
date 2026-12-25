@@ -1,18 +1,24 @@
-import { ChangeSet, Transaction } from '@codemirror/state';
+import { history } from '@codemirror/commands';
+import { Annotation, ChangeSet, Transaction, type Compartment } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { MutableRefObject } from 'react';
+
+/** Marks a change that only affects what is shown (aligned keys); it is never saved. */
+export const visualOnlyEdit = Annotation.define<true>();
 
 type ReplaceDocOptions = {
   preserveSelection?: boolean;
   /** When false, the change is excluded from undo/redo. Default true. */
   recordHistory?: boolean;
+  /** The change is display only: listeners must not save it. Default false. */
+  visualOnly?: boolean;
 };
 
 /** Replace the full document in a CodeMirror view. */
 export function replaceStructuredTextDoc(
   view: EditorView,
   text: string,
-  { preserveSelection = true, recordHistory = true }: ReplaceDocOptions = {},
+  { preserveSelection = true, recordHistory = true, visualOnly = false }: ReplaceDocOptions = {},
 ) {
   const doc = view.state.doc;
   if (text === doc.toString()) return;
@@ -20,34 +26,20 @@ export function replaceStructuredTextDoc(
   view.dispatch({
     changes: changeSet,
     ...(preserveSelection ? { selection: view.state.selection.map(changeSet) } : {}),
-    ...(recordHistory ? {} : { annotations: Transaction.addToHistory.of(false) }),
+    annotations: [
+      ...(recordHistory ? [] : [Transaction.addToHistory.of(false)]),
+      ...(visualOnly ? [visualOnlyEdit.of(true)] : []),
+    ],
   });
 }
 
-/**
- * Record a toolbar-driven local edit (format, convert, …) before parent props catch up.
- * Prevents syncStructuredTextDocFromProp from reverting the editor on the next render.
- */
-export function commitLocalStructuredTextEdit(
-  view: EditorView,
-  text: string,
-  lastEmitted: MutableRefObject<string | null>,
-  holdPropSync: MutableRefObject<boolean>,
-): void {
-  replaceStructuredTextDoc(view, text);
-  lastEmitted.current = text;
-  holdPropSync.current = true;
+/** Forget every undo step, for text that was replaced from outside: the old steps would insert into it. */
+export function resetUndoHistory(view: EditorView, compartment: Compartment): void {
+  view.dispatch({ effects: compartment.reconfigure([]) });
+  view.dispatch({ effects: compartment.reconfigure(history()) });
 }
 
-export function applyVisualStructuredTextDoc(
-  view: EditorView,
-  text: string,
-  holdPropSync: MutableRefObject<boolean>,
-): void {
-  replaceStructuredTextDoc(view, text, { preserveSelection: true, recordHistory: false });
-  holdPropSync.current = true;
-}
-
+/** Take over a value changed from outside. Returns true when it did; the caller then resets undo. */
 export function syncStructuredTextDocFromProp(
   view: EditorView,
   value: string,

@@ -2,8 +2,6 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { describe, expect, it } from 'vitest';
 import {
-  commitLocalStructuredTextEdit,
-  applyVisualStructuredTextDoc,
   replaceStructuredTextDoc,
   syncStructuredTextDocFromProp,
 } from './structuredTextEditorSync';
@@ -57,50 +55,6 @@ describe('syncStructuredTextDocFromProp', () => {
     expect(syncStructuredTextDocFromProp(view, 'aligned', lastEmitted, holdPropSync)).toBe(false);
     expect(holdPropSync.current).toBe(false);
     expect(lastEmitted.current).toBe('aligned');
-  });
-});
-
-describe('commitLocalStructuredTextEdit', () => {
-  it('blocks prop sync until the parent value catches up', () => {
-    const view = mountView('{\n}\n');
-    const lastEmitted = { current: '{\n}\n' as string | null };
-    const holdPropSync = { current: false };
-
-    commitLocalStructuredTextEdit(view, 'name: cadence\n', lastEmitted, holdPropSync);
-
-    expect(view.state.doc.toString()).toBe('name: cadence\n');
-    expect(lastEmitted.current).toBe('name: cadence\n');
-    expect(holdPropSync.current).toBe(true);
-
-    expect(syncStructuredTextDocFromProp(view, '{\n}\n', lastEmitted, holdPropSync)).toBe(false);
-    expect(holdPropSync.current).toBe(true);
-    expect(view.state.doc.toString()).toBe('name: cadence\n');
-
-    expect(syncStructuredTextDocFromProp(view, 'name: cadence\n', lastEmitted, holdPropSync)).toBe(
-      false,
-    );
-    expect(holdPropSync.current).toBe(false);
-  });
-});
-
-describe('applyVisualStructuredTextDoc', () => {
-  it('replaces the document for display without updating lastEmitted', () => {
-    const raw = '{\n  "z": 1,\n  "a": 2\n}\n';
-    const aligned = '{\n  "a": 2,\n  "z": 1\n}\n';
-    const view = mountView(raw);
-    const lastEmitted = { current: raw as string | null };
-    const holdPropSync = { current: false };
-
-    applyVisualStructuredTextDoc(view, aligned, holdPropSync);
-
-    expect(view.state.doc.toString()).toBe(aligned);
-    expect(lastEmitted.current).toBe(raw);
-    expect(holdPropSync.current).toBe(true);
-
-    expect(syncStructuredTextDocFromProp(view, raw, lastEmitted, holdPropSync)).toBe(false);
-    expect(holdPropSync.current).toBe(true);
-    expect(view.state.doc.toString()).toBe(aligned);
-    expect(lastEmitted.current).toBe(raw);
   });
 });
 

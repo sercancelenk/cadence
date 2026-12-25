@@ -186,6 +186,8 @@ beforeEach(() => {
     path.join(userDataDir, 'cadence-session.json'),
     JSON.stringify({ userId: USER_ID }),
   );
+  // What the renderer asks first. Without it the process still works for the account of the previous test.
+  handlers.get('account:session')?.({});
 });
 
 afterEach(() => {
@@ -1013,7 +1015,7 @@ describe('auth guesses', () => {
 
   it('locks PIN removal after repeated wrong PINs, even for the right one', () => {
     signUp();
-    expect(call<Reply>('auth:setPin', { pin: '1234' }).ok).toBe(true);
+    expect(call<Reply>('auth:setPin', { pin: '1234', accountPassword: 'right-password-1' }).ok).toBe(true);
 
     guessWrong('auth:clear', { pin: '0000' });
 
@@ -1025,7 +1027,7 @@ describe('auth guesses', () => {
 
   it('counts wrong PINs from unlock and removal against the same budget', () => {
     signUp();
-    call('auth:setPin', { pin: '1234' });
+    call('auth:setPin', { pin: '1234', accountPassword: 'right-password-1' });
     for (let i = 0; i < 3; i += 1) call('auth:verify', { pin: '0000' });
     for (let i = 0; i < 3; i += 1) call('auth:clear', { pin: '0000' });
 
@@ -1034,9 +1036,9 @@ describe('auth guesses', () => {
 
   it('will not replace an existing PIN without the current one', () => {
     signUp();
-    expect(call<Reply>('auth:setPin', { pin: '1234' }).ok).toBe(true);
+    expect(call<Reply>('auth:setPin', { pin: '1234', accountPassword: 'right-password-1' }).ok).toBe(true);
 
-    expect(call<Reply>('auth:setPin', { pin: '9999' }).ok).toBe(false);
+    expect(call<Reply>('auth:setPin', { pin: '9999', accountPassword: 'right-password-1' }).ok).toBe(false);
     expect(call<Reply>('auth:setPin', { pin: '9999', currentPin: '0000' }).ok).toBe(false);
     expect(call<Reply>('auth:verify', { pin: '1234' }).ok).toBe(true);
 
@@ -1072,19 +1074,19 @@ describe('auth guesses', () => {
 
   it('clears the PIN lockout when the PIN is reset with the account password', () => {
     signUp();
-    call('auth:setPin', { pin: '1234' });
+    call('auth:setPin', { pin: '1234', accountPassword: 'right-password-1' });
     guessWrong('auth:verify', { pin: '0000' });
     expect(call<Reply>('auth:verify', { pin: '1234' }).lockedOut).toBe(true);
 
     expect(call<Reply>('auth:resetWithAccountPassword', { password: 'right-password-1' }).ok).toBe(true);
-    expect(call<Reply>('auth:setPin', { pin: '5678' }).ok).toBe(true);
+    expect(call<Reply>('auth:setPin', { pin: '5678', accountPassword: 'right-password-1' }).ok).toBe(true);
 
     expect(call<Reply>('auth:verify', { pin: '5678' }).ok).toBe(true);
   });
 
   it('keeps the PIN reset available when other password checks have used up their budget', () => {
     signUp();
-    call('auth:setPin', { pin: '1234' });
+    call('auth:setPin', { pin: '1234', accountPassword: 'right-password-1' });
     guessWrong('account:verifyPassword', { password: 'wrong-password-9' });
     expect(call<Reply>('account:verifyPassword', { password: 'right-password-1' }).ok).toBe(false);
 
@@ -1093,7 +1095,7 @@ describe('auth guesses', () => {
 
   it('lets the right PIN in when a lock is dated further ahead than any lock can last (clock set ahead, then corrected)', () => {
     signUp();
-    call('auth:setPin', { pin: '1234' });
+    call('auth:setPin', { pin: '1234', accountPassword: 'right-password-1' });
     const year = 365 * 24 * 60 * 60 * 1000;
     fs.writeFileSync(
       path.join(userDataDir, 'auth-throttle.json'),
@@ -1105,7 +1107,7 @@ describe('auth guesses', () => {
 
   it('still honours a real lock that is within the cap', () => {
     signUp();
-    call('auth:setPin', { pin: '1234' });
+    call('auth:setPin', { pin: '1234', accountPassword: 'right-password-1' });
     fs.writeFileSync(
       path.join(userDataDir, 'auth-throttle.json'),
       JSON.stringify({ pin: { fails: 6, lockedUntil: Date.now() + 10 * 60 * 1000, lastAttempt: Date.now() } }),
@@ -1171,7 +1173,7 @@ describe('auth guesses', () => {
 
   it('forgets a failure record dated in the future so it can cool down', () => {
     signUp();
-    call('auth:setPin', { pin: '1234' });
+    call('auth:setPin', { pin: '1234', accountPassword: 'right-password-1' });
     const hour = 60 * 60 * 1000;
     fs.writeFileSync(
       path.join(userDataDir, 'auth-throttle.json'),
@@ -1192,7 +1194,7 @@ describe('auth guesses', () => {
 
   it('does not write the stored hash or salt to the log on a wrong PIN', () => {
     signUp();
-    call('auth:setPin', { pin: '1234' });
+    call('auth:setPin', { pin: '1234', accountPassword: 'right-password-1' });
     const stored = JSON.parse(fs.readFileSync(path.join(userDataDir, 'auth-lock.json'), 'utf8')) as {
       salt: string;
       hash: string;
@@ -2806,6 +2808,7 @@ describe('an unreadable workspace is never exported or backed up as an empty one
     call('account:logout');
     // The session file still names the account, the key is gone: a sealed file with no key.
     fs.writeFileSync(path.join(userDataDir, 'cadence-session.json'), JSON.stringify({ userId: uid }));
+    call('account:session');
     await expectBothExportsRefuse(uid);
   });
 

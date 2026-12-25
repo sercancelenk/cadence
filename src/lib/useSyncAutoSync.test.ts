@@ -921,3 +921,39 @@ describe('runSyncCycle (a remote copy that was not applied, T028 D4)', () => {
     expect(fake.record).toBe(recordBefore);
   });
 });
+
+describe('runSyncCycle and the agent access stamp of this device', () => {
+  const stamped = (label: string, stamp: string) => ({ ...makeData(label), agentAccessStamp: stamp }) as AppData;
+
+  it('is no edit: a newer remote copy is still pulled, and this device keeps its own stamp', async () => {
+    let record: SyncRecord | null = null;
+    const seeded = makeFakeBackend(null, { pull: { kind: 'no-snapshot' }, push: { kind: 'ok', etag: 'rev-1' } });
+    await runSyncCycle({ backend: seeded.backend, localData: makeData('a'), applyRemote: () => true });
+    record = seeded.record;
+    const fake = makeFakeBackend(record, { pull: { kind: 'ok', data: stamped('b', 'other-mac'), etag: 'rev-2' } });
+    const applied: AppData[] = [];
+    const action = await runSyncCycle({
+      backend: fake.backend,
+      localData: stamped('a', 'this-mac'),
+      applyRemote: (d) => (applied.push(d), true),
+    });
+    expect(action).toBe('pulled');
+    expect(applied[0]).toMatchObject({ teams: [{ id: 'b' }], agentAccessStamp: 'this-mac' });
+  });
+
+  it('never leaves this device, and none is taken from another', async () => {
+    const pushed: AppData[] = [];
+    const push = (data: AppData): SyncPushOutcome => (pushed.push(data), { kind: 'ok', etag: 'rev-1' });
+    const fake = makeFakeBackend(null, { pull: { kind: 'no-snapshot' }, push });
+    await runSyncCycle({ backend: fake.backend, localData: stamped('a', 'this-mac'), applyRemote: () => true });
+    const edited = makeFakeBackend(fake.record, { push });
+    await runSyncCycle({ backend: edited.backend, localData: stamped('edited', 'this-mac'), applyRemote: () => true });
+    expect(pushed).toHaveLength(2);
+    for (const data of pushed) expect(data).not.toHaveProperty('agentAccessStamp');
+
+    const applied: AppData[] = [];
+    const first = makeFakeBackend(null, { pull: { kind: 'ok', data: stamped('b', 'other-mac'), etag: 'rev-1' } });
+    await runSyncCycle({ backend: first.backend, localData: makeData('a'), applyRemote: (d) => (applied.push(d), true) });
+    expect(applied[0]!.agentAccessStamp).toBeUndefined();
+  });
+});

@@ -345,3 +345,11 @@ describe('mergeAppendWorkspace: locked notes travel with their lock (rule 6)', (
     expect(describeMergeSummary(summary)).toMatch(/^Nothing else to import\. 1 locked note was not added/);
   });
 });
+
+describe('agent access after "Add"', () => {
+  it("keeps this device's own stamp, so an added backup can neither confirm nor close agent access", () => {
+    const local = { ...emptyData(), agentAccessStamp: 'here' };
+    expect(mergeAppendWorkspace(local, { ...emptyData(), agentAccessStamp: 'there' }).data.agentAccessStamp).toBe('here');
+    expect(mergeAppendWorkspace(emptyData(), { ...emptyData(), agentAccessStamp: 'there' }).data.agentAccessStamp).toBeUndefined();
+  });
+});

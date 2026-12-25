@@ -211,6 +211,20 @@ Boundary to know: the renderer asks the main process to make the request and sta
 these checks protect against a mistake or a restricted policy, not against code that already runs
 inside the app window. Pin `features.aiAllowedHosts` to your gateway if that matters to you.
 
+## Agent access (macOS app)
+
+The other direction: an AI agent on the same computer reads Cadence. Code: `electron/agentAccess/` (main process), `src/lib/agentAccess/` (what may be read, and masking), `src/features/agentAccess/` (settings screen and the bridge).
+
+- **Path.** Agent → `cadence-agent` (a small native helper that only carries bytes) → a Unix socket in a folder only the user can enter, encrypted per connection after both sides prove they hold the client's key → main process (MCP or the `cadence` command) → main window (filter, then mask). No TCP port. The helper never opens Cadence's data.
+- **Five read tools:** `cadence_lists`, `cadence_search`, `cadence_read`, `cadence_tasks`, `cadence_today`. No tool writes.
+- **One exit.** Every answer is made by `answerAgent` (`src/lib/agentAccess/view.ts`) from `agentScope`: open lists only; never locked or archived records, people data, images or records hidden one by one. A closed record answers exactly like a missing one. Text is masked before it is searched or cut.
+- **Checks in main, before asking the window and again before the answer leaves:** policy (`features.agentAccess` and `features.ai`), on, not paused, a PIN set, a known client, unlocked, same account, the user's yes for this session (a `cadence` command asks each time, or once per terminal for 15 minutes while its output goes to the screen), 60 requests a minute, 100 different records in 10 minutes, and the activity line on disk.
+- **Connecting** (`ConnectAgentDialog.tsx`, `electron/agentAccess/connect/`). Lists and PIN come first; only then is a key made. Main then adds one entry, after the user saw it and pressed Connect: Claude Code through its own signed program (`claude mcp add`), Codex as a marked table at the end of `~/.codex/config.toml`, Cursor through its install link, which asks there. The ChatGPT app reads the same `config.toml` as Codex, so one entry serves both. An entry is Cadence’s only when it starts the helper through that link with one of our client files; anything else with that name is left alone, and so are links, files Cadence cannot read exactly, and files that changed meanwhile. The user can always add the entry by hand. The entry names a link in Cadence's data folder that follows the app when it moves.
+- **From the agent's side.** `cadence://connect?agent=chatgpt` (or `codex`, `claude-code`) brings Cadence forward with the wizard open for that agent. Any website or program can send it, so nothing else in the link is read, it does nothing while Cadence is locked or a dialog is open, it asks first when the user is typing in a field, and it is ignored for 30 seconds after each use. Lists, PIN and Connect stay with the user.
+- **Long-lived clients.** Desktop apps start the helper once and keep it. While Cadence is closed the helper answers for itself ("not open", no tools), then connects again, repeats the client's `initialize` and announces the tools. The user is asked again after each reconnection.
+- **Settings** are sealed with the account's data key (`agent-access-<account>.json`), because an agent may be able to write files. Each change, a pause included, writes a new random stamp there and in the workspace (`AppData.agentAccessStamp`); when they differ, for example after an older copy of either was put back, agents get nothing until the user confirms with the PIN.
+- **What it does not stop:** a program that controls the screen or reads Cadence's memory, a password written as an ordinary sentence, and text in an open note that talks an agent into something.
+
 ## Where settings are stored
 
 Provider, key, model, address, headers and path are part of your workspace data:

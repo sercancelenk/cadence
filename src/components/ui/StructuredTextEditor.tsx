@@ -3,8 +3,6 @@ import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { foldAll, unfoldAll } from '@codemirror/language';
 import {
-  IcArrowLeft,
-  IcArrowRight,
   IcArrowUp,
   IcBraces,
   IcChevronDown,
@@ -21,14 +19,13 @@ import {
   structuredTextLanguageExtensions,
 } from '../../lib/structuredTextEditorExtensions';
 import {
-  commitLocalStructuredTextEdit,
+  replaceStructuredTextDoc,
+  resetUndoHistory,
   syncStructuredTextDocFromProp,
 } from '../../lib/structuredTextEditorSync';
 import { observeStructuredTextHostResize, openStructuredTextSearch } from '../../lib/structuredTextEditorLayout';
 import {
   compactStructuredText,
-  convertJsonToYaml,
-  convertYamlToJson,
   formatStructuredText,
   stringifyStructuredTextDocument,
   validateStructuredText,
@@ -36,6 +33,9 @@ import {
   type StructuredTextValidation,
   type StructuredTextFormatResult,
 } from '../../lib/structuredText';
+import { describeStructuredTextLosses, type StructuredTextLoss } from '../../lib/structuredTextLossless';
+import { describeLanguageSwitch, planLanguageSwitch } from '../../lib/structuredTextLanguageSwitch';
+import { dispatchLanguageSwitch, languageRestoredBy } from '../../lib/structuredTextLanguageHistory';
 import { copyText } from '../../lib/clipboard';
 import { CopyContentButton } from './CopyContentButton';
 import { useDebouncedEmit } from '../../hooks/useDebouncedEmit';
@@ -43,13 +43,19 @@ import { useEphemeralNotice } from '../../hooks/useEphemeralNotice';
 
 const DEFAULT_DEBOUNCE_MS = 150;
 
+export type ConfirmStructuredTextLoss = (action: string, description: string) => Promise<boolean>;
+
 export type StructuredTextEditorProps = {
   value: string;
   onChange?: (value: string) => void;
   language: StructuredTextLanguage;
-  onLanguageChange?: (language: StructuredTextLanguage) => void;
-  /** Atomically persist converted content + target language (avoids prop sync races). */
-  onConvert?: (text: string, language: StructuredTextLanguage) => void;
+  /** The language changed, together with the text that belongs to it; save both in one step. */
+  onLanguageChange?: (language: StructuredTextLanguage, text: string) => void;
+  /**
+   * Asked before a Format or Convert that cannot carry everything over. Without it such a
+   * rewrite is refused, so nothing is ever dropped silently.
+   */
+  confirmLoss?: ConfirmStructuredTextLoss;
   readOnly?: boolean;
   minHeight?: number;
   onChangeDebounceMs?: number;
@@ -66,7 +72,7 @@ export function StructuredTextEditor({
   onChange,
   language,
   onLanguageChange,
-  onConvert,
+  confirmLoss,
   readOnly = false,
   minHeight = 360,
   onChangeDebounceMs = DEFAULT_DEBOUNCE_MS,
@@ -85,8 +91,10 @@ export function StructuredTextEditor({
   onValidationChangeRef.current = onValidationChange;
   const languageRef = useRef(language);
   languageRef.current = language;
+  const onLanguageChangeRef = useRef(onLanguageChange);
+  onLanguageChangeRef.current = onLanguageChange;
 
-  const { lastEmitted, flush: flushEmit, schedule: scheduleEmit } = useDebouncedEmit(
+  const { lastEmitted, flush: flushEmit, markEmitted, schedule: scheduleEmit } = useDebouncedEmit(
     onChangeDebounceMs,
     onChange,
   );
@@ -114,11 +122,28 @@ export function StructuredTextEditor({
     [pushValidation, scheduleEmit],
   );
 
-  const baseExtensions = useMemo(
-    () => (compartments: ReturnType<typeof createStructuredTextCompartments>) =>
-      buildStructuredTextExtensions(compartments, language, readOnly, [], scheduleChange),
-    [language, readOnly, scheduleChange],
+  /** The editor now holds `text` in `next`: hand both to the parent in one step. */
+  const publishLanguage = useCallback(
+    (next: StructuredTextLanguage, text: string) => {
+      languageRef.current = next;
+      markEmitted(text);
+      holdPropSyncRef.current = true;
+      pushValidation(text, next);
+      onLanguageChangeRef.current?.(next, text);
+    },
+    [markEmitted, pushValidation],
   );
+
+  const baseExtensions = useMemo(() => {
+    const followUndo = EditorView.updateListener.of((update) => {
+      for (const tr of update.transactions) {
+        const restored = languageRestoredBy(tr);
+        if (restored) publishLanguage(restored, update.state.doc.toString());
+      }
+    });
+    return (compartments: ReturnType<typeof createStructuredTextCompartments>) =>
+      buildStructuredTextExtensions(compartments, language, readOnly, [followUndo], scheduleChange);
+  }, [language, publishLanguage, readOnly, scheduleChange]);
 
   useLayoutEffect(() => {
     const host = hostRef.current;
@@ -155,6 +180,7 @@ export function StructuredTextEditor({
     const view = viewRef.current;
     if (!view) return;
     if (syncStructuredTextDocFromProp(view, value, lastEmitted, holdPropSyncRef)) {
+      if (compartmentsRef.current) resetUndoHistory(view, compartmentsRef.current.history);
       pushValidation(value, language);
     }
   }, [value, language, pushValidation, lastEmitted]);
@@ -179,8 +205,28 @@ export function StructuredTextEditor({
     });
   }, [readOnly]);
 
+  /** Resolves true when a rewrite that drops `losses` may replace the text that is still in the editor. */
+  const mayReplace = useCallback(
+    async (losses: readonly StructuredTextLoss[] | undefined, action: string, source: string) => {
+      if (!losses) return true;
+      const description = describeStructuredTextLosses(losses);
+      if (!confirmLoss) {
+        showNotice(`${action} skipped: ${description}`, 6000);
+        return false;
+      }
+      const view = viewRef.current;
+      const accepted = await confirmLoss(action, description);
+      // The tab may have been closed, switched or edited while the question was open.
+      if (!accepted || viewRef.current !== view) return false;
+      if (view?.state.doc.toString() === source) return true;
+      showNotice(`${action} skipped: the text changed in the meantime.`, 6000);
+      return false;
+    },
+    [confirmLoss, showNotice],
+  );
+
   const applyTransform = useCallback(
-    (transform: (text: string, language: StructuredTextLanguage) => StructuredTextFormatResult) => {
+    async (transform: (text: string, language: StructuredTextLanguage) => StructuredTextFormatResult) => {
       const view = viewRef.current;
       if (!view || readOnly) return;
       const current = view.state.doc.toString();
@@ -190,90 +236,45 @@ export function StructuredTextEditor({
         showNotice(result.error, 4000);
         return;
       }
+      if (result.losses && !(await mayReplace(result.losses, 'Format', current))) return;
       if (result.notice) {
         showNotice(result.notice, 4000);
       } else {
         clearNotice();
       }
-      commitLocalStructuredTextEdit(view, result.text, lastEmitted, holdPropSyncRef);
+      replaceStructuredTextDoc(view, result.text);
       pushValidation(result.text, languageRef.current);
+      // Only a text the parent does not have yet comes back as a prop that ends the hold.
+      if (result.text !== lastEmitted.current) holdPropSyncRef.current = true;
       flushEmit(result.text);
     },
-    [clearNotice, flushEmit, pushValidation, readOnly, showNotice],
+    [clearNotice, flushEmit, lastEmitted, mayReplace, pushValidation, readOnly, showNotice],
   );
 
-  const applyConvert = useCallback(() => {
-    if (readOnly) return;
-    const view = viewRef.current;
-    const compartments = compartmentsRef.current;
-    const source = languageRef.current;
-    const target: StructuredTextLanguage = source === 'json' ? 'yaml' : 'json';
-    const current = view?.state.doc.toString() ?? value;
-
-    const result = target === 'yaml' ? convertJsonToYaml(current) : convertYamlToJson(current);
-    if (!result.ok) {
-      const hint =
-        source === 'json'
-          ? 'Paste valid JSON first, or switch the toggle to YAML for YAML → JSON.'
-          : 'Paste valid YAML first, or switch the toggle to JSON for JSON → YAML.';
-      showNotice(`${result.error} ${hint}`, 6000);
-      return;
-    }
-
-    const reconfigureLanguage = () => {
-      if (!view || !compartments) return;
-      syncedLanguageRef.current = target;
-      view.dispatch({
-        effects: compartments.language.reconfigure(structuredTextLanguageExtensions(target)),
-      });
-      view.focus();
-    };
-
-    if (result.text === current) {
-      lastEmitted.current = result.text;
-      holdPropSyncRef.current = true;
-      pushValidation(result.text, target);
-      reconfigureLanguage();
-      if (onConvert) {
-        onConvert(result.text, target);
-      } else {
-        onLanguageChange?.(target);
+  const switchLanguage = useCallback(
+    async (next: StructuredTextLanguage) => {
+      const view = viewRef.current;
+      const compartments = compartmentsRef.current;
+      if (!view || !compartments || readOnly || next === languageRef.current) return;
+      // Planned on the editor's own text: the saved value can be a few keystrokes behind it.
+      const current = view.state.doc.toString();
+      const plan = planLanguageSwitch(current, next);
+      if (!plan.ok) {
+        showNotice(`Not converted, nothing changed. ${plan.error}`, 8000);
+        return;
       }
-      showNotice(`Switched to ${target.toUpperCase()} mode`, 4000);
-      return;
-    }
-
-    clearNotice();
-    if (view) {
-      commitLocalStructuredTextEdit(view, result.text, lastEmitted, holdPropSyncRef);
-    } else {
-      lastEmitted.current = result.text;
-      holdPropSyncRef.current = true;
-    }
-    pushValidation(result.text, target);
-    reconfigureLanguage();
-
-    if (onConvert) {
-      onConvert(result.text, target);
-    } else {
-      flushEmit(result.text);
-      onLanguageChange?.(target);
-    }
-
-    showNotice(
-      target === 'yaml' ? 'Converted JSON → YAML' : 'Converted YAML → JSON',
-      5000,
-    );
-  }, [
-    clearNotice,
-    flushEmit,
-    onConvert,
-    onLanguageChange,
-    pushValidation,
-    readOnly,
-    showNotice,
-    value,
-  ]);
+      if (plan.losses && !(await mayReplace(plan.losses, `Convert to ${next.toUpperCase()}`, current))) return;
+      syncedLanguageRef.current = next;
+      languageRef.current = next;
+      dispatchLanguageSwitch(view, plan.text, next, [
+        compartments.language.reconfigure(structuredTextLanguageExtensions(next)),
+      ]);
+      publishLanguage(next, plan.text);
+      if (plan.kind === 'empty') clearNotice();
+      else showNotice(describeLanguageSwitch(plan, next), 5000);
+    },
+    [clearNotice, mayReplace, publishLanguage, readOnly, showNotice],
+  );
 
   const readText = useCallback(() => viewRef.current?.state.doc.toString() ?? value, [value]);
 
@@ -293,31 +294,10 @@ export function StructuredTextEditor({
   return (
     <div className={`structured-text-editor${className ? ` ${className}` : ''}`}>
       <div className="structured-text-editor__toolbar" role="toolbar" aria-label="Structured text tools">
-        <StructuredTextLanguageToggle language={language} onLanguageChange={onLanguageChange} />
-        <span className="structured-text-editor__toolbar-divider" aria-hidden />
-        <button
-          type="button"
-          className="btn btn--secondary btn--small structured-text-editor__convert-btn"
-          disabled={readOnly || !editorReady}
-          title={
-            language === 'json'
-              ? 'Parse document as JSON and convert to YAML'
-              : 'Parse document as YAML and convert to JSON'
-          }
-          onClick={() => applyConvert()}
-        >
-          {language === 'json' ? (
-            <>
-              <IcArrowRight size={14} />
-              <span>Convert to YAML</span>
-            </>
-          ) : (
-            <>
-              <IcArrowLeft size={14} />
-              <span>Convert to JSON</span>
-            </>
-          )}
-        </button>
+        <StructuredTextLanguageToggle
+          language={language}
+          onSwitch={onLanguageChange && !readOnly && editorReady ? (next) => void switchLanguage(next) : undefined}
+        />
         <span className="structured-text-editor__toolbar-divider" aria-hidden />
         <div className="structured-text-editor__toolbar-actions">
           <StructuredTextToolbarButton
@@ -334,7 +314,7 @@ export function StructuredTextEditor({
                 : 'Format YAML — cleans high-confidence pastes; never invents missing syntax'
             }
             icon={<IcBraces size={15} />}
-            onClick={() => applyTransform(formatStructuredText)}
+            onClick={() => void applyTransform(formatStructuredText)}
             disabled={readOnly}
           />
           {language === 'json' ? (
@@ -343,14 +323,14 @@ export function StructuredTextEditor({
                 label="Compact"
                 tooltip="Compact to one line (minify)"
                 icon={<IcRowsCompact size={15} />}
-                onClick={() => applyTransform(compactStructuredText)}
+                onClick={() => void applyTransform(compactStructuredText)}
                 disabled={readOnly}
               />
               <StructuredTextToolbarButton
                 label="Stringify"
                 tooltip='Escape as JSON string (e.g. "{\"a\":1}")'
                 icon={<IcQuotes size={15} />}
-                onClick={() => applyTransform(stringifyStructuredTextDocument)}
+                onClick={() => void applyTransform(stringifyStructuredTextDocument)}
                 disabled={readOnly}
               />
             </>

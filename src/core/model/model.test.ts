@@ -1013,6 +1013,20 @@ describe('normalizeData — load edge cases', () => {
     expect(norm.activeStructuredTabId).toBe('tab-1');
   });
 
+  it('reads the optional Diff language, and leaves it unset on tabs saved before it existed', () => {
+    const base = { title: 'T', content: '{}', language: 'json', mode: 'diff', updatedAt: '2026-01-01T00:00:00.000Z' };
+    const norm = normalizeData({
+      version: 3,
+      utilityStructuredTabs: [
+        { ...base, id: 'old', diffContent: 'a: 1' },
+        { ...base, id: 'new', diffContent: 'a: 1', diffLanguage: 'yaml' },
+        { ...base, id: 'odd', diffContent: 'a: 1', diffLanguage: 'toml' },
+      ],
+    });
+    expect(norm.utilityStructuredTabs!.map((t) => t.diffLanguage)).toEqual([undefined, 'yaml', undefined]);
+    expect(norm.utilityStructuredTabs!.map((t) => t.diffContent)).toEqual(['a: 1', 'a: 1', 'a: 1']);
+  });
+
   it('drops corrupt tabs defensively and leaves a brand-new workspace tab-less', () => {
     const norm = normalizeData({
       version: 3,
@@ -2422,6 +2436,12 @@ describe('normalizeData — forward-compatible unknown-field passthrough', () =>
     expect((norm.notes[0] as unknown as Record<string, unknown>).futureMeta).toBe('kept');
   });
 
+  it('keeps the agent access stamp through load and save, and drops one that is not text', () => {
+    const saved = compactAppDataForPersist(normalizeData({ version: 3, teams: [], people: [], items: [], agentAccessStamp: 'abc' }));
+    expect(normalizeData(JSON.parse(JSON.stringify(saved))).agentAccessStamp).toBe('abc');
+    expect(normalizeData({ version: 3, teams: [], people: [], items: [], agentAccessStamp: 5 }).agentAccessStamp).toBeUndefined();
+  });
+
   it('adds no surprise keys when the file has no unknown fields', () => {
     const clean = {
       version: 3,
@@ -2442,7 +2462,7 @@ describe('normalizeData — forward-compatible unknown-field passthrough', () =>
       'notesLock', 'utilityDocument', 'utilityDocumentTabs', 'activeDocumentTabId',
       'utilityDocumentLegacySeenAt', 'utilityStructuredText',
       'utilityStructuredTabs', 'activeStructuredTabId', 'noteTodoLinks',
-      'utilityErdDocuments', 'utilitySketchDocuments',
+      'utilityErdDocuments', 'utilitySketchDocuments', 'agentAccessStamp',
     ]);
     for (const key of Object.keys(norm)) {
       expect(allowed.has(key)).toBe(true);

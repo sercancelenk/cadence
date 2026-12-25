@@ -55,6 +55,30 @@ export function effectiveParentId(groups: readonly GroupLike[], id: string): str
   return effectiveParent(indexGroups(groups), id);
 }
 
+/** Display order of lists under one parent: `sortOrder`, equal values by name. */
+export function compareNoteGroups(
+  a: Pick<NoteGroup, 'sortOrder' | 'name'>,
+  b: Pick<NoteGroup, 'sortOrder' | 'name'>,
+): number {
+  return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
+}
+
+/** Every list in the order the sidebar shows them: each one followed by its own sub-lists. */
+export function noteGroupsInDisplayOrder(groups: readonly NoteGroup[]): NoteGroup[] {
+  const index = indexGroups(groups);
+  const byParent = new Map<string | undefined, NoteGroup[]>();
+  // By id, so a list that is in the data twice is shown once.
+  for (const g of new Map(groups.map((group) => [group.id, group])).values()) {
+    const parent = effectiveParent(index, g.id);
+    const siblings = byParent.get(parent);
+    if (siblings) siblings.push(g);
+    else byParent.set(parent, [g]);
+  }
+  const under = (parent: string | undefined): NoteGroup[] =>
+    (byParent.get(parent) ?? []).sort(compareNoteGroups).flatMap((g) => [g, ...under(g.id)]);
+  return under(undefined);
+}
+
 /** Ancestor ids, nearest first. */
 export function groupAncestors(groups: readonly GroupLike[], id: string): string[] {
   const index = indexGroups(groups);

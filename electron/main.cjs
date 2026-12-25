@@ -92,6 +92,8 @@ const {
 const { TRAY_ACTIONS } = require('./background/trayMenu.cjs');
 const { createFocusSummaryStore } = require('./background/focusSummary.cjs');
 const { createLockGate } = require('./lockGate.cjs');
+const { createDesktopAgentAccess, listAgentAccessFiles } = require('./agentAccess/index.cjs');
+const { createPinGuard, UNREADABLE: PIN_UNREADABLE } = require('./pinGuard.cjs');
 const { createCaptureRelay } = require('./quickCapture/relay.cjs');
 const { validateQuickCaptureResult } = require('./quickCapture/validation.cjs');
 const { createQuickCaptureController } = require('./quickCapture/window.cjs');
@@ -445,10 +447,57 @@ let pendingDeepLinkParsed = null;
 // The PIN lock lives in the renderer; `lockGate` mirrors it here so the menu bar menu and the quick capture
 // window show or accept content only while the app is signed in and unlocked (electron/lockGate.cjs).
 
+// Which PIN applies. Deleting, damaging or replacing the PIN file does not change the answer (electron/pinGuard.cjs).
+const pinGuard = createPinGuard({
+  fs,
+  pinFile: () => authPath(),
+  plainKeyFile: (uid) => keyCachePath(uid),
+  sealedFile: (uid) => pinSealPath(uid),
+  accounts: () => accountIdsOnDevice(),
+  opensData: (uid, key) => {
+    try {
+      return decryptPayload(fs.readFileSync(dataPathForUser(uid), 'utf8'), key) != null;
+    } catch {
+      return false;
+    }
+  },
+  liveKey: (uid) => {
+    const key = dataKeys.get(uid);
+    return key && getUserRememberMe(readAccounts().users.find((u) => u.id === uid)) ? key : null;
+  },
+  writePinFile: ({ salt, hash }) => writeJsonSafe(authPath(), { salt, hash }),
+  canSeal: () => isKeyCacheAvailable(),
+  seal: (text) => safeStorage.encryptString(text),
+  unseal: (bytes) => safeStorage.decryptString(bytes),
+});
+
 const lockGate = createLockGate({
   readSessionUserId: () => readSessionUserId(),
-  readPinEnabled: () => fs.existsSync(authPath()),
+  readPinEnabled: () => pinStatus().enabled,
 });
+
+/** The PIN state of the signed-in account. The first call of the process decides which account that is. */
+function pinStatus() {
+  if (!pinGuard.isBound()) pinGuard.bind(readSessionFile());
+  return pinGuard.status();
+}
+
+/**
+ * PIN actions apply to the account the app opened with. When the session file was edited underneath, none of
+ * them run: another account's password must not lift this account's lock.
+ * @returns {{ ok: false; error: string } | null}
+ */
+function refuseIfSessionMoved() {
+  pinStatus();
+  if (pinGuard.isBoundTo(readSessionFile())) return null;
+  return { ok: false, error: 'The signed-in account changed outside Cadence. Quit and reopen Cadence, then try again.' };
+}
+
+const PIN_UNREADABLE_REPLY = {
+  ok: false,
+  needsAccountPassword: true,
+  error: 'The PIN saved on this device cannot be read. Remove it with your account password.',
+};
 const trayFocusSummary = createFocusSummaryStore(lockGate);
 /** Whether the signed-in account's notes are encrypted (reported by the main renderer), for a quick capture hint. */
 let quickCaptureNotesEncrypted = false;
@@ -609,6 +658,106 @@ const externalFiles = createExternalFilesController({
 });
 lockGate.subscribe(() => externalFiles.onGateChange());
 
+// ---------- Agent access: AI agents reading the lists the user opened (macOS) ----------
+//
+// A local socket, the five read tools and the `cadence` command (electron/agentAccess/). The main window filters and
+// masks; main checks the lock, the PIN and the user's yes before and after. Nothing here writes workspace data.
+
+/**
+ * A yes/no question as a sheet on the main window. "Don't allow" is the default button, so a key pressed in another
+ * app at that moment allows nothing.
+ * @returns {Promise<boolean | null>} null when it could not be shown
+ */
+async function askAboutAgent(question, signal) {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  // Quitting: the window is saving its last edits and must be free to close.
+  if (appQuittingConfirmed || pendingQuitFlushTimeout) return null;
+  const win = mainWindow;
+  const wasHidden = !win.isVisible() || win.isMinimized();
+  showMainWindow();
+  // A sheet needs its window on screen: without one, macOS message boxes block the app and cannot be taken down.
+  for (let i = 0; i < 30 && !win.isDestroyed() && !win.isVisible(); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (signal.aborted || win.isDestroyed() || !win.isVisible()) return null;
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question',
+    message: question.title,
+    detail: question.detail,
+    buttons: ["Don't allow", question.yes],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    signal,
+  });
+  // The window came forward only for the question: back to the app the user was in. Not when the question was taken
+  // down: quitting does that, and may be asking about unsaved text in this window.
+  if (wasHidden && !signal.aborted && !win.isDestroyed()) {
+    hideWindowToBackground(win, () => BrowserWindow.getAllWindows().some((w) => w !== win && !w.isDestroyed() && w.isVisible()));
+  }
+  return response === 1;
+}
+
+/** The PIN check the settings screen's agent access calls use, on the same attempt budget as unlocking. */
+function verifyPinForAgentAccess(pin) {
+  const gate = checkAuthThrottle('pin');
+  if (!gate.allowed) return { ok: false, error: authLockoutMessage(gate.retryAfterMs) };
+  const moved = refuseIfSessionMoved();
+  if (moved) return moved;
+  const saved = pinGuard.currentPin();
+  if (!saved || saved === PIN_UNREADABLE) return { ok: false, error: PIN_UNREADABLE_REPLY.error };
+  const safe = normalizePin(pin);
+  let matches = false;
+  try {
+    const got = hashWithSalt(safe, saved.salt);
+    const expected = Buffer.from(saved.hash, 'hex');
+    matches = !!safe && got.length === expected.length && crypto.timingSafeEqual(got, expected);
+  } catch {
+    matches = false;
+  }
+  if (!matches) {
+    recordAuthFailure('pin');
+    return { ok: false, error: 'Incorrect PIN.' };
+  }
+  clearAuthFailures('pin');
+  return { ok: true };
+}
+
+const agentAccess = createDesktopAgentAccess({
+  platform: process.platform,
+  dataDir: () => app.getPath('userData'),
+  homeDir: () => app.getPath('home'),
+  helperPath: () =>
+    app.isPackaged
+      ? path.join(path.dirname(process.execPath), 'helpers', 'cadence-agent')
+      : path.join(__dirname, 'agentAccess', 'native', 'cadence-agent'),
+  version: () => app.getVersion(),
+  isPackaged: () => app.isPackaged,
+  currentAccount: () => readSessionUserId(),
+  gate: lockGate,
+  featureAllowed: () => isFeatureAllowed('agentAccess'),
+  pinIsSet: () => pinStatus().enabled,
+  verifyPin: verifyPinForAgentAccess,
+  getKey: (uid) => dataKeys.get(uid) || null,
+  seal: (text, key) => encryptPayload(text, key),
+  open: (text, key) => decryptPayload(text, key),
+  writeFile: (file, bytes) => writeBinaryFile(file, bytes),
+  newId: () => crypto.randomUUID(),
+  sendToMain: (channel, payload) => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return false;
+    mainWindow.webContents.send(channel, payload);
+    return true;
+  },
+  // Only Cursor's own install link goes out here (electron/agentAccess/connect/agents.cjs).
+  openLink: async (url) => {
+    if (!url.startsWith('cursor://')) throw new Error('unexpected link');
+    await shell.openExternal(url);
+  },
+  showQuestion: askAboutAgent,
+  log: (message) => console.log('[cadence]', message),
+});
+lockGate.subscribe(() => agentAccess.refresh());
+
 /**
  * `before-quit`, after the quick capture check and ahead of the main window flush: a file-mode editor has
  * unsaved text, so the quit waits for the renderer's Save / Don't save / Cancel.
@@ -634,6 +783,7 @@ function getTrayMenuState() {
       toggleStickies: shortcuts.registeredGlobalAccelerator('toggleStickies'),
     },
     stickies: stickies.menuState(),
+    agentAccess: { on: agentAccess.isOn(), paused: agentAccess.isPaused() },
   };
 }
 
@@ -673,6 +823,9 @@ function handleTrayAction(action, payload) {
       } else {
         showMainWindow();
       }
+      return;
+    case TRAY_ACTIONS.TOGGLE_AGENT_ACCESS:
+      agentAccess.setPaused(!agentAccess.isPaused());
       return;
     case TRAY_ACTIONS.QUIT:
       requestQuitFromBackground();
@@ -786,9 +939,30 @@ function deliverDeepLinkPath(path) {
   pendingDeepLinkPath = path;
 }
 
+const CONNECT_LINK_PAUSE_MS = 30_000;
+let lastConnectLinkAt = -Infinity;
+
+/**
+ * `cadence://connect?agent=codex`: an agent asked for the connect wizard. Any website or program can open this link,
+ * so it only shows the window and names one known agent. Nothing is kept for later: while Cadence starts or is locked,
+ * the user sees that and no more. Opened again and again, it does nothing for a while.
+ */
+function offerAgentConnection(agent) {
+  if (process.platform !== 'darwin' || !mainWindow || mainWindow.isDestroyed() || !isFeatureAllowed('agentAccess')) return;
+  const at = performance.now();
+  if (at - lastConnectLinkAt < CONNECT_LINK_PAUSE_MS) return;
+  lastConnectLinkAt = at;
+  showMainWindow();
+  if (lockGate.contentAllowed()) mainWindow.webContents.send('agent-access:connect-asked', agent);
+}
+
 function deliverDeepLink(url) {
   const parsed = parseCadenceDeepLink(url);
   if (!parsed) return;
+  if (parsed.kind === 'connect') {
+    offerAgentConnection(parsed.agent);
+    return;
+  }
   const uid = readSessionUserId();
   const data = uid ? readUserData(uid) : null;
   const path = deepLinkToRendererPath(parsed, data);
@@ -1519,6 +1693,24 @@ function keyCachePath(userId) {
   return path.join(app.getPath('userData'), `${KEY_CACHE_FILENAME_PREFIX}${userId}.bin`);
 }
 
+/** Ids of every account on this device: the ones on record, and any that left a cached key behind. */
+function accountIdsOnDevice() {
+  const listed = readAccounts().users.map((u) => u?.id).filter((id) => typeof id === 'string' && /^[0-9a-fA-F-]{8,}$/.test(id));
+  try {
+    const re = new RegExp(`^${DATA_FILE_PREFIX}-(?:keycache|pinseal)-([0-9a-fA-F-]{8,})\\.bin$`);
+    const ids = fs.readdirSync(app.getPath('userData')).map((name) => name.match(re)?.[1]);
+    return [...new Set([...listed, ...ids.filter(Boolean)])];
+  } catch (err) {
+    console.warn('[cadence] could not list cached keys', err);
+    return listed;
+  }
+}
+
+/** Takes the key cache's place while a PIN is set: the PIN and the key in one sealed file (electron/pinGuard.cjs). */
+function pinSealPath(userId) {
+  return path.join(app.getPath('userData'), `${DATA_FILE_PREFIX}-pinseal-${userId}.bin`);
+}
+
 /**
  * Whether `safeStorage` can actually wrap secrets on this machine. False
  * on Linux installs that lack a libsecret-backed keyring; in that state
@@ -1535,31 +1727,18 @@ function isKeyCacheAvailable() {
 }
 
 /**
- * Read-and-decrypt the previously persisted data-encryption key for `userId`.
- * Returns a 32-byte Buffer on success, or null if the file is missing,
- * unreadable, or no longer decryptable (e.g. the OS keyring was reset).
+ * The previously persisted data-encryption keys for `userId` that can still be read (usually one). Empty when
+ * nothing is cached or the OS keyring was reset.
  *
- * Callers are expected to validate the returned key by attempting to
+ * Callers are expected to validate a returned key by attempting to
  * decrypt the user's actual data file with it. A mismatch means the cache
  * is stale (e.g. the password was rotated on another device + sync'd) and
  * the caller should `clearPersistedDataKey(userId)` and fall back to
  * password-based re-auth.
  */
-function loadPersistedDataKey(userId) {
-  if (!userId || !isKeyCacheAvailable()) return null;
-  const file = keyCachePath(userId);
-  if (!fs.existsSync(file)) return null;
-  try {
-    const wrapped = fs.readFileSync(file);
-    const hex = safeStorage.decryptString(wrapped);
-    if (typeof hex !== 'string' || hex.length !== 64) return null;
-    const buf = Buffer.from(hex, 'hex');
-    if (buf.length !== 32) return null;
-    return buf;
-  } catch (err) {
-    console.warn('[cadence] could not load persisted data key', err);
-    return null;
-  }
+function loadPersistedDataKeys(userId) {
+  if (!userId || !isKeyCacheAvailable()) return [];
+  return pinGuard.cachedKeys(userId);
 }
 
 /**
@@ -1572,29 +1751,12 @@ function loadPersistedDataKey(userId) {
 function persistDataKey(userId, keyBuffer) {
   if (!userId || !Buffer.isBuffer(keyBuffer) || keyBuffer.length !== 32) return false;
   if (!isKeyCacheAvailable()) return false;
-  const file = keyCachePath(userId);
-  try {
-    const wrapped = safeStorage.encryptString(keyBuffer.toString('hex'));
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, wrapped, { mode: 0o600 });
-    fs.renameSync(tmp, file);
-    // Tighten permissions on platforms that honor them.
-    try { fs.chmodSync(file, 0o600); } catch { /* best effort */ }
-    return true;
-  } catch (err) {
-    console.warn('[cadence] could not persist data key', err);
-    return false;
-  }
+  return pinGuard.cacheKey(userId, keyBuffer);
 }
 
 function clearPersistedDataKey(userId) {
   if (!userId) return;
-  try {
-    const p = keyCachePath(userId);
-    if (fs.existsSync(p)) fs.unlinkSync(p);
-  } catch (err) {
-    console.warn('[cadence] could not clear persisted data key', err);
-  }
+  pinGuard.dropKey(userId);
 }
 
 /**
@@ -1864,11 +2026,16 @@ function listAttachmentFiles(userId) {
     .map((name) => path.join(dir, name));
 }
 
+const agentAccessFilesFor = (userId) => listAgentAccessFiles(app.getPath('userData'), userId);
+
 /** Step 1: write copies under the new key next to the live files. Changes nothing the user can see. */
 function stageUserSidecars(userId, fromKey, toKey) {
   try {
     const images = stageRekey(listAttachmentFiles(userId), fromKey, toKey, ATTACHMENT_CODEC, writeBinaryFile);
     const history = stageRekey(listNoteHistoryFiles(userId), fromKey, toKey, HISTORY_CODEC, writeBinaryFile);
+    // These hold settings, not the user's work: they never stop a password change. The worst case is setting it up again.
+    const agent = stageRekey(agentAccessFilesFor(userId), fromKey, toKey, HISTORY_CODEC, writeBinaryFile);
+    if (!agent.ok) console.warn('[cadence] agent access settings could not be prepared for the new key');
     return { ok: images.ok && history.ok, images, history };
   } catch (err) {
     console.error('[cadence] sidecar staging threw', err);
@@ -1881,7 +2048,8 @@ function commitUserSidecars(userId, toKey) {
   try {
     const images = commitStaged(listAttachmentFiles(userId), toKey, ATTACHMENT_CODEC);
     const history = commitStaged(listNoteHistoryFiles(userId), toKey, HISTORY_CODEC);
-    if (!images.ok || !history.ok) {
+    const agent = commitStaged(agentAccessFilesFor(userId), toKey, HISTORY_CODEC);
+    if (!images.ok || !history.ok || !agent.ok) {
       console.warn('[cadence] some re-keyed files were not swapped in; they are finished at the next sign-in');
     }
   } catch (err) {
@@ -1893,6 +2061,7 @@ function discardUserSidecars(userId) {
   try {
     discardStaged(listAttachmentFiles(userId));
     discardStaged(listNoteHistoryFiles(userId));
+    discardStaged(agentAccessFilesFor(userId));
   } catch (err) {
     console.warn('[cadence] sidecar discard failed', err);
   }
@@ -1908,6 +2077,7 @@ function finalizeUserSidecars(userId, key) {
   try {
     finalizeStaged(listAttachmentFiles(userId), key, ATTACHMENT_CODEC);
     finalizeStaged(listNoteHistoryFiles(userId), key, HISTORY_CODEC);
+    finalizeStaged(agentAccessFilesFor(userId), key, HISTORY_CODEC);
   } catch (err) {
     console.warn('[cadence] sidecar finalize failed', err);
   }
@@ -2782,20 +2952,27 @@ function finishUserDataWrite(plan, staged) {
   return { ok: true };
 }
 
-function readAuth() {
-  return readJsonSafe(authPath(), null);
-}
-
-function readSessionUserId() {
+function readSessionFile() {
   const o = readJsonSafe(sessionPath(), null);
   if (!o || typeof o.userId !== 'string' || !o.userId) return null;
   return o.userId;
+}
+
+/**
+ * The signed-in account. An account that only appeared in the session file while the app runs is nobody's
+ * session until `account:session` or a sign-in makes it the current one, so nothing is read or written for it.
+ */
+function readSessionUserId() {
+  const uid = readSessionFile();
+  return uid && pinGuard.isBound() && !pinGuard.isBoundTo(uid) ? null : uid;
 }
 
 function writeSession(userId) {
   const wrote = writeJsonSafe(sessionPath(), { userId });
   // File mode is session-scoped: files another account had open end now, with their backups.
   if (wrote) externalFiles.onAccountChanged(userId);
+  if (wrote) pinGuard.bind(userId);
+  if (pinStatus().enabled) lockGate.onPinSet();
   // A session (re)started: with a PIN set the renderer shows its lock screen first, so the gate closes too.
   lockGate.onSessionOrRendererReset();
   return wrote;
@@ -2810,6 +2987,7 @@ function clearSession() {
   }
   // Signed out: every open file ends and its backups go (a folder whose write never verified stays).
   externalFiles.onAccountChanged(null);
+  pinGuard.bind(null);
   lockGate.onSignedOut();
 }
 
@@ -2899,6 +3077,8 @@ function createWindow(options = {}) {
     mainWindow = null;
     captureRelay.setReady(false);
     captureRelay.failAll('unavailable');
+    agentAccess.relay.setReady(false);
+    agentAccess.relay.failAll('not_ready');
     stickies.onMainRendererReset('closed');
     externalFiles.onMainRendererReset('closed');
     lockGate.onSessionOrRendererReset();
@@ -2910,6 +3090,8 @@ function createWindow(options = {}) {
     captureRelay.setReady(false);
     // The old document may have created what it was sent before it went away: never resend, never claim.
     captureRelay.failSent();
+    agentAccess.relay.setReady(false);
+    agentAccess.relay.failAll('not_ready');
     stickies.onMainRendererReset('navigated');
     externalFiles.onMainRendererReset('navigated');
     lockGate.onSessionOrRendererReset();
@@ -3463,6 +3645,8 @@ ipcMain.on('app:flush-done', () => {
 
 app.on('before-quit', (event) => {
   if (appQuittingConfirmed) return;
+  // An open question is a sheet on the main window and would keep it from closing.
+  agentAccess.cancelQuestions();
   // Before the flush (it needs the main renderer alive to save the capture), and never once it started.
   if (!pendingQuitFlushTimeout && holdQuitForQuickCapture()) {
     event.preventDefault();
@@ -5426,6 +5610,7 @@ function loadPolicy() {
         }
         if (typeof f.dataExport === 'boolean') features.dataExport = f.dataExport;
         if (typeof f.updateCheck === 'boolean') features.updateCheck = f.updateCheck;
+        if (typeof f.agentAccess === 'boolean') features.agentAccess = f.agentAccess;
         if (Object.keys(features).length) out.features = features;
       }
       if (!out.preset && !out.features) {
@@ -5512,6 +5697,13 @@ function isFeatureAllowed(featurePath) {
     if (featurePath === 'updateCheck' && typeof policy.features.updateCheck === 'boolean') return policy.features.updateCheck;
   }
 
+  // What an agent reads goes to a model provider, so this needs `ai` as well. A managed install gets it only when
+  // the policy says true.
+  if (featurePath === 'agentAccess') {
+    const granted = policy || enterprise ? policy?.features?.agentAccess === true : true;
+    return granted && isFeatureAllowed('ai') === true;
+  }
+
   // The AI sub-flags have no preset of their own: unless the policy sets them above, they
   // follow the resolved `ai` flag.
   if (featurePath === 'aiPeople' || featurePath === 'aiFocusNote') {
@@ -5533,19 +5725,22 @@ ipcMain.handle('policy:get', () => getCachedPolicy());
 // ---------- IPC: auth (PIN) ---------------------------------------------------
 
 ipcMain.handle('auth:status', () => {
-  const enabled = fs.existsSync(authPath());
-  lockGate.onAuthStatus(enabled);
-  return { enabled };
+  const status = refuseIfSessionMoved() ? { ...pinGuard.status(), enabled: true } : pinStatus();
+  lockGate.onAuthStatus(status.enabled);
+  return status;
 });
 
-ipcMain.handle('auth:setPin', (_evt, { pin, currentPin } = {}) => {
+ipcMain.handle('auth:setPin', (_evt, { pin, currentPin, accountPassword } = {}) => {
   const safe = normalizePin(pin);
   if (safe.length < 4) {
     return { ok: false, error: 'PIN must be at least 4 characters.' };
   }
+  const moved = refuseIfSessionMoved();
+  if (moved) return moved;
   // Replacing a PIN is as sensitive as removing one: it needs the current PIN.
-  const existing = readAuth();
-  if (existing && typeof existing.salt === 'string' && typeof existing.hash === 'string') {
+  const existing = pinGuard.currentPin();
+  if (existing === PIN_UNREADABLE) return PIN_UNREADABLE_REPLY;
+  if (existing) {
     const gate = checkAuthThrottle('pin');
     if (!gate.allowed) return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
     const current = normalizePin(currentPin);
@@ -5562,50 +5757,33 @@ ipcMain.handle('auth:setPin', (_evt, { pin, currentPin } = {}) => {
       return { ok: false, error: 'The current PIN is required to set a new one.' };
     }
     clearAuthFailures('pin');
+  } else {
+    // The PIN is what opens lists to AI agents. A program that controls the screen must not be able to choose one.
+    const known = checkAccountPassword(accountPassword, sessionPasswordBucket);
+    if (!known.ok) return known;
   }
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = hashWithSalt(safe, salt).toString('hex');
-  const wrote = writeJsonSafe(authPath(), { salt, hash });
-  if (!wrote) return { ok: false, error: 'Could not save PIN.' };
-  // A new PIN starts with a clean slate; failures against the old one say nothing about it.
-  clearAuthFailures('pin');
-
-  // Self-verify: read the file back and re-hash with the exact same plaintext.
-  // If the round-trip fails for any reason (encoding, FS quirk, antivirus
-  // rewrites…) we delete the half-baked file so the user is not locked out and
-  // can try again. Better to fail loudly here than to greet them with
-  // "incorrect PIN" on the very first unlock.
-  try {
-    const round = readAuth();
-    if (!round || round.salt !== salt || round.hash !== hash) {
-      console.error('[cadence] auth:setPin self-verify (round-trip) failed', {
-        wrote: !!wrote,
-        sameSalt: round && round.salt === salt,
-        sameHash: round && round.hash === hash,
-      });
-      try { fs.unlinkSync(authPath()); } catch (_e) { void _e; }
-      return { ok: false, error: 'PIN could not be saved reliably on this device. Please try again.' };
-    }
-    const reHash = hashWithSalt(safe, round.salt).toString('hex');
-    if (reHash !== round.hash) {
-      console.error('[cadence] auth:setPin self-verify (re-hash) failed — keyspace mismatch');
-      try { fs.unlinkSync(authPath()); } catch (_e) { void _e; }
-      return { ok: false, error: 'PIN could not be saved reliably on this device. Please try again.' };
-    }
-  } catch (err) {
-    console.error('[cadence] auth:setPin self-verify threw', err);
-    try { fs.unlinkSync(authPath()); } catch (_e) { void _e; }
+  // Self-verify before anything is stored: re-hash with the exact same plaintext. The guard then reads back
+  // every file it writes. If either fails the previous state is restored, so the user is not locked out by a
+  // half-baked PIN. Better to fail loudly here than to greet them with "incorrect PIN" on the first unlock.
+  if (hashWithSalt(safe, salt).toString('hex') !== hash || !pinGuard.setPin({ salt, hash })) {
+    console.error('[cadence] auth:setPin could not be saved and read back');
     return { ok: false, error: 'PIN could not be saved reliably on this device. Please try again.' };
   }
+  // A new PIN starts with a clean slate; failures against the old one say nothing about it.
+  clearAuthFailures('pin');
   lockGate.onPinSet();
   return { ok: true };
 });
 
 ipcMain.handle('auth:verify', (_evt, { pin } = {}) => {
-  const d = readAuth();
-  if (!d || typeof d.salt !== 'string' || typeof d.hash !== 'string') {
-    // No usable PIN record: the renderer opens. A PIN file that exists but cannot be read stays locked here.
-    if (!fs.existsSync(authPath())) lockGate.onPinRemoved();
+  const moved = refuseIfSessionMoved();
+  if (moved) return moved;
+  const d = pinGuard.currentPin();
+  if (d === PIN_UNREADABLE) return PIN_UNREADABLE_REPLY;
+  if (!d) {
+    lockGate.onPinRemoved();
     return { ok: true };
   }
   const gate = checkAuthThrottle('pin');
@@ -5631,6 +5809,7 @@ ipcMain.handle('auth:verify', (_evt, { pin } = {}) => {
       return { ok: false };
     }
     clearAuthFailures('pin');
+    pinGuard.onPinVerified();
     lockGate.onPinVerified();
     return { ok: true };
   } catch (err) {
@@ -5640,9 +5819,12 @@ ipcMain.handle('auth:verify', (_evt, { pin } = {}) => {
 });
 
 ipcMain.handle('auth:clear', (_evt, { pin } = {}) => {
-  const d = readAuth();
+  const moved = refuseIfSessionMoved();
+  if (moved) return moved;
+  const d = pinGuard.currentPin();
+  if (d === PIN_UNREADABLE) return PIN_UNREADABLE_REPLY;
   if (!d) {
-    if (!fs.existsSync(authPath())) lockGate.onPinRemoved();
+    lockGate.onPinRemoved();
     return { ok: true };
   }
   // Same budget as unlocking: removal must not be a way around the PIN lockout.
@@ -5660,7 +5842,7 @@ ipcMain.handle('auth:clear', (_evt, { pin } = {}) => {
       return { ok: false, error: 'Incorrect PIN.' };
     }
     clearAuthFailures('pin');
-    fs.unlinkSync(authPath());
+    if (!pinGuard.removePin()) return { ok: false, error: 'Could not remove the PIN from this device. It is still set.' };
     lockGate.onPinRemoved();
     return { ok: true };
   } catch (e) {
@@ -5689,36 +5871,61 @@ function pinResetBucket(uid) {
   return `pin-reset:${uid}`;
 }
 
-ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
-  const resetUid = readSessionUserId();
-  if (resetUid) {
-    const gate = checkAuthThrottle(pinResetBucket(resetUid));
+/**
+ * Whether `password` really is the one the account's data is sealed under. The hash in `accounts.json` alone
+ * does not say so: that file can be edited. With no key known (no data yet, or an account from before
+ * encryption) there is nothing more to compare.
+ */
+function passwordOpensAccountData(u, password) {
+  const inMemory = dataKeys.get(u.id);
+  const keys = inMemory ? [inMemory] : loadPersistedDataKeys(u.id);
+  if (!keys.length) return true;
+  if (typeof u.encSalt !== 'string' || !u.encSalt) return false;
+  const derived = deriveDataKey(password, u.encSalt);
+  return keys.some((key) => key.length === derived.length && crypto.timingSafeEqual(key, derived));
+}
+
+/**
+ * Whether this is the password of the signed-in account.
+ * @param {(uid: string) => string} bucketOf which attempt budget a wrong one counts towards
+ * @returns {{ ok: true } | { ok: false; error: string; lockedOut?: boolean; retryAfterMs?: number }}
+ */
+function checkAccountPassword(password, bucketOf) {
+  const uid = readSessionUserId();
+  if (uid) {
+    const gate = checkAuthThrottle(bucketOf(uid));
     if (!gate.allowed) return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
   }
-  if (typeof password !== 'string' || !password) {
-    return { ok: false, error: 'Account password is required.' };
-  }
-  const uid = readSessionUserId();
+  if (typeof password !== 'string' || !password) return { ok: false, error: 'Account password is required.' };
   if (!uid) return { ok: false, error: 'No active account session on this device.' };
-  const accounts = readAccounts();
-  const u = accounts.users.find((x) => x.id === uid);
+  const u = readAccounts().users.find((x) => x.id === uid);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
     return { ok: false, error: 'Account record is missing or corrupt.' };
   }
   try {
     const got = hashWithSalt(password, u.salt);
     const exp = Buffer.from(u.hash, 'hex');
-    if (got.length !== exp.length || !crypto.timingSafeEqual(got, exp)) {
-      recordAuthFailure(pinResetBucket(uid));
+    if (got.length !== exp.length || !crypto.timingSafeEqual(got, exp) || !passwordOpensAccountData(u, password)) {
+      recordAuthFailure(bucketOf(uid));
       return { ok: false, error: 'Incorrect account password.' };
     }
-    clearAuthFailures(pinResetBucket(uid));
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+  clearAuthFailures(bucketOf(uid));
+  return { ok: true };
+}
+
+ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
+  const moved = refuseIfSessionMoved();
+  if (moved) return moved;
+  const known = checkAccountPassword(password, pinResetBucket);
+  if (!known.ok) return known;
+  try {
     // Proving the account password also lifts a PIN lockout: the old PIN is being thrown away.
     clearAuthFailures('pin');
-    if (fs.existsSync(authPath())) {
-      try { fs.unlinkSync(authPath()); } catch (err) {
-        return { ok: false, error: `Could not remove PIN file: ${String(err)}` };
-      }
+    if (!pinGuard.removePin({ passwordKnown: true })) {
+      return { ok: false, error: 'Could not remove the PIN from this device. It is still set.' };
     }
     lockGate.onPinRemoved();
     return { ok: true };
@@ -5744,6 +5951,21 @@ ipcMain.on('tray:focusSummary', (event, items) => {
 ipcMain.on('quick-capture:listening', (event, listening) => {
   if (!isMainWindowSender(event.sender)) return;
   captureRelay.setReady(listening === true);
+});
+
+// Agent access: the settings screen's calls, and the main window's answers to what agents ask.
+for (const [name, call] of Object.entries(agentAccess.calls)) {
+  ipcMain.handle(`agentAccess:${name}`, (event, payload) =>
+    isMainWindowSender(event.sender) ? call(payload) : { ok: false, error: 'Not available here.' },
+  );
+}
+ipcMain.on('agent-access:listening', (event, listening) => {
+  if (!isMainWindowSender(event.sender)) return;
+  agentAccess.relay.setReady(listening === true);
+  if (listening === true) agentAccess.tellRestamped();
+});
+ipcMain.on('agent-access:answer', (event, answer) => {
+  if (isMainWindowSender(event.sender)) agentAccess.relay.handleAnswer(answer);
 });
 
 ipcMain.on('quick-capture:notesEncrypted', (event, encrypted) => {
@@ -5786,13 +6008,22 @@ ipcMain.handle('background:set', (event, partial) => {
 // ---------- IPC: accounts ------------------------------------------------------
 
 ipcMain.handle('account:session', () => {
-  const uid = readSessionUserId();
+  const uid = readSessionFile();
   if (!uid) return { user: null };
   const { users } = readAccounts();
   const u = users.find((x) => x.id === uid);
   if (!u || typeof u.email !== 'string') {
     clearSession();
     return { user: null };
+  }
+  // A different account than the one the app was open with: its own PIN applies from here, starting locked.
+  // Nothing the previous account had open stays in memory.
+  if (!pinGuard.isBoundTo(uid)) {
+    dataKeys.clear();
+    lastCommittedByUser.clear();
+    pendingRecoveryEnvelopes.clear();
+    pinGuard.bind(uid);
+    lockGate.boot();
   }
 
   // CRITICAL: a "resumed" session does NOT carry an in-memory data key —
@@ -5845,9 +6076,11 @@ ipcMain.handle('account:session', () => {
     // rotated on another device) must surface as re-auth, not as silent
     // data corruption.
     if (dataFileIsEncrypted && getUserRememberMe(u)) {
-      const cached = loadPersistedDataKey(u.id);
-      if (cached && encryptedHead && decryptPayload(encryptedHead, cached) != null) {
+      const candidates = loadPersistedDataKeys(u.id);
+      const cached = candidates.find((key) => encryptedHead && decryptPayload(encryptedHead, key) != null);
+      if (cached) {
         dataKeys.set(u.id, cached);
+        pinGuard.settleKey(u.id, cached);
         dataFileIsEncrypted = false; // Resumed — no re-auth needed.
         finalizeUserSidecars(u.id, cached);
         // Opened after days away (or just today's first open): make today's backup in the background.
@@ -5855,7 +6088,7 @@ ipcMain.handle('account:session', () => {
         void upgradeNoteHistoryToEncryptedAsync(u.id).catch((err) => {
           console.warn('[cadence] note-history upgrade failed (continuing)', err);
         });
-      } else if (cached) {
+      } else if (candidates.length) {
         // The cache is unusable for this file. Drop it so the next
         // successful login can rewrite a valid one.
         clearPersistedDataKey(u.id);
@@ -5917,6 +6150,7 @@ ipcMain.handle('account:register', (_evt, { email, password, migrateLegacy, disp
     return { ok: false, error: 'Account was created but the session could not start. Try signing in.' };
   }
   flushPendingDeepLink();
+  pinGuard.onAccountPasswordAccepted(id);
   const newKey = deriveDataKey(password, encSalt);
   dataKeys.set(id, newKey);
   // Persist the freshly derived key so the next launch can resume without
@@ -6019,6 +6253,7 @@ ipcMain.handle('account:login', (_evt, { email, password } = {}) => {
     if (mutated) writeAccounts(accounts);
     const derivedKey = deriveDataKey(password, u.encSalt);
     dataKeys.set(u.id, derivedKey);
+    pinGuard.onAccountPasswordAccepted(u.id);
     // Refresh the OS-keychain cache on every successful login so a future
     // restart can skip the password prompt. Honours the user's opt-out.
     if (getUserRememberMe(u)) {
@@ -6326,12 +6561,18 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
   }
   clearAuthFailures(recoverBucket(em));
 
+  // Reached from the lock screen the account is open and has its key: a recovery that stops gives it back.
+  const openKey = dataKeys.get(u.id);
+  const abandonRecoveryKey = () => {
+    if (openKey) dataKeys.set(u.id, openKey);
+    else dataKeys.delete(u.id);
+    // Holds a decrypted workspace; it must not outlive the key.
+    lastCommittedByUser.delete(u.id);
+  };
   dataKeys.set(u.id, dataKey);
   const loaded = readUserDataResult(u.id);
   if (!loaded.ok) {
-    dataKeys.delete(u.id);
-    // Holds a decrypted workspace; it must not outlive the key.
-    lastCommittedByUser.delete(u.id);
+    abandonRecoveryKey();
     if (loaded.reason === 'bad-key') {
       return {
         ok: false,
@@ -6350,16 +6591,14 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
 
   const safetyBeforeRecovery = snapshotBeforeReplace(u.id, 'pre-recovery');
   if (!safetyBeforeRecovery.ok) {
-    dataKeys.delete(u.id);
-    lastCommittedByUser.delete(u.id);
+    abandonRecoveryKey();
     return { ok: false, error: safetyBeforeRecovery.error };
   }
   const preRecoverySnapshot = safetyBeforeRecovery.path;
   const stagedForRecovery = stageUserSidecars(u.id, dataKey, newKey);
   if (!stagedForRecovery.ok) {
     discardUserSidecars(u.id);
-    dataKeys.delete(u.id);
-    lastCommittedByUser.delete(u.id);
+    abandonRecoveryKey();
     return {
       ok: false,
       error: 'Could not prepare your images and note history for the new password. Nothing was changed.',
@@ -6368,8 +6607,7 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
   const recoveryKeyHistory = stageKeyHistory(u.id, dataKey, newKey);
   if (!recoveryKeyHistory.ok) {
     discardUserSidecars(u.id);
-    dataKeys.delete(u.id);
-    lastCommittedByUser.delete(u.id);
+    abandonRecoveryKey();
     return {
       ok: false,
       error: 'Could not prepare your older backups for the new password. Nothing was changed.',
@@ -6413,6 +6651,7 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
   // The new password is on disk: now the copies replace the live files.
   commitUserSidecars(u.id, newKey);
 
+  pinGuard.onAccountPasswordAccepted(u.id);
   if (getUserRememberMe(u)) {
     persistDataKey(u.id, newKey);
   } else {
@@ -6969,6 +7208,7 @@ app.whenReady().then(() => {
 // Electron's globalShortcut example unregisters every shortcut on `will-quit`.
 app.on('will-quit', () => {
   shortcuts.stop();
+  agentAccess.stop();
   // Sticky positions still waiting for their debounce are written now.
   stickies.stop();
   // The quit went ahead: file mode leaves nothing behind but a backup whose write never verified.
