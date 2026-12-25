@@ -209,6 +209,7 @@ const {
   createFileCopies,
 } = require('./fileAttachments.cjs');
 const { createPlainImageCopies } = require('./plainImageCopies.cjs');
+const { createKeySalts } = require('./keySalts.cjs');
 const {
   checkOpenableNoteFile,
   checkSaveTargetFree,
@@ -2014,12 +2015,25 @@ function readAttachmentBytes(userId, attachmentId) {
 
 function writeAttachmentBytes(userId, attachmentId, buffer, mimeType) {
   const key = dataKeys.get(userId);
+  if (key) rememberKeySalt(userId);
   const filePath = attachmentPathForUser(userId, attachmentId, !!key);
   if (!filePath) return { ok: false, error: 'Invalid attachment id.' };
   const out = key ? Buffer.from(encryptBuffer(buffer, key), 'utf8') : buffer;
   const ok = writeBinaryFile(filePath, out);
   if (!ok) return { ok: false, error: 'Could not write attachment file.' };
   return { ok: true, mimeType: mimeType || 'application/octet-stream' };
+}
+
+const keySalts = createKeySalts({ dir: () => path.join(app.getPath('userData'), 'key-salts'), writeFile: writeBinaryFile });
+
+/** Records the salt behind the key in use (keySalts.cjs). False when it is not on disk. */
+function rememberKeySalt(userId) {
+  return keySalts.remember(userId, readAccounts().users.find((u) => u.id === userId)?.encSalt);
+}
+
+/** After a password change here: the new salt goes on record, the old one only goes once nothing is left under it. */
+function replaceKeySalt(userId, oldSalt, newSalt, allCarriedOver) {
+  if (keySalts.remember(userId, newSalt) && allCarriedOver && typeof oldSalt === 'string') keySalts.forget(userId, oldSalt);
 }
 
 // Images and note history are sealed under the password-derived key, so a flow that rotates that
@@ -2060,7 +2074,7 @@ function stageUserSidecars(userId, fromKey, toKey) {
   }
 }
 
-/** Step 3: swap the copies in. Anything left over is finished at the next sign-in. */
+/** Step 3: swap the copies in. Anything left over is finished at the next sign-in. @returns {boolean} all of them */
 function commitUserSidecars(userId, toKey) {
   try {
     const images = commitStaged(listAttachmentFiles(userId), toKey, ATTACHMENT_CODEC);
@@ -2069,8 +2083,10 @@ function commitUserSidecars(userId, toKey) {
     if (!images.ok || !history.ok || !agent.ok) {
       console.warn('[cadence] some re-keyed files were not swapped in; they are finished at the next sign-in');
     }
+    return images.ok && history.ok;
   } catch (err) {
     console.error('[cadence] sidecar commit threw', err);
+    return false;
   }
 }
 
@@ -4950,6 +4966,7 @@ function attachedFileRequest(payload) {
 const plainImageCopies = createPlainImageCopies({
   fs,
   keyFor: (uid) => dataKeys.get(uid) ?? null,
+  rememberSalt: rememberKeySalt,
   earlierKeysFor: (uid) => previousKeysFor(uid),
   pathFor: attachmentPathForUser,
   recordPathFor: (uid, name) => path.join(attachmentsDirForUser(uid), name),
@@ -6626,6 +6643,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
 
   u.salt = newSalt;
   u.hash = newHash;
+  const oldEncSalt = u.encSalt;
   u.encSalt = newEncSalt;
   u.passwordChangedAt = new Date().toISOString();
   if (u.recoveryEnvelope) {
@@ -6648,7 +6666,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
 
   commitKeyHistory(uid);
   // The new password is on disk: now the copies replace the live files.
-  commitUserSidecars(uid, newKey);
+  replaceKeySalt(uid, oldEncSalt, newEncSalt, commitUserSidecars(uid, newKey));
 
   if (getUserRememberMe(u)) {
     persistDataKey(uid, newKey);
@@ -6808,6 +6826,7 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
 
   u.salt = newSalt;
   u.hash = newHash;
+  const oldEncSalt = u.encSalt;
   u.encSalt = newEncSalt;
   u.passwordChangedAt = new Date().toISOString();
   delete u.recoveryEnvelope;
@@ -6828,7 +6847,7 @@ ipcMain.handle('account:recoverWithCodes', (_evt, { email, codes, newPassword } 
   dataKeys.set(u.id, newKey);
   commitKeyHistory(u.id);
   // The new password is on disk: now the copies replace the live files.
-  commitUserSidecars(u.id, newKey);
+  replaceKeySalt(u.id, oldEncSalt, newEncSalt, commitUserSidecars(u.id, newKey));
 
   pinGuard.onAccountPasswordAccepted(u.id);
   if (getUserRememberMe(u)) {
