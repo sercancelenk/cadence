@@ -218,6 +218,14 @@ describe('dragging notes', () => {
 });
 
 describe('drags that must change nothing', () => {
+  it('a note whose list is gone, over one without a list: they are drawn together but cannot trade places', () => {
+    const c = setup({ notes: [note('lost', { groupId: 'gone' }), note('loose')] });
+    hold('lost', midOf('loose'));
+    expect(rowOf('loose').getAttribute('style') ?? '').not.toContain('translate3d(0, -');
+    release(midOf('loose'));
+    expect(c.onNoteDrop).not.toHaveBeenCalled();
+  });
+
   it('let go over the editor, or cancelled with Escape', async () => {
     const c = setup();
     dragTo('w1', midOf('Home'), WIDTH + 200);

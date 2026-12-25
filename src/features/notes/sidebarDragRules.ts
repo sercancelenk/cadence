@@ -51,11 +51,11 @@ export function indexSidebar(forest: GroupForest): SidebarIndex {
   return index;
 }
 
-/** Same list and same pin state: the notes that can trade places by hand. */
+/** Same list and same pin state: the notes that can trade places by hand (as useNotesSidebarDnD stores it). */
 export function sameNoteTier(index: SidebarIndex, a: string, b: string): boolean {
   const [first, second] = [index.notes.get(a), index.notes.get(b)];
   return (
-    !!first && !!second && !!first.pinned === !!second.pinned && index.noteList.get(a) === index.noteList.get(b)
+    !!first && !!second && !!first.pinned === !!second.pinned && (first.groupId ?? null) === (second.groupId ?? null)
   );
 }
 

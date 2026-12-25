@@ -1,5 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
-import type { Editor } from '@tiptap/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RichTextDoc } from '../../lib/richText';
 import { RichTextEditor } from './RichTextEditor';
@@ -34,17 +33,5 @@ describe('formatting toolbar', () => {
       if (/^Heading/.test(name)) expect(b.textContent).toMatch(/^H[1-3]$/);
       else expect(b.querySelector('svg path')?.getAttribute('d'), name).toMatch(/^M[\d.]/);
     }
-  });
-
-  it('offers "Remove link" only on a link', async () => {
-    let editor: Editor | null = null;
-    render(
-      <RichTextEditor value={doc} valueFormat="prosemirror" toolbar editable onEditorReady={(e) => (editor = e)} />,
-    );
-    await screen.findByRole('toolbar', { name: 'Formatting' });
-    await waitFor(() => expect(editor).not.toBeNull());
-    expect(screen.queryByRole('button', { name: 'Remove link' })).toBeNull();
-    act(() => void editor!.commands.setTextSelection(9));
-    expect(await screen.findByRole('button', { name: 'Remove link' })).toBeTruthy();
   });
 });

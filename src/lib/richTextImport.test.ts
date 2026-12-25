@@ -79,6 +79,10 @@ describe('richTextImport', () => {
       expect(outline('- [ ]\n- [x] b')).toEqual(['[ ] ', '[x] b']);
     });
 
+    it('takes one box and keeps a second one as text', () => {
+      expect(outline('- [x] [ ]\n- [ ] [x]\n- [x] [x] a')).toEqual(['[x] [ ]', '[ ] [x]', '[x] [x] a']);
+    });
+
     it('leaves text that only looks like a box alone', () => {
       expect(outline('- [y] no\n- a [x] b')).toEqual(['- [y] no', '- a [x] b']);
     });
@@ -100,6 +104,12 @@ describe('richTextImport', () => {
     ]);
     expect(exportNoteContent(doc, 'T', 'md')).toBe('# T\n\n#### Four\n\n##### Five\n\n###### Six\n');
     expect(exportNoteContent(doc, 'T', 'html')).toContain('<h5>Five</h5>');
+  });
+
+  it('keeps a list whole when an item starts with a small heading', () => {
+    const doc = markdownToRichDoc('- one\n- #### two\n- three');
+    expect(doc.content).toHaveLength(1);
+    expect(exportNoteContent(doc, 'T', 'md')).toBe('# T\n\n- one\n- two\n- three\n');
   });
 
   it('keeps the first number of a numbered list in markdown and text exports', () => {

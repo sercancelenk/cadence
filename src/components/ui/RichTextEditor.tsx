@@ -1238,11 +1238,13 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) 
         <ToolbarButton title="Add link" active={active.link} onClick={openLinkEditor}>
           <EditorIcon name="link" />
         </ToolbarButton>
-        {active.link ? (
-          <ToolbarButton title="Remove link" onClick={() => run(() => editor.chain().focus().unsetLink().run())}>
-            <EditorIcon name="unlink" />
-          </ToolbarButton>
-        ) : null}
+        <ToolbarButton
+          title="Remove link"
+          disabled={!active.link}
+          onClick={() => run(() => editor.chain().focus().unsetLink().run())}
+        >
+          <EditorIcon name="unlink" />
+        </ToolbarButton>
         <ToolbarButton
           title="Insert image"
           active={imageOpen}

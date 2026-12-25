@@ -457,7 +457,7 @@
   list-style: none;
   padding-left: 0;
 }
-.rich-editor__surface .tiptap ul[data-type='taskList'] li {
+.rich-editor__surface .tiptap ul[data-type='taskList'] > li {
   display: flex;
   align-items: flex-start;
   gap: 8px;

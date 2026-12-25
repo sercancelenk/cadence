@@ -2,8 +2,6 @@
    Looks only: nothing here changes what is stored. Sizes are in em, so they follow "Editor size". */
 
 .rich-doc-pane--note {
-  /* Text column width. `none` fills the pane; a length (44rem) centres a column of that width. */
-  --note-measure: none;
   --note-line: color-mix(in srgb, var(--text) 9%, transparent);
 }
 
@@ -28,8 +26,6 @@
   background: transparent;
 }
 .rich-doc-pane--note .rich-editor__surface .tiptap {
-  max-width: var(--note-measure);
-  margin-inline: auto;
   padding: 22px 26px 40px;
   line-height: 1.48;
 }
@@ -118,10 +114,10 @@
 .rich-doc-pane--note .rich-editor__surface .tiptap ul[data-type='taskList'] {
   padding-left: 0;
 }
-.rich-doc-pane--note .rich-editor__surface .tiptap ul[data-type='taskList'] li {
+.rich-doc-pane--note .rich-editor__surface .tiptap ul[data-type='taskList'] > li {
   gap: 10px;
 }
-.rich-doc-pane--note .rich-editor__surface .tiptap ul[data-type='taskList'] li > label {
+.rich-doc-pane--note .rich-editor__surface .tiptap ul[data-type='taskList'] > li > label {
   margin-top: 0.18em;
   line-height: 0;
 }

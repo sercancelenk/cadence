@@ -15,7 +15,7 @@ rather than per build number.
 ### Notes: a clearer page
 
 - **Note content reads better.** The first line stands out as the title, headings step down evenly, and tables, code, quotes, checkboxes and links have a calmer look. Ticked items are struck through. The same in version history and archived notes.
-- **The formatting toolbar uses icons**, and *Remove link* shows only on a link. The tips above the text are gone; `/` for blocks is in the placeholder of an empty note.
+- **The formatting toolbar uses icons**. The tips above the text are gone; `/` for blocks is in the placeholder of an empty note.
 - **Every list has its own colour** on its folder tile, and sub-lists take their parent's. Colours are worked out from the lists, nothing is stored.
 - **Notes take two lines in the sidebar** instead of three: the time sits next to the title (the hour today, *Yesterday*, then the date), with the full date on hover.
 

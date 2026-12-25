@@ -18,15 +18,15 @@ const isListClose = (t: Token) => t.type === 'bullet_list_close' || t.type === '
 /** Drop the plugin's checkbox (and its label) from the item text; null = the item has none. */
 function takeCheckbox(inline: Token | undefined): boolean | null {
   const children = inline?.children;
-  // An empty item (`- [ ]`): the plugin wants text after the box, our own export writes none.
-  const empty = /^\[([ xX])\]$/.exec(inline?.content.trim() ?? '');
-  if (inline && empty) {
+  const at = children?.findIndex((c) => c.type === 'html_inline' && CHECKBOX.test(c.content)) ?? -1;
+  if (!inline || !children) return null;
+  if (at === -1) {
+    // An empty item (`- [ ]`): the plugin wants text after the box, our own export writes none.
+    const empty = /^\[([ xX])\]$/.exec(inline.content.trim());
+    if (!empty) return null;
     inline.children = [];
-    inline.content = '';
     return empty[1] !== ' ';
   }
-  const at = children?.findIndex((c) => c.type === 'html_inline' && CHECKBOX.test(c.content)) ?? -1;
-  if (!children || at === -1) return null;
   const checked = /\bchecked\b/.test(children[at]!.content.replace('task-list-item-checkbox', ''));
   // `<label><input>text</label>`, added by the plugin around the whole line.
   const from = children[at - 1]?.content === '<label>' ? at - 1 : at;
@@ -50,6 +50,11 @@ function taskListsForTiptap(state: StateCore): void {
   const out: Token[] = [];
   const lists: { open: Token; task: boolean | null }[] = [];
   state.tokens.forEach((token, i) => {
+    // A list item has to start with text: a small heading there would leave the item and cut the list in two.
+    if (token.type === 'heading_open' && /^h[456]$/.test(token.tag) && state.tokens[i - 1]?.type === 'list_item_open') {
+      const close = state.tokens[i + 2]!;
+      [token.type, close.type, token.tag, close.tag] = ['paragraph_open', 'paragraph_close', 'p', 'p'];
+    }
     if (isListOpen(token)) {
       lists.push({ open: token, task: null });
     } else if (isListClose(token)) {
