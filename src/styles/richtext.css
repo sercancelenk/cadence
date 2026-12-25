@@ -593,6 +593,67 @@
   outline: none;
 }
 
+/* Attached files */
+.rich-editor-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 460px;
+  margin: 0.5em 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.rich-editor-file.is-selected {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.rich-editor-file__badge {
+  flex: none;
+  min-width: 38px;
+  padding: 6px 4px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.rich-editor-file__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.rich-editor-file__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rich-editor-file__info {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.rich-editor-file__btn {
+  flex: none;
+}
+
+.rich-editor-file__btn[hidden] {
+  display: none;
+}
+
+.rich-editor-file.is-missing {
+  border-style: dashed;
+}
+
 /* Shared image lightbox — Notes + Todos (RichTextEditor) */
 .rich-image-lightbox {
   position: fixed;

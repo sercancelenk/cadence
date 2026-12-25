@@ -114,7 +114,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
           return;
         }
         const parts = [`Saved to ${r.path}.`];
-        if (r.attachmentCount != null) parts.push(plural(r.attachmentCount, 'image', 'images') + '.');
+        if (r.attachmentCount != null) parts.push(plural(r.attachmentCount, 'image or file', 'images or files') + '.');
         if (r.noteHistoryRevisionCount) parts.push(plural(r.noteHistoryRevisionCount, 'version', 'versions') + ' of note history.');
         const missed = skippedImagesNote(r.attachmentsSkipped);
         if (missed) {
@@ -127,11 +127,11 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
       const r = await exportPortableBackupZip(user.id, getLatestSnapshot());
       // The file was written: Settings → Data & backup shows how old the newest copy outside the browser is.
       if (!isElectronApp()) recordBackupExport(user.id);
-      const detail = plural(r.attachmentCount, 'image', 'images') + ' included.';
+      const detail = plural(r.attachmentCount, 'image or file', 'images or files') + ' included.';
       if (browserCopyBehind) {
         const missing =
           r.attachmentMissing > 0
-            ? ` ${plural(r.attachmentMissing, 'image', 'images')} could not be found on this device, so they are not in it.`
+            ? ` ${plural(r.attachmentMissing, 'image or file', 'images or files')} could not be found on this device, so they are not in it.`
             : '';
         toast.showWarning(
           'Backup saved, but not in this browser',
@@ -142,7 +142,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
       } else if (r.attachmentMissing > 0) {
         toast.showWarning(
           'Backup saved, but incomplete',
-          backupSavedDetail(`${detail} ${plural(r.attachmentMissing, 'image', 'images')} could not be found on this device, so they are not in it.`),
+          backupSavedDetail(`${detail} ${plural(r.attachmentMissing, 'image or file', 'images or files')} could not be found on this device, so they are not in it.`),
         );
       } else {
         toast.showSuccess('Backup saved', backupSavedDetail(detail));

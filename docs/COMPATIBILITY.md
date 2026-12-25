@@ -52,6 +52,12 @@ new thing must exist in every fixture from now on) for anything new that older d
   is kept together with the PIN in a file older builds do not know (`electron/pinGuard.cjs`), so the lock does not
   rest on the PIN file alone. Nothing is lost: after the password it has every note and the same
   PIN, and coming back to this build needs no password. Accounts without a PIN are not affected.
+- **A file attached to a note, in an older build.** The file is an `image` node with an id ending in `-file-<random>`, the name
+  in `alt` and a short description in `title`: every release in the window keeps those fields and counts the id as used
+  (checked by `downgrade-check.mjs` with the older build's own editor schema and a 4 MB file). The older build shows the name where the picture would be and
+  cannot open or save the file. Two limits: when the user deletes the file from the note there, it is deleted at once
+  instead of after 7 days; and 2026.10.82 to 2026.10.84 skip files larger than 3 MB when they **import** a `.zip`
+  (they say how many could not be read; the `.zip` keeps them, and a folder import takes them).
 - **The fixtures were made with a stubbed Electron**, so they prove the data layer, not the window, menus or packaging.
   Packaging is checked by the beta release (`docs/RELEASING.md`).
 

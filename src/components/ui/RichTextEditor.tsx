@@ -34,6 +34,7 @@ import {
   readDataTransferImageFile,
   releaseAttachmentBlobUrls,
   resolveAttachmentDisplayUrl,
+  storeRichTextFile,
   storeRichTextImage,
 } from '../../lib/richTextAttachmentStore';
 import {
@@ -41,6 +42,9 @@ import {
   primeRichTextAttachmentUserId,
 } from '../../lib/richTextAttachmentUser';
 import { collectAttachmentIds } from '../../lib/richTextDocAttachments';
+import { fileAttachmentNode, isFileAttachmentId, pickFiles, readDataTransferFiles } from '../../lib/richTextFileAttachment';
+import { FILE_NOTICE_EVENT } from '../../lib/richTextFileChip';
+import { noteImportExtension } from '../../lib/noteImport';
 import { normalizeDocAttachmentsForStorage } from '../../lib/richTextDocAttachments';
 import { formatDateChipLabel, todayIsoDate } from '../../lib/richTextDateChip';
 import {
@@ -184,7 +188,8 @@ async function hydrateAttachmentImages(editor: Editor, userId: string): Promise<
     if (node.type.name !== 'image') return;
     const src = String(node.attrs.src ?? '');
     const id = (node.attrs.attachmentId as string) || parseAttachmentId(src);
-    if (id) pendingIds.add(id);
+    // An attached file is not a picture: it keeps its stable address and is read only when the user opens it.
+    if (id && !isFileAttachmentId(id)) pendingIds.add(id);
   });
   if (!pendingIds.size) return;
 
@@ -304,6 +309,7 @@ export function RichTextEditor({
   const showEditorNoticeRef = useRef(showEditorNotice);
   showEditorNoticeRef.current = showEditorNotice;
   const insertImageRef = useRef<(file: Blob | File, alt?: string) => Promise<void>>(async () => {});
+  const insertFilesRef = useRef<(files: File[]) => Promise<void>>(async () => {});
   const attachmentIdsRef = useRef<Set<string>>(new Set());
   const imageLightboxOpenRef = useRef(false);
   const lightboxRequestRef = useRef(0);
@@ -593,6 +599,41 @@ export function RichTextEditor({
 
   insertImageRef.current = insertImageFromFile;
 
+  // Files go in one after another, each into the note only once it is stored. A failure names its file and the
+  // rest still go in.
+  const insertFiles = useCallback((files: File[]) => trackUserOperation(async () => {
+    const scope = attachmentScopeRef.current;
+    const ed = editorRef.current;
+    if (!scope || !ed || files.length === 0) return;
+    const uid = await fetchRichTextAttachmentUserId(attachmentUserIdRef.current);
+    attachmentUserIdRef.current = uid;
+    if (electronAttachmentsAvailable() && uid === 'anonymous') {
+      showEditorNoticeRef.current('Sign in to attach files in the desktop app.');
+      return;
+    }
+    const failures: string[] = [];
+    for (const file of files) {
+      if (file.type.startsWith('image/')) {
+        await insertImageRef.current(file, file.name);
+        continue;
+      }
+      try {
+        const stored = await storeRichTextFile(file, scope, uid);
+        // The note was closed or locked meanwhile: the unused copy is cleaned up later, the user's own file is intact.
+        if (ed.isDestroyed || !ed.isEditable) {
+          failures.push(`“${file.name}” was not added because the note was closed.`);
+          break;
+        }
+        trackAttachmentId(stored.attachmentId);
+        ed.chain().focus().insertContent(fileAttachmentNode(stored.attachmentId, file.name, file.size)).run();
+      } catch (err) {
+        failures.push(err instanceof Error ? err.message : `“${file.name}” could not be added.`);
+      }
+    }
+    if (failures.length) showEditorNoticeRef.current(failures.join(' '));
+  }), [trackAttachmentId]);
+  insertFilesRef.current = insertFiles;
+
   const closeImageLightbox = useCallback(() => {
     lightboxRequestRef.current += 1;
     setImageLightbox(null);
@@ -716,6 +757,14 @@ export function RichTextEditor({
             void insertImageRef.current(file);
             return true;
           }
+          if (attachmentScopeRef.current.documentKind === 'note') {
+            const { files } = readDataTransferFiles(clipboard);
+            if (files.length) {
+              event.preventDefault();
+              void insertFilesRef.current(files);
+              return true;
+            }
+          }
           const html = clipboard.getData('text/html') ?? '';
           if (
             /<img\b/i.test(html) &&
@@ -753,16 +802,28 @@ export function RichTextEditor({
         if (!editableRef.current) return false;
         if (!attachmentScopeRef.current) return false;
         const file = readDataTransferImageFile(event.dataTransfer);
-        if (!file) return false;
+        if (file) {
+          event.preventDefault();
+          void insertImageRef.current(file);
+          return true;
+        }
+        const { files, folders } = readDataTransferFiles(event.dataTransfer);
+        if (attachmentScopeRef.current.documentKind !== 'note' || files.length + folders === 0) return false;
+        // Text documents keep opening as new notes when dropped (NotesPage); the File button attaches them.
+        if (files.length && !folders && files.every((f) => noteImportExtension(f.name) !== null)) return false;
         event.preventDefault();
-        void insertImageRef.current(file);
+        if (folders) showEditorNoticeRef.current('Folders cannot be attached. Attach the files inside, or a ZIP of the folder.');
+        void insertFilesRef.current(files);
         return true;
       },
       handleDOMEvents: {
         dragover: (_view, event) => {
           if (!editableRef.current) return false;
           if (!attachmentScopeRef.current) return false;
-          if (!dataTransferHasImageFiles(event.dataTransfer)) return false;
+          // While dragging, the browser only says that there are files, not which ones.
+          const takesFiles =
+            attachmentScopeRef.current.documentKind === 'note' && !!event.dataTransfer?.types?.includes('Files');
+          if (!takesFiles && !dataTransferHasImageFiles(event.dataTransfer)) return false;
           event.preventDefault();
           return true;
         },
@@ -910,17 +971,29 @@ export function RichTextEditor({
   }, [editor, externalKey, hydrateAndTrack]);
 
 
+  // Chips are plain DOM inside the editor; what they have to say arrives as an event.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const onNotice = (e: Event) => showEditorNoticeRef.current((e as CustomEvent<string>).detail);
+    root.addEventListener(FILE_NOTICE_EVENT, onNotice);
+    return () => root.removeEventListener(FILE_NOTICE_EVENT, onNotice);
+  }, []);
+
   const toolbarNode =
     toolbar && editor ? (
       <RichTextToolbar
         editor={editor}
         onNotice={showEditorNotice}
         onInsertImageFile={insertImageFromFile}
+        onInsertFiles={attachmentScope?.documentKind === 'note' ? insertFiles : undefined}
       />
     ) : null;
 
   return (
     <div
+      ref={rootRef}
       className={`rich-editor${stickyToolbar ? ' rich-editor--sticky-toolbar' : ''}${className ? ` ${className}` : ''}`}
       style={{ '--rich-editor-min-h': `${minHeight}px` } as CSSProperties}
       onClickCapture={handleEditorClickCapture}
@@ -965,9 +1038,11 @@ type ToolbarProps = {
   editor: Editor;
   onNotice: (message: string) => void;
   onInsertImageFile: (file: Blob | File, alt?: string) => Promise<void>;
+  /** Notes only; without it there is no File button. */
+  onInsertFiles?: (files: File[]) => Promise<void>;
 };
 
-function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) {
+function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles }: ToolbarProps) {
   const active = useEditorToolbarState(editor, readRichTextToolbarState);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
@@ -1251,6 +1326,11 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile }: ToolbarProps) 
         >
           Img
         </ToolbarButton>
+        {onInsertFiles ? (
+          <ToolbarButton title="Attach files (up to 25 MB each)" onClick={() => void pickFiles().then(onInsertFiles)}>
+            File
+          </ToolbarButton>
+        ) : null}
         <ToolbarButton title="Insert date" active={dateOpen} onClick={openDateEditor}>
           Date
         </ToolbarButton>

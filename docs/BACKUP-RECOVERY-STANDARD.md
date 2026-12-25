@@ -7,7 +7,7 @@ This builds on `docs/rules/zero-data-loss.md` (the trust invariant) and does not
 ## Vocabulary
 
 - **Workspace**: the notes/tasks data file (and its monthly shards).
-- **Sidecars**: files that belong to the workspace but live beside it: images (`attachments/`) and note history
+- **Sidecars**: files that belong to the workspace but live beside it: images and files attached to notes (`attachments/`) and note history
   (`note-history/`).
 - **Sealed**: encrypted under the account's data key, which is derived from the account password.
 - **Snapshot**: an automatic copy under `backups/<userId>/` (workspace + hardlinked sidecars).
@@ -142,6 +142,18 @@ File mode edits the user's own `.md` / `.txt` file in place. Its safety copies s
   no symlink, resolved path as expected; a root that is itself a symlink means nothing is deleted), and it removes only
   backup names this module writes, their temp files, and the folders left empty. The user's file is never touched by it.
 Enforced by: `externalFiles/sessionBackups.test.ts`, `externalFiles/mainWiring.static.test.ts`, `backupRecoveryStandard.test.ts`.
+
+**B15. Files attached to notes are attachments, with three rules of their own.**
+A file (`electron/fileAttachments.cjs`) is stored, sealed, snapshotted, exported, re-keyed and restored by the same code as
+an image; its id ends in `-file-<random>`. "Image" in the rules above and in field names covers both; what the user reads
+says "images or files".
+- An unused file is deleted only after 7 days without a reference (`attachments/<userId>/unused-files.json` holds when each
+  was first seen unused; a lost or damaged record starts the wait over). Until then it is still part of backups.
+- What cannot come back whole is refused when it is added: an empty file (backups count it as unreadable) and a file in our own
+  sealed format (an import could not tell it from the seal around it).
+- `opened-files/` holds readable copies for the program that shows a file. It is emptied at sign-out, quit and start-up, and is
+  never part of a backup.
+Enforced by: `fileAttachments.test.ts`.
 
 ## Checklist for a new persisted artifact (a new file kind next to the workspace)
 

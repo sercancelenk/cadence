@@ -198,6 +198,16 @@ const {
   collectReferencedAttachmentIdsFromPayload,
 } = require('./attachmentRefs.cjs');
 const {
+  FILE_MAX_BYTES,
+  FILES_TOTAL_MAX_BYTES,
+  UNUSED_RECORD_NAME,
+  isFileAttachmentId,
+  safeFileName,
+  isOpenable,
+  settleUnusedFiles,
+  createFileCopies,
+} = require('./fileAttachments.cjs');
+const {
   checkOpenableNoteFile,
   checkSaveTargetFree,
   decodeNoteFileText,
@@ -1449,8 +1459,13 @@ function pruneOrphanAttachments(userId, payload) {
     }
     const now = Date.now();
     let pruned = 0;
+    const unusedFiles = [];
     for (const id of listAttachmentIdsOnDisk(userId)) {
       if (referenced.has(id)) continue;
+      if (isFileAttachmentId(id)) {
+        unusedFiles.push(id);
+        continue;
+      }
       if (id.includes('-new-')) {
         const encPath = attachmentPathForUser(userId, id, true);
         const plainPath = attachmentPathForUser(userId, id, false);
@@ -1466,11 +1481,27 @@ function pruneOrphanAttachments(userId, payload) {
       deleteAttachmentFiles(userId, id);
       pruned += 1;
     }
+    pruned += pruneUnusedFiles(userId, unusedFiles, now);
     return { ok: true, pruned };
   } catch (err) {
     console.warn('[cadence] attachment GC failed', err);
     return { ok: false, error: String(err?.message || err) };
   }
+}
+
+/** Attached files wait before they go, so an undo right after a delete still finds them (fileAttachments.cjs). */
+function pruneUnusedFiles(userId, unusedIds, now) {
+  const recordPath = path.join(attachmentsDirForUser(userId), UNUSED_RECORD_NAME);
+  const hadRecord = fs.existsSync(recordPath);
+  if (!unusedIds.length && !hadRecord) return 0;
+  const record = readJsonSafe(recordPath, {});
+  const { expired, next } = settleUnusedFiles({ unusedIds, record, now });
+  if (JSON.stringify(next) !== JSON.stringify(record)) {
+    // Without the record nothing is deleted on the next pass either: the wait simply starts over.
+    if (!writeBinaryFile(recordPath, Buffer.from(JSON.stringify(next), 'utf8'))) return 0;
+  }
+  for (const id of expired) deleteAttachmentFiles(userId, id);
+  return expired.length;
 }
 
 function snapshotAttachmentsForUser(userId, label, ts) {
@@ -2987,6 +3018,7 @@ function clearSession() {
   }
   // Signed out: every open file ends and its backups go (a folder whose write never verified stays).
   externalFiles.onAccountChanged(null);
+  fileCopies.clearOpened();
   pinGuard.bind(null);
   lockGate.onSignedOut();
 }
@@ -4870,7 +4902,8 @@ ipcMain.handle('attachment:importPortable', (_evt, payload = {}) => {
     return { ok: false, error: 'Invalid attachment encoding.' };
   }
   if (!buffer.length) return { ok: false, error: 'Empty attachment payload.' };
-  if (buffer.length > 3 * 1024 * 1024) {
+  // A sealed copy is text (base64), so a third larger than the file inside it.
+  if (buffer.length > (isFileAttachmentId(attachmentId) ? FILE_MAX_BYTES * 1.5 : 3 * 1024 * 1024)) {
     return { ok: false, error: 'Attachment exceeds size limit.' };
   }
 
@@ -4889,6 +4922,101 @@ ipcMain.handle('attachment:importPortable', (_evt, payload = {}) => {
   }
 
   return writeAttachmentBytes(uid, attachmentId, plain, detectAttachmentMime(plain));
+});
+
+const fileCopies = createFileCopies({
+  fs,
+  platform: process.platform,
+  execFile: require('child_process').execFile,
+  openedDir: () => path.join(app.getPath('userData'), 'opened-files'),
+  writeAllSync,
+});
+
+/** Bytes the account's attached files take together, from their sizes on disk (a sealed file is base64 text). */
+function attachedFilesBytes(userId) {
+  let total = 0;
+  for (const id of listAttachmentIdsOnDisk(userId)) {
+    if (!isFileAttachmentId(id)) continue;
+    for (const sealed of [true, false]) {
+      try {
+        const { size } = fs.statSync(attachmentPathForUser(userId, id, sealed));
+        total += sealed ? size * 0.75 : size;
+        break;
+      } catch {
+        /* not stored in this form */
+      }
+    }
+  }
+  return total;
+}
+
+/** The checks every attached-file request shares. A managed install that forbids exports has no file attachments. */
+function attachedFileRequest(payload) {
+  const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
+  if (blocked) return { refused: blocked };
+  const uid = readSessionUserId();
+  if (!uid) return { refused: { ok: false, error: 'Not signed in.' } };
+  const attachmentId = sanitizeAttachmentId(payload?.attachmentId);
+  if (!attachmentId || !isFileAttachmentId(attachmentId)) return { refused: { ok: false, error: 'Invalid attachment id.' } };
+  return { uid, attachmentId, name: safeFileName(payload.name) };
+}
+
+const FILE_NOT_ON_DEVICE = 'This file is not on this device. A full backup from the device it was added on brings it back.';
+
+ipcMain.handle('attachedFile:write', (_evt, payload = {}) => {
+  const { refused, uid, attachmentId } = attachedFileRequest(payload);
+  if (refused) return refused;
+  if (!ArrayBuffer.isView(payload.bytes)) return { ok: false, error: 'Empty attachment payload.' };
+  const bytes = Buffer.from(payload.bytes.buffer, payload.bytes.byteOffset, payload.bytes.byteLength);
+  if (!bytes.length) return { ok: false, error: 'This file is empty, so it was not added.' };
+  if (bytes.length > FILE_MAX_BYTES) return { ok: false, error: 'Files can be at most 25 MB.' };
+  // Our own sealed format inside an attachment could not be told apart from the seal around it.
+  if (bytes[0] === 0x7b && isEncryptedEnvelope(bytes.toString('utf8'))) {
+    return { ok: false, error: 'This is an encrypted Cadence data file. It cannot be attached to a note.' };
+  }
+  if (attachedFilesBytes(uid) + bytes.length > FILES_TOTAL_MAX_BYTES) {
+    return { ok: false, error: 'Attached files can take 500 MB together. Remove some first; removed files free their space after 7 days.' };
+  }
+  const written = writeAttachmentBytes(uid, attachmentId, bytes, 'application/octet-stream');
+  return written.ok ? { ok: true } : { ok: false, error: 'The file could not be saved on this device, so it was not added.' };
+});
+
+ipcMain.handle('attachedFile:status', (_evt, payload = {}) => {
+  const uid = readSessionUserId();
+  const attachmentId = sanitizeAttachmentId(payload?.attachmentId);
+  if (!uid || !attachmentId || !isFileAttachmentId(attachmentId)) return { ok: false };
+  const onDevice = [true, false].some((sealed) => fs.existsSync(attachmentPathForUser(uid, attachmentId, sealed)));
+  return { ok: true, onDevice, openable: isOpenable(payload.name) && isFeatureAllowed('dataExport') };
+});
+
+ipcMain.handle('attachedFile:open', async (_evt, payload = {}) => {
+  const { refused, uid, attachmentId, name } = attachedFileRequest(payload);
+  if (refused) return refused;
+  if (!isOpenable(name)) return { ok: false, error: 'Cadence does not open this kind of file. Save a copy instead.' };
+  const bytes = readAttachmentBytes(uid, attachmentId);
+  if (!bytes?.length) return { ok: false, error: FILE_NOT_ON_DEVICE };
+  try {
+    const failed = await shell.openPath(await fileCopies.makeOpenedCopy(name, bytes));
+    return failed ? { ok: false, error: 'No program on this computer could open it. Save a copy instead.' } : { ok: true };
+  } catch (err) {
+    console.warn('[cadence] could not open an attached file', err?.code || err?.message);
+    return { ok: false, error: 'The file could not be opened. Save a copy instead.' };
+  }
+});
+
+ipcMain.handle('attachedFile:save', async (_evt, payload = {}) => {
+  const { refused, uid, attachmentId, name } = attachedFileRequest(payload);
+  if (refused) return refused;
+  // Before the dialog: nobody should pick a place for a file that is not here.
+  if (!readAttachmentBytes(uid, attachmentId)?.length) return { ok: false, error: FILE_NOT_ON_DEVICE };
+  const win = BrowserWindow.getFocusedWindow() || mainWindow;
+  const pick = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: path.join(app.getPath('downloads'), name) });
+  if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
+  // The dialog can stay open across a sign-out.
+  const bytes = readSessionUserId() === uid ? readAttachmentBytes(uid, attachmentId) : null;
+  if (!bytes?.length) return { ok: false, error: FILE_NOT_ON_DEVICE };
+  const saved = await fileCopies.saveTo(pick.filePath, bytes);
+  return saved.ok ? { ok: true, path: pick.filePath } : saved;
 });
 
 ipcMain.handle('attachment:gc', (_evt, payload = {}) => {
@@ -7130,7 +7258,8 @@ app.whenReady().then(() => {
     try {
       const attachmentId = parseAttachmentUrl(request.url);
       const uid = readSessionUserId();
-      if (!attachmentId || !uid) {
+      // Attached files are never shown by address, only opened or saved by the user.
+      if (!attachmentId || !uid || isFileAttachmentId(attachmentId)) {
         return new Response('Not found', { status: 404 });
       }
       const bytes = readAttachmentBytes(uid, attachmentId);
@@ -7171,6 +7300,8 @@ app.whenReady().then(() => {
   // Whatever a crash or a force quit left in the file-mode backups goes before any file opens (a folder whose
   // write never verified stays). Paths that arrived earlier are still only queued.
   externalFileBackups.sweepAll();
+  // Readable copies of attached files that a crash left behind.
+  fileCopies.clearOpened();
   // After the window exists, so a queued file does not create a second one.
   externalFiles.markReady();
   startReminderSync();
@@ -7213,6 +7344,7 @@ app.on('will-quit', () => {
   stickies.stop();
   // The quit went ahead: file mode leaves nothing behind but a backup whose write never verified.
   externalFiles.onQuit();
+  fileCopies.clearOpened();
 });
 
 app.on('window-all-closed', () => {

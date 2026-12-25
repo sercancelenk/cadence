@@ -671,6 +671,17 @@ interface CadenceApi {
         encrypted?: boolean;
       }) => Promise<{ ok: boolean; error?: string }>;
       attachmentGc?: () => Promise<{ ok: boolean; pruned?: number; error?: string }>;
+      /** Files attached to notes (electron/fileAttachments.cjs). */
+      attachedFileWrite?: (payload: { attachmentId: string; bytes: Uint8Array }) => Promise<{ ok: boolean; error?: string }>;
+      attachedFileStatus?: (payload: {
+        attachmentId: string;
+        name: string;
+      }) => Promise<{ ok: boolean; onDevice?: boolean; openable?: boolean }>;
+      attachedFileOpen?: (payload: { attachmentId: string; name: string }) => Promise<{ ok: boolean; error?: string }>;
+      attachedFileSave?: (payload: {
+        attachmentId: string;
+        name: string;
+      }) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
       noteHistoryList?: (payload: {
         noteId: string;
       }) => Promise<{ ok: boolean; revisions?: import('./lib/noteRevision/types').NoteRevisionMeta[]; error?: string }>;

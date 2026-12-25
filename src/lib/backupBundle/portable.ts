@@ -216,7 +216,7 @@ async function readPortableBackupFile(file: File): Promise<ReadPortable | ReadFa
     if (encryptedCount > 0) {
       return {
         ok: false,
-        error: `This backup contains ${encryptedCount} encrypted image${encryptedCount === 1 ? '' : 's'}. Import it in the Cadence desktop app.`,
+        error: `This backup contains ${encryptedCount} encrypted ${encryptedCount === 1 ? 'image or file' : 'images or files'}. Import it in the Cadence desktop app.`,
       };
     }
   }

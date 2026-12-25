@@ -104,6 +104,21 @@ export async function readBack(h) {
 // ---------------------------------------------------------------------------------------------------------------
 
 export const ARCHIVE_IMAGES = { 'attachment-arch-0001': png(11), 'attachment-arch-0002': png(12) };
+/** A file attached to a note: larger than any image may be, and the exact node the editor writes (richTextFileAttachment.ts). */
+export const FILE_ID = 'note-note-file-0001-file-0a1b2c3d4e5f';
+export const FILE_BYTES = Buffer.alloc(4 * 1024 * 1024, 'attached file bytes ');
+export const FILE_NODE = {
+  type: 'image',
+  attrs: { src: `cadence-attachment://${FILE_ID}`, alt: 'Quarterly report.pdf', title: 'PDF · 4.0 MB', attachmentId: FILE_ID, width: null, height: null },
+};
+export const FILE_DOC = {
+  type: 'doc',
+  content: [{ type: 'paragraph', content: [{ type: 'text', text: 'The report:' }] }, FILE_NODE, { type: 'paragraph' }],
+};
+const fileNote = () => ({
+  id: 'note-file-0001', title: 'Note with a file', body: JSON.stringify(FILE_DOC), bodyFormat: 'prosemirror',
+  bodyPlainText: 'The report:\nQuarterly report.pdf', locked: false, createdAt: T, updatedAt: T,
+});
 /** The one note the older build edits to force a real save. It is excluded from the "unchanged" comparison. */
 export const EDITED_NOTE_ID = 'note-compat-0001';
 
@@ -229,10 +244,13 @@ export async function seedArchive(h, uid, renderer, { allTabs }) {
     const r = await h.invoke('attachment:write', { attachmentId: id, dataBase64: bytes.toString('base64') });
     if (!r.ok) throw new Error(`attachment ${id} failed`);
   }
+  const file = await h.invoke('attachedFile:write', { attachmentId: FILE_ID, bytes: FILE_BYTES });
+  if (!file.ok) throw new Error(`attached file failed: ${file.error}`);
   // Loaded here, not at the top: renderer.mjs needs esbuild, which the vitest (jsdom) import of this file must not pull in.
   const { rendererSave } = await import('./renderer.mjs');
   await rendererSave(h, renderer, uid, (d) => {
-    let next = renderer.model.normalizeData(withLockedNotes(withArchiveRecords(d)));
+    const records = withLockedNotes(withArchiveRecords(d));
+    let next = renderer.model.normalizeData({ ...records, notes: [...records.notes, fileNote()] });
     for (const apply of ARCHIVE_TARGETS(renderer.actions, allTabs)) next = apply(next);
     return next;
   });
@@ -263,7 +281,7 @@ const sansFlags = (r) => Object.fromEntries(Object.entries(r).filter(([k]) => !F
 export async function readArchive(h) {
   const stored = await h.invoke('data:load');
   const images = {};
-  for (const id of Object.keys(ARCHIVE_IMAGES)) {
+  for (const id of [...Object.keys(ARCHIVE_IMAGES), FILE_ID]) {
     const r = await h.invoke('attachment:read', { attachmentId: id });
     if (r.ok) images[id] = sha(Buffer.from(r.dataBase64, 'base64'));
   }

@@ -418,7 +418,7 @@ describe('portable backup', () => {
     });
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.error).toMatch(/1 encrypted image\./);
+    expect(result.error).toMatch(/1 encrypted image or file\./);
   });
 
   it('imports unknown image bytes with a default webp mime', async () => {

@@ -11,6 +11,7 @@
  *      through its own parser, serialiser and the same `data:save` IPC, then closes;
  *   c. the CURRENT build opens that result and saves again.
  *
+ * The notes include one with an attached file, which also goes through the older build's own editor schema.
  * Notes, tasks, teams and the images notes use must be identical, and so must every record of every archive kind
  * (ids, order, content: exit code 1 otherwise). Note history, the archive flags and the active tab ids are only
  * reported: docs/COMPATIBILITY.md lists what an older build is known to hide or replace. The second scenario has
@@ -22,8 +23,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { loadRenderer, rendererSave } from './renderer.mjs';
-import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, PASSWORD, compareArchive, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
+import { editorRoundTrip, loadRenderer, rendererSave } from './renderer.mjs';
+import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, FILE_DOC, FILE_ID, PASSWORD, canon, compareArchive, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -148,7 +149,7 @@ async function scenario(name, { allTabs }, ctx) {
     console.log(`    as saved by ${commit.slice(0, 7)}               : ${JSON.stringify({ activeDocumentTabId: b.stored.activeDocumentTabId ?? null, activeStructuredTabId: b.stored.activeStructuredTabId ?? null })}`);
     console.log(`    as read by the current build   : ${JSON.stringify(currentView)}`);
     console.log(`    as saved by the current build  : ${JSON.stringify({ activeDocumentTabId: c.stored.activeDocumentTabId ?? null, activeStructuredTabId: c.stored.activeStructuredTabId ?? null })}`);
-    for (const id of Object.keys(ARCHIVE_IMAGES)) if (!c.images[id]) fail(`image ${id} is missing after step c`);
+    for (const id of [...Object.keys(ARCHIVE_IMAGES), FILE_ID]) if (!c.images[id]) fail(`image ${id} is missing after step c`);
   } catch (err) {
     fail(err instanceof Error ? err.stack ?? err.message : String(err));
   } finally {
@@ -163,6 +164,10 @@ try {
     current: loadRenderer(root, scratch, 'current', { actions: true }),
     older: loadRenderer(worktree, scratch, 'older'),
   };
+  // A note with an attached file, opened and saved in the older build's own editor.
+  const edited = editorRoundTrip(worktree, scratch, 'older', FILE_DOC);
+  if (canon(edited.doc) !== canon(FILE_DOC) || edited.ids[0] !== FILE_ID) fail('the older editor changes a note with an attached file');
+  else console.log(`✓ the editor of ${commit.slice(0, 7)} keeps an attached file (name, description, id) and counts it as used`);
   await scenario('mixed: archived and plain records', { allTabs: false }, ctx);
   await scenario('every Document and JSON/YAML tab archived', { allTabs: true }, ctx);
 } catch (err) {

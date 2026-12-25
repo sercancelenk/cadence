@@ -121,7 +121,7 @@ describe('importing on the desktop app', () => {
     expect(sent.workspace.notes.map((n) => n.id).sort()).toEqual(['mine', 'theirs']);
     expect(sent.workspace.aiSettings?.apiKey).toBe('sk-local-secret');
     expect(h.sync).toHaveBeenCalled();
-    expect(h.toast.showSuccess).toHaveBeenCalledWith('Backup imported', expect.stringMatching(/1 note.*1 image restored/s));
+    expect(h.toast.showSuccess).toHaveBeenCalledWith('Backup imported', expect.stringMatching(/1 note.*1 image or file restored/s));
     expect(onReplaced).not.toHaveBeenCalled();
     expect(result.current.dialog).toBeNull();
   });
@@ -224,7 +224,7 @@ describe('importing on the desktop app', () => {
     await act(() => result.current.confirmImport('merge'));
 
     expect(h.sync).toHaveBeenCalled();
-    expect(h.toast.showWarning).toHaveBeenCalledWith('Backup imported, but incomplete', expect.stringMatching(/2 images could not be copied/));
+    expect(h.toast.showWarning).toHaveBeenCalledWith('Backup imported, but incomplete', expect.stringMatching(/2 images or files could not be copied/));
     expect(h.toast.showSuccess).not.toHaveBeenCalled();
   });
 
@@ -349,7 +349,7 @@ describe('exporting on the desktop app', () => {
     cad.backupArchiveExport!.mockResolvedValue({ ok: true, path: '/x/b.zip', attachmentCount: 3, attachmentsSkipped: 2 });
     const { result } = setup();
     await act(() => result.current.exportBackup());
-    expect(h.toast.showWarning).toHaveBeenCalledWith('Backup saved, but incomplete', expect.stringMatching(/2 images could not be read/));
+    expect(h.toast.showWarning).toHaveBeenCalledWith('Backup saved, but incomplete', expect.stringMatching(/2 images or files could not be read/));
     expect(h.toast.showSuccess).not.toHaveBeenCalled();
   });
 
@@ -417,7 +417,7 @@ describe('in a browser', () => {
 
     expect(h.importWorkspace).toHaveBeenCalled();
     expect(h.sync).toHaveBeenCalled();
-    expect(h.toast.showSuccess).toHaveBeenCalledWith('Backup imported', expect.stringMatching(/2 images restored/));
+    expect(h.toast.showSuccess).toHaveBeenCalledWith('Backup imported', expect.stringMatching(/2 images or files restored/));
     await waitFor(() => expect(result.current.dialog).toBeNull());
   });
 
@@ -474,7 +474,7 @@ describe('in a browser', () => {
     const { result } = setup();
     await act(() => result.current.startImport(new File(['x'], 'b.zip')));
     await act(() => result.current.confirmImport('merge'));
-    expect(h.toast.showWarning).toHaveBeenCalledWith('Backup imported, but incomplete', expect.stringMatching(/2 encrypted images need the desktop app/));
+    expect(h.toast.showWarning).toHaveBeenCalledWith('Backup imported, but incomplete', expect.stringMatching(/2 encrypted images or files need the desktop app/));
   });
 
   it('explains a file the browser cannot read', async () => {

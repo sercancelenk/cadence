@@ -14,7 +14,7 @@ gets your data when you carry a file across.
 
 1. On the source device: **Settings → Data & backup → Backup & recovery → Export backup**.
 2. Carry the file across (AirDrop, Files, USB, a private chat to yourself).
-   The ZIP is **not encrypted** — it holds your notes and images in readable form, so move it only by ways you trust and delete it afterwards.
+   The ZIP is **not encrypted** — it holds your notes, images and attached files in readable form, so move it only by ways you trust and delete it afterwards.
 3. On the target device: **Settings → Data & backup → Backup & recovery → Import backup**, check what is inside, and choose **Add to what's here**.
 
 ## Merge or replace

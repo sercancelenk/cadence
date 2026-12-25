@@ -17,8 +17,8 @@ describe('backup privacy copy', () => {
   it('names the images a backup could not include, and stays silent when none were missed', () => {
     expect(skippedImagesNote(0)).toBe('');
     expect(skippedImagesNote(undefined)).toBe('');
-    expect(skippedImagesNote(1)).toMatch(/^1 image could not be read/);
-    expect(skippedImagesNote(3)).toMatch(/^3 images could not be read/);
+    expect(skippedImagesNote(1)).toMatch(/^1 image or file could not be read/);
+    expect(skippedImagesNote(3)).toMatch(/^3 images or files could not be read/);
     expect(skippedImagesNote(3)).toMatch(/not complete/i);
   });
 });

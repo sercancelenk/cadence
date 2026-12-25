@@ -12,5 +12,5 @@ export function backupSavedDetail(detail: string): string {
 /** Extra line for a backup that left images out because they could not be read. Empty when none were missed. */
 export function skippedImagesNote(skipped: number | undefined): string {
   if (!skipped || skipped < 1) return '';
-  return `${skipped} image${skipped === 1 ? '' : 's'} could not be read and ${skipped === 1 ? 'is' : 'are'} not in this backup, so it is not complete. Keep your current data too.`;
+  return `${skipped === 1 ? '1 image or file' : `${skipped} images or files`} could not be read and ${skipped === 1 ? 'is' : 'are'} not in this backup, so it is not complete. Keep your current data too.`;
 }

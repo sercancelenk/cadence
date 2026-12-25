@@ -47,7 +47,7 @@ export function describeBackupContents(p: BackupPreview): string[] {
     if (p.counts.teams) parts.push(count(p.counts.teams, 'team', 'teams'));
     lines.push(parts.join(', '));
   }
-  lines.push(p.images > 0 ? count(p.images, 'image', 'images') : 'No images');
+  lines.push(p.images > 0 ? count(p.images, 'image or file', 'images or files') : 'No images or files');
   const history = `Version history for ${count(p.historyNotes, 'note', 'notes')} (${count(p.historyVersions, 'version', 'versions')})`;
   lines.push(
     p.historyNotes === 0
@@ -62,10 +62,10 @@ export function describeBackupContents(p: BackupPreview): string[] {
 export function backupWarnings(p: BackupPreview): string[] {
   const out: string[] = [];
   if (p.imagesSkippedAtExport > 0) {
-    out.push(`${count(p.imagesSkippedAtExport, 'image', 'images')} could not be read when this backup was made, so they are not in it.`);
+    out.push(`${count(p.imagesSkippedAtExport, 'image or file', 'images or files')} could not be read when this backup was made, so they are not in it.`);
   }
   if (p.kind === 'json') {
-    out.push('This is a text only file: it has no images and no version history.');
+    out.push('This is a text only file: it has no images, no files and no version history.');
   }
   return out;
 }

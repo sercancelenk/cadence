@@ -167,7 +167,7 @@ async function maybeSyncAttachments(
         backendId: backend.id,
         code: 'attachments-not-synced',
         text:
-          'Google Drive sync covers your text and structure, but note images are not uploaded. Use Settings → portable backup (ZIP) to keep a complete copy that includes images.',
+          'Google Drive sync covers your text and structure, but note images and files are not uploaded. Use Settings → portable backup (ZIP) to keep a complete copy that includes them.',
       });
     }
   }

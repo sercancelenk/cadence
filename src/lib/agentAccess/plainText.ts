@@ -3,9 +3,13 @@
  * in brackets, `[image]` in place of a picture. Tables keep their shape so a "Password" column can be masked.
  */
 import { parseRichDoc, type RichTextDoc } from '../richText';
+import { fileAttachmentFromAttrs } from '../richTextFileAttachment';
 import { plainTextFromBodyFields, type RichTextBodyFields } from '../richTextBody';
 
 const INLINE_BREAK = 'hardBreak';
+
+/** Neither the content nor the name is given: a name can say as much as the file. */
+const pictureOrFile = (node: RichTextDoc): string => (fileAttachmentFromAttrs(node.attrs) ? '[file]' : '[image]');
 
 function inlineText(node: RichTextDoc): string {
   if (typeof node.text === 'string') {
@@ -13,7 +17,7 @@ function inlineText(node: RichTextDoc): string {
     return typeof href === 'string' && href && href !== node.text ? `${node.text} (${href})` : node.text;
   }
   if (node.type === INLINE_BREAK) return '\n';
-  if (node.type === 'image') return '[image]';
+  if (node.type === 'image') return pictureOrFile(node);
   if (node.type === 'dateChip') {
     const { label, iso } = node.attrs ?? {};
     return typeof label === 'string' && label ? label : typeof iso === 'string' ? iso : '';
@@ -37,7 +41,7 @@ function blockLines(node: RichTextDoc): string[] {
     case 'table':
       return tableLines(node);
     case 'image':
-      return ['[image]'];
+      return [pictureOrFile(node)];
     case 'horizontalRule':
       return ['---'];
     case 'heading': {

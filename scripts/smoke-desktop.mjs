@@ -194,6 +194,8 @@ async function workspaceScenario() {
   check(String(await listNames(page)) === String(wanted), 'dragging the grip moves a list to the top', `${await listNames(page)} instead of ${wanted}`);
   const order = await listNames(page);
 
+  await fileScenario(run);
+
   // JSON / YAML.
   await goto(page, '#/utilities/structured');
   await page.locator('.cm-content').first().waitFor();
@@ -263,6 +265,39 @@ async function workspaceScenario() {
   else await agentAccessAbsent(page);
   check(run.problems.length === 0, 'no page error', run.problems.join(' | '));
   await run.stop();
+}
+
+/** A file goes into a note, is encrypted on disk, and comes back out through Open and Save a copy. */
+async function fileScenario({ app, page }) {
+  const dir = tempDir();
+  const source = path.join(dir, 'Smoke report.pdf');
+  const bytes = Buffer.from(`%PDF-1.7 ${'attached by the smoke run '.repeat(200)}`);
+  fs.writeFileSync(source, bytes);
+  await goto(page, '#/notes');
+  await page.getByRole('button', { name: /^New note/ }).first().click();
+  await page.locator('.ProseMirror[contenteditable="true"]').first().click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: /^Attach files/ }).click();
+  await (await chooser).setFiles(source);
+  const chip = page.locator('.rich-editor-file').first();
+  await chip.waitFor();
+  check(/Smoke report\.pdf/.test(await chip.innerText()), 'an attached file shows in the note');
+
+  // The system's own viewer and dialog cannot be clicked from here: record the first, answer the second.
+  const target = path.join(dir, 'saved.pdf');
+  await app.evaluate(({ shell, dialog }, filePath) => {
+    shell.openPath = async (p) => ((globalThis.smokeOpened = p), '');
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, target);
+  await chip.getByRole('button', { name: /^Open/ }).click();
+  const opened = await until('the file opens', () => app.evaluate(() => globalThis.smokeOpened));
+  check(fs.readFileSync(opened).equals(bytes), 'Open hands over the same bytes');
+  await chip.getByRole('button', { name: /^Save a copy/ }).click();
+  await until('the copy is saved', async () => fs.existsSync(target));
+  check(fs.readFileSync(target).equals(bytes), 'Save a copy writes the same bytes');
+  const stored = path.join(await app.evaluate(({ app: a }) => a.getPath('userData')), 'attachments');
+  const files = fs.readdirSync(stored, { recursive: true }).filter((n) => /-file-[a-z0-9]+\.cadenc$/.test(String(n)));
+  check(files.length === 1 && !fs.readFileSync(path.join(stored, String(files[0])), 'utf8').includes('smoke run'), 'the file is encrypted on disk');
 }
 
 async function agentAccessAbsent(page) {

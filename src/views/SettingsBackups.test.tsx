@@ -202,7 +202,7 @@ describe('Settings → Backup & recovery', () => {
       });
       mount();
       fireEvent.click(await restoreButton());
-      expect(await screen.findByText(/3 images restored/)).toBeTruthy();
+      expect(await screen.findByText(/3 images or files restored/)).toBeTruthy();
       expect(cadence.dataRestoreFromSource).toHaveBeenCalledWith({ filePath: SNAP.path });
       expect(ui.flush).toHaveBeenCalled();
       expect(ui.reload).toHaveBeenCalledTimes(1);
@@ -240,7 +240,7 @@ describe('Settings → Backup & recovery', () => {
       cadence.dataRestoreFromSource!.mockResolvedValue({ ok: true, restoredFrom: SNAP.name, attachmentsRestored: 1, attachmentsFailed: 2 });
       mount();
       fireEvent.click(await restoreButton());
-      const text = await screen.findByText(/2 images could not be copied/);
+      const text = await screen.findByText(/2 images or files could not be copied/);
       expect(text.textContent).toMatch(/notes and tasks were restored/i);
       expect(ui.reload).toHaveBeenCalledTimes(1);
     });
