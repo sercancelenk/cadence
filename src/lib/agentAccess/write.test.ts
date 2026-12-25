@@ -80,7 +80,7 @@ describe('adding', () => {
 
   it('makes checklists, nested and next to plain items', () => {
     const doc = JSON.parse(agentTaskBody('- [ ] **a** b\n  - [X] inner\n- plain\n- [x]\n- [ ] ').body);
-    expect(doc.content.map((n: { type: string }) => n.type)).toEqual(['taskList', 'bulletList']);
+    expect(doc.content.map((n: { type: string }) => n.type)).toEqual(['taskList', 'bulletList', 'taskList']);
     const [a] = doc.content[0].content;
     expect(a.attrs.checked).toBe(false);
     expect(a.content.map((n: { type: string }) => n.type)).toEqual(['paragraph', 'taskList']);

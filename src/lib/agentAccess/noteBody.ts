@@ -44,37 +44,8 @@ function wrapped(doc: RichTextDoc): RichTextDoc {
   return walk(doc);
 }
 
-const BOX = /^\[([ xX])\] +/;
-
-/** A list item that starts with "[ ]" as a box to tick; null when it does not. */
-function asBox(item: RichTextDoc): RichTextDoc | null {
-  const [first, ...rest] = item.content ?? [];
-  const [lead, ...words] = first?.type === 'paragraph' ? (first.content ?? []) : [];
-  const box = typeof lead?.text === 'string' ? BOX.exec(lead.text) : null;
-  if (!first || !lead?.text || !box) return null;
-  const left = lead.text.slice(box[0].length);
-  const content = [...(left ? [{ ...lead, text: left }] : []), ...words];
-  return { type: 'taskItem', attrs: { checked: box[1] !== ' ' }, content: [content.length ? { ...first, content } : { type: 'paragraph' }, ...rest] };
-}
-
-/** Lists whose items start with "[ ]" become checklists; a mixed list is split where its kind changes. */
-function withBoxes(node: RichTextDoc): RichTextDoc[] {
-  const here = node.content ? { ...node, content: node.content.flatMap(withBoxes) } : node;
-  if (here.type !== 'bulletList') return [here];
-  const runs: RichTextDoc[] = [];
-  for (const item of here.content ?? []) {
-    const box = asBox(item);
-    const type = box ? 'taskList' : 'bulletList';
-    const last = runs[runs.length - 1];
-    if (last?.type === type) last.content!.push(box ?? item);
-    else runs.push(box ? { type, content: [box] } : { ...here, content: [item] });
-  }
-  return runs;
-}
-
 function agentDoc(markdown: string): RichTextDoc {
-  const doc = plain(markdownToRichDoc(markdown, { textOnly: true })) ?? { type: 'doc', content: [] };
-  return withBoxes(wrapped(doc))[0]!;
+  return wrapped(plain(markdownToRichDoc(markdown, { textOnly: true })) ?? { type: 'doc', content: [] });
 }
 
 /** Cadence shows a note's first line as its title, so the title goes in front of the text unless it is there already. */

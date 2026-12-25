@@ -163,8 +163,7 @@ const MARKDOWN_SOURCES: { name: string; markdown: string }[] = [
   { name: 'unicode-tr', markdown: 'Çalışma notları: ğüşöçİı — İstanbul ✅ 日本語\n\n- Görev: «tırnak»' },
   { name: 'setext-headings', markdown: 'Big title\n=========\n\nSmall title\n-----------\n\nparagraph' },
   { name: 'empty-ish', markdown: '\n\n  \n\ntext after blank lines\n\n\n' },
-  // The editor schema only enables heading levels 1-3 (richTextEditorExtensions.ts), so these freeze what a
-  // legacy note with deeper headings imports to.
+  // Frozen while the schema only enabled heading levels 1-3; see DELIBERATE_CHANGES.
   { name: 'headings-4-to-6', markdown: '#### Four\n\n##### Five *em*\n\n###### Six\n\ntext' },
 ];
 
@@ -277,7 +276,7 @@ const ATTRIBUTE_DOCS: { name: string; doc: RichTextDoc }[] = [
     },
   },
   {
-    // The schema only enables levels 1-3; a stored body with 4-6 still loads, and this freezes what it does.
+    // Frozen while the schema only enabled levels 1-3: a stored body with 4-6 loads and saves unchanged either way.
     name: 'attrs-headings-4-to-6',
     doc: {
       type: 'doc',
@@ -392,6 +391,65 @@ function buildProseMirrorCase(name: string, body: string, generatedWith: Generat
     exportText: exportNoteContent(doc, name, 'txt'),
     reimportedDoc: importFileToDoc(exportHtml, 'html'),
   };
+}
+
+const docOf = (...content: RichTextDoc[]): RichTextDoc => ({ type: 'doc', content });
+const item = (type: 'listItem' | 'taskItem', checked: boolean | null, label: string, ...nested: RichTextDoc[]): RichTextDoc => ({
+  type,
+  ...(checked === null ? {} : { attrs: { checked } }),
+  content: [paragraph(text(label)), ...nested],
+});
+const heading = (level: number, ...content: RichTextDoc[]): RichTextDoc => ({ type: 'heading', attrs: { level }, content });
+
+const TASK_LISTS_DOC = docOf(
+  {
+    type: 'taskList',
+    content: [
+      item('taskItem', false, 'open'),
+      item('taskItem', true, 'done'),
+      item('taskItem', true, 'upper done', { type: 'taskList', content: [item('taskItem', false, 'nested open')] }),
+    ],
+  },
+  { type: 'bulletList', content: [item('listItem', null, 'plain item')] },
+);
+const HEADINGS_DOC = docOf(
+  heading(4, text('Four')),
+  heading(5, text('Five '), { type: 'text', marks: [{ type: 'italic' }], text: 'em' }),
+  heading(6, text('Six')),
+  paragraph(text('text')),
+);
+
+/**
+ * Fixes made on purpose in our own code (not by an upgrade): what the frozen output is expected to be now. The
+ * corpus itself stays as it was written. Each one keeps more of the note than before, and none touches what a
+ * stored prosemirror body opens or saves as.
+ *  - `- [ ]` lines of markdown import as task items with their mark (they became one empty box and plain bullets).
+ *  - `####` to `######` import as headings (they became paragraphs) and export to HTML as h4-h6 (they became h1).
+ *  - A numbered list keeps its first number, and nested tasks stay nested, in a markdown export.
+ */
+const DELIBERATE_CHANGES: Record<string, Partial<Record<string, (frozen: string) => string>>> = {
+  'task-lists': { doc: () => JSON.stringify(TASK_LISTS_DOC), savedBody: () => JSON.stringify(TASK_LISTS_DOC) },
+  'headings-4-to-6': { doc: () => JSON.stringify(HEADINGS_DOC), savedBody: () => JSON.stringify(HEADINGS_DOC) },
+  'all-nodes': {
+    exportMarkdown: (frozen) =>
+      frozen
+        .replace('1. third\n2. fourth', '3. third\n4. fourth')
+        .replace('      - [ ] nested task', '  - [ ] nested task'),
+    exportText: (frozen) => frozen.replace('1. third\n2. fourth', '3. third\n4. fourth'),
+  },
+  'attrs-headings-4-to-6': {
+    exportHtml: (frozen) => frozen.replace(/<h1>Heading (\d)<\/h1>/g, '<h$1>Heading $1</h$1>'),
+    reimportedDoc: (frozen) =>
+      frozen.replace(/"level":1(\},"content":\[\{"type":"text","text":"Heading (\d)")/g, '"level":$2$1'),
+  },
+  'attrs-ordered-list-type': {
+    exportMarkdown: (frozen) => frozen.replace('1. roman four', '4. roman four'),
+    exportText: (frozen) => frozen.replace('1. roman four', '4. roman four'),
+  },
+};
+
+function expected(name: string, field: string, frozen: string): string {
+  return DELIBERATE_CHANGES[name]?.[field]?.(frozen) ?? frozen;
 }
 
 function installedVersion(pkg: string): string {
@@ -566,12 +624,12 @@ describe('rich text round-trip corpus (frozen)', () => {
 
   describe.each(corpus.markdownCases.map((c) => [c.name, c] as const))('legacy markdown: %s', (_name, c) => {
     it('imports to the same document', () => {
-      expect(serializeRichDoc(markdownToRichDoc(c.markdown))).toBe(serializeRichDoc(c.doc));
+      expect(serializeRichDoc(markdownToRichDoc(c.markdown))).toBe(expected(c.name, 'doc', serializeRichDoc(c.doc)));
     });
 
     it('opens and saves to the same body, and opening alone is a no-op', () => {
       const saved = openAndSave(c.markdown, undefined);
-      expect(saved).toBe(c.savedBody);
+      expect(saved).toBe(expected(c.name, 'savedBody', c.savedBody));
       expect(
         noteBodyPatchIsNoOp({ body: c.markdown }, { body: saved, bodyFormat: 'prosemirror' }),
       ).toBe(true);
@@ -594,10 +652,12 @@ describe('rich text round-trip corpus (frozen)', () => {
     it('exports and re-imports the same output', () => {
       const doc = resolveRichTextContent(c.body, 'prosemirror');
       const html = exportNoteContent(doc, c.name, 'html');
-      expect(html).toBe(c.exportHtml);
-      expect(exportNoteContent(doc, c.name, 'md')).toBe(c.exportMarkdown);
-      expect(exportNoteContent(doc, c.name, 'txt')).toBe(c.exportText);
-      expect(serializeRichDoc(importFileToDoc(html, 'html'))).toBe(serializeRichDoc(c.reimportedDoc));
+      expect(html).toBe(expected(c.name, 'exportHtml', c.exportHtml));
+      expect(exportNoteContent(doc, c.name, 'md')).toBe(expected(c.name, 'exportMarkdown', c.exportMarkdown));
+      expect(exportNoteContent(doc, c.name, 'txt')).toBe(expected(c.name, 'exportText', c.exportText));
+      expect(serializeRichDoc(importFileToDoc(html, 'html'))).toBe(
+        expected(c.name, 'reimportedDoc', serializeRichDoc(c.reimportedDoc)),
+      );
     });
   });
 });

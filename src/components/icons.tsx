@@ -302,31 +302,15 @@ export function IcFolder(p: IconProps) {
   );
 }
 
-/**
- * The folder that marks a note list in the Notes tree: a filled folder with a
- * yellow vertical gradient. Colours come from theme tokens (`--list-folder-*`)
- * so dark and light can differ. Each instance owns its gradient id; ids must be
- * unique per rendered icon or one row's gradient would resolve against another.
- */
-export function IcFolderGradient(p: IconProps) {
+/** The folder that marks a note list in the Notes tree: open while the list shows what is in it. */
+export function IcListFolder({ open = false, ...p }: IconProps & { open?: boolean }) {
   const { s, cn, sw, rest } = split(p);
-  const gradientId = `list-folder-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
+  const d = open
+    ? 'M4.2 19.3A1.6 1.6 0 0 1 3 17.7V7.5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.5.7l1 1.1a2 2 0 0 0 1.5.7H17a2 2 0 0 1 2 2v1M4.2 19.3a2 2 0 0 0 .8.2h12.6a2 2 0 0 0 1.9-1.4l1.7-5.5A1.2 1.2 0 0 0 20 11H8.2a2 2 0 0 0-1.9 1.4z'
+    : 'M3 7.5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.5.7l1 1.1a2 2 0 0 0 1.5.7H19a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z';
   return (
-    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" aria-hidden className={cn} data-list-icon="" {...rest}>
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" style={{ stopColor: 'var(--list-folder-top)' }} />
-          <stop offset="1" style={{ stopColor: 'var(--list-folder-bottom)' }} />
-        </linearGradient>
-      </defs>
-      <path
-        d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
-        fill={`url(#${gradientId})`}
-        style={{ stroke: 'var(--list-folder-edge)' }}
-        strokeWidth={Math.min(sw, 1.5)}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden className={cn} {...rest}>
+      <path d={d} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

@@ -1,3 +1,4 @@
+import { localCalendarDayKey } from '../../lib/planningMatrix';
 import type { Note } from '../../model';
 import { notePlainText, type DecryptedNoteBody } from './notePlainText';
 import { displayNoteTitle, PLACEHOLDER_TITLE } from './notePreferences';
@@ -53,4 +54,19 @@ export function deriveStoredTitleFromPlainText(plainText: string): string {
 
 export function isPlaceholderNoteTitle(title: string): boolean {
   return !title.trim() || title.trim() === PLACEHOLDER_TITLE;
+}
+
+/** Short time for a sidebar row: the hour today, "Yesterday", then the date. `today` is a local `YYYY-MM-DD`. */
+export function noteTimeLabel(iso: string, today: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  const day = localCalendarDayKey(at);
+  if (day === today) return at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const [y, m, d] = today.split('-').map(Number) as [number, number, number];
+  if (day === localCalendarDayKey(new Date(y, m - 1, d - 1))) return 'Yesterday';
+  return at.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    ...(at.getFullYear() === y ? {} : { year: 'numeric' }),
+  });
 }

@@ -105,6 +105,12 @@ function cellPlainText(cell: RichTextDoc): string {
   return bits.join(' ').trim();
 }
 
+/** Number of the first item: a list that starts at 3 (`3. three`) keeps its numbers in text and markdown. */
+export function orderedListStart(node: RichTextDoc): number {
+  const start = node.attrs?.start;
+  return typeof start === 'number' && Number.isInteger(start) && start >= 0 ? start : 1;
+}
+
 function walkListItem(
   item: RichTextDoc,
   marker: string,
@@ -163,10 +169,9 @@ export function serializeRichNodesToClipboardPlainText(
         node.content?.forEach((item) => walkListItem(item, '• ', prefix, lines, walk));
         return;
       case 'orderedList': {
-        let i = 0;
-        node.content?.forEach((item) => {
-          i += 1;
-          walkListItem(item, `${i}. `, prefix, lines, walk);
+        const start = orderedListStart(node);
+        node.content?.forEach((item, i) => {
+          walkListItem(item, `${start + i}. `, prefix, lines, walk);
         });
         return;
       }

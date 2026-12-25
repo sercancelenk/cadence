@@ -37,14 +37,17 @@
 }
 
 .rich-editor__btn {
-  min-width: 32px;
-  height: 32px;
-  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   line-height: 1;
@@ -62,10 +65,6 @@
   opacity: 0.35;
   cursor: not-allowed;
 }
-.rich-editor__u {
-  text-decoration: underline;
-}
-
 .rich-editor__notice {
   padding: 8px 12px;
   font-size: 12px;
@@ -458,7 +457,7 @@
   list-style: none;
   padding-left: 0;
 }
-.rich-editor__surface .tiptap ul[data-type='taskList'] li {
+.rich-editor__surface .tiptap ul[data-type='taskList'] > li {
   display: flex;
   align-items: flex-start;
   gap: 8px;

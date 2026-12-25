@@ -30,9 +30,24 @@ rather than per build number.
 - **Data format:** unchanged. Older releases read and keep the same settings.
 - **AI compatibility:** the hosted providers are off as shipped; formats and limits of the custom gateway are unchanged.
 
+### Notes: a clearer page
+
+- **Note content reads better.** The first line stands out as the title, headings step down evenly, and tables, code, quotes, checkboxes and links have a calmer look. Ticked items are struck through. The same in version history and archived notes.
+- **The formatting toolbar uses icons**. The tips above the text are gone; `/` for blocks is in the placeholder of an empty note.
+- **Every list has its own colour** on its folder tile, and sub-lists take their parent's. Colours are worked out from the lists, nothing is stored.
+- **Notes take two lines in the sidebar** instead of three: the time sits next to the title (the hour today, *Yesterday*, then the date), with the full date on hover.
+
+### Notes: dragging like Planning, and markdown that keeps its marks
+
+- **Lists and notes in the sidebar drag like Planning cards**: press anywhere on the row, the row lifts off under the pointer and the others make room. Letting go outside the sidebar changes nothing. What a drag can do is the same as before: a list moves among the lists next to it, a note moves inside its list or to another list. **Alt+↑** / **Alt+↓** and the menus still work.
+- **Fixed: checkboxes in markdown.** `- [ ]` and `- [x]` lines in an opened or pasted `.md` text, or in a note from an old release, became plain bullets and lost their mark. They are checkboxes now, ticked where they were ticked.
+- **Fixed: small headings.** `####`, `#####` and `######` were shown as plain text; they are headings now, and stay headings in an export.
+- **Fixed: exports.** A numbered list that starts at another number keeps it, and nested checkboxes stay nested.
+- **Data format:** unchanged. Opening a note does not rewrite it. Older releases show the small headings as large ones and keep them.
+
 ### Notes: put lists in your own order
 
-- **Drag a list by its grip** to place it before or after its neighbours, or use **Move up** / **Move down** in its right-click menu, or **Alt+↑** / **Alt+↓** on a focused list. Sub-lists are ordered inside their own list, and a list always moves with everything in it. Dragging never puts a list inside another one; **Move to** still does that.
+- **Drag a list** to place it before or after its neighbours, or use **Move up** / **Move down** in its right-click menu, or **Alt+↑** / **Alt+↓** on a focused list. Sub-lists are ordered inside their own list, and a list always moves with everything in it. Dragging never puts a list inside another one; **Move to** still does that.
 - **Move to list** on a note now shows the lists in the same order as the sidebar.
 - **Data format:** unchanged. The order is stored in the `sortOrder` every list already has, so older releases show the same order. Archived lists keep their place for when they are restored.
 

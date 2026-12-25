@@ -233,7 +233,8 @@ const SaveToFileShortcut = Extension.create({
 export function createRichTextExtensions(placeholder = 'Write here…'): Extensions {
   return [
     StarterKit.configure({
-      heading: { levels: [1, 2, 3] },
+      // 4-6 have no button; they are what `####` in a markdown note means.
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
       // Replaced by RichTextCodeBlock (lowlight + Mermaid chrome).
       codeBlock: false,
       blockquote: {},
