@@ -27,7 +27,7 @@ import {
   todoBodyPatchFromFields,
   todoHasBody,
 } from './todoBody';
-import { priorityShort, ringStyle, tagColor } from './todoUiUtils';
+import { priorityShort } from './todoUiUtils';
 
 const RichTextEditor = lazy(() =>
   import('../../components/ui/RichTextEditor').then((m) => ({ default: m.RichTextEditor })),
@@ -281,7 +281,6 @@ export const TodoTaskRow = memo(function TodoTaskRow({
       }${isDropTgt && dropPlacement === 'after' ? ' todos-row--drop-after' : ''}${
         isFocused ? ' todos-row--focused' : ''
       }${allowDrag ? ' todos-row--manual' : ''}`}
-      style={ringStyle(item.groupId)}
       onDragEnter={(e) => {
         if (!allowDrag) return;
         e.preventDefault();
@@ -346,7 +345,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
         {item.done ? <IcCheck size={14} strokeWidth={2.5} /> : null}
       </button>
 
-      <div className="todos-row__mid">
+      <div className={`todos-row__mid${editing ? '' : ' todos-row__mid--view'}`}>
         {editing ? (
           <div className="todos-row__edit">
             <input
@@ -386,7 +385,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
             </div>
           </div>
         ) : (
-          <div className="todos-row__topline">
+          <>
             <div
               className={`todos-row__title${titleExpanded ? ' todos-row__title--expanded' : ''}`}
               // Native tooltip surfaces the FULL title on hover even
@@ -418,7 +417,54 @@ export const TodoTaskRow = memo(function TodoTaskRow({
             >
               {item.title}
             </div>
-          </div>
+            <div className="todos-row__sched">
+              <button
+                ref={scheduleTriggerRef}
+                type="button"
+                className={`todos-row__date-trigger${item.dueAt ? ' todos-row__date-trigger--set' : ''}${
+                  overdue ? ' todos-row__date-trigger--warn' : ''
+                }${reminderArmed ? ' todos-row__date-trigger--reminder' : ''}`}
+                aria-haspopup="dialog"
+                aria-expanded={scheduleOpen}
+                title={
+                  item.dueAt
+                    ? `Scheduled for ${formatDateShort(item.dueAt)} ${formatTimeOnly(item.dueAt)}${
+                        reminderArmed ? ' · reminder set' : ''
+                      } — click to change`
+                    : 'Schedule a due date'
+                }
+                onClick={() => setScheduleOpen((o) => !o)}
+              >
+                <span className="todos-row__meta-ic" aria-hidden>
+                  <IcCalendar size={14} />
+                </span>
+                {item.dueAt ? (
+                  <>
+                    <span>
+                      {dueDateShort}
+                      {dueLabel ? ` · ${dueLabel}` : ''}
+                    </span>
+                    {reminderArmed ? (
+                      <span className="todos-row__meta-ic todos-row__meta-ic--muted" aria-hidden title="Reminder set">
+                        <IcClock size={13} />
+                      </span>
+                    ) : null}
+                  </>
+                ) : null}
+              </button>
+              {scheduleOpen ? (
+                <SchedulePopover
+                  anchorRef={scheduleTriggerRef}
+                  itemId={item.id}
+                  dueAt={item.dueAt}
+                  remindAt={item.remindAt}
+                  remindRepeat={item.remindRepeat}
+                  onPatch={(patch) => onPatch(item.id, schedulePatchToTodoPatch(patch))}
+                  onClose={() => setScheduleOpen(false)}
+                />
+              ) : null}
+            </div>
+          </>
         )}
 
         {!editing && titleExpanded && todoHasBody(item) ? (
@@ -445,7 +491,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
         /* ---- Sub row ----
          * Single horizontal strip ALWAYS rendered last in the row
          * (below title and any expanded body preview). Combines, in
-         * order: group · priority · status · schedule, then a hover-
+         * order: group · priority · status, then a hover-
          * only action toolbar pushed to the right. Each chip is a
          * button that opens a small popover — replacing the three
          * <select>s that used to crowd the toolbar. */
@@ -460,9 +506,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
               onClick={() => setOpenChip((cur) => (cur === 'group' ? null : 'group'))}
             >
               <span className="todos-row__tag-name">{group.name}</span>
-              <span className="todos-row__hash" style={{ color: tagColor(item.groupId) }}>
-                #
-              </span>
+              <span className="todos-row__hash">#</span>
             </button>
             {openChip === 'group' ? (
               <div className="todos-row__chip-menu" role="menu">
@@ -557,54 +601,6 @@ export const TodoTaskRow = memo(function TodoTaskRow({
                   </button>
                 ))}
               </div>
-            ) : null}
-          </div>
-
-          <div className="todos-row__sched">
-            <button
-              ref={scheduleTriggerRef}
-              type="button"
-              className={`todos-row__date-trigger${item.dueAt ? ' todos-row__date-trigger--set' : ''}${
-                overdue ? ' todos-row__date-trigger--warn' : ''
-              }${reminderArmed ? ' todos-row__date-trigger--reminder' : ''}`}
-              aria-haspopup="dialog"
-              aria-expanded={scheduleOpen}
-              title={
-                item.dueAt
-                  ? `Scheduled for ${formatDateShort(item.dueAt)} ${formatTimeOnly(item.dueAt)}${
-                      reminderArmed ? ' · reminder set' : ''
-                    } — click to change`
-                  : 'Schedule a due date'
-              }
-              onClick={() => setScheduleOpen((o) => !o)}
-            >
-              <span className="todos-row__meta-ic" aria-hidden>
-                <IcCalendar size={14} />
-              </span>
-              {item.dueAt ? (
-                <>
-                  <span>
-                    {dueDateShort}
-                    {dueLabel ? ` · ${dueLabel}` : ''}
-                  </span>
-                  {reminderArmed ? (
-                    <span className="todos-row__meta-ic todos-row__meta-ic--muted" aria-hidden title="Reminder set">
-                      <IcClock size={13} />
-                    </span>
-                  ) : null}
-                </>
-              ) : null}
-            </button>
-            {scheduleOpen ? (
-              <SchedulePopover
-                anchorRef={scheduleTriggerRef}
-                itemId={item.id}
-                dueAt={item.dueAt}
-                remindAt={item.remindAt}
-                remindRepeat={item.remindRepeat}
-                onPatch={(patch) => onPatch(item.id, schedulePatchToTodoPatch(patch))}
-                onClose={() => setScheduleOpen(false)}
-              />
             ) : null}
           </div>
 

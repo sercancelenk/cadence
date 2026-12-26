@@ -137,7 +137,7 @@
 .utilities-tools-input {
   width: 100%;
   font: inherit;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.85rem;
   padding: 0.55rem 0.65rem;
   border-radius: 8px;
@@ -161,7 +161,7 @@
 }
 
 .utilities-tools-pre--mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .utilities-tools-pre--highlight {
@@ -248,7 +248,7 @@
   background: var(--input-bg, var(--bg));
   color: var(--text);
   font: inherit;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;

@@ -16,14 +16,21 @@
 .todos-section__grip {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 18px;
+  height: 34px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--tp-muted);
+  opacity: 0.55;
   cursor: grab;
   flex-shrink: 0;
+}
+
+.todos-section__head:hover .todos-section__grip,
+.todos-section__grip:focus-visible {
+  opacity: 1;
 }
 
 .todos-section__grip:hover {

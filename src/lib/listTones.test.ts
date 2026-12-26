@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { NoteGroup } from '../../model';
-import { NOTE_LIST_TONES, noteListTones, toneOfList } from './noteListTones';
+import type { NoteGroup } from '../model';
+import { LIST_TONES, listTones, toneOfList } from './listTones';
 
 const list = (n: number, over: Partial<NoteGroup> = {}): NoteGroup => ({
   id: `list-${n}`,
@@ -11,25 +11,25 @@ const list = (n: number, over: Partial<NoteGroup> = {}): NoteGroup => ({
 });
 const some = (count: number) => Array.from({ length: count }, (_, i) => list(i + 1));
 
-describe('noteListTones', () => {
+describe('listTones', () => {
   it('gives the first eight lists eight different tones, then spreads evenly', () => {
-    expect(new Set(noteListTones(some(8)).values()).size).toBe(NOTE_LIST_TONES.length);
+    expect(new Set(listTones(some(8)).values()).size).toBe(LIST_TONES.length);
     const counts = new Map<string, number>();
-    for (const tone of noteListTones(some(20)).values()) counts.set(tone, (counts.get(tone) ?? 0) + 1);
+    for (const tone of listTones(some(20)).values()) counts.set(tone, (counts.get(tone) ?? 0) + 1);
     expect(Math.max(...counts.values()) - Math.min(...counts.values())).toBeLessThanOrEqual(1);
   });
 
   it('keeps every tone when lists are reordered, renamed, archived or added', () => {
     const lists = some(6);
-    const before = noteListTones(lists);
+    const before = listTones(lists);
     const changed = [...lists].reverse().map((g, i) => ({ ...g, sortOrder: i, name: `x${i}`, archived: i % 2 === 0 }));
-    const after = noteListTones([...changed, list(7)]);
+    const after = listTones([...changed, list(7)]);
     for (const [id, tone] of before) expect(after.get(id), id).toBe(tone);
   });
 
   it('gives sub-lists the tone of the list at the top', () => {
     const lists = [list(1), list(2, { parentId: 'list-1' }), list(3, { parentId: 'list-2' })];
-    const tones = noteListTones(lists);
+    const tones = listTones(lists);
     expect([...tones.keys()]).toEqual(['list-1']);
     expect(toneOfList(lists, tones, 'list-3')).toBe(tones.get('list-1'));
   });
@@ -41,6 +41,6 @@ describe('noteListTones', () => {
       list(2),
       list(3, { parentId: 'gone' }),
     ];
-    expect([...noteListTones(odd).keys()].sort()).toEqual(['list-1', 'list-2', 'list-3']);
+    expect([...listTones(odd).keys()].sort()).toEqual(['list-1', 'list-2', 'list-3']);
   });
 });

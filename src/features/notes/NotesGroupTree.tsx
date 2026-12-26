@@ -14,7 +14,7 @@ import type { Note, NoteGroup } from '../../model';
 import type { DropPlacement } from '../../lib/listReorder';
 import { NotesGroupContextMenu } from './NotesGroupContextMenu';
 import { moveTargets, type GroupNode } from './noteGroupForest';
-import { noteListTones, type NoteListTone } from './noteListTones';
+import { listTones, type ListTone } from '../../lib/listTones';
 import { listDragId, noteDragId } from './sidebarDragRules';
 import { useSidebarSortable } from './useSidebarSortable';
 
@@ -76,7 +76,7 @@ function ListHolder({
   groupId: string;
   className: string;
   /** Top-level lists only; everything inside inherits the colour. */
-  tone: NoteListTone | undefined;
+  tone: ListTone | undefined;
   children: (head: HeadDrag) => ReactNode;
 }) {
   const { rowRef, handleRef, handleProps, style, isDragging } = useSidebarSortable(listDragId(groupId));
@@ -127,7 +127,7 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
 
   const byId = useMemo(() => indexNodes(nodes), [nodes]);
 
-  const tones = useMemo(() => noteListTones(allGroups), [allGroups]);
+  const tones = useMemo(() => listTones(allGroups), [allGroups]);
 
   const positions = useMemo(() => indexPositions(nodes), [nodes]);
 

@@ -35,4 +35,4 @@ export {
   type StatusFilter,
   type TodoItemViewMode,
 } from './todoPreferences';
-export { sortGroups, tagColor, ringStyle, priorityShort } from './todoUiUtils';
+export { sortGroups, priorityShort } from './todoUiUtils';

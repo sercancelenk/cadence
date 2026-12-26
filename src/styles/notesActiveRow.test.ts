@@ -24,6 +24,9 @@ const share = Number(
 );
 const lightText = notes.match(/data-theme='light'\] \.notes-page__list-item--active \{\s*--note-active-text: var\((--[a-z-]+)\)/)?.[1];
 
+/** The light theme's hairline around the row; the dark row needs none. */
+const edgeShare = Number(notes.match(/inset 0 0 0 1px color-mix\(in srgb, var\(--accent\) (\d+)%, white\)/)?.[1]);
+
 describe('selected note row', () => {
   it.each(['dark', 'light'] as const)('%s: lighter than the accent, text at 4.5:1, clear of the panel and of hover', (theme) => {
     const block = themes[theme];
@@ -34,7 +37,9 @@ describe('selected note row', () => {
     const hover = theme === 'light' ? over([0, 0, 0], 0.06, panel) : over([255, 255, 255], 0.08, panel);
     expect(luminance(row)).toBeGreaterThan(luminance(accent));
     expect(contrast(text, row)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(row, panel)).toBeGreaterThanOrEqual(3);
-    expect(contrast(row, hover)).toBeGreaterThanOrEqual(2.5);
+    const edge = theme === 'light' ? over(accent, edgeShare / 100, [255, 255, 255]) : row;
+    expect(contrast(edge, panel)).toBeGreaterThanOrEqual(3);
+    expect(contrast(edge, hover)).toBeGreaterThanOrEqual(2.5);
+    expect(contrast(row, hover)).toBeGreaterThanOrEqual(2);
   });
 });

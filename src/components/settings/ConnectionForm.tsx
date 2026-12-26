@@ -687,7 +687,7 @@ export function ConnectionForm({
                 placeholder={'x-tenant: my-team'}
                 value={headersText}
                 onChange={(e) => setHeadersText(e.target.value)}
-                style={{ fontFamily: 'var(--mono, monospace)' }}
+                style={{ fontFamily: 'var(--font-mono)' }}
               />
               <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
                 One <code>Name: value</code> per line. Stored with your other settings, encrypted on desktop.

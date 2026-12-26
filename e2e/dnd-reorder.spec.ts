@@ -44,6 +44,11 @@ test('todos: drag handle reorders down and up under Manual sort', async ({ page 
     targetPosition: { x: 40, y: box.height - 4 },
   });
   await expect.poll(() => orderedTodoTitles(page, stamp)).toEqual([b, a]);
+
+  // Straight up along the grips: the pointer never enters the coloured part of a row.
+  await rowA.hover();
+  await rowA.locator('.todos-row__handle').dragTo(rowB.locator('.todos-row__handle'), { targetPosition: { x: 9, y: 2 } });
+  await expect.poll(() => orderedTodoTitles(page, stamp)).toEqual([a, b]);
 });
 
 /** The notes sidebar drags with the pointer (dnd-kit), so the mouse has to travel: `dragTo` jumps in one move. */
