@@ -79,6 +79,12 @@ function atomicWrite(target, text) {
   }
 }
 
+/** Keeps a copy of a list that does not open. An earlier copy is never replaced: `adoptPreviousKey` may still open it. */
+function setAside(file, source) {
+  const target = `${file}.unreadable`;
+  fs.copyFileSync(source, fs.existsSync(target) ? `${target}-${Date.now()}-${process.hrtime.bigint()}` : target, fs.constants.COPYFILE_EXCL);
+}
+
 /**
  * Step 1. `previous` is the key the file was last sealed under; `current` is the key it will be sealed under.
  * @returns {{ ok: boolean, setAsideUnreadable?: boolean, error?: string }}
@@ -95,7 +101,7 @@ function stagePreviousKey(file, previous, current) {
       existing = opened;
     } else if (!fromNext) {
       try {
-        fs.copyFileSync(file, `${file}.unreadable`);
+        setAside(file, file);
         setAsideUnreadable = true;
       } catch (err) {
         return { ok: false, error: String(err && err.message ? err.message : err) };
@@ -117,21 +123,21 @@ function stagePreviousKey(file, previous, current) {
  */
 function adoptPreviousKey(file, found, current) {
   const hex = found.toString('hex');
-  const known = readPreviousKeys(file, current).map((k) => k.toString('hex'));
-  if (known.includes(hex) && openList(file, current)?.includes(hex)) return true;
+  const next = `${file}${NEXT}`;
+  const onList = () => readPreviousKeys(file, current).some((k) => k.equals(found));
+  if (onList()) return true;
   try {
+    const known = readPreviousKeys(file, current).map((k) => k.toString('hex'));
     const dir = path.dirname(file);
     const asides = fs.readdirSync(dir).filter((n) => n.startsWith(`${path.basename(file)}.unreadable`)).map((n) => path.join(dir, n));
-    const under = [file, `${file}${NEXT}`, ...asides].flatMap((source) => openList(source, found) || []);
-    if (fs.existsSync(file) && !openList(file, current) && !openList(file, found)) {
-      let aside = `${file}.unreadable`;
-      if (fs.existsSync(aside)) aside = `${aside}-${Date.now()}`;
-      fs.copyFileSync(file, aside, fs.constants.COPYFILE_EXCL);
-    }
+    const under = [file, next, ...asides].flatMap((source) => openList(source, found) || []);
+    for (const source of [file, next]) if (fs.existsSync(source) && !openList(source, current) && !openList(source, found)) setAside(file, source);
     const keys = [...new Set([...known, hex, ...under])].slice(0, MAX_PREVIOUS_KEYS);
     if (!keys.includes(hex)) keys[keys.length - 1] = hex;
-    if (!atomicWrite(file, encryptPayload(JSON.stringify({ version: 1, keys }), current)).ok) return false;
-    return openList(file, current)?.includes(hex) === true;
+    // The same two steps as for a password change: a list left in `.next` would otherwise replace this one later.
+    if (!atomicWrite(next, encryptPayload(JSON.stringify({ version: 1, keys }), current)).ok) return false;
+    commitPreviousKey(file);
+    return onList();
   } catch {
     return false;
   }

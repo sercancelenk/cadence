@@ -41,6 +41,7 @@ const NOTHING = { images: 0, files: 0, versions: 0 };
 const cleanups: Array<() => void> = [];
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
   while (cleanups.length) cleanups.pop()!();
 });
 
@@ -98,7 +99,7 @@ async function open(name: string) {
     setPassword: (p: string) => (password = p),
     status: async () => (await h.invoke('account:earlierPassword')).closed,
     unlock: (secret: { password: string } | { codes: string[] }) => h.invoke('account:openWithEarlierPassword', secret),
-    salts: () => JSON.parse(fs.readFileSync(record, 'utf8')).salts as { salt: string; keptInHistory?: boolean }[],
+    salts: () => JSON.parse(fs.readFileSync(record, 'utf8')).salts as { salt: string; keptUnder?: string[] }[],
     record,
     snapshotsOpen: async () => {
       const { backups } = await h.invoke('data:listSources');
@@ -143,7 +144,7 @@ describe.each(cases)('back from %s', (name) => {
     const t = await open(name);
     const snapshotsBefore = (await t.snapshotsOpen()).filter(Boolean).length;
     const r = await t.unlock(way === 'password' ? { password: t.e.earlierPassword } : { codes: t.e.earlierCodes });
-    expect(r).toEqual({ ok: true, opened: { images: 3, files: 1, versions: 5 }, left: NOTHING, failed: 0 });
+    expect(r).toEqual({ ok: true, opened: { images: 3, files: 1, versions: 5 }, left: NOTHING, failed: 0, more: false });
     await t.whole();
     expect(await t.status()).toBeNull();
     // The entry is gone, the snapshots of that time open again, also those from before an earlier password change.
@@ -175,7 +176,8 @@ describe.each(cases)('back from %s', (name) => {
     }
     expect(t.onDisk()).toEqual(before);
     expect(fs.readFileSync(t.record, 'utf8')).toBe(record);
-    for (let i = 0; i < 12; i += 1) await t.unlock({ password: `guess-${i}` });
+    // All at once: they must not slip through one check together.
+    await Promise.all(Array.from({ length: 12 }, (_, i) => t.unlock({ password: `guess-${i}` })));
     expect(await t.unlock({ password: t.e.earlierPassword })).toMatchObject({ ok: false, lockedOut: true });
     expect((await t.h.invoke('account:verifyPassword', { password: t.e.password })).ok).toBe(true);
   }, 30_000);
@@ -192,6 +194,81 @@ describe.each(cases)('back from %s', (name) => {
     expect((await t.snapshotsOpen()).every(Boolean)).toBe(true);
     expect(t.salts()).toHaveLength(1);
   });
+});
+
+it('an entry whose key was kept only under a password from before the trip back is not dropped', async () => {
+  const t = await open('v2026.10.82-changed');
+  const record = JSON.parse(fs.readFileSync(t.record, 'utf8'));
+  // As a password change here leaves it when one image did not open, or when it fails: the salt named is not the current one.
+  record.salts[0].keptUnder = ['ee'.repeat(16)];
+  fs.writeFileSync(t.record, JSON.stringify(record));
+  expect(await t.status()).toEqual({ images: 3, files: 1, versions: 5, codes: true });
+  expect(await t.status()).not.toBeNull();
+  expect((await t.unlock({ password: t.e.earlierPassword })).ok).toBe(true);
+  await t.whole();
+});
+
+it('someone with a damaged image and a left-over salt is asked once, and only until the right password', async () => {
+  const t = await open('v2026.10.82-changed');
+  await t.unlock({ password: t.e.earlierPassword });
+  const id = Object.keys(t.e.bytes).find((x) => !t.e.gone.includes(x))!;
+  const file = path.join(t.userDataDir, 'attachments', t.e.userId, `${id}.cadenc`);
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/"ct":\s*"..../, '"ct":"AAAA'));
+  const changed = await t.h.invoke('account:changePassword', { oldPassword: t.e.password, newPassword: 'compat-new-password-7' });
+  expect(changed.ok, changed.error).toBe(true);
+  // What 2026.12.98 to 100 left behind here: the old salt without any mark.
+  const record = JSON.parse(fs.readFileSync(t.record, 'utf8'));
+  expect(record.salts).toHaveLength(2);
+  delete record.salts[0].keptUnder;
+  fs.writeFileSync(t.record, JSON.stringify(record));
+  expect(await t.status()).toMatchObject({ images: 1 });
+  expect(await t.unlock({ password: t.e.password })).toMatchObject({ ok: true, opened: NOTHING, left: { images: 1 }, more: false });
+  expect(await t.status()).toBeNull();
+  expect(t.salts()).toHaveLength(1);
+});
+
+it('with a salt nobody was asked about, a later start reads only files that are new', async () => {
+  const t = await open('v2026.10.82-changed');
+  const sealed = path.join(t.userDataDir, 'attachments', t.e.userId, `${t.e.used.afterChange}.cadenc`);
+  const others = fs.readdirSync(path.dirname(sealed)).filter((n) => n.endsWith('.cadenc') && n !== path.basename(sealed));
+  const away = path.join(t.userDataDir, 'away');
+  fs.mkdirSync(away);
+  for (const n of others) fs.renameSync(path.join(path.dirname(sealed), n), path.join(away, n));
+  fs.renameSync(path.join(t.userDataDir, 'note-history'), path.join(away, 'note-history'));
+  expect(await t.status()).toBeNull();
+  const now = Date.now();
+  vi.useFakeTimers({ toFake: ['Date'], now: now + 120_000 });
+  expect(await t.status()).toBeNull();
+  const read = vi.spyOn(fs, 'readFileSync');
+  vi.setSystemTime(now + 240_000);
+  expect(await t.status()).toBeNull();
+  expect(read.mock.calls.filter(([f]) => String(f).endsWith('.cadenc'))).toEqual([]);
+  read.mockRestore();
+  vi.useRealTimers();
+  // One comes back from a snapshot, with its old time of writing.
+  const record = JSON.parse(fs.readFileSync(t.record, 'utf8'));
+  fs.writeFileSync(t.record, JSON.stringify({ ...record, lastLook: { ...record.lastLook, at: Date.now() } }));
+  fs.renameSync(path.join(away, others[0]!), path.join(path.dirname(sealed), others[0]!));
+  fs.utimesSync(path.join(path.dirname(sealed), others[0]!), new Date(0), new Date(0));
+  expect(await t.status()).not.toBeNull();
+});
+
+it('a list of versions that cannot be read for a moment is never written back shorter', async () => {
+  const t = await open('v2026.10.82-changed');
+  const read = fs.readFileSync;
+  const quiet = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  let hits = 0;
+  const spy = vi.spyOn(fs, 'readFileSync').mockImplementation(((f: any, ...rest: any[]) => {
+    if (/note-compat-0001.index\.json$/.test(String(f)) && (hits += 1) % 2 === 0) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return (read as any)(f, ...rest);
+  }) as any);
+  await t.unlock({ password: t.e.earlierPassword });
+  spy.mockRestore();
+  quiet.mockRestore();
+  expect(hits).toBeGreaterThan(1);
+  await t.status();
+  expect(await t.status()).toBeNull();
+  await t.whole();
 });
 
 it('says nothing and opens nothing while the PIN lock is up', async () => {

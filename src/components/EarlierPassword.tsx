@@ -51,14 +51,14 @@ export function countWords({ images, files, versions }: Counts): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? 'Nothing');
 }
 
-function useClosed(delay: number): Closed | null {
+function useClosed(delay: number, wanted = true): Closed | null {
   const { user } = useAccount();
   const userId = user?.id;
   const [closed, setClosed] = useState<Closed | null>(null);
   useEffect(() => {
     setClosed(null);
     const ask = window.cadence?.accountEarlierPassword;
-    if (!userId || !ask) return undefined;
+    if (!userId || !ask || !wanted) return undefined;
     let gone = false;
     const look = () =>
       void ask().then(
@@ -74,17 +74,18 @@ function useClosed(delay: number): Closed | null {
       window.clearTimeout(timer);
       window.removeEventListener(CHANGED, look);
     };
-  }, [userId, delay]);
+  }, [userId, delay, wanted]);
   return closed;
 }
 
 export function EarlierPasswordBanner() {
   const { user } = useAccount();
-  const closed = useClosed(FIRST_LOOK_MS);
-  const [asking, setAsking] = useState(false);
-  const [, setPutOffs] = useState(0);
   const userId = user?.id ?? '';
-  if (!closed || (putOff(userId) && !asking)) return null;
+  const [, setPutOffs] = useState(0);
+  const waits = putOff(userId);
+  const closed = useClosed(FIRST_LOOK_MS, !waits);
+  const [asking, setAsking] = useState(false);
+  if (!closed || waits) return null;
   return (
     <>
       <div role="status" className="data-integrity-banner">
@@ -94,7 +95,7 @@ export function EarlierPasswordBanner() {
         <div className="data-integrity-banner__text">
           <strong>Your earlier password is needed for {countWords(closed)}.</strong>{' '}
           <span className="data-integrity-banner__detail">
-            Nothing is lost. An older version of Cadence left this closed when your password changed.
+            It is still on this computer. This happens when the password is changed while going back to an older version of Cadence.
           </span>
         </div>
         <div className="data-integrity-banner__actions">
@@ -127,8 +128,8 @@ export function EarlierPasswordCard() {
   return (
     <CollapsibleCard id="earlier-password" title="Earlier password needed" badge="Action needed" defaultOpen>
       <p className="muted">
-        Still closed under an earlier password: {countWords(closed)}. An older version of Cadence left this behind when your password
-        changed. Nothing is lost, and it stays on this computer until you open it.
+        Closed under an earlier password: {countWords(closed)}. This happens when the password is changed while going back to an older
+        version of Cadence. It stays on this computer until you open it.
       </p>
       <Button type="button" variant="secondary" icon={<IcLock size={17} />} onClick={() => setAsking(true)}>
         Open them
@@ -178,10 +179,14 @@ function EarlierPasswordDialog({ closed, onClose }: { closed: Closed; onClose: (
     window.dispatchEvent(new Event(CHANGED));
     if (r.failed) {
       setErr('Some could not be saved on this computer. Nothing was lost; Cadence tries them again at the next start.');
-    } else if (left.images + left.files + left.versions > 0) {
+    } else if (left.images + left.files + left.versions > 0 && r.more) {
       setPassword('');
+      setCodes(Array(RECOVERY_CODE_COUNT).fill(''));
       setErr(`Still closed, under yet another password: ${countWords(left)}. If you know that one, enter it here.`);
     } else {
+      if (left.images + left.files + left.versions > 0) {
+        toast.showError(`Could not be opened: ${countWords(left)}`, 'Cadence has no other earlier password to try for them. They stay on this computer, and a backup may still have them.');
+      }
       onClose();
     }
   };

@@ -115,13 +115,44 @@ describe('salts someone may still be asked about', () => {
     for (const salt of [A, B, C]) s.salts.remember('u1', salt);
     s.salts.markReplaced('u1', A, C);
     expect(s.salts.others('u1', C)!.map((x: any) => x.salt)).toEqual([B]);
-    s.salts.dropKeptInHistory('u1', C);
+    s.salts.dropKept('u1', C);
     expect(s.values()).toEqual([A, B, C]);
-    s.salts.markKeptInHistory('u1', B);
+    s.salts.markKept('u1', B, C);
     // The current one never goes, marked or not.
-    s.salts.markKeptInHistory('u1', C);
-    s.salts.dropKeptInHistory('u1', C);
+    s.salts.markKept('u1', C, C);
+    s.salts.dropKept('u1', C);
     expect(s.values()).toEqual([A, C]);
+  });
+
+  it('a mark holds only for the salt it names: not after a change that failed, nor after one elsewhere', () => {
+    const s = store();
+    const D = 'dd'.repeat(16);
+    s.salts.remember('u1', A);
+    s.salts.remember('u1', B);
+    s.salts.markReplaced('u1', A, B, false);
+    expect(s.salts.isKept(s.entries()[0], B)).toBe(true);
+    // To C, which then did not happen.
+    s.salts.remember('u1', C);
+    s.salts.markReplaced('u1', B, C, false);
+    s.salts.forgetUnused('u1', C);
+    // To D by a release that does not know this file.
+    s.salts.remember('u1', D);
+    expect(s.salts.others('u1', D)!.some((x: any) => s.salts.isKept(x, D))).toBe(false);
+    s.salts.dropKept('u1', D);
+    expect(s.values()).toEqual([A, B, D]);
+    // Given back B: A's key was on the list sealed under it.
+    s.salts.markKept('u1', B, D);
+    s.salts.dropKept('u1', D);
+    expect(s.values()).toEqual([D]);
+  });
+
+  it('a kept key moves on with the next change here', () => {
+    const s = store();
+    for (const salt of [A, B]) s.salts.remember('u1', salt);
+    s.salts.markKept('u1', A, B);
+    s.salts.remember('u1', C);
+    s.salts.markReplaced('u1', B, C);
+    expect(s.salts.others('u1', C)!.every((x: any) => s.salts.isKept(x, C))).toBe(true);
   });
 
   it('are unknown, not none, when the record cannot be read', () => {
@@ -209,6 +240,24 @@ describe('in the app', () => {
     await a.change('first-password-1', 'second-password-2');
     await a.h.invoke('account:login', { email: 'salts@example.com', password: 'second-password-2' });
     expect(a.recorded()).toEqual([first, a.current()]);
+  });
+
+  it('a change that could not be saved leaves no trace, even with an image that does not open', async () => {
+    const a = await account();
+    await a.write();
+    fs.writeFileSync(path.join(a.h.userDataDir, 'attachments', a.uid, 'note-n2-0a1b2c3d4e5f.cadenc'), a.sealed().replace(/.{20}"/, 'AAAAAAAAAAAAAAAAAAAA"'));
+    const rename = fs.renameSync;
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(to).endsWith('cadence-accounts.json')) throw new Error('disk full');
+      rename(from, to);
+    });
+    const r = await a.h.invoke('account:changePassword', { oldPassword: 'first-password-1', newPassword: 'second-password-2' });
+    spy.mockRestore();
+    quiet.mockRestore();
+    expect(r.ok).toBe(false);
+    expect(a.recorded()).toEqual([a.current()]);
+    expect(await a.h.invoke('account:earlierPassword')).toEqual({ closed: null });
   });
 
   it('is there before the account record names the new salt', async () => {

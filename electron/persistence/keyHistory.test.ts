@@ -209,4 +209,22 @@ describe('a key the user gave back', () => {
     fs.mkdirSync(file);
     expect(adoptPreviousKey(file, k(), last)).toBe(false);
   });
+
+  it('stays on the list when an earlier change had not finished swapping its list in', () => {
+    const [a, b, found] = [k(), k(), k()];
+    expect(stagePreviousKey(file, a, b).ok).toBe(true);
+    expect(adoptPreviousKey(file, found, b)).toBe(true);
+    finalizePreviousKeys(file, b);
+    expect(hex(readPreviousKeys(file, b))).toEqual(hex([a, found]));
+  });
+
+  it('is found in the set-aside lists of two trips back', () => {
+    const [a, b, c, d, e, current] = [k(), k(), k(), k(), k(), k()];
+    change(a, b); // then changed elsewhere to c
+    change(c, d); // sets b's list aside; changed elsewhere to e
+    change(e, current); // sets d's list aside
+    expect(adoptPreviousKey(file, d, current)).toBe(true);
+    expect(adoptPreviousKey(file, b, current)).toBe(true);
+    expect(hex(readPreviousKeys(file, current))).toEqual(hex([a, b, c, d, e]));
+  });
 });

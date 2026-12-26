@@ -112,6 +112,10 @@ function readStoredJson(userId, filePath) {
   } catch {
     return null;
   }
+  return parseStored(userId, text);
+}
+
+function parseStored(userId, text) {
   if (isEncryptedFile(text)) {
     const key = resolveKey(userId);
     if (!key) return UNREADABLE;
@@ -414,19 +418,24 @@ function listNoteRevisions(userId, noteId) {
  * Does nothing when the list opens under no key we have. Throws when a file cannot be read or written just now.
  */
 function relistNoteRevision(userId, noteId, revisionId) {
-  const revPath = revisionPathForNote(userId, noteId, revisionId);
-  const payload = readStoredJson(userId, revPath);
+  const payload = parseStored(userId, fs.readFileSync(revisionPathForNote(userId, noteId, revisionId), 'utf8'));
   if (!payload || payload === UNREADABLE) return;
+  // Read once and strictly: a list that could not be read just now must not be taken for an empty one and written back.
   const indexPath = indexPathForNote(userId, noteId);
-  // `readIndex` takes a file it could not read for an empty list; writing that back would drop every version on it.
-  if (fs.existsSync(indexPath)) fs.readFileSync(indexPath);
-  const index = readIndex(userId, noteId);
-  if (index.unreadable) return;
-  if (index.revisions.some((r) => r.id === revisionId)) return;
+  let text = null;
+  try {
+    text = fs.readFileSync(indexPath, 'utf8');
+  } catch (err) {
+    if (err?.code !== 'ENOENT') throw err;
+  }
+  const raw = text === null ? null : parseStored(userId, text);
+  if (raw === UNREADABLE) return;
+  const revisions = Array.isArray(raw?.revisions) ? raw.revisions.filter((r) => r && typeof r.id === 'string') : [];
+  if (revisions.some((r) => r.id === revisionId)) return;
   const { createdAt, trigger, title, summary, locked, label } = payload;
-  index.revisions.push({ id: revisionId, noteId, createdAt, trigger, title, summary, locked: locked === true, ...(label ? { label } : {}) });
-  index.revisions.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  writeStoredJson(userId, indexPath, index);
+  revisions.push({ id: revisionId, noteId, createdAt, trigger, title, summary, locked: locked === true, ...(label ? { label } : {}) });
+  revisions.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  writeStoredJson(userId, indexPath, { ...emptyIndex(noteId), revisions });
 }
 
 function readNoteRevision(userId, noteId, revisionId) {

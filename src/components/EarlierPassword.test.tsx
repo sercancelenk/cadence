@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const toast = vi.hoisted(() => ({ showSuccess: vi.fn() }));
+const toast = vi.hoisted(() => ({ showSuccess: vi.fn(), showError: vi.fn() }));
 vi.mock('../AccountContext', () => ({ useAccount: () => ({ user: { id: 'u1' } }) }));
 vi.mock('./ui/Toast', () => ({ useToast: () => toast }));
 
@@ -78,7 +78,9 @@ describe('the banner', () => {
     );
     await settle(16_000);
     expect(banner()).toBeNull();
-    expect(screen.getByText(/Still closed under an earlier password/)).toBeTruthy();
+    // The banner does not even look any more; that may mean reading every image.
+    expect(look).toHaveBeenCalledTimes(3);
+    expect(screen.getByText(/Closed under an earlier password/)).toBeTruthy();
   });
 });
 
@@ -124,12 +126,23 @@ describe('the dialog', () => {
     look.mockResolvedValue({ closed: { ...CLOSED, codes: false } });
     await showDialog();
     expect(screen.queryByRole('button', { name: /recovery codes from then/ })).toBeNull();
-    open.mockResolvedValue({ ok: true, opened: { ...NOTHING, images: 2 }, left: { ...NOTHING, images: 1 }, failed: 0 });
+    open.mockResolvedValue({ ok: true, opened: { ...NOTHING, images: 2 }, left: { ...NOTHING, images: 1 }, failed: 0, more: true });
     fireEvent.change(screen.getByLabelText('Earlier password'), { target: { value: 'one' } });
     submit();
     await settle();
     expect(screen.getByRole('alert').textContent).toMatch('under yet another password: 1 image.');
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('says so when the password was right but something does not open, and asks no more', async () => {
+    await showDialog();
+    open.mockResolvedValue({ ok: true, opened: NOTHING, left: { ...NOTHING, images: 1 }, failed: 0, more: false });
+    fireEvent.change(screen.getByLabelText('Earlier password'), { target: { value: 'one' } });
+    submit();
+    await settle();
+    expect(toast.showSuccess).not.toHaveBeenCalled();
+    expect(toast.showError).toHaveBeenCalledWith('Could not be opened: 1 image', expect.any(String));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('cannot be closed while it works', async () => {

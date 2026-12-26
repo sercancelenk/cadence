@@ -2090,9 +2090,7 @@ function rememberKeySalt(userId) {
  */
 function recordSaltChange(userId, oldSalt, newSalt, staged) {
   keySalts.remember(userId, newSalt);
-  if (!staged?.ok) return;
-  if (staged.images.unreadable + staged.history.unreadable === 0) keySalts.markReplaced(userId, oldSalt, newSalt);
-  else keySalts.markKeptInHistory(userId, oldSalt);
+  if (staged?.ok) keySalts.markReplaced(userId, oldSalt, newSalt, staged.images.unreadable + staged.history.unreadable === 0);
 }
 
 /** Asks for the password or codes from before a password change in 2026.10.82 to 84 (earlierPassword.cjs). */
@@ -6920,6 +6918,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
     delete u.recoveryConfiguredAt;
   }
   if (!writeAccounts(accounts)) {
+    keySalts.forgetUnused(uid, newEncSalt);
     discardUserSidecars(uid);
     discardKeyHistory(uid);
     if (previousKey) dataKeys.set(uid, previousKey);
@@ -7111,6 +7110,7 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
   delete u.recoveryEnvelope;
   delete u.recoveryConfiguredAt;
   if (!writeAccounts(accounts)) {
+    keySalts.forgetUnused(u.id, newEncSalt);
     discardUserSidecars(u.id);
     discardKeyHistory(u.id);
     dataKeys.set(u.id, dataKey);
@@ -7253,6 +7253,7 @@ ipcMain.handle('account:earlierPassword', async () => {
   }
 });
 
+let earlierAnswers = Promise.resolve();
 ipcMain.handle('account:openWithEarlierPassword', async (_evt, { password, codes } = {}) => {
   const uid = readSessionUserId();
   if (!uid || !lockGate.contentAllowed()) return { ok: false, error: 'Unlock Cadence first.' };
@@ -7260,21 +7261,24 @@ ipcMain.handle('account:openWithEarlierPassword', async (_evt, { password, codes
   if (withCodes ? codes.length !== RECOVERY_CODE_COUNT || !codes.every((c) => typeof c === 'string') : typeof password !== 'string' || !password) {
     return { ok: false, error: withCodes ? 'All recovery codes are required.' : 'The earlier password is required.' };
   }
-  const bucket = `earlier:${uid}`;
-  const gate = checkAuthThrottle(bucket);
-  if (!gate.allowed) return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
-  let r;
-  try {
-    r = await earlierPassword.open(uid, withCodes ? { codes } : { password });
-  } catch (err) {
-    console.error('[cadence] opening with an earlier password failed', err);
-    r = { ok: false, reason: 'error' };
-  }
-  if (r.ok) {
-    clearAuthFailures(bucket);
-    return r;
-  }
-  if (r.reason === 'wrong') recordAuthFailure(bucket);
+  // One after the other, the count included: guesses sent together must not all pass the same check.
+  const answer = earlierAnswers.then(async () => {
+    const bucket = `earlier:${uid}`;
+    const gate = checkAuthThrottle(bucket);
+    if (!gate.allowed) return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
+    try {
+      const r = await earlierPassword.open(uid, withCodes ? { codes } : { password });
+      if (r.ok) clearAuthFailures(bucket);
+      else if (r.reason === 'wrong') recordAuthFailure(bucket);
+      return r;
+    } catch (err) {
+      console.error('[cadence] opening with an earlier password failed', err?.code || err?.message);
+      return { ok: false, reason: 'error' };
+    }
+  });
+  earlierAnswers = answer;
+  const r = await answer;
+  if (r.ok || r.lockedOut) return r;
   const error = {
     wrong: withCodes ? 'These codes do not open them. Nothing was changed.' : 'This password does not open them. Nothing was changed.',
     session: 'The account changed meanwhile. Nothing was lost; please try again.',

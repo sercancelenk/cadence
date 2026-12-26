@@ -11,7 +11,7 @@
  * In an order where a stop at any point loses nothing and needs no second answer from the user:
  *   1. the key goes on the list of earlier keys, sealed under the current one (persistence/keyHistory.cjs). From
  *      here on it is known for good, and snapshots of that time open again as well;
- *   2. the salt entry is marked as no longer needed for that;
+ *   2. the salt entry is marked as no longer needed for that, as long as the current key stays the current one;
  *   3. a version that is on disk but not listed (those releases start a new list) is listed again;
  *   4. each file is sealed again as a copy, the copy is opened, then it replaces the file (persistence/sidecarRekey.cjs);
  *   5. the entry goes once no file is left that an earlier key opens.
@@ -29,7 +29,7 @@ const { stageRekey, commitStaged } = require('./persistence/sidecarRekey.cjs');
  * @param {{
  *   keyFor: (uid: string) => Buffer | null;
  *   currentSalt: (uid: string) => string | undefined;
- *   salts: { others: (uid: string, current: string) => any[] | null; markKeptInHistory: (uid: string, salt: string) => boolean; dropKeptInHistory: (uid: string, current: string) => boolean };
+ *   salts: ReturnType<typeof import('./keySalts.cjs').createKeySalts>;
  *   earlierKeys: (uid: string) => Buffer[];
  *   adopt: (uid: string, key: Buffer) => boolean;
  *   opensKeyHistory: (uid: string, key: Buffer) => boolean;
@@ -42,6 +42,8 @@ const { stageRekey, commitStaged } = require('./persistence/sidecarRekey.cjs');
  *   adopt: puts the key on the list of earlier keys, durably, with those it can open there itself.
  *   items: every image, attached file and version file of the account.
  */
+const MINUTE = 60_000;
+
 function createEarlierPassword(deps) {
   const pause = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -51,12 +53,15 @@ function createEarlierPassword(deps) {
   }
 
   /** The files the current key does not open. Null when the account was changed or closed meanwhile. */
-  async function findLocked(uid, key) {
+  async function findLocked(uid, key, since = 0) {
     const locked = [];
     for (const item of deps.items(uid)) {
       await pause();
       if (deps.keyFor(uid) !== key) return null;
       try {
+        // A file put back from a snapshot keeps its old time of writing, but not its old time of change.
+        const { ctimeMs, mtimeMs } = fs.statSync(item.path);
+        if (Math.max(ctimeMs, mtimeMs) < since) continue;
         if (lockedText(item, key) != null) locked.push(item);
       } catch (err) {
         // Gone since it was listed, or busy. Counting it keeps the salt entry until a later look.
@@ -103,7 +108,7 @@ function createEarlierPassword(deps) {
       else result.failed += 1;
     }
     // Only now is every file proven that a key on the list opens; the salts of those keys are of no further use.
-    if (!result.failed) deps.salts.dropKeptInHistory(uid, deps.currentSalt(uid));
+    if (!result.failed) deps.salts.dropKept(uid, deps.currentSalt(uid));
     return result;
   }
 
@@ -113,6 +118,9 @@ function createEarlierPassword(deps) {
   };
   const any = (c) => c.images + c.files + c.versions > 0;
 
+  /** Entries whose password or codes would tell us something new. */
+  const waysLeft = (uid, salt) => (deps.salts.others(uid, salt) ?? []).filter((s) => !deps.salts.isKept(s, salt));
+
   /**
    * What is still closed and could open with an earlier password or its codes; null when there is no such thing,
    * which for nearly everyone is known from the salt record alone.
@@ -121,11 +129,13 @@ function createEarlierPassword(deps) {
     const key = deps.keyFor(uid);
     const salt = deps.currentSalt(uid);
     if (!key || !salt || !deps.salts.others(uid, salt)?.length) return null;
-    const locked = await findLocked(uid, key);
+    const startedAt = Date.now();
+    const locked = await findLocked(uid, key, deps.salts.lastLook(uid, salt) - MINUTE);
     if (!locked) return null;
     const settled = await settle(uid, key, locked);
     if (!settled) return null;
-    const ways = (deps.salts.others(uid, salt) ?? []).filter((s) => !s.keptInHistory);
+    if (!settled.failed && !settled.left.length) deps.salts.saveLook(uid, salt, startedAt);
+    const ways = waysLeft(uid, salt);
     const counted = count(settled.left);
     if (!ways.length || !any(counted)) return null;
     return { ...counted, codes: ways.some((s) => s.recoveryEnvelope) };
@@ -145,7 +155,8 @@ function createEarlierPassword(deps) {
     for (const entry of deps.salts.others(uid, salt) ?? []) {
       const found = codes ? entry.recoveryEnvelope && deps.unwrap(entry.recoveryEnvelope, codes) : deps.deriveKey(password, entry.salt, entry.kdf);
       if (!found) continue;
-      let proven = !!codes || deps.opensKeyHistory(uid, found);
+      // Known already: the right answer, though there may be nothing left for it to open.
+      let proven = !!codes || deps.opensKeyHistory(uid, found) || deps.earlierKeys(uid).some((k) => k.equals(found));
       for (const { item } of probes) {
         if (proven) break;
         await pause();
@@ -158,14 +169,14 @@ function createEarlierPassword(deps) {
       }
       if (!proven) continue;
       if (deps.keyFor(uid) !== key) return { ok: false, reason: 'session' };
-      if (!deps.adopt(uid, found) || !deps.salts.markKeptInHistory(uid, entry.salt)) return { ok: false, reason: 'not-saved' };
+      if (!deps.adopt(uid, found) || !deps.salts.markKept(uid, entry.salt, salt)) return { ok: false, reason: 'not-saved' };
       matched = true;
     }
     if (!matched) return { ok: false, reason: 'wrong' };
 
     const settled = await settle(uid, key, locked);
     if (!settled) return { ok: false, reason: 'session' };
-    return { ok: true, opened: count(settled.done), left: count(settled.left), failed: settled.failed };
+    return { ok: true, opened: count(settled.done), left: count(settled.left), failed: settled.failed, more: waysLeft(uid, salt).length > 0 };
   }
 
   // One at a time: a look and an answer must not seal the same file twice.

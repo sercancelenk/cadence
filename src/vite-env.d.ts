@@ -890,6 +890,8 @@ interface CadenceApi {
         opened?: { images: number; files: number; versions: number };
         left?: { images: number; files: number; versions: number };
         failed?: number;
+        /** Another earlier password could open the rest. */
+        more?: boolean;
       }>;
       accountWayBack?: () => Promise<{
         ok: boolean;
