@@ -41,12 +41,17 @@ const BROWSER_GLOBALS = [
   'ResizeObserver',
 ];
 
+/** Vitest itself looks for `Element` and the like when it prints a failed assertion; that is not the code under test. */
+const TEST_RUNNER = /node_modules\/(vitest|@vitest|chai|vite)\//;
+const readByTestRunner = () => TEST_RUNNER.test((new Error().stack ?? '').split('\n')[3] ?? '');
+
 for (const name of BROWSER_GLOBALS) {
   let standIn: { value: unknown } | null = null;
   Object.defineProperty(globalThis, name, {
     configurable: true,
     get() {
       if (standIn) return standIn.value;
+      if (readByTestRunner()) return undefined;
       throw new Error(
         `"${name}" was read in a test that runs without a browser environment. ` +
           'Remove this test file from src/test/nodeTestFiles.json so that it runs under jsdom.',
