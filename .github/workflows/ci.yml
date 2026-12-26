@@ -249,33 +249,32 @@ jobs:
       - name: Smoke E2E
         run: npm run test:e2e
 
-  # THROWAWAY: the release hook on a real Mac, with no right to publish anything.
-  gate:
-    name: CI gate passed
-    if: inputs.profile == 'desktop'
-    runs-on: ubuntu-latest
-    steps:
-      - run: sleep 240
-  win:
-    if: inputs.profile == 'desktop'
-    needs: gate
-    runs-on: ubuntu-latest
-    steps:
-      - run: sleep 20
-  hook:
-    if: inputs.profile == 'desktop'
+  # The real app with the real keychain, on throwaway machines. Unsigned, no secrets, nothing published.
+  # Start it by hand: Actions > CI > Run workflow > profile "desktop".
+  desktop:
+    if: github.event_name == 'workflow_dispatch' && inputs.profile == 'desktop'
     strategy:
       fail-fast: false
       matrix:
-        case: [waits, no-token]
-    runs-on: macos-latest
-    timeout-minutes: 20
+        include:
+          - os: macos-latest
+            helpers: npm run build:reminder-helper && npm run build:agent-helper
+            package: npx electron-builder --mac dir --arm64 --publish never -c.mac.notarize=false -c.mac.hardenedRuntime=false -c.mac.identity=-
+            app: release/mac-arm64/Cadence.app/Contents/MacOS/Cadence
+          - os: windows-latest
+            helpers: npm run build:reminder-helper-win
+            package: npx electron-builder --win dir --x64 --publish never
+            app: release/win-unpacked/Cadence.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     permissions:
       contents: read
-      actions: read
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: ''
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v5
         with:
@@ -284,14 +283,36 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
-      - run: npm ci --no-audit --no-fund --prefer-offline
-      - run: npm run build:reminder-helper && npm run build:agent-helper && npm run build:web
-      - if: matrix.case == 'waits'
-        env:
-          CADENCE_RELEASE_TOKEN: ${{ github.token }}
-        run: npx electron-builder --mac dmg --arm64 --publish never -c.mac.notarize=false -c.mac.hardenedRuntime=false -c.mac.identity=- -c.afterSign=./scripts/ci/publish-gate.cjs && ls -la release/*.dmg
-      - if: matrix.case == 'no-token'
+      - uses: actions/setup-dotnet@v5
+        if: runner.os == 'Windows'
+        with:
+          dotnet-version: '8.x'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --prefer-offline
+      - name: Build
+        run: ${{ matrix.helpers }} && npm run build:web && ${{ matrix.package }}
+      - name: The packaged app starts
+        run: node scripts/smoke-packaged.mjs "${{ matrix.app }}"
+      # With a server of the user's own in each, which connecting and disconnecting Cadence must leave alone.
+      - name: Install the agents Cadence connects to
+        if: runner.os == 'macOS'
         run: |
-          if npx electron-builder --mac dmg --arm64 --publish always -c.mac.notarize=false -c.mac.hardenedRuntime=false -c.mac.identity=- -c.afterSign=./scripts/ci/publish-gate.cjs; then echo "::error::should have stopped"; exit 1; fi
-          ! ls release/*.dmg
-          if npx electron-builder --mac dmg --arm64 --publish always -c.mac.notarize=false -c.mac.hardenedRuntime=false -c.mac.identity=-; then echo "::error::should have stopped without a token"; exit 1; fi
+          curl -fsSL https://claude.ai/install.sh | bash
+          ~/.local/bin/claude mcp add --scope user other -- /usr/bin/true
+          # Claude Code starts servers only for a folder the user said yes to.
+          node -e "const fs = require('fs'), f = process.env.HOME + '/.claude.json', d = JSON.parse(fs.readFileSync(f, 'utf8')); (d.projects ??= {})[process.cwd()] = { hasTrustDialogAccepted: true }; fs.writeFileSync(f, JSON.stringify(d));"
+          npm install --global --ignore-scripts @openai/codex@0.180.0
+          mkdir -p ~/.codex
+          printf '# mine\nmodel = "gpt-5"\n\n[mcp_servers.other]\ncommand = "/usr/bin/true" # keep\n' > ~/.codex/config.toml
+      - name: Click through the packaged app
+        run: node scripts/smoke-desktop.mjs "${{ matrix.app }}"
+        env:
+          CADENCE_SMOKE_SHOTS: smoke-shots
+      - name: Keep the screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: smoke-shots-${{ runner.os }}
+          path: smoke-shots
+          if-no-files-found: ignore
+          retention-days: 3
