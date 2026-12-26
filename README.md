@@ -739,7 +739,7 @@ The suite covers the parts of the codebase that have the highest blast radius if
 - **`src/lib/syncBackends/gdrive.test.ts`** — 19 integration scenarios against a `fetch`-mocked Drive (auth, pull-ok, no-snapshot, wrong-password, not-modified, file-create, file-update, conflict, 401, network-error, 5xx retry-loop, 413 too-large, status, disconnect).
 - **`src/lib/syncBackends/gdriveAuth.test.ts`** — OAuth token persistence, silent refresh-on-expiry, `signOut` revoke, redirect broker handling, runtime client-ID override priority.
 
-Everything runs under `jsdom`, so no real network and no Drive credentials are needed — CI runs the same suite on every push.
+No real network and no Drive credentials are needed — CI runs the same suite on every push, split over three machines. Test files run under `jsdom`, except the ones in `src/test/nodeTestFiles.json`: they read no browser global, so they skip building a browser window (much faster). If one of them starts to need one it fails and says so; take it off the list.
 
 ### Local DMG without Apple credentials
 

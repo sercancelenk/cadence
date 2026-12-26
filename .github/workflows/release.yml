@@ -6,7 +6,8 @@
 #      a beta gets the tag -beta.1 and is published as a GitHub pre-release on the "beta" channel
 #      and guard it against the latest published release so a lower/equal
 #      version can never freeze auto-updates (scripts/validate-release-config.mjs).
-#   3. macOS + Windows in parallel: package, sign, publish to GitHub Release.
+#   3. Windows after the gate; macOS starts next to the gate, because signing and Apple's notarization take longer than
+#      the gate does. It uploads nothing before the gate is green: see scripts/ci/publish-gate.cjs.
 
 name: Release
 
@@ -28,6 +29,8 @@ on:
 
 permissions:
   contents: write
+  # publish-gate.cjs reads the jobs of this run.
+  actions: read
 
 jobs:
   ci:
@@ -35,8 +38,15 @@ jobs:
     with:
       profile: release
 
-  mac:
+  # Runs only when every job of the gate succeeded. The macOS job waits for exactly this name before it uploads.
+  gate:
+    name: CI gate passed
     needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Every CI job succeeded."
+
+  mac:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -108,16 +118,18 @@ jobs:
           fi
 
       - name: Derle ve GitHub Release oluştur (macOS)
-        run: npm run build:web && npx electron-builder --publish always
+        # After signing and notarizing, the hook waits for the gate, then hands electron-builder the upload token.
+        # Do not set GH_TOKEN here: without it nothing can be uploaded should the hook ever be skipped.
+        run: npm run build:web && npx electron-builder --publish always -c.afterSign=./scripts/ci/publish-gate.cjs
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CADENCE_RELEASE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'true'
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
   win:
-    needs: ci
+    needs: gate
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
