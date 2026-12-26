@@ -276,7 +276,7 @@
 }
 
 .app-modal__btn-confirm--danger {
-  background: var(--danger);
+  background: var(--danger-fill);
   color: #ffffff;
 }
 
@@ -826,12 +826,12 @@
 
 .cache-msg[data-kind='ok'] {
   background: rgba(74, 222, 128, 0.12);
-  color: #4ade80;
+  color: var(--ok);
 }
 
 .cache-msg[data-kind='error'] {
   background: rgba(255, 99, 99, 0.12);
-  color: #ff8d8d;
+  color: var(--danger);
 }
 
 /* "Extract from notes" toolbar button in the Todos view. Sits inside
@@ -1211,7 +1211,7 @@
 .todos-row__icon-btn--confirm {
   background: linear-gradient(180deg, rgba(255, 99, 99, 0.2), rgba(255, 99, 99, 0.3));
   border-color: rgba(255, 99, 99, 0.55);
-  color: #ff8d8d;
+  color: var(--danger);
   min-width: 56px;
   padding: 0 8px;
   font-weight: 700;
@@ -1225,6 +1225,10 @@
 
 /* —— Drag handle + priorities —— */
 .todos-row__handle {
+  /* In the gutter left of the row's fill, touching it so the pointer never leaves the row on its way there. */
+  position: absolute;
+  top: 6px;
+  right: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1232,14 +1236,16 @@
   height: 26px;
   color: var(--tp-muted);
   cursor: grab;
-  flex: 0 0 auto;
-  opacity: 0.55;
+  opacity: 0;
   transition: opacity 0.12s ease, color 0.12s ease;
   user-select: none;
   -webkit-user-drag: element;
   touch-action: none;
 }
-.todos-row:hover .todos-row__handle { opacity: 1; color: var(--text); }
+.todos-row:hover .todos-row__handle { opacity: 1; }
+@media (hover: none) {
+  .todos-row__handle { width: 24px; opacity: 0.6; }
+}
 .todos-row__handle:active { cursor: grabbing; }
 
 .todos-row--manual .todos-row__mid {
@@ -1270,7 +1276,7 @@
   height: 18px;
   padding: 0 5px;
   margin-left: 6px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
   border-radius: 5px;
@@ -1279,10 +1285,10 @@
   text-transform: uppercase;
 }
 
-.todos-row__prio--urgent { color: #ff7373; }
-.todos-row__prio--high   { color: #ffb24a; }
-.todos-row__prio--normal { color: #7eb0ff; }
-.todos-row__prio--low    { color: #93a4b8; }
+.todos-row__prio--urgent { color: var(--task-urgent); }
+.todos-row__prio--high   { color: var(--task-high); }
+.todos-row__prio--normal { color: var(--task-normal); }
+.todos-row__prio--low    { color: var(--task-low); }
 
 /* "No priority" chip — used as a click target so the user has somewhere
  * to set a priority from. Visually subdued so it doesn't compete with
@@ -1304,8 +1310,19 @@
   color: var(--text);
 }
 
-.todos-row--prio-urgent { border-left: 3px solid rgba(255, 115, 115, 0.6); }
-.todos-row--prio-high   { border-left: 3px solid rgba(255, 178, 74, 0.55); }
+/* A stripe at the left edge of the row's fill; --todo-stripe is its colour. */
+.todos-row::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--todo-stripe, transparent);
+}
+.todos-row--prio-urgent { --todo-stripe: color-mix(in srgb, var(--task-urgent) 75%, transparent); }
+.todos-row--prio-high   { --todo-stripe: color-mix(in srgb, var(--task-high) 75%, transparent); }
 
 /* ---- Todo status badges & row modifiers -------------------------------
  *
@@ -1324,7 +1341,7 @@
   align-items: center;
   height: 18px;
   padding: 0 8px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1333,7 +1350,7 @@
   border: 1px solid transparent;
 }
 .todos-row__status--in_progress {
-  color: #ffb24a;
+  color: var(--task-high);
   background: rgba(255, 178, 74, 0.13);
   border-color: rgba(255, 178, 74, 0.32);
 }
@@ -1353,7 +1370,7 @@
 /* Inline status select picks up an accent tone from its current value
  * (set via the dynamic className on the <select>). This makes the
  * dropdown read as a status indicator even when collapsed. */
-.todos-row__status-select--in_progress { color: #ffb24a; }
+.todos-row__status-select--in_progress { color: var(--task-high); }
 .todos-row__status-select--done        { color: var(--ok); }
 .todos-row__status-select--cancelled   { color: var(--tp-muted); }
 .todos-row__status-select               { font-weight: 600; }
@@ -1363,7 +1380,7 @@
  * Priority stripes (urgent / high) take precedence — they're more
  * actionable so they shouldn't be hidden by an in-progress mark. */
 .todos-row--wip:not(.todos-row--prio-urgent):not(.todos-row--prio-high) {
-  border-left: 3px solid rgba(255, 178, 74, 0.45);
+  --todo-stripe: color-mix(in srgb, var(--task-high) 55%, transparent);
 }
 
 /* Cancelled rows get a heavier dim than completed rows so they read as
@@ -1378,17 +1395,17 @@
   color: var(--tp-muted);
 }
 .todos-row--cancelled:not(.todos-row--prio-urgent):not(.todos-row--prio-high) {
-  border-left: 3px solid rgba(148, 163, 184, 0.4);
+  --todo-stripe: rgba(148, 163, 184, 0.4);
 }
 
 .todos-section__prio {
   text-transform: capitalize;
   font-weight: 700;
 }
-.todos-section__prio--urgent { background: rgba(255, 115, 115, 0.16); color: #ff8d8d; }
-.todos-section__prio--high   { background: rgba(255, 178, 74, 0.16); color: #ffc070; }
-.todos-section__prio--normal { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
-.todos-section__prio--low    { background: rgba(147, 164, 184, 0.16); color: #c0cad8; }
+.todos-section__prio--urgent { background: rgba(255, 115, 115, 0.16); color: var(--task-urgent); }
+.todos-section__prio--high   { background: rgba(255, 178, 74, 0.16); color: var(--task-high); }
+.todos-section__prio--normal { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+.todos-section__prio--low    { background: rgba(147, 164, 184, 0.16); color: var(--task-low); }
 
 .todos-section__menu-row {
   display: flex;

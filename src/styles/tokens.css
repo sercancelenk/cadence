@@ -24,9 +24,17 @@
   --accent-contrast: #1a1408;
 
   --danger: #f87171;
+  /* Behind white text (a red button), in both themes. */
+  --danger-fill: #dc2626;
   --ok: #4ade80;
   --warn: #fbbf24;
   --structured-diff-highlight: #e6b464;
+
+  /* Priority and status text of a task */
+  --task-urgent: #ff8d8d;
+  --task-high: #ffb24a;
+  --task-normal: #7eb0ff;
+  --task-low: #a9b8ca;
 
   /* Eisenhower matrix quadrant accents */
   --plan-do: #f87171;
@@ -159,10 +167,16 @@
   --accent-soft: rgba(138, 107, 63, 0.14);
   --accent-contrast: #ffffff;
 
-  --danger: #dc2626;
-  --ok: #15803d;
-  --warn: #d97706;
+  --danger: #b91c1c;
+  --ok: #166534;
+  /* Deep enough to read as small text, also on a 20% tint of themselves. */
+  --warn: #92400e;
   --structured-diff-highlight: #c9922e;
+
+  --task-urgent: #b91c1c;
+  --task-high: #92400e;
+  --task-normal: #1d4ed8;
+  --task-low: #526175;
 
   /* Eisenhower matrix quadrant accents */
   --plan-do: #dc2626;

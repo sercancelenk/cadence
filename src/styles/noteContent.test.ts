@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { NOTE_LIST_TONES } from '../features/notes/noteListTones';
+import { LIST_TONES } from '../lib/listTones';
 
 const content = readFileSync('src/styles/note-content.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const components = readFileSync('src/styles/components.css', 'utf8');
@@ -31,6 +31,6 @@ describe('language picker of a code block', () => {
 
 describe('note list tile', () => {
   it('uses tones that exist', () => {
-    for (const tone of NOTE_LIST_TONES) expect(components, tone).toContain(`[data-tone='${tone}']`);
+    for (const tone of LIST_TONES) expect(components, tone).toContain(`[data-tone='${tone}']`);
   });
 });

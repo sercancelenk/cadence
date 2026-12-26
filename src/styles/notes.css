@@ -7,7 +7,7 @@
 }
 
 .text-warn {
-  color: var(--warning, #b45309);
+  color: var(--warn);
   font-size: 13px;
   margin: 4px 0;
 }
@@ -374,6 +374,8 @@
    real height, and dragging measures every row. */
 .notes-page__list-row {
   position: relative;
+  /* Room for the grip; a note inside a list has the list's indent for it. */
+  margin-left: 14px;
 }
 
 .notes-page__list-row--dragging .notes-page__list-item {
@@ -386,12 +388,13 @@
   position: absolute;
   z-index: 1;
   top: 50%;
-  left: 1px;
+  /* In the gutter left of the row's fill, touching it so the pointer never leaves the row on its way there. */
+  right: 100%;
   transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 13px;
+  width: 14px;
   height: 28px;
   color: var(--muted);
   opacity: 0;
@@ -409,15 +412,6 @@
   opacity: 0.8;
 }
 
-/* On the open note's light pill the muted grip would fade away. */
-.notes-page__list-row:has(.notes-page__list-item--active) .notes-page__drag-handle {
-  color: var(--accent-contrast);
-}
-
-:root[data-theme='light'] .notes-page__list-row:has(.notes-page__list-item--active) .notes-page__drag-handle {
-  color: var(--text);
-}
-
 .notes-page__list-row:hover .notes-page__drag-handle--subtle {
   opacity: 0.5;
 }
@@ -429,22 +423,21 @@
     opacity: 0.6;
   }
 
-  .notes-page__list-row .notes-page__list-item {
-    padding-left: 24px;
+  .notes-page__list-row {
+    margin-left: 22px;
   }
 }
 
 .notes-page__list-item {
   width: 100%;
-  /* Include padding inside the 100% so the button never exceeds its grid column.
-     The left gutter clears the drag grip. */
+  /* Include padding inside the 100% so the button never exceeds its grid column. */
   box-sizing: border-box;
   min-width: 0;
   text-align: left;
   background: transparent;
   border: none;
   border-radius: 10px;
-  padding: 8px 12px 8px 15px;
+  padding: 8px 12px 8px 10px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -465,18 +458,20 @@
   outline-offset: -2px;
 }
 
-/* The open note is a filled pill, one step lighter than the accent of the app sidebar's active row. Everything
+/* The open note is a filled pill, two steps lighter than the accent of the app sidebar's active row. Everything
    inside it reads --note-active-text (at least 4.5:1 in both themes, see notesActiveRow.test.ts). */
 .notes-page__list-item--active,
 .notes-page__list-item--active:hover {
   --note-active-text: var(--accent-contrast);
-  background: color-mix(in srgb, var(--accent) 75%, white);
+  background: color-mix(in srgb, var(--accent) 62%, white);
   color: var(--note-active-text);
 }
 
-/* White would drop to 3.1:1 on the lighter pill of the light theme. */
+/* White would drop to 2.4:1 on the lighter pill of the light theme. The hairline keeps the pill's edge at 3:1
+   on the white panel, where the fill alone no longer does. */
 :root[data-theme='light'] .notes-page__list-item--active {
   --note-active-text: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 75%, white);
 }
 
 .notes-page__list-item--active .notes-page__list-preview,
@@ -515,7 +510,7 @@
 
 .notes-page__pin {
   flex-shrink: 0;
-  color: var(--warning, #d97706);
+  color: var(--warn);
   font-size: 12px;
 }
 
@@ -1271,7 +1266,7 @@
 }
 
 .structured-text-editor__status--err {
-  color: #e5534b;
+  color: var(--danger);
 }
 
 .structured-text-editor__notice {
@@ -1362,7 +1357,7 @@
 
 .structured-tab__badge {
   flex: 0 0 auto;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.04em;
   line-height: 1;
@@ -1812,7 +1807,7 @@
 }
 
 .structured-text-semantic-diff__section-count {
-  font-size: 10px;
+  font-size: 11px;
   padding: 1px 6px;
   border-radius: 999px;
   background: color-mix(in srgb, currentColor 12%, transparent);
@@ -1860,7 +1855,7 @@
   grid-template-columns: var(--semantic-diff-field-col) var(--semantic-diff-value-col) var(--semantic-diff-value-col);
   gap: 8px;
   padding: 0 8px 6px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1907,7 +1902,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .structured-text-semantic-diff__side {
@@ -2014,7 +2009,7 @@
 }
 
 .structured-text-diff-pane__label--err {
-  color: #e5534b;
+  color: var(--danger);
 }
 
 .structured-text-diff-pane__label-meta {
@@ -2216,7 +2211,7 @@
   justify-content: center;
   border-radius: 9px;
   background: var(--surface-pressed, var(--surface-hover));
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -2260,8 +2255,10 @@
 
 /* Expandable list holders — folder rows sit above indented children */
 .notes-page__group-holder {
-  /* The rail runs down from the middle of the list's chevron. */
+  /* From the holder's left edge: the rail runs down from the middle of the list's chevron, and what is in the
+     list starts at the left edge of the list's icon (toggle padding + chevron + gap). */
   --notes-tree-rail: 19px;
+  --notes-tree-icon: 35px;
   position: relative;
 }
 
@@ -2289,7 +2286,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 600;
 }
 
@@ -2339,7 +2336,7 @@
   align-items: center;
   gap: 2px;
   min-width: 0;
-  min-height: 40px;
+  min-height: 48px;
   padding-right: 6px;
   position: sticky;
   top: 0;
@@ -2372,7 +2369,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 600;
   letter-spacing: -0.005em;
   text-align: left;
@@ -2402,22 +2399,22 @@
   transform: rotate(90deg);
 }
 
-/* A list's icon: a folder on a soft tile, both in the list's colour (--tone, see noteListTones.ts). */
+/* A list's icon: a folder on a soft tile, both in the list's colour (--tone, see lib/listTones.ts). Notes and To-dos share it. */
 .notes-list-tile {
   flex: none;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
   background: color-mix(in srgb, var(--tone, var(--muted)) 17%, transparent);
   color: var(--tone, var(--muted));
 }
 
 .notes-page__group-children .notes-list-tile {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
 }
 
 .notes-page__group-name {
@@ -2433,7 +2430,7 @@
   min-width: 18px;
   padding: 0 2px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -2531,6 +2528,7 @@
 
   .notes-page__group-holder {
     --notes-tree-rail: 31px;
+    --notes-tree-icon: 47px;
   }
 
   .notes-page__group-tools {
@@ -2556,13 +2554,30 @@
 
 .notes-page__group-create {
   position: relative;
-  margin-left: calc(var(--notes-tree-rail) + 6px);
   padding: 6px 10px 6px 8px;
 }
 
-/* Sub-lists inside a list: indent under the parent rail; heads must not stack sticky. */
+/* A sub-list's row starts where the notes beside it start: its chevron sits at the edge and its grip is in the
+   gutter, like theirs. Heads must not stack sticky. */
 .notes-page__group-children > .notes-page__group-holder {
-  margin-left: calc(var(--notes-tree-rail) + 5px);
+  --notes-tree-rail: 9px;
+  --notes-tree-icon: 25px;
+}
+
+.notes-page__group-children .notes-page__group-toggle {
+  padding-left: 2px;
+}
+
+.notes-page__group-children .notes-page__group-grip {
+  left: auto;
+  right: 100%;
+  width: 14px;
+}
+
+@media (hover: none) {
+  .notes-page__group-children .notes-page__group-grip {
+    width: 22px;
+  }
 }
 
 .notes-page__group-children .notes-page__group-head {
@@ -2574,7 +2589,7 @@
 .notes-page__group-children {
   list-style: none;
   margin: 0;
-  padding: 0 0 6px;
+  padding: 0 0 6px var(--notes-tree-icon);
   position: relative;
 }
 
@@ -2590,8 +2605,7 @@
 }
 
 .notes-page__group-empty {
-  margin-left: calc(var(--notes-tree-rail) + 5px);
-  padding: 8px 14px 8px 15px;
+  padding: 8px 14px 8px 10px;
   color: var(--muted);
   font-size: 12px;
 }
@@ -2604,8 +2618,8 @@
   padding: 8px 12px;
 }
 
-.notes-page__list-row--nested {
-  margin-left: calc(var(--notes-tree-rail) + 5px);
+.notes-page__list-row.notes-page__list-row--nested {
+  margin-left: 0;
 }
 
 .notes-page__list-item--bulk-selected,

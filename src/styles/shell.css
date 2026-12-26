@@ -77,7 +77,7 @@
 }
 
 .save-error-banner__btn--primary {
-  background: var(--danger, #ef4444);
+  background: var(--danger-fill);
   color: #fff;
   border-color: transparent;
 }

@@ -1,6 +1,7 @@
 import { FormEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { beforeItemIdAfterReorder, type DropPlacement } from '../../lib/listReorder';
-import { IcChevronDown, IcGrip, IcPlus, IcStar } from '../../components/icons';
+import { IcChevronDown, IcGrip, IcListFolder, IcPlus, IcStar } from '../../components/icons';
+import type { ListTone } from '../../lib/listTones';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import type { EntityLinkPickerOption } from '../../components/ui/EntityLinkPicker';
 import { richTextPayloadToBodyFields } from '../../lib/richTextBody';
@@ -79,6 +80,8 @@ export type TodoListSectionProps = {
   addingOpen: boolean;
   onAddingOpenChange: (open: boolean) => void;
   allGroupsSorted: TodoGroup[];
+  /** Menu tone (tokens.css) of the list: its icon, its tasks' rings and their list tag. */
+  tone?: ListTone;
   groupById: Map<string, TodoGroup>;
   noteTitleById: ReadonlyMap<string, string>;
   /** Every note as a link-picker option (built once by the page). */
@@ -124,6 +127,7 @@ export function TodoListSection(props: TodoListSectionProps) {
     addingOpen,
     onAddingOpenChange,
     allGroupsSorted,
+    tone,
     groupById,
     noteTitleById,
     noteOptions,
@@ -292,6 +296,7 @@ export function TodoListSection(props: TodoListSectionProps) {
       className={`card todos-section${g.pinned ? ' todos-section--pinned' : ''}${
         g.archived ? ' todos-section--archived' : ''
       }${isDragSrc ? ' todos-section--dragging' : ''}${isDropTgt ? ' todos-section--drop-target' : ''}`}
+      data-tone={tone}
       onDragOver={(e) => {
         const sourceId = dragGroupIdRef.current;
         if (!sourceId || sourceId === g.id) return;
@@ -331,7 +336,7 @@ export function TodoListSection(props: TodoListSectionProps) {
           }}
           onClick={(e) => e.preventDefault()}
         >
-          <IcGrip size={16} />
+          <IcGrip size={14} />
         </button>
         <button
           type="button"
@@ -341,18 +346,11 @@ export function TodoListSection(props: TodoListSectionProps) {
           aria-label={sectionOpen ? 'Collapse list' : 'Expand list'}
           onClick={() => onSectionOpenChange(g.id, !sectionOpen)}
         >
-          <IcChevronDown size={18} className="todos-section__chev" strokeWidth={2.25} />
+          <IcChevronDown size={16} className="todos-section__chev" strokeWidth={2.25} />
         </button>
-        <button
-          type="button"
-          className={`todos-section__pin${g.pinned ? ' todos-section__pin--on' : ''}`}
-          title={g.pinned ? 'Unpin list' : 'Pin to top'}
-          aria-label={g.pinned ? 'Unpin list' : 'Pin to top'}
-          aria-pressed={!!g.pinned}
-          onClick={() => actions.updateTodoGroup(g.id, { pinned: !g.pinned })}
-        >
-          <IcStar size={16} />
-        </button>
+        <span className="notes-list-tile" aria-hidden>
+          <IcListFolder size={15} open={sectionOpen} />
+        </span>
         <input
           className="todos-section__title"
           defaultValue={g.name}
@@ -363,6 +361,30 @@ export function TodoListSection(props: TodoListSectionProps) {
             if (v && v !== g.name) actions.updateTodoGroup(g.id, { name: v });
           }}
         />
+        <span className="todos-section__counts" title="Open · Total">
+          {totalActive}
+          <span className="muted"> / {totalActive + totalClosed}</span>
+          {g.priority ? (
+            <span
+              className={`pill todos-section__prio todos-section__prio--${g.priority}`}
+              style={{ marginLeft: 8 }}
+              title={`List priority: ${g.priority}`}
+            >
+              {g.priority}
+            </span>
+          ) : null}
+          {g.archived ? <span className="pill" style={{ marginLeft: 8 }}>archived</span> : null}
+        </span>
+        <button
+          type="button"
+          className={`todos-section__pin${g.pinned ? ' todos-section__pin--on' : ''}`}
+          title={g.pinned ? 'Unpin list' : 'Pin to top'}
+          aria-label={g.pinned ? 'Unpin list' : 'Pin to top'}
+          aria-pressed={!!g.pinned}
+          onClick={() => actions.updateTodoGroup(g.id, { pinned: !g.pinned })}
+        >
+          <IcStar size={16} />
+        </button>
         {!archivedView ? (
         <button
           type="button"
@@ -380,20 +402,6 @@ export function TodoListSection(props: TodoListSectionProps) {
           <IcPlus size={18} strokeWidth={2.5} />
         </button>
         ) : null}
-        <span className="todos-section__counts" title="Open · Total">
-          {totalActive}
-          <span className="muted"> / {totalActive + totalClosed}</span>
-          {g.priority ? (
-            <span
-              className={`pill todos-section__prio todos-section__prio--${g.priority}`}
-              style={{ marginLeft: 8 }}
-              title={`List priority: ${g.priority}`}
-            >
-              {g.priority}
-            </span>
-          ) : null}
-          {g.archived ? <span className="pill" style={{ marginLeft: 8 }}>archived</span> : null}
-        </span>
         <details className="todos-section__menu">
           <summary className="todos-section__menu-btn" aria-label="List options" title="List options">
             <span aria-hidden>⋯</span>

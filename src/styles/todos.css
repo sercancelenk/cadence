@@ -75,18 +75,30 @@
   outline-offset: 2px;
 }
 
+/* The same list row as in Notes: grip, chevron, icon, name. The tasks' fill starts at the left edge of the icon
+   and their grips stand in the gutter before it. */
+.todos-section {
+  /* Grip (18) + chevron (24) + the gap to the icon (4), from the section's content edge. */
+  --todos-icon: 46px;
+  --todo-ring: var(--tone, var(--border));
+  padding: 10px 14px 10px 8px;
+}
+
 .todos-section__head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
+  min-height: 48px;
+}
+
+.todos-section__head > .notes-list-tile {
+  margin-left: 4px;
 }
 
 .todos-section__toggle {
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  width: 34px;
+  width: 24px;
   height: 34px;
   padding: 0;
   border: 1px solid transparent;
@@ -130,15 +142,17 @@
   flex: 1;
   min-width: 0;
   font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--tp-muted);
+  /* As typed: capitals made by CSS follow the page's language and turn a Turkish "i" into "I". */
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--tp-text);
   border: none;
   background: transparent;
-  padding: 6px 0;
-  border-radius: 4px;
+  margin: 0 6px 0 2px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  text-overflow: ellipsis;
 }
 
 .todos-section__title:hover {
@@ -222,7 +236,7 @@
 }
 
 .todos-section__empty {
-  margin: 10px 0 0;
+  margin: 4px 0 6px calc(var(--todos-icon) + 8px);
   font-size: 14px;
   color: var(--tp-muted);
 }
@@ -250,7 +264,7 @@
 }
 
 .todos-empty-hint--alarm .todos-empty-hint__title {
-  color: #b45309;
+  color: var(--warn);
 }
 
 .todos-empty-hint__body {
@@ -272,21 +286,18 @@
    layout/paint containment from that property breaks dragover hit-testing
    and the drag ghost, so the list stops accepting drops. */
 .todos-row {
+  position: relative; /* anchors the grip and the stripe */
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 10px 6px;
-  border-bottom: 1px solid var(--tp-divider);
+  gap: 10px;
+  margin-left: var(--todos-icon);
+  padding: 9px 10px 9px 8px;
+  border-radius: 10px;
   transition: background 0.12s ease;
-}
-
-.todos-row:last-child {
-  border-bottom: none;
 }
 
 .todos-row:hover {
   background: var(--tp-hover);
-  border-radius: var(--radius-sm);
 }
 
 /* ---- Compact row layout ------------------------------------------------
@@ -308,8 +319,7 @@
  * contains.
  */
 .todos-row--compact {
-  padding: 8px 6px;
-  gap: 10px;
+  padding-block: 6px;
 }
 
 .todos-row--compact .todos-row__sub {
@@ -366,9 +376,8 @@
 }
 
 .todos-row--compact .todos-row__status {
-  height: 16px;
+  height: 18px;
   padding: 0 6px;
-  font-size: 9.5px;
 }
 
 .todos-row--compact .todos-row__check {
@@ -378,7 +387,7 @@
 }
 
 .todos-row--compact .todos-row__handle {
-  margin-top: 1px;
+  top: 3px;
 }
 
 .todos-row--done .todos-row__title {
@@ -391,8 +400,8 @@
 }
 
 .todos-row__check {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   margin-top: 2px;
   flex-shrink: 0;
   border-radius: 50%;
@@ -425,16 +434,59 @@
   min-width: 0;
 }
 
-.todos-row__topline {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+/* Title and date on one line, so the dates of all tasks stand in one column at the right end; the chips
+ * (list / priority / status) and the hover-only toolbar are on the line below. On a phone the date moves
+ * down to the start of the chips. */
+.todos-row__mid--view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
 }
 
-/* Chips (status / priority / group) live in `.todos-row__sub` alongside
- * the schedule trigger and the hover-only toolbar. The title spans full
- * width on the line above so the chips never fight with it for room. */
+.todos-row__mid--view > .todos-row__sched {
+  align-self: start;
+  /* The pill is taller than a line of the title; it must not push the chips down. */
+  margin-block: -2px;
+}
+
+.todos-row__mid--view > .todos-row__body-preview,
+.todos-row__mid--view > .todos-row__sub {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .todos-row__mid--view {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+  }
+
+  .todos-row__mid--view > .todos-row__title {
+    grid-column: 1 / -1;
+  }
+
+  .todos-row__mid--view > .todos-row__sched {
+    grid-row: 3;
+    margin-block: 4px 0;
+  }
+
+  .todos-row__mid--view > .todos-row__body-preview {
+    grid-row: 2;
+  }
+
+  .todos-row__mid--view > .todos-row__sub {
+    grid-row: 3;
+    grid-column: 2;
+  }
+}
+
+/* There the date is at the left, so its popover opens to the right; below 480px it is a bottom sheet. */
+@media (min-width: 481px) and (max-width: 640px) {
+  .todos-row__mid--view .sched-pop {
+    right: auto;
+    left: 0;
+  }
+}
+
 .todos-row__chip-wrap {
   position: relative;
   display: inline-flex;
@@ -529,7 +581,7 @@
   min-width: 0;
   text-align: left;
   font: inherit;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--tp-text);
   background: none;
@@ -617,6 +669,7 @@
 }
 
 .todos-row__hash {
+  color: var(--tone, var(--tp-muted));
   font-weight: 700;
 }
 
