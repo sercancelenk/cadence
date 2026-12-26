@@ -194,6 +194,20 @@
   flex-shrink: 0;
 }
 
+/* As tall as its content, at most the window at any interface size: the fields scroll, the buttons stay in view. */
+.earlier-password-dialog.app-modal--flex {
+  min-height: 0;
+  max-height: min(720px, calc((100vh - 48px) / var(--ui-scale, 1)));
+}
+
+.earlier-password-dialog.app-modal--flex .app-modal__body {
+  flex: 1 1 auto;
+}
+
+.earlier-password-dialog .app-modal__footer .auth-err {
+  margin: 0 0 12px;
+}
+
 .app-modal__actions {
   display: flex;
   justify-content: flex-end;

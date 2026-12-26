@@ -198,6 +198,8 @@ function EarlierPasswordDialog({ closed, onClose }: { closed: Closed; onClose: (
       title={withCodes ? 'Open with your earlier recovery codes' : 'Open with your earlier password'}
       icon={<IcLock size={18} />}
       size="md"
+      layout="flex"
+      panelClassName="earlier-password-dialog"
       description={
         <>
           For {countWords(closed)}. Enter the {withCodes ? 'recovery codes' : 'password'} you had <strong>before</strong> you changed or reset it in the
@@ -205,14 +207,20 @@ function EarlierPasswordDialog({ closed, onClose }: { closed: Closed; onClose: (
         </>
       }
       footer={
-        <div className="app-modal__actions">
-          <button type="button" className="app-modal__btn-cancel" onClick={close} disabled={busy}>
-            Not now
-          </button>
-          <button type="submit" form={formId} className="app-modal__btn-confirm" disabled={busy || (!withCodes && !password)}>
-            {busy ? 'Opening…' : 'Open them'}
-          </button>
-        </div>
+        <>
+          {/* Here and not under the fields, where eight codes can push it out of sight. */}
+          <p id={errId} className="auth-err" role="alert" hidden={!err}>
+            {err}
+          </p>
+          <div className="app-modal__actions">
+            <button type="button" className="app-modal__btn-cancel" onClick={close} disabled={busy}>
+              Not now
+            </button>
+            <button type="submit" form={formId} className="app-modal__btn-confirm" disabled={busy || (!withCodes && !password)}>
+              {busy ? 'Opening…' : 'Open them'}
+            </button>
+          </div>
+        </>
       }
     >
       <form id={formId} className="auth-form" onSubmit={(e) => void submit(e)}>
@@ -246,9 +254,6 @@ function EarlierPasswordDialog({ closed, onClose }: { closed: Closed; onClose: (
             {withCodes ? 'Use the earlier password instead' : 'I only have the recovery codes from then'}
           </button>
         ) : null}
-        <p id={errId} className="auth-err" role="alert" hidden={!err}>
-          {err}
-        </p>
         <p className="muted small">If you know neither, choose Not now. Nothing is deleted, and your notes and tasks are not affected.</p>
       </form>
     </AppModal>
