@@ -6,7 +6,8 @@ export default defineConfig({
   // share nothing and may run side by side. One at a time on a developer's machine, where other things run too.
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  retries: 0,
+  repeatEach: 6,
   workers: process.env.CI ? 3 : 1,
   reporter: 'list',
   timeout: 60_000,
