@@ -65,7 +65,10 @@ it('the fill of a task starts at the left edge of its list icon', () => {
     px(value(todos, '.todos-section__toggle', 'width')) +
     px(value(todos, '.todos-section__head > .notes-list-tile', 'margin-left'));
   expect(px(value(todos, '.todos-section', '--todos-icon'))).toBe(icon);
-  expect(value(todos, '.todos-row', 'margin-left')).toBe('var(--todos-icon)');
+  expect(value(todos, '.todos-section', '--todos-gutter')).toBe('var(--todos-icon)');
+  expect(value(todos, '.todos-row', 'margin-left')).toBe('var(--todos-gutter)');
+  // Dropping a task that is dragged by its grip: the gutter has to count as the row.
+  expect(value(todos, '.todos-row::after', 'width')).toBe('var(--todos-gutter)');
 });
 
 describe('small coloured text', () => {

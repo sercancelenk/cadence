@@ -1317,7 +1317,6 @@
   .btn,
   .input,
   .select,
-  .todos-row__check,
   .todos-section__toggle,
   .todos-section__pin,
   .todos-section__add,
@@ -1339,11 +1338,11 @@
     gap: 6px 8px;
   }
   .todos-section__title {
-    flex: 1 1 40%;
+    flex: 1 1 84px;
   }
   /* A narrow screen keeps only the room a row's grip needs. */
-  .todos-section .todos-row {
-    margin-left: 24px;
+  .todos-route .todos-section {
+    --todos-gutter: 24px;
   }
   .todos-section__counts {
     margin-left: 4px;
@@ -1357,6 +1356,11 @@
   }
   .todos-row__tag {
     font-size: 11px;
+  }
+  /* The ring stays round; its target grows around it. */
+  .todos-row .todos-row__check::after {
+    min-width: 40px;
+    min-height: 40px;
   }
   /* The chips stay side by side; the actions take a line of their own. */
   .todos-section .todos-row__sub {

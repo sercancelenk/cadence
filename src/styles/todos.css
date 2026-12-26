@@ -80,6 +80,7 @@
 .todos-section {
   /* Grip (18) + chevron (24) + the gap to the icon (4), from the section's content edge. */
   --todos-icon: 46px;
+  --todos-gutter: var(--todos-icon);
   --todo-ring: var(--tone, var(--border));
   padding: 10px 14px 10px 8px;
 }
@@ -290,10 +291,19 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  margin-left: var(--todos-icon);
+  margin-left: var(--todos-gutter);
   padding: 9px 10px 9px 8px;
   border-radius: 10px;
   transition: background 0.12s ease;
+}
+
+/* The gutter is part of the row: a task dragged by its grip stays over it, and that is where it is dropped. */
+.todos-row::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 100%;
+  width: var(--todos-gutter);
 }
 
 .todos-row:hover {

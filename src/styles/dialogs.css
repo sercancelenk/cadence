@@ -1227,6 +1227,7 @@
 .todos-row__handle {
   /* In the gutter left of the row's fill, touching it so the pointer never leaves the row on its way there. */
   position: absolute;
+  z-index: 1;
   top: 6px;
   right: 100%;
   display: inline-flex;

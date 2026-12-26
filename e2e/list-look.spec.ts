@@ -67,10 +67,6 @@ const box = async (l: Locator) => {
   if (!b) throw new Error('not on screen');
   return b;
 };
-async function shot(page: Page, name: string) {
-  const jpeg = await page.screenshot({ type: 'jpeg', quality: 55 });
-  console.log(`SHOT ${name} ${jpeg.toString('base64')}`);
-}
 const near = (a: number, b: number, what: string) => expect(Math.abs(a - b), `${what}: ${a} and ${b}`).toBeLessThanOrEqual(0.75);
 
 for (const theme of ['dark', 'light'] as const) {
@@ -96,7 +92,6 @@ for (const theme of ['dark', 'light'] as const) {
     expect(Math.abs(heights[0]! - heights[1]!)).toBeLessThanOrEqual(8);
     await row('n-a').click();
     await row('n-b').hover();
-    await shot(page, `notes-${theme}`);
   });
 
   test(`to-dos (${theme}): dates stand in one column at the right end, level with the title`, async ({ page }) => {
@@ -131,7 +126,6 @@ for (const theme of ['dark', 'light'] as const) {
     expect(popover.x + popover.width).toBeLessThanOrEqual(page.viewportSize()!.width);
     await page.keyboard.press('Escape');
     await row('t2').hover();
-    await shot(page, `todos-${theme}`);
   });
 }
 
@@ -139,15 +133,16 @@ test('to-dos: on a narrow screen the date opens the line under the title', async
   await openWithSample(page, 'light', '/todos');
   for (const width of [600, 390]) {
     await page.setViewportSize({ width, height: 800 });
-    const lefts: number[] = [];
+    // The menu slides away and the new layout settles.
+    await page.waitForTimeout(600);
     for (const id of ['t1', 't2', 't3']) {
       const row = page.locator(`[data-todo-id="${id}"]`);
       const [d, title] = [await box(row.locator('.todos-row__date-trigger')), await box(row.locator('.todos-row__title'))];
       expect(d.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
       near(d.x, title.x, `${id} at ${width}`);
-      lefts.push(d.x);
+      const ring = await box(row.locator('.todos-row__check'));
+      near(ring.width, ring.height, `${id} round ring at ${width}`);
     }
-    await shot(page, `todos-${width}`);
     await page.locator('[data-todo-id="t2"] .todos-row__date-trigger').click();
     const popover = await box(page.getByRole('dialog').first());
     expect(popover.x).toBeGreaterThanOrEqual(0);
@@ -170,7 +165,6 @@ test('every button and field uses the app font, and none cuts off its text', asy
     for (const path of screens) {
       await page.goto(route(path));
       await page.waitForTimeout(500);
-      if (viewport.width === 1280) await shot(page, `screen${path.replace(/\//g, '-')}`);
       problems.push(
         ...(await page.evaluate((where) => {
           const out: string[] = [];
