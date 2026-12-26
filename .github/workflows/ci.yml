@@ -8,10 +8,12 @@
 # Jobs run in parallel (each on its own runner) instead of one long
 # serial chain — wall-clock time is the slowest job, not the sum.
 #
+# Unit tests are split over machines (`test`), and `coverage` puts the parts together and checks the limits.
+#
 # Profiles (workflow_call only):
 #   full    — push/PR default: coverage + E2E + PWA
-#   release — typecheck + unit tests + web build + E2E (skips coverage + PWA)
-#   pages   — typecheck + unit tests + web build (Pages job rebuilds PWA)
+#   release, pages — today the same checks as `full`: inside a called workflow `github.event_name` is the caller's
+#             event, never 'workflow_call', so the conditions below that would skip something never do
 #   desktop — manual run only: package the app and click through it on macOS and Windows
 
 name: CI
@@ -91,6 +93,11 @@ jobs:
   test:
     if: inputs.profile != 'desktop'
     runs-on: ubuntu-latest
+    # Every test file runs in exactly one shard. When you change the number, the matrix is the only place.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -112,17 +119,59 @@ jobs:
       - name: Install dependencies (no electron binary)
         if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund --prefer-offline
-      - name: Unit tests
-        # On the `full` profile (the push/PR default) the coverage step
-        # below runs the exact same Vitest suite, so running `npm test`
-        # here too just doubles the test time for no extra signal. Only
-        # run the standalone unit pass for the release/pages gates, where
-        # coverage is intentionally skipped.
-        if: github.event_name == 'workflow_call' && inputs.profile != 'full'
-        run: npm test
+      # A shard sees only its own part of the coverage, so its limits are off here; `coverage` below checks the real
+      # ones from vitest.config.ts on all shards together.
+      - name: Unit tests (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
+        run: >-
+          npx vitest run --coverage --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          --reporter=default --reporter=blob --outputFile.blob=unit-report/shard-${{ matrix.shard }}.json
+          --coverage.reporter=json
+          --coverage.thresholds.lines=0 --coverage.thresholds.statements=0
+          --coverage.thresholds.functions=0 --coverage.thresholds.branches=0
+      - uses: actions/upload-artifact@v5
+        with:
+          name: unit-report-${{ matrix.shard }}
+          path: unit-report
+          if-no-files-found: error
+          retention-days: 1
+    outputs:
+      shards: ${{ strategy.job-total }}
+
+  # Skipped, and with it the gate red, unless every shard passed.
+  coverage:
+    if: inputs.profile != 'desktop'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+      # Skip the ~20s `npm ci` entirely when node_modules for this exact
+      # lockfile is already cached. Exact key only (no restore-keys) so a
+      # restore is all-or-nothing — a stale/partial tree is never used.
+      # The Linux jobs run with ELECTRON_SKIP_BINARY_DOWNLOAD, so their
+      # cached tree carries no platform binary; the `runner.os` segment
+      # keeps it from ever being restored onto the macOS/Windows packagers.
+      - name: Cache node_modules
+        id: node-modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies (no electron binary)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund --prefer-offline
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: unit-report-*
+          path: unit-report
+          merge-multiple: true
       - name: Unit test coverage (core + lib, 95% line gate)
-        if: github.event_name != 'workflow_call' || inputs.profile == 'full'
-        run: npm run test:coverage
+        run: |
+          test "$(ls unit-report | wc -l)" -eq "${{ needs.test.outputs.shards }}" || { echo "::error::A shard's report is missing"; exit 1; }
+          npx vitest run --merge-reports=unit-report --coverage --reporter=dot
 
   build:
     if: inputs.profile != 'desktop'
