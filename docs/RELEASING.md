@@ -21,6 +21,8 @@ Releases are cut by hand: **Actions → Release → Run workflow**, and the only
 
 1. Make sure `main` is what you want to test and that CI is green.
 2. Run **Release** with channel **beta**. Wait for the macOS and Windows jobs.
+   The macOS job starts next to the CI checks and signs and notarizes meanwhile. It uploads only after every check
+   passed and the Windows job ended (`scripts/ci/publish-gate.cjs`); if a check fails, nothing is published.
 3. Download the `.dmg` (or the Windows installer) from the **pre-release** on the Releases page and install it over
    your normal Cadence. Your data folder is shared, so **export a backup first** (Settings → Data & backup).
 4. Settings → About shows the version as e.g. `October 2026 (beta)`. Use it for a few days.
