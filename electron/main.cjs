@@ -151,6 +151,8 @@ const {
 const { stageRekey, commitStaged, discardStaged, finalizeStaged, hasStaged } = require('./persistence/sidecarRekey.cjs');
 const {
   readPreviousKeys,
+  adoptPreviousKey,
+  opensList,
   stagePreviousKey,
   commitPreviousKey,
   discardPreviousKey,
@@ -215,6 +217,7 @@ const {
 } = require('./fileAttachments.cjs');
 const { createPlainImageCopies } = require('./plainImageCopies.cjs');
 const { createKeySalts } = require('./keySalts.cjs');
+const { createEarlierPassword, describeFile } = require('./earlierPassword.cjs');
 const {
   checkOpenableNoteFile,
   checkSaveTargetFree,
@@ -228,6 +231,7 @@ const {
   appendNoteRevision,
   listNoteRevisions,
   readNoteRevision,
+  relistNoteRevision,
   purgeNoteHistory,
   snapshotNoteHistoryForUser,
   pairedNoteHistoryBackupDir,
@@ -2080,13 +2084,41 @@ function rememberKeySalt(userId) {
 }
 
 /**
- * Before the account record names the new salt: a crash right after must find it here. The old one may go later only
- * if every image and version was prepared for the new key; one that opened under no key may still be under the old one.
+ * Before the account record names the new salt: a crash right after must find it here. The old one goes when every
+ * image and version was prepared for the new key. When one could not be read, its key is still on the list of earlier
+ * keys, and `earlierPassword` looks at the rest of it.
  */
 function recordSaltChange(userId, oldSalt, newSalt, staged) {
   keySalts.remember(userId, newSalt);
-  if (staged?.ok && staged.images.unreadable + staged.history.unreadable === 0) keySalts.markReplaced(userId, oldSalt, newSalt);
+  if (!staged?.ok) return;
+  if (staged.images.unreadable + staged.history.unreadable === 0) keySalts.markReplaced(userId, oldSalt, newSalt);
+  else keySalts.markKeptInHistory(userId, oldSalt);
 }
+
+/** Asks for the password or codes from before a password change in 2026.10.82 to 84 (earlierPassword.cjs). */
+const earlierPassword = createEarlierPassword({
+  keyFor: (uid) => dataKeys.get(uid) ?? null,
+  currentSalt: (uid) => readAccounts().users.find((u) => u.id === uid)?.encSalt,
+  salts: keySalts,
+  earlierKeys: previousKeysFor,
+  adopt: (uid, key) => adoptPreviousKey(keyHistoryPath(uid), key, dataKeys.get(uid)),
+  opensKeyHistory: (uid, key) => opensList(keyHistoryPath(uid), key),
+  items: (uid) => [
+    ...listAttachmentFiles(uid).map((file) => describeFile(file, { isHistory: false, codec: ATTACHMENT_CODEC, isFileAttachmentId })),
+    ...listNoteHistoryFiles(uid).map((file) => describeFile(file, { isHistory: true, codec: HISTORY_CODEC, isFileAttachmentId })),
+  ],
+  relist: relistNoteRevision,
+  deriveKey: (password, salt, kdf) => {
+    try {
+      if (kdf?.name !== 'scrypt') return null;
+      return crypto.scryptSync(password, Buffer.from(salt, 'hex'), kdf.keyLength, { N: kdf.N, r: kdf.r, p: kdf.p });
+    } catch {
+      return null;
+    }
+  },
+  unwrap: unwrapRecoverySecret,
+  writeFile: writeBinaryFile,
+});
 
 // Images and note history are sealed under the password-derived key, so a flow that rotates that
 // key has to carry them along. See persistence/sidecarRekey.cjs for why it is done in stages.
@@ -7207,6 +7239,47 @@ ipcMain.handle('account:forgetKeptCodes', () => {
 ipcMain.handle('account:recoveryCodesSaved', () => {
   const uid = readSessionUserId();
   return { ok: !!uid && wayBack.codesSaved(uid) };
+});
+
+/** What an earlier password left closed, when it can still be opened. Null for nearly everyone, without reading a file. */
+ipcMain.handle('account:earlierPassword', async () => {
+  const uid = readSessionUserId();
+  if (!uid || !lockGate.contentAllowed()) return { closed: null };
+  try {
+    return { closed: await earlierPassword.status(uid) };
+  } catch (err) {
+    console.warn('[cadence] could not look for files under an earlier password', err?.code || err?.message);
+    return { closed: null };
+  }
+});
+
+ipcMain.handle('account:openWithEarlierPassword', async (_evt, { password, codes } = {}) => {
+  const uid = readSessionUserId();
+  if (!uid || !lockGate.contentAllowed()) return { ok: false, error: 'Unlock Cadence first.' };
+  const withCodes = Array.isArray(codes);
+  if (withCodes ? codes.length !== RECOVERY_CODE_COUNT || !codes.every((c) => typeof c === 'string') : typeof password !== 'string' || !password) {
+    return { ok: false, error: withCodes ? 'All recovery codes are required.' : 'The earlier password is required.' };
+  }
+  const bucket = `earlier:${uid}`;
+  const gate = checkAuthThrottle(bucket);
+  if (!gate.allowed) return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
+  let r;
+  try {
+    r = await earlierPassword.open(uid, withCodes ? { codes } : { password });
+  } catch (err) {
+    console.error('[cadence] opening with an earlier password failed', err);
+    r = { ok: false, reason: 'error' };
+  }
+  if (r.ok) {
+    clearAuthFailures(bucket);
+    return r;
+  }
+  if (r.reason === 'wrong') recordAuthFailure(bucket);
+  const error = {
+    wrong: withCodes ? 'These codes do not open them. Nothing was changed.' : 'This password does not open them. Nothing was changed.',
+    session: 'The account changed meanwhile. Nothing was lost; please try again.',
+  }[r.reason];
+  return { ok: false, error: error ?? 'Could not save on this computer. Nothing was lost; please try again.' };
 });
 
 /** See electron/wayBack.cjs. Reads small files only; no notes, tasks or codes are in the answer. */

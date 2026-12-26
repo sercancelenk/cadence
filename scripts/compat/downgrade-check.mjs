@@ -16,10 +16,9 @@
  * (ids, order, content: exit code 1 otherwise). Note history, the archive flags and the active tab ids are only
  * reported: docs/COMPATIBILITY.md lists what an older build is known to hide or replace. The second scenario has
  * every Document and JSON/YAML tab archived. A third one changes the password in the older build: images and files
- * must then open here, either directly or with the earlier password or codes and the record in electron/keySalts.cjs.
+ * must then open here, either directly or after the screen that asks for the earlier password or codes (electron/earlierPassword.cjs).
  */
 import { execFileSync } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -36,26 +35,6 @@ if (!ref) {
   process.exit(1);
 }
 const { loadMain } = require(path.join(root, 'electron', 'testing', 'mainHarness.cjs'));
-const { unwrapRecoverySecret } = require(path.join(root, 'electron', 'accountRecovery.cjs'));
-const { decryptBuffer } = require(path.join(root, 'electron', 'persistence', 'dataEnvelope.cjs'));
-/** What a screen asking for the earlier password would do with electron/keySalts.cjs. */
-function openWithEarlierPassword(text, password, salts) {
-  for (const { salt, kdf } of salts) {
-    const key = crypto.scryptSync(password, Buffer.from(salt, 'hex'), kdf.keyLength, { N: kdf.N, r: kdf.r, p: kdf.p });
-    const bytes = decryptBuffer(text, key);
-    if (bytes) return bytes;
-  }
-  return null;
-}
-/** The same for someone who only has the recovery codes of that time. */
-function openWithEarlierCodes(text, codes, salts) {
-  for (const { recoveryEnvelope } of salts) {
-    const key = recoveryEnvelope ? unwrapRecoverySecret(recoveryEnvelope, codes) : null;
-    const bytes = key ? decryptBuffer(text, key) : null;
-    if (bytes) return bytes;
-  }
-  return null;
-}
 const NEW_PASSWORD = 'compat-new-password-2';
 const EDITED_BODY = 'Edited by the older build to force a save';
 
@@ -246,22 +225,38 @@ async function passwordChangedThere(ctx, how) {
     if (!login.ok) throw new Error(`the current build cannot sign in again: ${login.error}`);
     const after = await readBack(again);
     for (const kind of ['notes', 'todos', 'teams']) if (!same(before[kind], after[kind])) fail(`${kind} differ after the password change there`);
+    const pin = await again.invoke('auth:verify', { pin: PIN });
+    if (!pin.ok) throw new Error('the PIN does not unlock the current build');
     const direct = await read(again);
-    let withRecord = 0;
-    for (const id of ids) {
-      if (direct[id] === images[id]) continue;
-      const sealed = path.join(copy, 'attachments', uid, `${id}.cadenc`);
-      const text = fs.readFileSync(sealed, 'utf8');
-      const { salts } = JSON.parse(fs.readFileSync(record, 'utf8'));
-      const opened = [openWithEarlierPassword(text, PASSWORD, salts), openWithEarlierCodes(text, recoveryCodes, salts)];
-      if (opened.every((bytes) => bytes?.toString('base64') === images[id])) withRecord += 1;
-      else fail(`image or file ${id} opens neither directly nor with the earlier password and the earlier codes`);
-      if (openWithEarlierPassword(text, 'some-other-password', salts)) fail('opened with a wrong password');
-    }
-    // Guards the check itself: these three releases do leave the images behind, the later ones do not.
+    const closed = ids.filter((id) => direct[id] !== images[id]);
+    // Guards the check itself: 2026.10.82 to 84 do leave the images behind, the later ones do not.
     const leavesBehind = !mainJs.includes('stageUserSidecars');
-    if (withRecord !== (leavesBehind ? ids.length : 0)) fail(`${withRecord} images and files needed the record`);
-    console.log(`✓ of ${ids.length} images and files ${ids.length - withRecord} open here directly, ${withRecord} with the earlier password or recovery codes and the record`);
+    if (closed.length !== (leavesBehind ? ids.length : 0)) fail(`${closed.length} images and files are closed after the password change there`);
+    const offered = (await again.invoke('account:earlierPassword')).closed;
+    if (!!offered !== leavesBehind) fail(`the screen for the earlier password is ${offered ? '' : 'not '}offered`);
+    if (leavesBehind) {
+      // Once with the earlier password and once, on a copy, with the recovery codes of that time.
+      const copy2 = `${copy}-codes`;
+      fs.cpSync(copy, copy2, { recursive: true });
+      const second = start(currentMain, { userDataDir: copy2 });
+      await second.invoke('account:login', { email: EMAIL, password: NEW_PASSWORD });
+      await second.invoke('auth:verify', { pin: PIN });
+      for (const [h, secret] of [[again, { password: PASSWORD }], [second, { codes: recoveryCodes }]]) {
+        const wrong = await h.invoke('account:openWithEarlierPassword', { password: 'some-other-password' });
+        if (wrong.ok) fail('opened with a wrong password');
+        const r = await h.invoke('account:openWithEarlierPassword', secret);
+        if (!r.ok || r.failed || Object.values(r.left).some(Boolean)) fail(`not everything opened: ${JSON.stringify(r)}`);
+        const now = await read(h);
+        for (const id of ids) if (now[id] !== images[id]) fail(`image or file ${id} is not what it was`);
+        const back = await readBack(h);
+        for (const [noteId, revisions] of Object.entries(before.history)) {
+          const have = new Map(back.history[noteId].map((v) => [v.id, v.bodySha]));
+          for (const v of revisions) if (have.get(v.id) !== v.bodySha) fail(`a version of ${noteId} is missing`);
+        }
+        if ((await h.invoke('account:earlierPassword')).closed) fail('the screen is still offered');
+      }
+    }
+    console.log(`✓ ${closed.length} of ${ids.length} images and files were closed${leavesBehind ? '; the earlier password, and the recovery codes of that time, opened all of them and every version' : ''}`);
   } catch (err) {
     fail(err instanceof Error ? err.stack ?? err.message : String(err));
   } finally {

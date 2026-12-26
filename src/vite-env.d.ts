@@ -880,6 +880,17 @@ interface CadenceApi {
       accountKeepCodes?: (payload: { codes: string[] }) => Promise<{ ok: boolean; error?: string }>;
       accountForgetKeptCodes?: () => Promise<{ ok: boolean; error?: string }>;
       accountRecoveryCodesSaved?: () => Promise<{ ok: boolean }>;
+      /** Images, files and versions an earlier password left closed and could still open; null when there are none. */
+      accountEarlierPassword?: () => Promise<{
+        closed: { images: number; files: number; versions: number; codes: boolean } | null;
+      }>;
+      accountOpenWithEarlierPassword?: (payload: { password: string } | { codes: string[] }) => Promise<{
+        ok: boolean;
+        error?: string;
+        opened?: { images: number; files: number; versions: number };
+        left?: { images: number; files: number; versions: number };
+        failed?: number;
+      }>;
       accountWayBack?: () => Promise<{
         ok: boolean;
         atRisk?: boolean;

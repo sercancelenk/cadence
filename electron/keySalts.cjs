@@ -11,7 +11,8 @@
  * Per key it holds what accounts.json holds for the current one anyway: the salt with the scrypt settings and, when
  * recovery codes are set up, the envelope only those codes open. No password, no hash, no key in the clear. As long
  * as an entry is here the password or codes of that time also open snapshots made then, so an entry goes as soon as
- * nothing needs it: replaced codes at once, a salt replaced by a password change here when every file was carried over.
+ * nothing needs it: replaced codes at once, a salt replaced by a password change here when every file was carried over,
+ * any other one when the earlier password or codes were given and every file they open is under the current key.
  */
 
 const fs = require('fs');
@@ -106,7 +107,33 @@ function createKeySalts({ dir, writeFile, now = () => new Date() }) {
     });
   }
 
-  return { remember, markReplaced, hasReplaced, dropReplaced };
+  /** Every entry that is not the current key's and that the current key did not replace. Null when the record cannot be read. */
+  function others(uid, currentSalt) {
+    return attempt('read the key salts', () => read(uid).salts.filter((s) => isSalt(s?.salt) && s.salt !== currentSalt && s.replacedBy !== currentSalt)) || null;
+  }
+
+  /** The entry's key is on the list of earlier keys now (persistence/keyHistory.cjs): nobody has to be asked for it. */
+  function markKeptInHistory(uid, salt) {
+    return attempt('mark a key salt', () => {
+      const record = read(uid);
+      const entry = find(record, salt);
+      if (!entry || entry.keptInHistory) return true;
+      entry.keptInHistory = true;
+      return save(uid, record);
+    });
+  }
+
+  /** Once no file is left that an earlier key on the list opens (earlierPassword.cjs). */
+  function dropKeptInHistory(uid, currentSalt) {
+    return attempt('drop a key salt', () => {
+      const record = read(uid);
+      if (!isSalt(currentSalt) || !find(record, currentSalt)) return false;
+      const left = record.salts.filter((s) => !s?.keptInHistory || s.salt === currentSalt);
+      return left.length === record.salts.length || save(uid, { ...record, salts: left });
+    });
+  }
+
+  return { remember, markReplaced, hasReplaced, dropReplaced, others, markKeptInHistory, dropKeptInHistory };
 }
 
 module.exports = { createKeySalts, KDF };

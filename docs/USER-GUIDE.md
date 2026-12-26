@@ -134,6 +134,8 @@ Recovery codes are **optional** and **local to this device** — like a crypto w
 
 **The reminder:** if you have anything in Cadence but no saved codes and no backup outside Cadence from the last 30 days, a banner says so. *Later* hides it for two weeks. Signing out asks first, because after that only the password opens your notes.
 
+**Cadence asks for your earlier password?** You changed or reset it while you were back in version 2026.10.82, 2026.10.83 or 2026.10.84, which left images, attached files and note versions closed under the one before. Press **Open them** and enter the password (or the recovery codes) you had before that change. If you know neither, choose **Later**: nothing is deleted.
+
 **Lost the password and the codes?** See *I forgot my account password* in the README. If Cadence is still signed in, export a backup before you sign out.
 
 **Important:** Save codes somewhere safe (password manager or printout). Cadence never stores the plain codes — only an encrypted envelope. When you regenerate codes, the previous set stays active until you confirm you saved the new set.

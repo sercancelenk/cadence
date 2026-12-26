@@ -16,6 +16,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { UpdateReadyNotice } from './UpdateReadyNotice';
 import { UnfinishedImportBanner } from './UnfinishedImportBanner';
 import { WayBackReminder } from './WayBackReminder';
+import { EarlierPasswordBanner } from './EarlierPassword';
 import { pageLabelForPath, usePageTitle } from './pageTitle';
 
 const MOBILE_BREAKPOINT = 700;
@@ -175,6 +176,7 @@ export function Layout() {
       <SaveErrorBanner />
       <DataIntegrityBanner />
       <UnfinishedImportBanner />
+      <EarlierPasswordBanner />
       <WayBackReminder />
       <div className="app-shell__body">
         <AppSidebar

@@ -108,6 +108,30 @@ describe('the list of salts', () => {
   });
 });
 
+describe('salts someone may still be asked about', () => {
+  const C = 'cc'.repeat(16);
+  it('are all but the current one, those it replaced, and are dropped only when marked', () => {
+    const s = store();
+    for (const salt of [A, B, C]) s.salts.remember('u1', salt);
+    s.salts.markReplaced('u1', A, C);
+    expect(s.salts.others('u1', C)!.map((x: any) => x.salt)).toEqual([B]);
+    s.salts.dropKeptInHistory('u1', C);
+    expect(s.values()).toEqual([A, B, C]);
+    s.salts.markKeptInHistory('u1', B);
+    // The current one never goes, marked or not.
+    s.salts.markKeptInHistory('u1', C);
+    s.salts.dropKeptInHistory('u1', C);
+    expect(s.values()).toEqual([A, C]);
+  });
+
+  it('are unknown, not none, when the record cannot be read', () => {
+    const s = store();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    fs.mkdirSync(s.file);
+    expect(s.salts.others('u1', C)).toBeNull();
+  });
+});
+
 describe('in the app', () => {
   const ID = 'note-n1-0a1b2c3d4e5f';
   const IMAGE = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.alloc(300, 'image ')]);

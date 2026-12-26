@@ -408,6 +408,27 @@ function listNoteRevisions(userId, noteId) {
   return { ok: true, revisions: index.revisions };
 }
 
+/**
+ * Lists a version again that is on disk but missing from the list: an older release that cannot open a sealed list
+ * starts a new one. Nothing is pruned here; the next saved version does that as always.
+ * Does nothing when the list opens under no key we have. Throws when a file cannot be read or written just now.
+ */
+function relistNoteRevision(userId, noteId, revisionId) {
+  const revPath = revisionPathForNote(userId, noteId, revisionId);
+  const payload = readStoredJson(userId, revPath);
+  if (!payload || payload === UNREADABLE) return;
+  const indexPath = indexPathForNote(userId, noteId);
+  // `readIndex` takes a file it could not read for an empty list; writing that back would drop every version on it.
+  if (fs.existsSync(indexPath)) fs.readFileSync(indexPath);
+  const index = readIndex(userId, noteId);
+  if (index.unreadable) return;
+  if (index.revisions.some((r) => r.id === revisionId)) return;
+  const { createdAt, trigger, title, summary, locked, label } = payload;
+  index.revisions.push({ id: revisionId, noteId, createdAt, trigger, title, summary, locked: locked === true, ...(label ? { label } : {}) });
+  index.revisions.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  writeStoredJson(userId, indexPath, index);
+}
+
 function readNoteRevision(userId, noteId, revisionId) {
   const revPath = revisionPathForNote(userId, noteId, revisionId);
   if (!revPath || !fs.existsSync(revPath)) return { ok: false, error: 'revision not found' };
@@ -709,6 +730,7 @@ module.exports = {
   appendNoteRevision,
   listNoteRevisions,
   readNoteRevision,
+  relistNoteRevision,
   purgeNoteHistory,
   snapshotNoteHistoryForUser,
   pairedNoteHistoryBackupDir,

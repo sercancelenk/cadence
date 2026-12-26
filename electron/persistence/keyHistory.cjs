@@ -109,6 +109,36 @@ function stagePreviousKey(file, previous, current) {
   return written.ok ? { ok: true, setAsideUnreadable } : written;
 }
 
+/**
+ * Puts `found`, an earlier key the user just gave back (earlierPassword.cjs), on the list, with the keys that lists
+ * sealed under it hold: an older release changed the password without touching this file. The list stays sealed
+ * under `current`. One that opens under neither key is set aside first.
+ * @returns {boolean} whether the key is on the list on disk
+ */
+function adoptPreviousKey(file, found, current) {
+  const hex = found.toString('hex');
+  const known = readPreviousKeys(file, current).map((k) => k.toString('hex'));
+  if (known.includes(hex) && openList(file, current)?.includes(hex)) return true;
+  try {
+    const dir = path.dirname(file);
+    const asides = fs.readdirSync(dir).filter((n) => n.startsWith(`${path.basename(file)}.unreadable`)).map((n) => path.join(dir, n));
+    const under = [file, `${file}${NEXT}`, ...asides].flatMap((source) => openList(source, found) || []);
+    if (fs.existsSync(file) && !openList(file, current) && !openList(file, found)) {
+      let aside = `${file}.unreadable`;
+      if (fs.existsSync(aside)) aside = `${aside}-${Date.now()}`;
+      fs.copyFileSync(file, aside, fs.constants.COPYFILE_EXCL);
+    }
+    const keys = [...new Set([...known, hex, ...under])].slice(0, MAX_PREVIOUS_KEYS);
+    if (!keys.includes(hex)) keys[keys.length - 1] = hex;
+    if (!atomicWrite(file, encryptPayload(JSON.stringify({ version: 1, keys }), current)).ok) return false;
+    return openList(file, current)?.includes(hex) === true;
+  } catch {
+    return false;
+  }
+}
+
+const opensList = (file, key) => openList(file, key) != null;
+
 /** Step 3: the account record is saved, so the staged list becomes the file. */
 function commitPreviousKey(file) {
   const next = `${file}${NEXT}`;
@@ -139,6 +169,8 @@ function finalizePreviousKeys(file, current) {
 module.exports = {
   MAX_PREVIOUS_KEYS,
   readPreviousKeys,
+  adoptPreviousKey,
+  opensList,
   stagePreviousKey,
   commitPreviousKey,
   discardPreviousKey,

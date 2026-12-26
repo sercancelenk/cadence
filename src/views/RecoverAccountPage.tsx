@@ -5,7 +5,8 @@ import { AuthBrandHeader } from '../components/AuthBrandHeader';
 import { usePageTitle } from '../components/pageTitle';
 import { Button } from '../components/ui/Button';
 import { useAccount } from '../providers/AccountContext';
-import { RECOVERY_CODE_COUNT, normalizeRecoveryCodes, splitPastedRecoveryCodes } from '../lib/accountRecovery';
+import { RecoveryCodesFields } from '../components/RecoveryCodesFields';
+import { RECOVERY_CODE_COUNT, normalizeRecoveryCodes } from '../lib/accountRecovery';
 
 export function RecoverAccountPage() {
   const { user, loading, recoverWithCodes, recoverWithKeptCodes } = useAccount();
@@ -26,7 +27,6 @@ export function RecoverAccountPage() {
   const pwdId = useId();
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [pasted, setPasted] = useState(false);
   /** Codes kept on this Mac: null while there are none, else whether to use them instead of typing. */
   const [useKept, setUseKept] = useState<boolean | null>(null);
 
@@ -120,42 +120,7 @@ export function RecoverAccountPage() {
             </p>
           ) : null}
           {useKept ? null : (
-            <fieldset className="recovery-codes__fieldset">
-              <legend className="small muted">Recovery codes (all {RECOVERY_CODE_COUNT})</legend>
-              <p className="small muted" style={{ gridColumn: '1 / -1', margin: '0 0 6px' }}>
-                Tip: paste the whole list into any field and it fills all {RECOVERY_CODE_COUNT}.
-              </p>
-              <p className="sr-only" role="status">
-                {pasted ? `Filled in all ${RECOVERY_CODE_COUNT} recovery codes.` : ''}
-              </p>
-              {codes.map((code, i) => (
-                <label key={i} className="field recovery-codes__field">
-                  <span className="sr-only">Recovery code {i + 1}</span>
-                  <input
-                    className="input recovery-codes__input"
-                    type="text"
-                    autoComplete="off"
-                    autoCapitalize="characters"
-                    spellCheck={false}
-                    placeholder={`Code ${i + 1}`}
-                    value={code}
-                    onChange={(e) => {
-                      const next = [...codes];
-                      next[i] = e.target.value;
-                      setCodes(next);
-                    }}
-                    onPaste={(e) => {
-                      // The whole list pasted into any field fills all of them.
-                      const all = splitPastedRecoveryCodes(e.clipboardData.getData('text'));
-                      if (!all) return;
-                      e.preventDefault();
-                      setCodes(Array.from({ length: RECOVERY_CODE_COUNT }, (_, k) => all[k] ?? ''));
-                      setPasted(true);
-                    }}
-                  />
-                </label>
-              ))}
-            </fieldset>
+            <RecoveryCodesFields codes={codes} onChange={setCodes} />
           )}
           {/* Not a wrapping <label>: the Show button inside it would take the label's name from the input. */}
           <div className="field">

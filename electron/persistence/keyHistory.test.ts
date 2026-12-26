@@ -10,9 +10,10 @@ type Api = {
   discardPreviousKey: (file: string) => void;
   readPreviousKeys: (file: string, current: Buffer) => Buffer[];
   finalizePreviousKeys: (file: string, current: Buffer) => void;
+  adoptPreviousKey: (file: string, found: Buffer, current: Buffer) => boolean;
   MAX_PREVIOUS_KEYS: number;
 };
-const { stagePreviousKey, commitPreviousKey, discardPreviousKey, readPreviousKeys, finalizePreviousKeys, MAX_PREVIOUS_KEYS } =
+const { stagePreviousKey, commitPreviousKey, discardPreviousKey, readPreviousKeys, finalizePreviousKeys, adoptPreviousKey, MAX_PREVIOUS_KEYS } =
   require('./keyHistory.cjs') as Api;
 
 let dir: string;
@@ -155,5 +156,57 @@ describe('a history file that cannot be opened', () => {
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').slice(0, 20));
     change(b, c);
     expect(hex(readPreviousKeys(file, c))).toContain(b.toString('hex'));
+  });
+});
+
+describe('a key the user gave back', () => {
+  it('joins the list with everything the list sealed under it held', () => {
+    const [a, b, current] = [k(), k(), k()];
+    change(a, b);
+    // Changed by a release that does not know this file: it stays sealed under b.
+    expect(readPreviousKeys(file, current)).toEqual([]);
+    expect(adoptPreviousKey(file, b, current)).toBe(true);
+    expect(hex(readPreviousKeys(file, current))).toEqual(hex([a, b]));
+    const text = fs.readFileSync(file, 'utf8');
+    expect(adoptPreviousKey(file, b, current)).toBe(true);
+    expect(fs.readFileSync(file, 'utf8')).toBe(text);
+  });
+
+  it('also finds the list that a later password change here set aside', () => {
+    const [a, b, c, current] = [k(), k(), k(), k()];
+    change(a, b);
+    change(c, current);
+    expect(hex(readPreviousKeys(file, current))).toEqual(hex([c]));
+    expect(adoptPreviousKey(file, b, current)).toBe(true);
+    expect(hex(readPreviousKeys(file, current))).toEqual(hex([a, b, c]));
+  });
+
+  it('never writes over a list that opens under neither key, and keeps the one set aside before', () => {
+    const [a, b, found, current] = [k(), k(), k(), k()];
+    change(a, b);
+    const sealed = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(`${file}.unreadable`, 'from before');
+    expect(adoptPreviousKey(file, found, current)).toBe(true);
+    expect(fs.readFileSync(`${file}.unreadable`, 'utf8')).toBe('from before');
+    const aside = fs.readdirSync(dir).find((n) => n.startsWith('history.bin.unreadable-'))!;
+    expect(fs.readFileSync(path.join(dir, aside), 'utf8')).toBe(sealed);
+    expect(adoptPreviousKey(file, b, current)).toBe(true);
+    expect(hex(readPreviousKeys(file, current))).toEqual(hex([a, b, found]));
+  });
+
+  it('gets its place on a full list, and says no when it cannot be saved', () => {
+    let last = k();
+    for (let i = 0; i < MAX_PREVIOUS_KEYS + 2; i += 1) {
+      const next = k();
+      change(last, next);
+      last = next;
+    }
+    const found = k();
+    expect(adoptPreviousKey(file, found, last)).toBe(true);
+    expect(readPreviousKeys(file, last)).toHaveLength(MAX_PREVIOUS_KEYS);
+    expect(hex(readPreviousKeys(file, last))).toContain(found.toString('hex'));
+    fs.rmSync(file);
+    fs.mkdirSync(file);
+    expect(adoptPreviousKey(file, k(), last)).toBe(false);
   });
 });

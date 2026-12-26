@@ -31,7 +31,7 @@ codes, two snapshots, a full backup folder and a JSON export), plus what it must
    `node scripts/compat/make-fixture.mjs <label> <git-ref-or-sha>`
 3. Run `node scripts/compat/downgrade-check.mjs <ref>` for every entry in `releases.json` and read the output: notes, tasks, teams and
    images must be identical; the history line is information.
-   `electron/compat/password-change-fixtures/` is separate: people who changed the password in 2026.10.82 to 2026.10.84. Only
+   `electron/compat/password-change-fixtures/` and `went-back-fixtures/` are separate: people who changed the password in 2026.10.82 to 2026.10.84. Only
    those releases have that defect, so it needs nothing for a new release.
 4. If the new fixture adds a legacy (markdown) note or task body that the rich text round-trip corpus does not have
    yet, `src/lib/richTextRoundTrip.golden.test.ts` fails with "compat fixture body missing from corpus". Add it by
@@ -70,11 +70,11 @@ new thing must exist in every fixture from now on) for anything new that older d
   and tasks again and leave images, attached files and versions under the old password, whose key they do not keep.
   Their own images still showed because of the unencrypted copy. After this build removed it, the images and files stay on
   disk but no longer open, there or here. Every later release carries them along. Notes and tasks are unaffected.
-  The earlier password, or the recovery codes of that time, still open them, because this build records what they need before it
-  removes a copy (`electron/keySalts.cjs`; `downgrade-check.mjs` proves both with each release). **A screen that asks for them
-  is still to be built, before the next stable release** (owner's go-ahead, 2026-12-25). What it cannot help: going back in two
-  steps, with a password change in a release between 2026.10.86 and 2026.12.97 and another one in 2026.10.82 to 2026.10.84.
-  Nobody recorded the key in between.
+  Back in this build a banner and a card in Settings ask once for the earlier password, or for the recovery codes of that time,
+  and seal all of it again under the current one (`electron/earlierPassword.cjs`; `downgrade-check.mjs` does both with each
+  release, `electron/compat/earlierPassword.test.ts` with data those releases wrote). What it cannot help: someone who knows neither; an
+  image that only a version used, which those releases delete at their next save (see above); and going back in two steps, with a
+  password change in a release between 2026.10.86 and 2026.12.97 and another one in 2026.10.82 to 2026.10.84. Nobody recorded the key in between.
 - **People who changed the password in those three releases before they update are not affected**: their images are written
   again under the new key from the unencrypted copy, then the copy goes (`electron/compat/passwordChange.test.ts`). Two things were
   already lost there and stay so: images restored from a **folder** backup, which never had a second copy, and automatic
