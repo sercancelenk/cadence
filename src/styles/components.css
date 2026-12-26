@@ -679,7 +679,7 @@
   align-items: baseline;
   gap: 10px;
   margin: 6px 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 14px;
   letter-spacing: 0.04em;
 }
@@ -716,7 +716,7 @@
 }
 
 .recovery-codes__input {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }

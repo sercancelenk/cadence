@@ -1534,7 +1534,7 @@
 }
 
 .sync-host__details .field input.input {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
@@ -1582,7 +1582,7 @@
 }
 
 .sync-host__cert-note code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   background: var(--surface);
   padding: 1px 6px;
@@ -1615,7 +1615,7 @@
 }
 
 .sync-client__status-text code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   background: var(--surface);
   padding: 1px 6px;

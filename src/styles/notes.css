@@ -1918,7 +1918,7 @@
   border-radius: 6px;
   border: 1px solid transparent;
   background: color-mix(in srgb, var(--bg) 40%, transparent);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .structured-text-semantic-diff__side code {

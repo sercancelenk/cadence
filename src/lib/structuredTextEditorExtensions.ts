@@ -132,8 +132,7 @@ export const cadenceStructuredTextTheme = EditorView.theme(
       outline: 'none',
     },
     '.cm-scroller': {
-      fontFamily:
-        'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+      fontFamily: 'var(--font-mono)',
       lineHeight: '1.55',
       overflow: 'auto',
       height: '100%',

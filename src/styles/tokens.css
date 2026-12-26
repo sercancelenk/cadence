@@ -52,6 +52,8 @@
 
   --font: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
     Helvetica, Arial, sans-serif;
+  /* Code, JSON, YAML and keys: the only fixed-width stack; use the token, never a copy of the list. */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
   --font-feature: 'ss01', 'ss02';
   /* Appearance prefs (AppearanceProvider) — device-local, not AppData.
      --ui-scale: shell + main page chrome (lists, toolbars); tip tap counter-zooms.

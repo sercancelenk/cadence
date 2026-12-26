@@ -114,7 +114,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   padding: 0.15rem 0.25rem;
   min-width: 0;

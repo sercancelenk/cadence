@@ -4,7 +4,7 @@
   --sticky-bar: #f7e57d;
   --sticky-text: #2b2611;
   --sticky-muted: #6b6236;
-  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font: 13px/1.4 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 .sticky--yellow { --sticky-bg: #fff3a8; --sticky-bar: #f7e57d; }
