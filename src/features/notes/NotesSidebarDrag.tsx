@@ -16,7 +16,7 @@ import type { NoteGroup } from '../../model';
 import { PlanningPointerSensor } from '../planning/planningDragSensors';
 import { noteDisplayTitle, noteSidebarPreview } from './noteDisplay';
 import type { GroupForest } from './noteGroupForest';
-import { noteListTones, toneOfList } from './noteListTones';
+import { listTones, toneOfList } from '../../lib/listTones';
 import {
   indexSidebar,
   moveTargetListId,
@@ -123,7 +123,7 @@ export function NotesSidebarDrag({
               ) : (
                 <span
                   className="notes-drag-overlay__list"
-                  data-tone={toneOfList(groups, noteListTones(groups), dragged.id)}
+                  data-tone={toneOfList(groups, listTones(groups), dragged.id)}
                 >
                   <span className="notes-list-tile">
                     <IcListFolder size={15} />

@@ -61,7 +61,7 @@
 }
 
 .stat-card--warn .stat-card__value {
-  color: #ffb24a;
+  color: var(--warn);
 }
 
 /* ---- Status distribution bar (analytics) ----------------------------
@@ -465,7 +465,7 @@
 .activity-section__status {
   border-radius: 999px;
   padding: 2px 8px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -493,9 +493,9 @@
 }
 
 .activity-section__hub-tag {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  color: #e6b464;
+  color: var(--warn);
 }
 
 .activity-section__when {
@@ -578,7 +578,7 @@
 }
 
 .date-range-picker__weekday {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   text-align: center;
   color: var(--muted);
@@ -671,7 +671,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: #0a1020;
   pointer-events: none;

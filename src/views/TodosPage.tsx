@@ -24,6 +24,7 @@ import {
 } from '../features/todos';
 import { noteDisplayTitle } from '../features/notes/noteDisplay';
 import { noteLinkOptions } from '../features/todos/todoNoteLinks';
+import { listTones } from '../lib/listTones';
 import { indexLinksByTodo } from '../lib/noteTodoLinks';
 import { stepsForTopInsert } from '../lib/ai/breakdownTasks';
 import { bodyRestorePatch } from '../features/todos/bodyUndo';
@@ -195,6 +196,7 @@ export function TodosPage() {
     () => buildItemsByGroup(workspace.todoGroups, visibleTodoItems, sortMode),
     [workspace.todoGroups, visibleTodoItems, sortMode],
   );
+  const tones = useMemo(() => listTones(allGroupsSorted), [allGroupsSorted]);
   const groupById = useMemo(() => new Map(allGroupsSorted.map((g) => [g.id, g])), [allGroupsSorted]);
 
   const listActions = useMemo(
@@ -346,6 +348,7 @@ export function TodosPage() {
           addingOpen={addingGroupId === g.id}
           onAddingOpenChange={(open) => setAddingGroupId(open ? g.id : null)}
           allGroupsSorted={allGroupsSorted}
+          tone={tones.get(g.id)}
           groupById={groupById}
           noteTitleById={noteTitleById}
           noteOptions={noteOptions}

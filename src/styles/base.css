@@ -19,6 +19,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Browsers give form controls the system font instead of the page's. Zero specificity, so any rule wins over it;
+   family only, so no control changes size or line height. */
+:where(button, input, select, optgroup, textarea) {
+  font-family: inherit;
+}
+
 /*
  * Appearance → "App & menus" scale.
  * Zooms shell chrome AND the main page column (notes list, toolbars, settings…)
@@ -49,7 +55,7 @@ a {
 }
 
 code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
   background: var(--surface-hover);
   padding: 2px 6px;

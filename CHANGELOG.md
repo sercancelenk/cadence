@@ -12,6 +12,15 @@ rather than per build number.
 
 ## Unreleased
 
+### Notes and To-dos: list rows, one font, easier to read
+
+- **Lists stand out from what is in them.** In Notes a list row is a little taller and its name a little larger. To-dos shows its lists the same way: with the coloured icon, and the name as you typed it instead of in capitals.
+- **The colour of a selected or hovered row starts at its list's icon**, also in sub-lists, and the drag grip stands before it. The selected note is a shade lighter in both themes.
+- **To-dos: the date is at the right end of the row**, level with the title, so all dates stand in one column. On a phone it opens the line under the title.
+- **One font everywhere.** About 140 buttons and fields, the sticky notes and the quick note window used the system font. Code, JSON and YAML stay fixed-width.
+- **Easier to read:** priority, status and warning colours are deeper in the light theme, white text on red buttons in the dark theme has enough contrast, and no label is smaller than 11 px.
+- **Data format:** unchanged.
+
 ### Quitting, and imports that were cut off (desktop)
 
 - **Quitting waits for an import.** Images, files and version history of a backup or snapshot could be left out when Cadence was closed while they were still coming in. Now it finishes first and says so; *Quit anyway* is there if you cannot wait. An update is not installed in the middle either.
