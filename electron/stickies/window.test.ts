@@ -200,7 +200,7 @@ function build(platform = 'darwin') {
     requestContent,
     ensureMainRenderer,
     openNoteInMain,
-    isQuitting: () => quitting,
+    windowsClosing: () => quitting,
     saveDebounceMs: 50,
   });
   ipc = new FakeIpcMain();
@@ -457,6 +457,103 @@ describe('account change, cancelled quit', () => {
   it('sticky windows stay out of the Window menu', () => {
     const a = pinAndShow('n1');
     expect((a as unknown as { excludedFromShownWindowsMenu?: boolean }).excludedFromShownWindowsMenu).toBe(true);
+  });
+});
+
+/**
+ * Quitting closes every window; the main window reports back to the controller while it goes away (main.cjs
+ * 'closed': onMainRendererReset, then the lock gate). Electron ends the app only when no window is left.
+ */
+describe('quitting with pinned notes', () => {
+  const alive = () => FakeBrowserWindow.all.filter((w) => !w.destroyed);
+  const mainWindowCloses = () => {
+    c.onMainRendererReset('closed');
+    c.onGateChange({ contentAllowed: gate.allowed });
+  };
+  const placement = (x: number) => ({ x, y: 300, width: 260, height: 240 });
+
+  it.each([
+    ['the stickies are gone before the main window', true],
+    ['the main window is gone first', false],
+  ])('leaves no window behind when %s', (_name, stickiesFirst) => {
+    const wins = [pinAndShow('n1'), pinAndShow('n2')];
+    quitting = true;
+    if (!stickiesFirst) mainWindowCloses();
+    for (const w of wins) w.close();
+    if (stickiesFirst) mainWindowCloses();
+    expect(alive()).toEqual([]);
+    expect(Object.keys(onDisk().stickies)).toEqual(['n1', 'n2']);
+  });
+
+  it('leaves no window behind with hidden stickies, or while locked', () => {
+    const a = pinAndShow('n1');
+    const b = pinAndShow('n2');
+    a.close(); // ⌘W: only hidden
+    expect(a.destroyed).toBe(false);
+    invoke('stickies:set-visible', MAIN, false);
+    gate.allowed = false;
+    c.onGateChange({ contentAllowed: false });
+    quitting = true;
+    a.close();
+    b.close();
+    mainWindowCloses();
+    expect(alive()).toEqual([]);
+  });
+
+  it('opens nothing for what arrives while the windows close: content, a pin, a tick, the shortcut', async () => {
+    const a = pinAndShow('n1');
+    const b = pinAndShow('n2');
+    quitting = true;
+    a.close();
+    emit('stickies:content', MAIN, { noteId: 'n1', model: model('edited'), revision: 'r2' });
+    invoke('stickies:pin', MAIN, { noteId: 'n3' });
+    c.toggle();
+    c.toggle();
+    c.focusSticky('n1');
+    await expect(invoke('sticky:toggle-task', b.webContents, { noteId: 'n2', taskIndex: 0, checked: true, baseRevision: 'r1' })).resolves.toEqual({
+      ok: false,
+      error: 'unavailable',
+    });
+    expect(ensureMainRenderer).not.toHaveBeenCalled();
+    b.close();
+    expect(alive()).toEqual([]);
+  });
+
+  it('comes back at the next start, where it was dragged right before quitting', () => {
+    const a = pinAndShow('n1');
+    a.bounds = placement(500);
+    a.emit('moved');
+    quitting = true;
+    a.close();
+    mainWindowCloses();
+    c.stop();
+
+    quitting = false;
+    FakeBrowserWindow.all = [];
+    build();
+    emit('stickies:listening', MAIN, { kind: 'content', listening: true });
+    emit('stickies:content', MAIN, { noteId: 'n1', model: model('Title n1'), revision: 'r1' });
+    expect(alive()).toHaveLength(1);
+    expect(alive()[0]!.bounds).toEqual(placement(500));
+  });
+
+  it('a cancelled quit brings back every sticky, also one whose window goes away after the cancel', () => {
+    const a = pinAndShow('n1');
+    const b = pinAndShow('n2');
+    quitting = true;
+    a.close();
+    b.emit('close', { preventDefault: () => expect.unreachable() }); // the page still has to go away
+    quitting = false;
+    c.onGateChange({ contentAllowed: true }); // main.cjs cancelAppQuit
+    b.destroy();
+    expect(alive()).toHaveLength(2);
+    for (const w of alive()) emit('sticky:ready', w.webContents);
+    expect(alive().every((w) => w.visible)).toBe(true);
+    // And the next quit goes through.
+    quitting = true;
+    for (const w of alive()) w.close();
+    mainWindowCloses();
+    expect(alive()).toEqual([]);
   });
 });
 

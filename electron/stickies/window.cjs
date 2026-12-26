@@ -14,6 +14,9 @@
  *
  * Placement (Y6) lives in userData/stickies.json (electron/stickies/prefs.cjs); nothing here changes notes.
  *
+ * Quitting: while the quit closes the windows, no sticky is opened or shown again (the main window going away
+ * changes the gate, which refreshes the stickies). One new window would keep the app running for good.
+ *
  * Electron classes come in through `deps` so tests can drive this with fakes.
  */
 
@@ -70,10 +73,10 @@ const COLOR_BACKGROUNDS = Object.freeze({
  *   requestContent: (noteIds: string[]) => boolean;
  *   ensureMainRenderer: () => void;
  *   openNoteInMain: (noteId: string) => void;
- *   isQuitting: () => boolean;
+ *   windowsClosing: () => boolean;
  *   saveDebounceMs?: number;
  * }} StickiesDeps
- * @typedef {{ noteId: string; win: import('electron').BrowserWindow; ready: boolean; userHidden: boolean; saveTimer: ReturnType<typeof setTimeout> | null }} StickyWindowRecord
+ * @typedef {{ noteId: string; win: import('electron').BrowserWindow; ready: boolean; userHidden: boolean; closedByQuit: boolean; saveTimer: ReturnType<typeof setTimeout> | null }} StickyWindowRecord
  */
 
 /** @param {Rect} a @param {Rect} b */
@@ -254,6 +257,14 @@ function createStickiesController(deps) {
     }, saveDebounceMs);
   }
 
+  /** Writes a placement that still waits for its debounce. @param {StickyWindowRecord} rec */
+  function flushBounds(rec) {
+    if (!rec.saveTimer) return;
+    clearTimeout(rec.saveTimer);
+    rec.saveTimer = null;
+    saveBounds(rec);
+  }
+
   /** @param {StickyWindowRecord} rec */
   function saveBounds(rec) {
     const entry = prefs.entries[rec.noteId];
@@ -324,7 +335,7 @@ function createStickiesController(deps) {
       },
     });
     /** @type {StickyWindowRecord} */
-    const rec = { noteId, win, ready: false, userHidden: false, saveTimer: null };
+    const rec = { noteId, win, ready: false, userHidden: false, closedByQuit: false, saveTimer: null };
     windows.set(noteId, rec);
     // Kept out of the app's Window menu (macOS). An instance property, not a constructor option
     // (electron.d.ts BrowserWindow.excludedFromShownWindowsMenu).
@@ -339,7 +350,13 @@ function createStickiesController(deps) {
     }
     // Closing from the frame or ⌘W only hides this sticky; unpinning is the page's close button.
     win.on('close', (event) => {
-      if (windows.get(noteId) !== rec || deps.isQuitting()) return;
+      if (windows.get(noteId) !== rec) return;
+      if (deps.windowsClosing()) {
+        // The window is gone by `will-quit`: a placement still waiting for its debounce is written now.
+        flushBounds(rec);
+        rec.closedByQuit = true;
+        return;
+      }
       event.preventDefault();
       rec.userHidden = true;
       win.hide();
@@ -347,7 +364,10 @@ function createStickiesController(deps) {
     win.on('closed', () => {
       if (rec.saveTimer) clearTimeout(rec.saveTimer);
       rec.saveTimer = null;
-      if (windows.get(noteId) === rec) windows.delete(noteId);
+      if (windows.get(noteId) !== rec) return;
+      windows.delete(noteId);
+      // The quit was cancelled before this window was gone: it comes back.
+      if (rec.closedByQuit && !rec.userHidden) refreshWindow(noteId);
     });
     win.on('moved', () => scheduleBoundsSave(noteId));
     win.on('resized', () => scheduleBoundsSave(noteId));
@@ -385,6 +405,7 @@ function createStickiesController(deps) {
       if (rec && !rec.win.isDestroyed() && rec.win.isVisible()) rec.win.hide();
       return;
     }
+    if (deps.windowsClosing()) return;
     const rec = ensureWindow(noteId);
     if (!rec) return;
     sendContent(rec);
@@ -679,6 +700,8 @@ function createStickiesController(deps) {
     const rec = stickyRecord(sender, request);
     if (!rec || !request) return { ok: false, error: 'invalid' };
     if (!gateOpen() || !isPinned(request.noteId)) return { ok: false, error: 'locked' };
+    // The main window has saved its last changes and is going away: a tick taken now could be lost.
+    if (deps.windowsClosing()) return { ok: false, error: 'unavailable' };
     const cached = cache.get(request.noteId);
     if (!cached || cached.revision !== request.baseRevision || !hasTask(request.noteId, request.taskIndex)) {
       requestContent([request.noteId]);
@@ -758,12 +781,7 @@ function createStickiesController(deps) {
 
   /** `will-quit`: placements still waiting for their debounce are written now. */
   function stop() {
-    for (const rec of windows.values()) {
-      if (!rec.saveTimer) continue;
-      clearTimeout(rec.saveTimer);
-      rec.saveTimer = null;
-      saveBounds(rec);
-    }
+    for (const rec of windows.values()) flushBounds(rec);
     const scr = screen();
     if (scr && displayRemovedListener) {
       try {

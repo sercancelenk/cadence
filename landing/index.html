@@ -7,7 +7,7 @@
 
     <meta
       name="description"
-      content="Cadence is a local-first workspace for people, tasks, notes, agenda and developer tools. AES-256-GCM encrypted in the desktop app; the web app keeps data unencrypted in your browser. Move data with portable backups — no cloud account. Optional BYO-key AI. Free and open source."
+      content="Cadence is a local-first workspace for people, tasks, notes, agenda and developer tools. AES-256-GCM encrypted in the desktop app; the web app keeps data unencrypted in your browser. Move data with portable backups — no cloud account. Optional AI through your own gateway. Free and open source."
     />
     <meta name="theme-color" content="#0c0f15" />
     <meta name="color-scheme" content="dark" />
@@ -105,8 +105,8 @@
               browser's storage.
               No cloud account, no SaaS we forgot to renew. Move data between
               devices with a <strong>portable backup file</strong> when you
-              need to. Bring your own AI key when you want help; turn it off
-              when you don't.
+              need to. Connect your own AI gateway when you want help; turn it
+              off when you don't.
             </p>
 
             <div class="cta-row">
@@ -223,10 +223,11 @@
             </div>
             <h3>AI when you want it</h3>
             <p>
-              Bring your own API key for Anthropic Claude, OpenAI or Google
-              Gemini, or connect your own gateway. Calls go directly from your
-              device to the address you chose — no proxy, no Cadence-side
-              telemetry. Turn AI off completely and nothing else changes.
+              Connect your own AI gateway: a router, a proxy or a model
+              server, on this computer or run by your company. Calls go
+              directly from your device to that address, with no Cadence
+              server in between and no telemetry. Turn AI off completely and
+              nothing else changes.
             </p>
           </article>
 
@@ -534,15 +535,15 @@ ERD / Sketch → Export PNG or JSON
         <div class="ai__inner">
           <p class="kicker">
             <span class="kicker__dot kicker__dot--amber" aria-hidden></span>
-            BYO key · No proxy · Off by default
+            Your gateway · No Cadence server · Off by default
           </p>
           <h2 id="ai-h" class="section__title">
             AI that joins the workspace, not the data pipeline.
           </h2>
           <p class="section__sub">
             Cadence's AI assistant talks straight from your browser or
-            desktop to the provider or gateway you chose. Your key is stored
-            next to your data (in the same encrypted file). We can't see your
+            desktop to the gateway you set up. Your key is stored next to
+            your data (in the desktop app, in the same encrypted file). We can't see your
             prompts, your replies or your usage — there is no Cadence
             server in the loop.
           </p>
@@ -706,14 +707,14 @@ ERD / Sketch → Export PNG or JSON
             </article>
 
             <article class="ai-card">
-              <h3>Your provider, or your own gateway</h3>
+              <h3>Your own gateway</h3>
               <p>
-                Anthropic Claude, OpenAI ChatGPT, Google Gemini, or a custom
-                gateway: any router, proxy or model server, including one
-                your company runs. Set the address, key and model, and pick
-                the API format it speaks.
+                Any router, proxy or model server, including one your company
+                runs: OmniRoute, LiteLLM, Ollama and others. Enter its address,
+                a key if it needs one and the model name, and pick the API
+                format it speaks.
               </p>
-              <p class="ai-card__hint">OpenAI Chat · OpenAI Responses · Anthropic · Gemini</p>
+              <p class="ai-card__hint">Formats: OpenAI Chat · OpenAI Responses · Anthropic · Gemini</p>
             </article>
 
             <article class="ai-card">
@@ -731,7 +732,7 @@ ERD / Sketch → Export PNG or JSON
               <p>
                 1:1 and feedback context only goes to connections you
                 explicitly allow. A model running on this computer is allowed
-                by default; hosted providers and company gateways are not.
+                by default; every other gateway is not.
                 Each result shows what was read and what was sent.
               </p>
               <p class="ai-card__hint">Allowed per connection</p>
@@ -740,7 +741,7 @@ ERD / Sketch → Export PNG or JSON
             <article class="ai-card">
               <h3>Off completely</h3>
               <p>
-                No key, no AI — the rest of the app works exactly the same.
+                No gateway, no AI — the rest of the app works exactly the same.
                 The whole AI surface is gated behind <em>"is a connection
                 configured?"</em> so an offline workspace is the default,
                 not a degraded mode. Organizations can switch AI off, or limit
@@ -980,8 +981,8 @@ ERD / Sketch → Export PNG or JSON
             <h3>No telemetry. Period.</h3>
             <p>
               Cadence makes zero network requests on its own. The auto-updater
-              hits GitHub Releases. The AI assistant hits whichever provider or
-              gateway address you configured. Nothing else dials home.
+              hits GitHub Releases. The AI assistant hits the gateway address
+              you set up. Nothing else dials home.
             </p>
           </div>
         </div>
@@ -1091,8 +1092,8 @@ ERD / Sketch → Export PNG or JSON
         </nav>
         <p class="footer__meta">
           Built with Electron, React, Vite. Encryption uses the Web Crypto
-          API on every platform. Plays well with Anthropic, OpenAI, Google
-          Gemini and your own gateway. <span>Made for people who like their data on their own
+          API on every platform. AI, if you want it, runs through your own
+          gateway. <span>Made for people who like their data on their own
           machine — moved only when they choose, via a portable backup.</span>
         </p>
       </div>

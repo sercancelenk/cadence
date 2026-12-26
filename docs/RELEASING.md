@@ -61,7 +61,7 @@ node scripts/smoke-packaged.mjs /tmp/cadence-pack/mac-arm64/Cadence.app/Contents
 
 Before a release, also run **Actions > CI > Run workflow** with the profile `desktop` on the branch or on `main`: it packages
 the app unsigned on macOS and Windows machines and clicks through it (`scripts/smoke-desktop.mjs`): list order, JSON / YAML, the
-PIN lock, agent access on macOS and data of the oldest supported release. It does not cover a signed build, Touch ID, the native
+PIN lock, agent access and quitting with notes pinned to the desktop on macOS, and data of the oldest supported release. It does not cover a signed build, Touch ID, the native
 question sheet or a real AI agent.
 
 ## Support window

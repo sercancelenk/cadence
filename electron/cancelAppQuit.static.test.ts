@@ -34,6 +34,28 @@ describe('cancelled quit (beforeunload kept the window open)', () => {
   });
 });
 
+describe('no window opens while the quit closes them', () => {
+  it('createWindow does nothing then, for a quit and for an update install', () => {
+    expect(body('windowsClosing')).toContain('return appQuittingConfirmed || isClosingForUpdate();');
+    const create = body('createWindow');
+    expect(create.indexOf('if (windowsClosing()) return;')).toBeGreaterThan(-1);
+    expect(create.indexOf('if (windowsClosing()) return;')).toBeLessThan(create.indexOf('new BrowserWindow('));
+  });
+
+  it('the sticky notes and the quick capture window follow the same answer', () => {
+    for (const name of ['createStickiesController({', 'createQuickCaptureController({']) {
+      const start = src.indexOf(`= ${name}`);
+      expect(start).toBeGreaterThan(-1);
+      expect(src.slice(start, src.indexOf('\n});', start))).toContain('  windowsClosing,');
+    }
+  });
+
+  it('a cancelled quit takes the answer back before the windows are brought back', () => {
+    const c = body('cancelAppQuit');
+    expect(c.indexOf('appQuittingConfirmed = false')).toBeLessThan(c.indexOf('stickies.onGateChange('));
+  });
+});
+
 describe('Help > User guide', () => {
   it('loads the guide in the main window only, never in a focused sticky or quick note window', () => {
     const start = src.indexOf("label: 'User guide'");

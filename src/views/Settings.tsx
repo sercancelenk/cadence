@@ -44,6 +44,7 @@ import { BackupRetentionSettings } from '../components/settings/BackupRetentionS
 import { BACKUP_RETENTION_CHANGED_EVENT, snapshotSafetyNetText } from '../lib/backupRetentionText';
 import { RecoveryCodesPanel } from '../components/RecoveryCodesPanel';
 import { readWayBack } from '../lib/wayBack';
+import { EarlierPasswordCard } from '../components/EarlierPassword';
 import { prepareForRemoteApply } from '../lib/syncApplyGuard';
 import { estimateWorkspaceStorage } from '../lib/workspaceStorageStats';
 import { isElectronApp, backupPlatform, backupPlatformLabel } from '../lib/runtime';
@@ -387,6 +388,7 @@ export function Settings() {
           id: 'account',
           content: (
             <>
+              <EarlierPasswordCard />
               <StaySignedInSection />
               <AccountRecoverySection />
               {isElectron ? (

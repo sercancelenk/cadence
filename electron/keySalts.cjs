@@ -11,7 +11,8 @@
  * Per key it holds what accounts.json holds for the current one anyway: the salt with the scrypt settings and, when
  * recovery codes are set up, the envelope only those codes open. No password, no hash, no key in the clear. As long
  * as an entry is here the password or codes of that time also open snapshots made then, so an entry goes as soon as
- * nothing needs it: replaced codes at once, a salt replaced by a password change here when every file was carried over.
+ * nothing needs it: replaced codes at once, a salt replaced by a password change here when every file was carried over,
+ * any other one when the earlier password or codes were given and every file they open is under the current key.
  */
 
 const fs = require('fs');
@@ -83,14 +84,34 @@ function createKeySalts({ dir, writeFile, now = () => new Date() }) {
     });
   }
 
-  /** Before the account record names the new salt. The old entry stays until `dropReplaced`. */
-  function markReplaced(uid, oldSalt, newSalt) {
+  const keptUnder = (entry, salt) => Array.isArray(entry?.keptUnder) && entry.keptUnder.includes(salt);
+  const addKeptUnder = (entry, salt) => {
+    if (!keptUnder(entry, salt)) entry.keptUnder = [...(Array.isArray(entry.keptUnder) ? entry.keptUnder : []), salt];
+  };
+
+  /**
+   * Before the account record names the new salt. Both marks name the salt they are true for: when the change fails,
+   * or another release changes the password later, that salt is not the current one and the marks mean nothing.
+   * `everyFile`: all of them were prepared for the new key, so the old entry goes with `dropReplaced`. Otherwise its
+   * key, and those kept with it, are on the list of earlier keys sealed under the new one (`keptUnder`).
+   */
+  function markReplaced(uid, oldSalt, newSalt, everyFile = true) {
     return attempt('mark a replaced key salt', () => {
       const record = read(uid);
       const old = find(record, oldSalt);
-      if (!old) return true;
-      old.replacedBy = newSalt;
+      for (const entry of record.salts) if (keptUnder(entry, oldSalt)) addKeptUnder(entry, newSalt);
+      if (old && everyFile) old.replacedBy = newSalt;
+      else if (old) addKeptUnder(old, newSalt);
       return save(uid, record);
+    });
+  }
+
+  /** The change to this salt did not happen: no file is under it. */
+  function forgetUnused(uid, salt) {
+    return attempt('drop an unused key salt', () => {
+      const record = read(uid);
+      const left = record.salts.filter((s) => s?.salt !== salt);
+      return left.length === record.salts.length || save(uid, { ...record, salts: left });
     });
   }
 
@@ -106,7 +127,43 @@ function createKeySalts({ dir, writeFile, now = () => new Date() }) {
     });
   }
 
-  return { remember, markReplaced, hasReplaced, dropReplaced };
+  /** Every entry that is not the current key's and that the current key did not replace. Null when the record cannot be read. */
+  function others(uid, currentSalt) {
+    return attempt('read the key salts', () => read(uid).salts.filter((s) => isSalt(s?.salt) && s.salt !== currentSalt && s.replacedBy !== currentSalt)) || null;
+  }
+
+  const isKept = (entry, currentSalt) => keptUnder(entry, currentSalt);
+
+  /**
+   * The key of `salt` was given back and is on the list of earlier keys (persistence/keyHistory.cjs), sealed under the
+   * current one: nobody has to be asked for it again. The keys on its own list came along.
+   */
+  function markKept(uid, salt, currentSalt) {
+    return attempt('mark a key salt', () => {
+      const record = read(uid);
+      for (const entry of record.salts) if (entry?.salt === salt || keptUnder(entry, salt)) addKeptUnder(entry, currentSalt);
+      return save(uid, record);
+    });
+  }
+
+  /** Once no file is left that a key on that list opens (earlierPassword.cjs). */
+  function dropKept(uid, currentSalt) {
+    return attempt('drop a key salt', () => {
+      const record = read(uid);
+      if (!isSalt(currentSalt) || !find(record, currentSalt)) return false;
+      const left = record.salts.filter((s) => s?.salt === currentSalt || !keptUnder(s, currentSalt));
+      return left.length === record.salts.length || save(uid, { ...record, salts: left });
+    });
+  }
+
+  /** When every file was last found open under the current key, so that a later look only reads what changed since. */
+  function lastLook(uid, currentSalt) {
+    const look = attempt('read the key salts', () => read(uid).lastLook);
+    return look && look.salt === currentSalt && look.at <= now().getTime() ? look.at : 0;
+  }
+  const saveLook = (uid, currentSalt, at) => attempt('save the last look', () => save(uid, { ...read(uid), lastLook: { salt: currentSalt, at } }));
+
+  return { remember, markReplaced, forgetUnused, hasReplaced, dropReplaced, others, isKept, markKept, dropKept, lastLook, saveLook };
 }
 
 module.exports = { createKeySalts, KDF };
