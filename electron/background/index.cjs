@@ -13,7 +13,7 @@
  * `app.quit()`, so the close handler below lets the window close on the way out.
  */
 
-const { app, Menu, Tray, nativeImage, autoUpdater } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, autoUpdater } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -29,6 +29,8 @@ const IS_MAC = process.platform === 'darwin';
 /** @type {Tray | null} */
 let tray = null;
 let isQuitting = false;
+/** An update install is closing the windows one by one; no `before-quit` was asked yet. */
+let closingForUpdate = false;
 /** @type {BackgroundPrefs} */
 let prefs = { ...DEFAULT_PREFS };
 /** @type {Record<string, unknown>} */
@@ -203,7 +205,15 @@ function initBackground(h) {
   // quitAndInstall closes every window before `before-quit` (Electron autoUpdater docs); without this the
   // hide-on-close handler would keep the window open and the update would never install.
   try {
-    autoUpdater?.on?.('before-quit-for-update', markQuitting);
+    autoUpdater?.on?.('before-quit-for-update', () => {
+      // Electron says this twice: before it closes the windows, and again once none is left.
+      closingForUpdate = BrowserWindow.getAllWindows().length > 0;
+      markQuitting();
+    });
+    // If the install fails after that, the main window can be opened again from the Dock.
+    app.on('window-all-closed', () => {
+      closingForUpdate = false;
+    });
   } catch (err) {
     console.warn('[cadence] autoUpdater listener failed', err);
   }
@@ -315,12 +325,18 @@ function isQuittingNow() {
   return isQuitting;
 }
 
+/** Whether an update install is closing the windows right now. */
+function isClosingForUpdate() {
+  return closingForUpdate;
+}
+
 /**
  * A quit was cancelled (a page's beforeunload kept the main window open): hide-on-close works again, and the
  * tray, destroyed on the way out, comes back. The caller shows the window (through revealDockThen).
  */
 function cancelQuitting() {
   isQuitting = false;
+  closingForUpdate = false;
   if (tray) return;
   if (IS_LINUX) createLinuxTray();
   else if (IS_MAC) createMacTray();
@@ -430,6 +446,7 @@ module.exports = {
   hideWindowToBackground,
   markQuitting,
   isQuittingNow,
+  isClosingForUpdate,
   cancelQuitting,
   revealDockThen,
   isActive,

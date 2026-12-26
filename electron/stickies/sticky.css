@@ -65,7 +65,9 @@ body {
   border: 0;
   background: transparent;
   color: var(--sticky-muted);
+  font: inherit;
   font-size: 14px;
+  line-height: 1;
   width: 22px;
   height: 22px;
   border-radius: 5px;

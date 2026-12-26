@@ -105,6 +105,7 @@ let relaySubmit: ReturnType<typeof vi.fn>;
 let onQuitResume: ReturnType<typeof vi.fn>;
 let onQuitCancelled: ReturnType<typeof vi.fn>;
 let quitting: boolean;
+let closing: boolean;
 let allowed: boolean;
 let controller: Controller;
 let win: FakeBrowserWindow;
@@ -132,12 +133,14 @@ beforeEach(() => {
   onQuitResume = vi.fn();
   onQuitCancelled = vi.fn();
   quitting = false;
+  closing = false;
   allowed = true;
   controller = loadController({
     gate: { contentAllowed: () => allowed },
     relay: { submit: relaySubmit },
     ensureMainRenderer: vi.fn(),
     isQuitting: () => quitting,
+    windowsClosing: () => closing,
     getHints: () => ({ notesEncrypted: false }),
     onQuitResume,
     onQuitCancelled,
@@ -158,6 +161,13 @@ describe('quick capture quit gate', () => {
     expect(controller.holdQuit()).toBe(false);
     expect(win.webContents.sent).not.toContain('quick-capture:quit-requested');
     expect(onQuitResume).not.toHaveBeenCalled();
+  });
+
+  it('does not open while the quit closes the windows', () => {
+    ipc.listeners.get('quick-capture:close')!(own());
+    closing = true;
+    controller.open('note');
+    expect(controller.isOpen()).toBe(false);
   });
 
   it('no window at all does not hold the quit', () => {

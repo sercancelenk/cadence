@@ -66,6 +66,7 @@ type BackgroundModule = {
   hideWindowToBackground: (win: FakeWindow, isOtherWindowVisible?: () => boolean) => void;
   markQuitting: () => void;
   isQuittingNow: () => boolean;
+  isClosingForUpdate: () => boolean;
   cancelQuitting: () => void;
   revealDockThen: (then: () => void) => void;
   isActive: () => boolean;
@@ -86,12 +87,14 @@ let dockShowHeld: boolean;
 let loginItem: { wasOpenedAtLogin: boolean; status: string; openAtLogin: boolean };
 const setLoginCalls: unknown[] = [];
 const autoUpdater = new EventEmitter();
+const app = new EventEmitter();
+let openWindows: unknown[];
 const originalLoad = (Module as unknown as { _load: Function })._load;
 const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
 
 function fakeElectron() {
   return {
-    app: {
+    app: Object.assign(app, {
       getPath: () => userDataDir,
       getAppPath: () => path.join(__dirname, '..', '..'),
       setLoginItemSettings: (s: unknown) => setLoginCalls.push(s),
@@ -117,7 +120,8 @@ function fakeElectron() {
         },
         isVisible: () => dockVisible,
       },
-    },
+    }),
+    BrowserWindow: { getAllWindows: () => openWindows },
     Menu: { buildFromTemplate: (template: unknown[]) => ({ template }) },
     Tray: FakeTray,
     nativeImage: {
@@ -165,6 +169,8 @@ beforeEach(() => {
   setLoginCalls.length = 0;
   FakeTray.instances = [];
   autoUpdater.removeAllListeners();
+  app.removeAllListeners();
+  openWindows = [{}];
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
@@ -214,6 +220,23 @@ describe('background on macOS', () => {
     bg.attachWindowCloseHandler(win);
     autoUpdater.emit('before-quit-for-update');
     expect(win.close()).toBe(true);
+  });
+
+  it('says that an update install is closing the windows until they are gone or the quit is cancelled', () => {
+    const bg = load('darwin');
+    bg.initBackground(makeHandlers());
+    bg.markQuitting(); // an ordinary quit still saving: its windows stay open until it is agreed
+    expect(bg.isClosingForUpdate()).toBe(false);
+    autoUpdater.emit('before-quit-for-update');
+    expect(bg.isClosingForUpdate()).toBe(true);
+    bg.cancelQuitting();
+    expect(bg.isClosingForUpdate()).toBe(false);
+    autoUpdater.emit('before-quit-for-update');
+    openWindows = [];
+    app.emit('window-all-closed');
+    expect(bg.isClosingForUpdate()).toBe(false);
+    autoUpdater.emit('before-quit-for-update'); // Electron repeats it with no window left
+    expect(bg.isClosingForUpdate()).toBe(false);
   });
 
   it('closes the window as today when keepRunningOnClose is off or in Dock-only mode', () => {

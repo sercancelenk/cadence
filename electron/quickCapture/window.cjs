@@ -37,11 +37,13 @@ const WINDOW_HEIGHT = 300;
  *   relay: { submit: (mode: 'note' | 'task', text: string, captureId: string) => Promise<{ ok: boolean; error?: string }> };
  *   ensureMainRenderer: () => void;
  *   isQuitting: () => boolean;
+ *   windowsClosing: () => boolean;
  *   getHints: () => { notesEncrypted: boolean };
  *   onQuitResume?: () => void;
  *   onQuitCancelled?: () => void;
  * }} deps ensureMainRenderer: makes sure a main window exists (created hidden when there is none).
  *   isQuitting: the app is quitting, so the window closes without asking.
+ *   windowsClosing: the quit is closing the windows; one opened now would keep the app running.
  *   onQuitResume: quit again after a held quit was answered with a save or a discard.
  *   onQuitCancelled: a held quit was cancelled (Keep editing, a failed save, the window went away).
  */
@@ -83,6 +85,7 @@ function createQuickCaptureController(deps) {
       win.focus();
       return;
     }
+    if (deps.windowsClosing()) return;
     win = new BrowserWindow({
       width: WINDOW_WIDTH,
       height: WINDOW_HEIGHT,

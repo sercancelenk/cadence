@@ -79,6 +79,7 @@ const {
   hideWindowToBackground,
   markQuitting,
   isQuittingNow: isBackgroundQuitting,
+  isClosingForUpdate,
   cancelQuitting: cancelBackgroundQuitting,
   revealDockThen,
   isActive: isLinuxBackgroundActive,
@@ -573,6 +574,14 @@ function openPathInMainWindow(routePath) {
   deliverDeepLinkPath(routePath);
 }
 
+/**
+ * The quit was agreed and the windows are being closed. Electron ends the app (or installs the update) when the last
+ * one is gone, and a second quit does nothing by then, so a window opened now would keep Cadence running for good.
+ */
+function windowsClosing() {
+  return appQuittingConfirmed || isClosingForUpdate();
+}
+
 /** Quick capture needs the main renderer (the only writer); with no window, load one without showing it. */
 function ensureMainRendererForCapture() {
   if (!mainWindow || mainWindow.isDestroyed()) createWindow({ startHidden: true });
@@ -583,6 +592,7 @@ const quickCapture = createQuickCaptureController({
   relay: captureRelay,
   ensureMainRenderer: ensureMainRendererForCapture,
   isQuitting: () => appQuittingConfirmed || isBackgroundQuitting(),
+  windowsClosing,
   getHints: () => ({ notesEncrypted: quickCaptureNotesEncrypted }),
   // A quit held for the quick capture window's question goes on, after a save or a discard, through the
   // normal path: `before-quit` then asks the main window to flush, exactly as for any other quit.
@@ -637,7 +647,7 @@ const stickies = createStickiesController({
   },
   ensureMainRenderer: ensureMainRendererForCapture,
   openNoteInMain: (noteId) => openPathInMainWindow(`/notes?id=${encodeURIComponent(noteId)}`),
-  isQuitting: () => appQuittingConfirmed || isBackgroundQuitting(),
+  windowsClosing,
 });
 lockGate.subscribe((state) => stickies.onGateChange(state));
 
@@ -3167,6 +3177,7 @@ function openExternalSafe(url) {
  *   (launch at login into the menu bar, or a quick capture that needs the renderer while the window is closed).
  */
 function createWindow(options = {}) {
+  if (windowsClosing()) return;
   // In packaged builds electron-builder bakes the platform-specific icon
   // (`.icns` / `.ico`) into the bundle, so the OS uses it everywhere
   // automatically. In dev mode there's no bundle — Electron would fall

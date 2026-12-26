@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Clicks through the real desktop app the way a user would and checks what survives a restart:
- * list order, the JSON / YAML buttons, the PIN lock, agent access (macOS) and data written by an older release.
+ * list order, the JSON / YAML buttons, the PIN lock, agent access and notes pinned to the desktop (macOS), and data
+ * written by an older release.
  *
  *   node scripts/smoke-desktop.mjs [path to the packaged executable]
  *
@@ -511,6 +512,50 @@ async function realAgents(page, startWizard) {
   }
 }
 
+/** Quits the way the menu does and waits for the process. False when it is still there after 30 s (then it is ended). */
+async function quits({ app }) {
+  const child = app.process();
+  const gone = child.exitCode === null ? new Promise((resolve) => child.once('exit', () => resolve(true))) : Promise.resolve(true);
+  await app.evaluate(({ app: a }) => void setImmediate(() => a.quit())).catch(() => undefined);
+  const done = await Promise.race([gone, sleep(30_000).then(() => false)]);
+  if (!done) child.kill('SIGKILL');
+  return done;
+}
+
+/** macOS: notes pinned to the desktop never keep Cadence from quitting, and are back at the next start. */
+async function pinnedNotesScenario() {
+  if (!isMac) {
+    console.log('- skipped: notes are pinned to the desktop on macOS only');
+    return;
+  }
+  const shown = (run) =>
+    run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.getTitle() === 'Sticky note' && w.isVisible()).length);
+  const userData = tempDir();
+  let run = await launch(userData);
+  await register(run.page);
+  await goto(run.page, '#/notes');
+  for (const [i, text] of ['Smoke pinned one', 'Smoke pinned two'].entries()) {
+    await run.page.getByRole('button', { name: 'New note or list' }).click();
+    await run.page.getByRole('menuitem', { name: 'New note' }).click();
+    await run.page.locator('.ProseMirror[contenteditable="true"]').first().click();
+    await run.page.keyboard.insertText(text);
+    await run.page.getByRole('button', { name: 'Pin to desktop' }).click();
+    await until(`sticky note ${i + 1} shows`, async () => (await shown(run)) === i + 1);
+  }
+  check(await quits(run), 'quits with two notes pinned to the desktop');
+
+  run = await launch(userData);
+  await signInIfAsked(run.page);
+  await signedIn(run.page).waitFor({ timeout: 60_000 });
+  check((await until('the sticky notes are back', async () => (await shown(run)) === 2).catch(() => false)) === true, 'both are back after the restart');
+  const texts = JSON.stringify(await run.page.evaluate(() => window.cadence.loadData()));
+  check(['Smoke pinned one', 'Smoke pinned two'].every((t) => texts.includes(t)), 'and nothing typed before quitting is lost');
+  await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Sticky note')?.close());
+  await until('one is hidden', async () => (await shown(run)) === 1);
+  check(run.problems.length === 0, 'no page error', run.problems.join(' | '));
+  check(await quits(run), 'quits with one of them hidden');
+}
+
 /** A data folder made by the oldest supported release opens here, with its notes and its PIN. */
 async function oldDataScenario() {
   const fixtures = path.join(root, 'electron/compat/fixtures');
@@ -538,7 +583,7 @@ async function oldDataScenario() {
   }
 }
 
-for (const [name, scenario] of [['Workspace', workspaceScenario], ['Data of an older release', oldDataScenario]]) {
+for (const [name, scenario] of [['Workspace', workspaceScenario], ['Pinned notes', pinnedNotesScenario], ['Data of an older release', oldDataScenario]]) {
   console.log(`\n${name}`);
   try {
     await scenario();
