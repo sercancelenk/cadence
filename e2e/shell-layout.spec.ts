@@ -113,11 +113,17 @@ async function setTheme(page: Page, theme: 'light' | 'dark') {
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 }
 
-/** The sidebar animates its width: wait for the narrow window to settle on the icon rail. */
+/** The sidebar animates its width: wait until the narrow window is on the icon rail and nothing in it moves any more. */
 async function settleOnRail(page: Page) {
   await expect
-    .poll(() => page.evaluate(() => (document.querySelector('aside.app-sidebar') as HTMLElement).getBoundingClientRect().width))
-    .toBeLessThanOrEqual(80);
+    .poll(() =>
+      page.evaluate(() => {
+        const aside = document.querySelector('aside.app-sidebar') as HTMLElement;
+        const moving = aside.getAnimations({ subtree: true }).some((a) => a instanceof CSSTransition && a.playState !== 'finished');
+        return moving ? 'moving' : aside.getBoundingClientRect().width <= 80 ? 'rail' : 'wide';
+      }),
+    )
+    .toBe('rail');
 }
 
 const RAIL_VIEWPORTS = [
