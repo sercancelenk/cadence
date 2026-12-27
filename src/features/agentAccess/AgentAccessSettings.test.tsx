@@ -557,6 +557,43 @@ describe('AgentAccessSettings', () => {
     expect(note!.textContent).toContain('4 older lines were removed');
   });
 
+  it('shows whether assistants may make task lists: off unless it was turned on, and not at all while access is off', async () => {
+    const toggle = () => screen.queryByRole('switch', { name: 'May create task lists' }) as HTMLInputElement | null;
+    status = { ...status, grants: { ...EMPTY, taskLists: ['Tasks'], write: { noteLists: [], unlistedNotes: false, taskLists: ['Tasks'] } } };
+    await show();
+    expect(toggle()!.checked).toBe(false);
+    expect(screen.getByText('Off. Turning it on asks for your PIN once.')).toBeTruthy();
+    cleanup();
+
+    status = { ...status, grants: { ...status.grants!, write: { ...status.grants!.write!, createTaskLists: true } } };
+    await show();
+    expect(toggle()!.checked).toBe(true);
+    expect(screen.getByText('On. They can write only to lists they made. Each one is marked in To-dos.')).toBeTruthy();
+    cleanup();
+
+    status = { ...status, enabled: false, grants: null } as unknown as AgentAccessStatus;
+    await show();
+    expect(toggle()).toBeNull();
+  });
+
+  it('lets assistants make task lists after the PIN, and stops that without one', async () => {
+    status = { ...status, grants: { ...EMPTY, taskLists: ['Tasks'] } };
+    await show();
+    const toggle = screen.getByRole('switch', { name: 'May create task lists' }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(screen.getByText('Off. Turning it on asks for your PIN once.')).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(await screen.findByRole('dialog', { name: 'Let assistants create task lists?' })).toBeTruthy();
+    expect(screen.getByText(/Your other lists stay as they are/)).toBeTruthy();
+    await enterPin('Allow');
+    await screen.findByText('On. They can write only to lists they made. Each one is marked in To-dos.');
+    expect(api.setGrants).toHaveBeenLastCalledWith({ grants: { ...EMPTY, taskLists: ['Tasks'], write: { noteLists: [], unlistedNotes: false, taskLists: [], createTaskLists: true } }, pin: '1234' });
+    api.setGrants!.mockImplementation(async ({ grants }) => changed({ grants }));
+    fireEvent.click(screen.getByRole('switch', { name: 'May create task lists' }));
+    await screen.findByText('Off. Turning it on asks for your PIN once.');
+    expect(api.setGrants).toHaveBeenLastCalledWith({ grants: { ...EMPTY, taskLists: ['Tasks'] } });
+  });
+
   describe('undo', () => {
     const done = { client: 'c1', kind: 'codex', outcome: 'answered', records: 1, hidden: 0, at: AT };
     const task = { id: 't1', groupId: 'Tasks', title: 'Call', status: 'done', done: true, doneAt: AT, createdAt: AT, updatedAt: AT };
@@ -577,6 +614,15 @@ describe('AgentAccessSettings', () => {
       await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k1', step: { from: AT, to: store.data.todoItems[0]!.updatedAt } }));
       expect(store.data.todoItems[0]).toMatchObject({ status: 'todo', done: false, remindAt: '2027-01-01T00:00:00.000Z' });
       expect(order).toEqual(['flush']);
+    });
+
+    it('keeps the words of the change when the undo could not be written to disk', async () => {
+      const [button] = await open(status1);
+      actions.flushPendingSave.mockRejectedValueOnce(new Error('disk full'));
+      fireEvent.click(button!);
+      expect(await screen.findByText('Not saved yet')).toBeTruthy();
+      expect(store.data.todoItems[0]).toMatchObject({ status: 'todo' });
+      expect(api.undone).not.toHaveBeenCalled();
     });
 
     it('archives an added note, and asks first when it was changed since', async () => {
@@ -608,6 +654,43 @@ describe('AgentAccessSettings', () => {
         expect(await screen.findByText('Archive it anyway?')).toBeTruthy();
         expect(store.data.todoItems[0]).toEqual(task);
       });
+    });
+
+    it('puts a title back with the words main kept, and says so when they are gone', async () => {
+      const edit = { ...done, action: 'edit_task', ids: ['t1'], key: 'k6', undo: { kind: 'edit', id: 't1', fields: ['title'], before: {}, after: {}, step: { from: 'a', to: AT } } };
+      api.undoWords = vi.fn(async () => ({ ok: true, words: { title: { before: 'Old call', after: 'Call' } } }));
+      const [button] = await open(edit);
+      expect(button!.closest('li')!.textContent).toContain('Changed a task · Call');
+      fireEvent.click(button!);
+      await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k6', step: expect.any(Object) }));
+      expect(api.undoWords).toHaveBeenCalledWith({ key: 'k6' });
+      expect(store.data.todoItems[0]).toMatchObject({ title: 'Old call' });
+      cleanup();
+      api.undone!.mockClear();
+      api.undoWords = vi.fn(async () => ({ ok: false, error: 'gone' }));
+      const [again] = await open(edit);
+      fireEvent.click(again!);
+      expect(await screen.findByText(/no longer kept/)).toBeTruthy();
+      expect(api.undone).not.toHaveBeenCalled();
+    });
+
+    it('archives a list an assistant made and closes it to assistants', async () => {
+      const id = 'made';
+      status = { ...status, grants: { ...EMPTY, taskLists: ['Tasks', id], write: { noteLists: [], unlistedNotes: false, taskLists: [id], createTaskLists: true, madeTaskLists: [id] } } };
+      const list = { ...done, action: 'add_task_list', ids: [id], key: 'k7', undo: { kind: 'added_list', id } };
+      api.activity!.mockResolvedValue({ rows: [list] });
+      store.data = { ...store.data, todoGroups: [...store.data.todoGroups, { id, name: 'Payments', sortOrder: 1, createdAt: AT }] } as unknown as AppData;
+      await show();
+      press('Show what assistants did');
+      const [button] = await screen.findAllByRole('button', { name: /^Undo/ });
+      expect(button!.closest('li')!.textContent).toContain('Made a task list · Payments');
+      fireEvent.click(button!);
+      await waitFor(() => expect(api.setGrants).toHaveBeenCalled());
+      expect(store.data.todoGroups.find((g) => g.id === id)?.archived).toBe(true);
+      const sent = api.setGrants!.mock.calls.at(-1)![0].grants;
+      expect(sent.taskLists).toEqual(['Tasks']);
+      expect(sent.write).toMatchObject({ taskLists: [], createTaskLists: true });
+      expect(sent.write.madeTaskLists).toBeUndefined();
     });
 
     it('changes nothing when the task moved on or nothing is being saved, and offers no undo for the rest', async () => {

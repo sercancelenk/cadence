@@ -60,6 +60,12 @@ new thing must exist in every fixture from now on) for anything new that older d
   cannot open or save the file. Two limits: when the user deletes the file from the note there, it is deleted at once
   instead of after 7 days; and 2026.10.82 to 2026.10.84 skip files larger than 3 MB when they **import** a `.zip`
   (they say how many could not be read; the `.zip` keeps them, and a folder import takes them).
+- **Sub-tasks, in an older build.** A sub-task is an ordinary task with an optional `parentId`. Every release in the window
+  keeps the field through load, edit, move, archive and save, and shows sub-tasks as ordinary tasks next to their parent;
+  deleting, moving or archiving the parent there leaves them where they are (`downgrade-check.mjs` does all of it with each
+  release's own actions). One limit: *Add* (not *Replace*) from a backup there skips a task that looks the same as one
+  already present, and it does not look at the parent. Two sub-tasks with the same title, dates and text under different
+  parents of one list then count as one. The backup keeps both, and this build adds both.
 - **Images after a downgrade, without the second copy.** This build removes the unencrypted IndexedDB copy older desktop
   versions kept of every image, once the encrypted one is proven. Every release in the window reads the encrypted image
   first, so images that notes and tasks use show there as before (`downgrade-check.mjs` reads them without any IndexedDB). What is

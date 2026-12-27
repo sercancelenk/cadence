@@ -5,9 +5,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as actions from '../../src/core/actions';
-import { compactAppDataForPersist, normalizeData, type AppData } from '../../src/core/model';
+import { compactAppDataForPersist, normalizeData, todoTree, type AppData } from '../../src/core/model';
 // Shared with scripts/compat/downgrade-check.mjs, so both prove the same records.
-import { ARCHIVE_IMAGES, ARCHIVE_KINDS, ARCHIVE_TARGETS, canon, withArchiveRecords } from '../../scripts/compat/seed.mjs';
+import { ARCHIVE_IMAGES, ARCHIVE_KINDS, ARCHIVE_TARGETS, canon, FAMILIES, withArchiveRecords } from '../../scripts/compat/seed.mjs';
 
 /**
  * The support window (docs/COMPATIBILITY.md): data written by each supported earlier release must open in this
@@ -233,6 +233,7 @@ const images = ARCHIVE_IMAGES as Record<string, Buffer>;
 const SEED_ARCHIVED_IDS = [
   'doc-arch-0001', 'yaml-arch-0001', 'erd-arch-0001', 'sketch-arch-0001', 'item-arch-0001',
   'note-arch-0001', 'ng-arch-0002', 'td-arch-0001', 'tg-arch-0002',
+  ...FAMILIES.map((name: string) => `td-${name}-sub4`),
 ];
 
 describe.each(labels)('archive and data written by release %s', (label) => {
@@ -265,6 +266,8 @@ describe.each(labels)('archive and data written by release %s', (label) => {
     expect(saved.ok, saved.reason ?? saved.error).toBe(true);
     const after = normalizeData(await h.invoke('data:load'));
 
+    // Tasks with sub-tasks next to that release's own tasks: every sub-task is still under its parent.
+    for (const name of FAMILIES) expect(todoTree(after.todoItems).childrenOf.get(`td-${name}-parent0`), name).toHaveLength(4);
     const wanted = new Set([...SEED_ARCHIVED_IDS, ownNote, ownTodo]);
     const beforeKinds = archivable(before);
     for (const [i, { kind, records }] of archivable(after).entries()) {

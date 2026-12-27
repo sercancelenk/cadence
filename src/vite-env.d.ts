@@ -511,6 +511,10 @@ export type AgentAccessApi = {
   activity: () => Promise<{ rows: AgentActivityRow[] }>;
   /** Marks a change as taken back. The workspace is changed by this window. */
   undone: (p: { key: string; step?: { from: string; to: string } }) => Promise<{ ok: boolean; error?: string }>;
+  /** Keeps what a change replaces, before it is made; only for a change on its way. */
+  keepWords: (p: { key: string; words: import('./lib/agentAccess/writeCommon').AgentWords }) => Promise<{ ok: boolean; error?: string }>;
+  /** What a change replaced, to take it back. */
+  undoWords: (p: { key: string }) => Promise<{ ok: true; words: import('./lib/agentAccess/writeCommon').AgentWords } | { ok: false; error: string }>;
   onChanged: (cb: () => void) => () => void;
   onConnectAsked: (cb: (agent: string) => void) => () => void;
   onRestamped: (cb: (p: { from: string[]; to: string }) => void) => () => void;

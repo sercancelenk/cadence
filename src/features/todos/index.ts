@@ -29,6 +29,8 @@ export {
   todoShowArchivedKey,
   todoSortModeKey,
   todoStatusFilterKey,
+  todoSubtasksClosedKey,
+  parseClosedParents,
   filterTodoItemsForView,
   TODO_ITEM_VIEW_OPTIONS,
   type SortMode,

@@ -22,7 +22,7 @@ export function placeAllInPlanning(data: AppData, ids: string[], quadrant: Plann
 }
 
 /**
- * Adds the open to-dos in `ids` (up to the hub cap) to Planning. For a quadrant they go
+ * Adds the open to-dos in `ids` to Planning. For a quadrant they go
  * to its end through the same placement as a move, so they land after rows that have
  * no order yet (legacy rows) instead of jumping above them.
  */

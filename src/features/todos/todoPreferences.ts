@@ -6,6 +6,7 @@ const LS_TODO_ITEM_VIEW = 'cadence.todos.itemView.v1';
 const LS_TODO_HIDE_DONE = 'cadence.todos.hideDone.v1';
 const LS_TODO_SORT_MODE = 'cadence.todos.sortMode.v1';
 const LS_TODO_STATUS_FILTER = 'cadence.todos.statusFilter.v1';
+const LS_TODO_SUBTASKS_CLOSED = 'cadence.todos.subtasksClosed.v1';
 
 export function todoSectionsStorageKey(userId: string) {
   return `${LS_TODO_SECTIONS}:${userId}`;
@@ -29,6 +30,22 @@ export function todoSortModeKey(userId: string) {
 
 export function todoStatusFilterKey(userId: string) {
   return `${LS_TODO_STATUS_FILTER}:${userId}`;
+}
+
+/** Parents whose sub-tasks are folded away. Only closed ones are kept: a group is open unless it is listed. */
+export function todoSubtasksClosedKey(userId: string) {
+  return `${LS_TODO_SUBTASKS_CLOSED}:${userId}`;
+}
+
+export function parseClosedParents(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.filter((x): x is string => typeof x === 'string' && x.length > 0))];
+  } catch {
+    return [];
+  }
 }
 
 export type SortMode =

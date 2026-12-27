@@ -58,6 +58,7 @@
  * deterministic for tests.
  */
 
+import { todoTree } from './todoTree';
 import type {
   AppData,
   Item,
@@ -160,6 +161,47 @@ function appendMissing<T>(
   return { merged, added };
 }
 
+/**
+ * Personal to-dos, parents first. A parent that is here already under another id (same content) takes the incoming
+ * sub-tasks: their `parentId` and list are pointed at it, otherwise they would arrive as loose tasks. The parent is part
+ * of a sub-task's identity, so "Write tests" under one task is no duplicate of "Write tests" under another.
+ */
+function appendTodos(local: readonly TodoItem[], remote: readonly TodoItem[]): { merged: TodoItem[]; added: number } {
+  const localParents = todoTree(local).parentOf;
+  const remoteParents = todoTree(remote).parentOf;
+  const signature = (t: TodoItem, parent: string | undefined) => (parent ? [todoSignature(t), parent].join(SEP) : todoSignature(t));
+  const byId = new Map(local.map((t) => [t.id, t]));
+  const bySignature = new Map<string, TodoItem>();
+  for (const t of local) {
+    const sig = signature(t, localParents.get(t.id));
+    if (!bySignature.has(sig)) bySignature.set(sig, t);
+  }
+  const accepted = new Map<string, TodoItem>();
+  /** Incoming parent id → the task that stands for it here. */
+  const standsFor = new Map<string, TodoItem>();
+  const take = (t: TodoItem, parent: string | undefined) => {
+    const known = byId.get(t.id);
+    if (known) return void standsFor.set(t.id, known);
+    const sig = signature(t, parent);
+    const twin = bySignature.get(sig);
+    if (twin) return void standsFor.set(t.id, twin);
+    byId.set(t.id, t);
+    bySignature.set(sig, t);
+    accepted.set(t.id, t);
+    standsFor.set(t.id, t);
+  };
+  for (const t of remote) if (!remoteParents.has(t.id)) take(t, undefined);
+  for (const t of remote) {
+    const parentId = remoteParents.get(t.id);
+    if (!parentId) continue;
+    const parent = standsFor.get(parentId);
+    const at = parent && parent.id !== parentId ? { ...t, parentId: parent.id, groupId: parent.groupId } : t;
+    take(at, parent?.id ?? parentId);
+  }
+  const appended = remote.flatMap((t) => accepted.get(t.id) ?? []);
+  return { merged: [...local, ...new Map(appended.map((t) => [t.id, t])).values()], added: accepted.size };
+}
+
 /** Same lock = same master-key salt and the same verifier; the recovery envelope may differ. */
 function sameNotesLock(a: NotesLock, b: NotesLock): boolean {
   return (
@@ -219,12 +261,7 @@ export function mergeAppendWorkspace(local: AppData, remote: AppData): MergeAppe
   const adoptRemoteLock =
     local.notesLock === undefined && remote.notesLock !== undefined && appendedLocked;
   const noteGroups = appendMissing<NoteGroup>(local.noteGroups ?? [], remote.noteGroups ?? [], idOf);
-  const todoItems = appendMissing<TodoItem>(
-    local.todoItems ?? [],
-    remote.todoItems ?? [],
-    idOf,
-    todoSignature,
-  );
+  const todoItems = appendTodos(local.todoItems ?? [], remote.todoItems ?? []);
   const todoGroups = appendMissing<TodoGroup>(local.todoGroups ?? [], remote.todoGroups ?? [], idOf);
   const items = appendMissing<Item>(local.items ?? [], remote.items ?? [], idOf, itemSignature);
   const people = appendMissing<Person>(local.people ?? [], remote.people ?? [], idOf);

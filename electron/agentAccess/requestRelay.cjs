@@ -13,7 +13,8 @@ const TIMEOUT_MS = 15_000;
 const READY_TIMEOUT_MS = 20_000;
 /** How long an answer that came too late is still taken for the record. */
 const LATE_MS = 2 * 60_000;
-const MAX_UNDO_CHARS = 1_000;
+/** An undo holds ids, dates and places, never words. The window makes no change whose undo is longer (writeCommon.ts). */
+const MAX_UNDO_CHARS = 16_000;
 
 /**
  * @typedef {{ ok: true; answer: { result: Record<string, unknown>; recordIds: string[]; hidden: number }; undo?: object } | { ok: false; error: string }} RelayOutcome
@@ -131,4 +132,4 @@ function createRequestRelay(deps) {
   return { ask, setReady, handleAnswer, failAll };
 }
 
-module.exports = { createRequestRelay, parseAnswer };
+module.exports = { createRequestRelay, parseAnswer, MAX_UNDO_CHARS };

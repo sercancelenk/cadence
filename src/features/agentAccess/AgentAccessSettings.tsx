@@ -8,11 +8,11 @@ import { useConfirm } from '../../components/ui/ConfirmProvider';
 import { useToast } from '../../components/ui/Toast';
 import { useAppDataActions, useAppDataSelector } from '../../providers/AppDataContext';
 import { NO_GRANTS, NO_WRITE, type AgentGrants } from '../../lib/agentAccess/scope';
-import { agentSteps, parseAgentUndo, undoForAgent, type AgentUndoOutcome } from '../../lib/agentAccess/write';
+import { agentSteps, parseAgentUndo, undoForAgent, undoNeedsWords, type AgentUndoOutcome, type AgentWords } from '../../lib/agentAccess/write';
 import type { AppData } from '../../model';
 import type { AgentAccessClient, AgentAccessResult, AgentAccessStatus, AgentActivityRow } from '../../vite-env';
 import { agentName } from './agents';
-import { openListNames, sameGrants, toggleId, withoutGoneLists } from './agentLists';
+import { openListNames, sameGrants, toggleId, withCreateTaskLists, withoutGoneLists, withoutTaskList } from './agentLists';
 import { AgentListPicker } from './AgentListPicker';
 import { ConnectAgentDialog } from './ConnectAgentDialog';
 import { onConnectRequest, takeConnectRequest } from './connectRequest';
@@ -45,6 +45,9 @@ const ACTIONS: Record<string, string> = {
   add_task: 'Added a task',
   set_status: 'Changed a task’s status',
   plan: 'Moved a task in Planning',
+  edit_task: 'Changed a task',
+  move_task: 'Moved a task',
+  add_task_list: 'Made a task list',
 };
 
 function PinDialog({ title, detail, confirmLabel, onCancel, onSubmit }: {
@@ -285,6 +288,20 @@ export function AgentAccessSettings() {
     }
   };
 
+  /** Turning it on asks for the PIN once; turning it off does not. Only the saved settings change, not a draft. */
+  const setCreateLists = async (on: boolean) => {
+    const grants = withCreateTaskLists(status.grants ?? NO_GRANTS, on);
+    const result = await change(() => access.setGrants({ grants }));
+    if (result.ok) return;
+    if (!result.needsPin) return void toast.showError('Agent access was not changed', result.error);
+    setPinAsk({
+      title: 'Let assistants create task lists?',
+      detail: 'They can add and change tasks in the lists they make, without asking you each time. Your other lists stay as they are.',
+      confirmLabel: 'Allow',
+      run: (pin) => access.setGrants({ grants, pin }),
+    });
+  };
+
   const openPicker = () => {
     setDraft(status.grants ?? NO_GRANTS);
     setPicking('open');
@@ -331,7 +348,8 @@ export function AgentAccessSettings() {
 
   const titleOf = (id: string) => {
     const data = getLatestSnapshot();
-    return (data.notes.find((n) => n.id === id) ?? data.todoItems.find((t) => t.id === id))?.title || 'Deleted or untitled';
+    const named = data.notes.find((n) => n.id === id) ?? data.todoItems.find((t) => t.id === id);
+    return (named ? named.title : data.todoGroups.find((g) => g.id === id)?.name) || 'Deleted or untitled';
   };
 
   const activityText = (r: AgentActivityRow) => {
@@ -356,12 +374,19 @@ export function AgentAccessSettings() {
   /** Runs in this window, which holds the workspace; the record in main only learns that it was done. */
   const undoChange = async (row: AgentActivityRow) => {
     const undo = parseAgentUndo(row.undo);
-    if (!undo || !row.key) return;
-    const steps = agentSteps(activity?.rows ?? [], undo.id);
+    const key = row.key;
+    if (!undo || !key) return;
+    const rows = activity?.rows ?? [];
+    const steps = agentSteps(rows, undo.id);
+    let words: AgentWords | null = null;
+    if (undoNeedsWords(undo)) {
+      const kept = await access.undoWords({ key }).catch(() => null);
+      words = kept?.ok ? kept.words : null;
+    }
     const attempt = (anyway: boolean): AgentUndoOutcome | null => {
       let outcome: AgentUndoOutcome | null = null;
       const written = update((data) => {
-        outcome = undoForAgent(data, undo, { anyway, steps });
+        outcome = undoForAgent(data, undo, { anyway, steps, rows, words });
         return outcome.ok ? outcome.data : data;
       });
       return written ? outcome : null;
@@ -378,12 +403,23 @@ export function AgentAccessSettings() {
     }
     if (!outcome) return void toast.showError('Not undone', 'Your workspace is not being saved right now, so nothing was changed.');
     if (!outcome.ok) {
-      toast.showError('Not undone', outcome.error === 'gone' ? 'It is no longer there, or already in the archive.' : 'It was changed again since, so it stays as it is.');
+      const why = {
+        gone: 'It is no longer there, or already in the archive.',
+        changed: undo.kind === 'added_list' ? 'Somebody else added to the list or changed it, so it stays as it is.' : 'It was changed again since, so it stays as it is.',
+        missing: 'What the change replaced is no longer kept, so it cannot be put back.',
+      }[outcome.error];
+      toast.showError('Not undone', why);
       return;
     }
-    await flushPendingSave().catch(() => toast.showError('Not saved yet', 'The change is undone here but could not be written to disk yet.'));
-    toast.showSuccess(undo.kind === 'added_note' || undo.kind === 'added_task' ? 'Moved to the archive' : 'Undone');
-    await access.undone({ key: row.key, ...(outcome.step ? { step: outcome.step } : {}) }).catch(() => undefined);
+    const saved = await flushPendingSave().then(() => !isPersistBlocked(), () => false);
+    if (saved) toast.showSuccess(undo.kind === 'added_note' || undo.kind === 'added_task' || undo.kind === 'added_list' ? 'Moved to the archive' : 'Undone');
+    else toast.showError('Not saved yet', 'The change is undone here but could not be written to disk yet.');
+    // Main then drops the words the change replaced. Until the undo is on disk they are the only copy there.
+    if (saved) await access.undone({ key, ...(outcome.step ? { step: outcome.step } : {}) }).catch(() => undefined);
+    // An archived list stays closed to assistants, also if it comes back.
+    if (undo.kind === 'added_list' && status.grants?.taskLists.includes(undo.id)) {
+      await changeOrToast(() => access.setGrants({ grants: withoutTaskList(status.grants ?? NO_GRANTS, undo.id) }));
+    }
     showActivity();
   };
 
@@ -516,6 +552,28 @@ export function AgentAccessSettings() {
               </span>
             </div>
 
+            <div className="agent-access__client">
+              <div className="agent-access__who">
+                <span id="agent-create-lists">May create task lists</span>
+                <span className="muted small">
+                  {status.grants?.write?.createTaskLists
+                    ? 'On. They can write only to lists they made. Each one is marked in To-dos.'
+                    : 'Off. Turning it on asks for your PIN once.'}
+                </span>
+              </div>
+              <label className="break-setting__switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-labelledby="agent-create-lists"
+                  checked={status.grants?.write?.createTaskLists === true}
+                  disabled={busy || stale}
+                  onChange={(e) => void setCreateLists(e.target.checked)}
+                />
+                <span aria-hidden>{status.grants?.write?.createTaskLists ? 'On' : 'Off'}</span>
+              </label>
+            </div>
+
             <details className="agent-access__more">
               <summary>More</summary>
               <div className="stack">
@@ -557,7 +615,10 @@ export function AgentAccessSettings() {
                   <li>Locked and archived notes, people, teams and images are never shared.</li>
                   <li>Values that look like passwords or keys are hidden, but Cadence cannot recognize every one.</li>
                   <li>Connecting an assistant with your PIN is the permission. It lasts until you disconnect it. Nothing is shared while Cadence is locked.</li>
-                  <li>Assistants can’t delete anything or rewrite your text. What they add or change is listed above, with Undo, for 30 days.</li>
+                  <li>
+                    Assistants can’t delete anything. In lists you let them change, they can add tasks and sub-tasks, change a title, date or priority,
+                    add to the details or change a phrase in them, and move tasks. What they add or change is listed above, with Undo, for 30 days.
+                  </li>
                 </ul>
               </div>
             </details>

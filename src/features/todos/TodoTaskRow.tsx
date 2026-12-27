@@ -1,8 +1,9 @@
-import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   IcArchive,
   IcCalendar,
   IcCheck,
+  IcChevronRight,
   IcClock,
   IcGrip,
   IcListTodo,
@@ -19,7 +20,9 @@ import {
   type RichTextBodyFields,
 } from '../../lib/richTextBody';
 import { PRIORITY_OPTIONS, TODO_STATUS_OPTIONS, isTodoOpen } from '../../model';
-import type { NoteTodoLink, Priority, TodoGroup, TodoItem } from '../../model';
+import type { NoteTodoLink, Priority, TodoGroup, TodoItem, TodoProgress } from '../../model';
+import { registerTodoEditorBusy } from '../../lib/todoEditorBusy';
+import type { DropPlacement } from '../../lib/listReorder';
 import { availableNoteOptions, linkedNotePills } from './todoNoteLinks';
 import {
   itemToBodyFields,
@@ -28,6 +31,38 @@ import {
   todoHasBody,
 } from './todoBody';
 import { priorityShort } from './todoUiUtils';
+import { TodoProgressPill } from './TodoProgressPill';
+import { TodoRowMenu, type TodoRowMenuActions } from './TodoRowMenu';
+
+/** What a row may change on its task. `priority: ''` clears the priority; leaving it out keeps it. */
+export type TodoRowPatch = Partial<
+  Pick<
+    TodoItem,
+    | 'title'
+    | 'body'
+    | 'bodyFormat'
+    | 'bodyPlainText'
+    | 'groupId'
+    | 'dueAt'
+    | 'status'
+    | 'remindAt'
+    | 'remindRepeat'
+    | 'archived'
+  >
+> & { priority?: Priority | '' };
+
+/** Before or after a row, or (middle half of a top-level row) under it as a sub-task. */
+export type TodoDropPlacement = DropPlacement | 'into';
+
+/** Where a drop lands from the pointer: quarters at the edges reorder, the middle half nests when it may. */
+export function todoDropPlacement(clientY: number, rect: Pick<DOMRect, 'top' | 'height'>, nestable: boolean): TodoDropPlacement {
+  const at = clientY - rect.top;
+  if (nestable && rect.height > 0) {
+    if (at >= rect.height / 4 && at <= (rect.height * 3) / 4) return 'into';
+    return at < rect.height / 4 ? 'before' : 'after';
+  }
+  return at < rect.height / 2 ? 'before' : 'after';
+}
 
 const RichTextEditor = lazy(() =>
   import('../../components/ui/RichTextEditor').then((m) => ({ default: m.RichTextEditor })),
@@ -55,38 +90,42 @@ export type TodoTaskRowProps = {
    */
   isFocused?: boolean;
   attachmentUserId: string;
+  /** 'sub' for a sub-task shown under its parent. A top-level row keeps an arrow slot so every circle lines up. */
+  level?: 'top' | 'sub';
+  /** Progress of the sub-tasks of a parent; null for a task without sub-tasks. */
+  progress?: TodoProgress | null;
+  /** Whether the sub-tasks of this parent are shown. */
+  groupOpen?: boolean;
+  onToggleGroup?: (id: string) => void;
+  /** The parent of a sub-task shown on its own, for the "↳ parent" tag. */
+  parentTag?: Pick<TodoItem, 'id' | 'title'>;
+  onOpenParent?: (id: string) => void;
+  /** Row menu: add / move sub-tasks. Left out where they do not apply. */
+  menu?: TodoRowMenuActions;
+  /** Count of sub-tasks; a parent is never deleted by the two-click confirm, its delete asks first. */
+  subtaskCount?: number;
+  /** Whether the task being dragged may become a sub-task of this row. */
+  nestable?: boolean;
+  /** Extra content below the row's own lines, inside it. */
+  footer?: ReactNode;
   onAskAI: (item: TodoItem) => void;
   onBreakDown: (item: TodoItem) => void;
   onOpenLinkedNote?: (noteId: string) => void;
   onLinkNote?: (noteId: string, todoId: string) => void;
   onUnlinkNote?: (noteId: string, todoId: string) => void;
-  onPatch: (
-    id: string,
-    patch: Partial<
-      Pick<
-        TodoItem,
-        | 'title'
-        | 'body'
-        | 'bodyFormat'
-        | 'bodyPlainText'
-        | 'groupId'
-        | 'dueAt'
-        | 'priority'
-        | 'status'
-        | 'remindAt'
-        | 'remindRepeat'
-        | 'archived'
-      >
-    >,
-  ) => void;
+  onPatch: (id: string, patch: TodoRowPatch) => void;
   onToggle: (id: string) => void;
   onRemove: (id: string) => void;
   onDragStart: (itemId: string) => void;
-  onDragOver: (itemId: string, placement: 'before' | 'after') => void;
-  onDrop: (itemId: string, placement: 'before' | 'after') => void;
+  onDragOver: (itemId: string, placement: TodoDropPlacement) => void;
+  onDrop: (itemId: string, placement: TodoDropPlacement) => void;
   onDragEnd: () => void;
-  dropPlacement?: 'before' | 'after';
+  dropPlacement?: TodoDropPlacement;
 };
+
+type EditDraft = { base: TodoItem; title: string; body: RichTextBodyFields };
+/** Unsaved words of a row that is being mounted anew elsewhere in the list, for that moment only. */
+const movingDrafts = new Map<string, EditDraft>();
 
 /**
  * `memo`: every prop is a primitive or an identity-stable value (see
@@ -106,6 +145,16 @@ export const TodoTaskRow = memo(function TodoTaskRow({
   noteOptions,
   isFocused,
   attachmentUserId,
+  level = 'top',
+  progress = null,
+  groupOpen = true,
+  onToggleGroup,
+  parentTag,
+  onOpenParent,
+  menu,
+  subtaskCount = 0,
+  nestable = false,
+  footer,
   onAskAI,
   onBreakDown,
   onOpenLinkedNote,
@@ -153,35 +202,47 @@ export const TodoTaskRow = memo(function TodoTaskRow({
   const groupChipRef = useRef<HTMLDivElement | null>(null);
   const [draftTitle, setDraftTitle] = useState(() => item.title);
   const [draftBody, setDraftBody] = useState<RichTextBodyFields>(() => itemToBodyFields(item));
+  /** The task as it was when editing began: Save writes only what the user changed since, never an older copy. */
+  const editBase = useRef<TodoItem>(item);
+
+  // While the row is in edit mode an outside writer (an AI agent) must not change the task under it.
+  useEffect(() => (editing ? registerTodoEditorBusy(item.id) : undefined), [editing, item.id]);
+
+  // A sub-task's row moves in the page when its parent stops or starts being shown, which mounts it anew. The unsaved
+  // words go with it: the old row leaves them as it goes, and the new one takes them in the same commit.
+  const leaving = useRef<EditDraft | null>(null);
+  leaving.current = editing ? { base: editBase.current, title: draftTitle, body: draftBody } : null;
+  useLayoutEffect(() => {
+    const kept = movingDrafts.get(item.id);
+    if (kept) {
+      movingDrafts.delete(item.id);
+      editBase.current = kept.base;
+      setDraftTitle(kept.title);
+      setDraftBody(kept.body);
+      setEditing(true);
+    }
+    return () => {
+      const draft = leaving.current;
+      if (!draft) return;
+      movingDrafts.set(item.id, draft);
+      // Only for a row that is back at once; a row that really left the page takes its draft with it, as before.
+      window.setTimeout(() => {
+        if (movingDrafts.get(item.id) === draft) movingDrafts.delete(item.id);
+      }, 0);
+    };
+  }, [item.id]);
 
   const beginEdit = () => {
+    editBase.current = item;
     setDraftTitle(item.title);
     setDraftBody(itemToBodyFields(item));
     setEditing(true);
   };
 
   const saveEdit = () => {
-    const title = draftTitle.trim() || item.title;
-    const patch: Parameters<typeof onPatch>[1] = {};
-    if (title !== item.title) patch.title = title;
-
-    const nextBody = todoBodyPatchFromFields(draftBody);
-    const currentPlain = plainTextFromBodyFields(item);
-    const nextPlain = plainTextFromBodyFields({
-      body: nextBody.body,
-      bodyFormat: nextBody.bodyFormat,
-      bodyPlainText: nextBody.bodyPlainText,
-    });
-    const bodyChanged =
-      (nextBody.body ?? '') !== (item.body ?? '') ||
-      (nextBody.bodyFormat ?? undefined) !== (item.bodyFormat ?? undefined) ||
-      currentPlain !== nextPlain;
-    if (bodyChanged) {
-      Object.assign(patch, nextBody);
-    }
-
-    if (Object.keys(patch).length > 0) onPatch(item.id, patch);
     setEditing(false);
+    const patch = todoEditPatch(editBase.current, draftTitle, draftBody);
+    if (Object.keys(patch).length > 0) onPatch(item.id, patch);
   };
   const cancelEdit = () => {
     setDraftTitle(item.title);
@@ -244,6 +305,12 @@ export const TodoTaskRow = memo(function TodoTaskRow({
   }, [confirmDelete]);
 
   const handleDeleteClick = () => {
+    // A parent's delete always asks in a dialog that names its sub-tasks.
+    if (subtaskCount > 0) {
+      setConfirmDelete(false);
+      onRemove(item.id);
+      return;
+    }
     if (!confirmDelete) {
       setConfirmDelete(true);
       return;
@@ -272,37 +339,35 @@ export const TodoTaskRow = memo(function TodoTaskRow({
     <li
       ref={rowRef}
       data-todo-id={item.id}
-      className={`todos-row${compact ? ' todos-row--compact' : ''}${isTerminal ? ' todos-row--done' : ''}${
+      className={`todos-row${level === 'sub' ? ' todos-row--sub' : ''}${progress ? ' todos-row--parent' : ''}${compact ? ' todos-row--compact' : ''}${isTerminal ? ' todos-row--done' : ''}${
         item.status === 'cancelled' ? ' todos-row--cancelled' : ''
       }${item.status === 'in_progress' ? ' todos-row--wip' : ''}${
         isArchived ? ' todos-row--archived-item' : ''
       }${item.priority ? ` todos-row--prio-${item.priority}` : ''}${isDragSrc ? ' todos-row--dragging' : ''}${isDropTgt ? ' todos-row--drop-target' : ''}${
         isDropTgt && dropPlacement === 'before' ? ' todos-row--drop-before' : ''
       }${isDropTgt && dropPlacement === 'after' ? ' todos-row--drop-after' : ''}${
+        isDropTgt && dropPlacement === 'into' ? ' todos-row--drop-into' : ''
+      }${
         isFocused ? ' todos-row--focused' : ''
       }${allowDrag ? ' todos-row--manual' : ''}`}
       onDragEnter={(e) => {
         if (!allowDrag) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
-        const mid = e.currentTarget.getBoundingClientRect();
-        const placement = e.clientY < mid.top + mid.height / 2 ? 'before' : 'after';
-        onDragOver(item.id, placement);
+        onDragOver(item.id, todoDropPlacement(e.clientY, e.currentTarget.getBoundingClientRect(), nestable));
       }}
       onDragOver={(e) => {
         if (!allowDrag) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
-        const mid = e.currentTarget.getBoundingClientRect();
-        const placement = e.clientY < mid.top + mid.height / 2 ? 'before' : 'after';
-        onDragOver(item.id, placement);
+        onDragOver(item.id, todoDropPlacement(e.clientY, e.currentTarget.getBoundingClientRect(), nestable));
       }}
       onDrop={(e) => {
         if (!allowDrag) return;
         e.preventDefault();
-        const mid = e.currentTarget.getBoundingClientRect();
-        const placement = e.clientY < mid.top + mid.height / 2 ? 'before' : 'after';
-        onDrop(item.id, placement);
+        // Only this row handles it; the sub-task list around it must not see the same drop.
+        e.stopPropagation();
+        onDrop(item.id, todoDropPlacement(e.clientY, e.currentTarget.getBoundingClientRect(), nestable));
       }}
     >
       {allowDrag ? (
@@ -334,12 +399,29 @@ export const TodoTaskRow = memo(function TodoTaskRow({
           <IcGrip size={14} />
         </span>
       ) : null}
+      {level === 'top' ? (
+        <span className="todos-row__arrow">
+          {progress && onToggleGroup ? (
+            <button
+              type="button"
+              className="todos-row__arrow-btn"
+              aria-expanded={groupOpen}
+              aria-label={`${groupOpen ? 'Hide' : 'Show'} sub-tasks of ${item.title}`}
+              title={groupOpen ? 'Hide sub-tasks' : 'Show sub-tasks'}
+              onClick={() => onToggleGroup(item.id)}
+            >
+              <IcChevronRight size={16} strokeWidth={2.5} />
+            </button>
+          ) : null}
+        </span>
+      ) : null}
       <button
         type="button"
         className={`todos-row__check${item.done ? ' todos-row__check--on' : ''}`}
         aria-checked={item.done}
         role="checkbox"
         title={item.done ? 'Undo' : 'Mark complete'}
+        aria-label={`${item.done ? 'Mark not done' : 'Mark done'}: ${item.title}`}
         onClick={() => onToggle(item.id)}
       >
         {item.done ? <IcCheck size={14} strokeWidth={2.5} /> : null}
@@ -496,6 +578,28 @@ export const TodoTaskRow = memo(function TodoTaskRow({
          * button that opens a small popover — replacing the three
          * <select>s that used to crowd the toolbar. */
         <div className="todos-row__sub">
+          {parentTag ? (
+            <button
+              type="button"
+              className="todos-row__parent-tag"
+              title={onOpenParent ? `Sub-task of “${parentTag.title}”. Go to it` : `Sub-task of “${parentTag.title}”`}
+              aria-label={`Sub-task of ${parentTag.title}${onOpenParent ? '. Go to it' : ''}`}
+              disabled={!onOpenParent}
+              onClick={() => onOpenParent?.(parentTag.id)}
+            >
+              <span aria-hidden>↳ </span>
+              <span className="todos-row__parent-tag-name">{parentTag.title}</span>
+            </button>
+          ) : null}
+          {progress ? (
+            <TodoProgressPill
+              progress={progress}
+              title={item.title}
+              expanded={groupOpen}
+              onToggle={onToggleGroup ? () => onToggleGroup(item.id) : undefined}
+              showNext={!groupOpen}
+            />
+          ) : null}
           <div className="todos-row__chip-wrap" ref={groupChipRef}>
             <button
               type="button"
@@ -548,7 +652,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
                   role="menuitem"
                   className={`todos-row__chip-menu-item${!item.priority ? ' is-active' : ''}`}
                   onClick={() => {
-                    onPatch(item.id, { priority: undefined });
+                    onPatch(item.id, { priority: '' });
                     setOpenChip(null);
                   }}
                 >
@@ -604,6 +708,19 @@ export const TodoTaskRow = memo(function TodoTaskRow({
             ) : null}
           </div>
 
+          {todoHasBody(item) ? (
+            <button
+              type="button"
+              className="todos-row__desc-chip"
+              aria-expanded={titleExpanded}
+              title={titleExpanded ? 'Hide the description' : 'Show the description'}
+              onClick={toggleTitleExpanded}
+            >
+              <span aria-hidden>≡</span>
+              Description
+            </button>
+          ) : null}
+
           <div className="todos-row__entity-links">
             <EntityLinkPills
               items={linkedNotes}
@@ -638,6 +755,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
                 </button>
               </>
             ) : null}
+            {menu ? <TodoRowMenu item={item} actions={menu} isSubtask={level === 'sub' || !!parentTag} hasSubtasks={subtaskCount > 0} /> : null}
             <button
               type="button"
               className="todos-row__icon-btn"
@@ -664,7 +782,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
           </div>
         </div>
         ) : null}
-
+        {footer}
       </div>
       {onLinkNote && linkPickerOpen ? (
         <TodoLinkPicker
@@ -679,6 +797,23 @@ export const TodoTaskRow = memo(function TodoTaskRow({
 });
 
 const EMPTY_TITLES: ReadonlyMap<string, string> = new Map();
+
+/**
+ * The fields a Save writes: only those the user changed against the task as it was when editing began. A body changed
+ * meanwhile somewhere else is not put back by a Save that only touched the title.
+ */
+export function todoEditPatch(base: TodoItem, draftTitle: string, draftBody: RichTextBodyFields): TodoRowPatch {
+  const patch: TodoRowPatch = {};
+  const title = draftTitle.trim() || base.title;
+  if (title !== base.title) patch.title = title;
+  const nextBody = todoBodyPatchFromFields(draftBody);
+  const bodyChanged =
+    (nextBody.body ?? '') !== (base.body ?? '') ||
+    (nextBody.bodyFormat ?? undefined) !== (base.bodyFormat ?? undefined) ||
+    plainTextFromBodyFields(base) !== plainTextFromBodyFields(nextBody);
+  if (bodyChanged) Object.assign(patch, nextBody);
+  return patch;
+}
 const NO_OPTIONS: readonly EntityLinkPickerOption[] = [];
 
 /** Mounted only while the picker is open, so the option list is built for one row at a time. */

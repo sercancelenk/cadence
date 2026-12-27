@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emptyData, normalizeData, nowIso, type AppData, type Note, type TodoItem } from './index';
+import { emptyData, normalizeData, nowIso, todoTree, type AppData, type Note, type TodoItem } from './index';
 import { describeMergeSummary, mergeAppendWorkspace } from './mergeWorkspace';
 import { createNotesLock, decryptBodyWithMaster, encryptBodyWithMaster, unlockMaster } from '../../lib/notesCrypto';
 
@@ -351,5 +351,29 @@ describe('agent access after "Add"', () => {
     const local = { ...emptyData(), agentAccessStamp: 'here' };
     expect(mergeAppendWorkspace(local, { ...emptyData(), agentAccessStamp: 'there' }).data.agentAccessStamp).toBe('here');
     expect(mergeAppendWorkspace(emptyData(), { ...emptyData(), agentAccessStamp: 'there' }).data.agentAccessStamp).toBeUndefined();
+  });
+});
+
+describe('sub-tasks in a merge', () => {
+  const lists = { todoGroups: [{ id: 'g1', name: 'A', sortOrder: 0, createdAt: T }, { id: 'g2', name: 'B', sortOrder: 1, createdAt: T }] };
+  const plain = (id: string, title: string, over: Partial<TodoItem> = {}) => todo(id, { title, body: undefined, bodyPlainText: undefined, groupId: 'g1', ...over });
+
+  it('keeps a sub-task whose title exists under another parent', () => {
+    const local = { ...baseData(), ...lists, todoItems: [plain('a', 'Feature A'), plain('a1', 'Tests', { parentId: 'a' })] };
+    const remote = { ...baseData(), ...lists, todoItems: [plain('b', 'Feature B'), plain('b1', 'Tests', { parentId: 'b' })] };
+    const { data, summary } = mergeAppendWorkspace(local, remote);
+    expect(summary.todoItems).toBe(2);
+    expect(todoTree(data.todoItems).parentOf.get('b1')).toBe('b');
+    expect(mergeAppendWorkspace(data, remote).summary.todoItems).toBe(0);
+  });
+
+  it('puts incoming sub-tasks under the parent that is here under another id, in its list', () => {
+    const local = { ...baseData(), ...lists, todoItems: [plain('mine', 'Feature', { groupId: 'g2' })] };
+    // Sub-tasks first: the order in the file does not matter.
+    const remote = { ...baseData(), ...lists, todoItems: [plain('s', 'Step', { parentId: 'theirs' }), plain('theirs', 'Feature')] };
+    const { data } = mergeAppendWorkspace(local, remote);
+    expect(data.todoItems.map((x) => x.id)).toEqual(['mine', 's']);
+    expect(todoTree(data.todoItems).parentOf.get('s')).toBe('mine');
+    expect(mergeAppendWorkspace(data, remote).summary.todoItems).toBe(0);
   });
 });

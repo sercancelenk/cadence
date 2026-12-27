@@ -30,7 +30,9 @@ const BRAKE_RECORDS = 300;
 const BRAKE_CHANGES = 50;
 const BRAKE_YES_MS = 60 * 60_000;
 /** What changes the workspace. The same as `AGENT_WRITES` in src/lib/agentAccess/scope.ts. */
-const WRITES = Object.freeze(['add_note', 'add_task', 'set_status', 'plan']);
+const WRITES = Object.freeze(['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'add_task_list']);
+/** Lists agents made are marked in the sealed settings; the mark stays small. */
+const MAX_MADE_LISTS = 1_000;
 /** A person's agent does not come near this; one stuck in a loop, or flooding the activity record, does. */
 const MAX_REQUESTS_PER_MINUTE = 60;
 /** Two times no in a row pause a client. */
@@ -49,6 +51,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  *   verifyPin: (pin: unknown) => { ok: true } | { ok: false; error: string };
  *   store: ReturnType<typeof import('./accessStore.cjs').createAccessStore>;
  *   activity: ReturnType<typeof import('./activityLog.cjs').createActivityLog>;
+ *   words: ReturnType<typeof import('./undoWords.cjs').createUndoWords>;
  *   relay: { ask: (body: object, options?: { onLate?: (o: import('./requestRelay.cjs').RelayOutcome) => void }) => Promise<import('./requestRelay.cjs').RelayOutcome>; failAll: (error: string) => void };
  *   channel: { start: () => Promise<{ ok: boolean; error?: string }>; stop: () => void; disconnect: (id?: string) => void; connectedClients: () => string[] };
  *   clientFiles: { write: (client: { id: string; secret: string }) => string; remove: (id: string) => void };
@@ -82,6 +85,8 @@ function createAgentAccess(deps) {
   const denials = new Map();
   /** @type {Map<string, number[]>} when each client asked, in the last minute */
   const recent = new Map();
+  /** @type {Set<string>} keys of changes on their way: only they may keep words (`keepWords`) */
+  const underway = new Set();
 
   const state = () => (loaded && loaded.status === 'ok' ? loaded.state : null);
   /** Stamps replaced outside the settings screen: a window still holding one of them has not heard of the change. */
@@ -105,6 +110,7 @@ function createAgentAccess(deps) {
     denials.clear();
     recent.clear();
     deps.activity.forget();
+    underway.clear();
     loaded = null;
     channelError = null;
     superseded = [];
@@ -126,7 +132,10 @@ function createAgentAccess(deps) {
       deps.relay.failAll('locked');
       endConsents();
     }
-    if (deps.supported && account && open && (!loaded || loaded.status === 'no-key')) loaded = deps.store.load(account);
+    if (deps.supported && account && open && (!loaded || loaded.status === 'no-key')) {
+      loaded = deps.store.load(account);
+      if (loaded.status === 'ok') deps.words.prune(account);
+    }
     if (!shouldListen()) {
       deps.channel.stop();
       channelError = null;
@@ -361,6 +370,8 @@ function createAgentAccess(deps) {
     const { clientId } = session;
     // Only over MCP: anything on the computer can run the `cadence` command.
     if (client(clientId).kind === 'cli' || !state().grants.write) return refuse('read_only');
+    const listing = request.tool === 'add_task_list';
+    if (listing && state().grants.write.createTaskLists !== true) return refuse('cannot_create_lists');
     const key = crypto.randomUUID();
     const closed = (await brake(session, how, [key], 'write')) ?? closedReason(clientId);
     if (closed) return refuse(closed);
@@ -372,6 +383,12 @@ function createAgentAccess(deps) {
     const newId = crypto.randomUUID();
     const target = [typeof request.id === 'string' ? request.id.slice(0, 200) : newId];
     if (!writeLine(clientId, request.tool, 'started', { recordIds: target, hidden: 0 }, key)) return refuse('log_failed');
+    // A new list is opened, on disk, before it is made, and to nothing but this one id.
+    const previousStamp = stamp;
+    if (listing && !openMadeList(newId)) {
+      deps.activity.amend(owner, key, { outcome: 'refused', ids: [] });
+      return refuse((state().grants.write.madeTaskLists ?? []).length >= MAX_MADE_LISTS ? 'not_possible' : 'not_writable');
+    }
     let known = false;
     const complete = (outcome) => {
       const unconfirmed = !outcome.ok && ['unconfirmed', 'failed'].includes(outcome.error);
@@ -382,13 +399,53 @@ function createAgentAccess(deps) {
         ? { outcome: 'answered', ids: outcome.answer.recordIds, undo: outcome.undo }
         : unconfirmed ? { outcome: 'unconfirmed' } : { outcome: 'refused', ...(request.id === undefined ? { ids: [] } : {}) };
       if (!deps.activity.amend(owner, key, patch)) log('agent access: a change could not be completed in the record');
+      // Kept only for a change that was made and can be undone.
+      if (!unconfirmed && !(outcome.ok && outcome.undo)) deps.words.remove(owner, key);
     };
-    const outcome = await deps.relay.ask({ request, grants, stamp, newId }, { onLate: complete });
+    // With a new list the settings have a new stamp, which the workspace takes over with the list.
+    const sent = listing ? { grants: state().grants, stamp: state().stamp, previousStamp } : { grants, stamp };
+    underway.add(key);
+    const outcome = await deps.relay.ask({ request, ...sent, newId, key }, { onLate: complete });
+    // Words that come later belong to a change nobody waits for any more: it is not made.
+    underway.delete(key);
     complete(outcome);
+    if (listing && !(outcome.ok && outcome.answer.recordIds[0] === newId && outcome.undo)) closeMadeList(newId);
     if (!outcome.ok) return refuse(outcome.error);
+    // Every further task a change touched counts for the brake as a change of its own.
+    outcome.answer.recordIds.slice(1).forEach((_id, i) => brakes.get(`${clientId}|write`)?.seen.set(`${key}/${i}`, now()));
     // Made, but locked, paused or closed meanwhile: nothing about it leaves.
-    if (closedReason(clientId) || state().stamp !== stamp || !sessions.has(session)) return refuse('unconfirmed');
+    if (closedReason(clientId) || state().stamp !== sent.stamp || !sessions.has(session)) return refuse('unconfirmed');
     return { ok: true, result: outcome.answer.result };
+  }
+
+  /** Opens `id` to agents for reading and writing and marks it as theirs. On disk first: nothing opens that is not saved. */
+  function openMadeList(id) {
+    const s = state();
+    const g = s?.grants;
+    if (!g?.write || account === null || (g.write.madeTaskLists ?? []).length >= MAX_MADE_LISTS) return false;
+    const grants = {
+      ...g,
+      taskLists: [...g.taskLists, id],
+      write: { ...g.write, taskLists: [...g.write.taskLists, id], madeTaskLists: [...(g.write.madeTaskLists ?? []), id] },
+    };
+    const stamped = { ...s, grants, stamp: newStamp() };
+    if (!deps.store.save(account, stamped)) return false;
+    enforce(stamped, s.stamp);
+    changed();
+    return true;
+  }
+
+  /** The list was not made after all: its id opens nothing. Holds in memory even if the write fails. */
+  function closeMadeList(id) {
+    const s = state();
+    if (!s || account === null) return;
+    const g = s.grants;
+    const without = (ids) => (ids ?? []).filter((x) => x !== id);
+    const made = without(g.write?.madeTaskLists);
+    const { madeTaskLists: _made, ...rest } = g.write ?? {};
+    const write = g.write && { ...rest, taskLists: without(g.write.taskLists), ...(made.length ? { madeTaskLists: made } : {}) };
+    restamp({ ...s, grants: { ...g, taskLists: without(g.taskLists), ...(write ? { write } : {}) } });
+    changed();
   }
 
   /** `cadence session`: a token that spares one terminal the question for a while. */
@@ -479,6 +536,15 @@ function createAgentAccess(deps) {
     return commit(off, true);
   }
 
+  /** Only main marks a list as made by an agent: what the window sends can drop a mark, never add one. */
+  function madeOnlyHere(current, next) {
+    if (!next?.write?.madeTaskLists) return next;
+    const known = current?.write?.madeTaskLists ?? [];
+    const made = next.write.madeTaskLists.filter((id) => known.includes(id));
+    const { madeTaskLists: _sent, ...write } = next.write;
+    return { ...next, write: made.length ? { ...write, madeTaskLists: made } : write };
+  }
+
   function removeClientFile(id) {
     try {
       deps.clientFiles.remove(id);
@@ -491,7 +557,7 @@ function createAgentAccess(deps) {
     const blocked = changeBlocked();
     if (blocked) return failure(blocked);
     const s = state();
-    const next = parseGrants(grants);
+    const next = madeOnlyHere(s?.grants, parseGrants(grants));
     if (!s || !s.enabled || !next) return failure('The lists could not be saved.');
     if (opensMore(s.grants, next)) {
       const pinOk = checkPin(pin);
@@ -509,7 +575,7 @@ function createAgentAccess(deps) {
     const blocked = changeBlocked();
     if (blocked) return failure(blocked);
     const s = state() ?? emptyState();
-    const chosen = grants === undefined ? s.grants : parseGrants(grants);
+    const chosen = grants === undefined ? s.grants : madeOnlyHere(s.grants, parseGrants(grants));
     if (!chosen) return failure('The lists could not be saved.');
     if (!s.enabled && grants === undefined) return failure('Turn agent access on first.');
     if (typeof kind !== 'string' || !Object.hasOwn(CLIENT_KINDS, kind)) return failure('Unknown agent.');
@@ -615,7 +681,29 @@ function createAgentAccess(deps) {
    */
   function undone({ key, step } = {}) {
     if (account === null || !deps.gate.contentAllowed() || deps.currentAccount() !== account) return failure('Unlock Cadence first.');
-    return typeof key === 'string' && deps.activity.amend(account, key, { undone: true, ...(isStep(step) ? { undoneStep: { from: step.from, to: step.to } } : {}) }) ? { ok: true } : failure('The record could not be updated.');
+    const marked = typeof key === 'string' && deps.activity.amend(account, key, { undone: true, ...(isStep(step) ? { undoneStep: { from: step.from, to: step.to } } : {}) });
+    if (!marked) return failure('The record could not be updated.');
+    deps.words.remove(account, key);
+    return { ok: true };
+  }
+
+  const unlocked = () => account !== null && deps.gate.contentAllowed() && deps.currentAccount() === account;
+
+  /**
+   * The main window keeps the words a change replaces, before it makes the change. Only for a change on its way: one
+   * that was given up on is not made.
+   */
+  function keepWords({ key, words } = {}) {
+    if (!unlocked()) return failure('Unlock Cadence first.');
+    if (typeof key !== 'string' || !underway.has(key)) return failure('This change is no longer on its way.');
+    return deps.words.put(account, key, words) ? { ok: true } : failure('Could not keep what the change replaces.');
+  }
+
+  /** What a change replaced, for the settings screen to put back. */
+  function undoWords({ key } = {}) {
+    if (!unlocked()) return failure('Unlock Cadence first.');
+    const words = typeof key === 'string' ? deps.words.get(account, key) : null;
+    return words ? { ok: true, words } : failure('What this change replaced is no longer kept.');
   }
 
   return {
@@ -633,6 +721,8 @@ function createAgentAccess(deps) {
     status,
     activity,
     undone,
+    keepWords,
+    undoWords,
     setEnabled,
     setGrants,
     connect,

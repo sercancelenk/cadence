@@ -2,10 +2,14 @@ import { configDefaults, defineConfig } from 'vitest/config';
 import nodeTestFiles from './src/test/nodeTestFiles.json';
 
 const allTests = ['src/**/*.test.{ts,tsx}', 'electron/**/*.test.{ts,cjs}'];
-const setupFiles = ['src/test/setupHostedProviders.ts'];
+const setupFiles = ['src/test/patience.ts', 'src/test/setupHostedProviders.ts'];
 
 export default defineConfig({
   test: {
+    // Password hashing, encryption and hundreds of file writes are real in many tests: 1 s alone, 6 s and more when
+    // every core is busy, over the default of 5 s. A test that hangs still fails. See src/test/patience.ts.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     // Every test file runs in exactly one of two projects: the `node` list, or `dom` for all the rest.
     // New files land in `dom`, so nothing can fall between them.
     projects: [
@@ -18,7 +22,7 @@ export default defineConfig({
           // is also fine in Node 19+, but jsdom keeps behaviour identical to
           // what we ship in the browser bundle.
           environment: 'jsdom',
-          setupFiles,
+          setupFiles: ['src/test/patienceDom.ts', ...setupFiles],
           include: allTests,
           exclude: [...configDefaults.exclude, ...nodeTestFiles],
         },

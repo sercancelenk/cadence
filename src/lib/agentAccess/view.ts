@@ -2,7 +2,7 @@
  * The answers of the read tools an AI agent gets. This is the only exit: everything here starts from
  * `agentScope`, is masked before it is searched or cut, and a closed record answers exactly like a missing one.
  */
-import { isTodoOpen, type Note, type TodoItem, type TodoStatus } from '../../core/model';
+import { isTodoOpen, todoProgress, todoTree, type Note, type TodoItem, type TodoStatus } from '../../core/model';
 import {
   filterFocusTodayItems,
   filterPlanningHubItems,
@@ -29,7 +29,7 @@ export type AgentRequest =
   | { tool: 'read'; id: string; page?: number }
   | { tool: 'tasks'; listId?: string; status?: TodoStatus | 'open' | 'all'; dueWithinDays?: number; page?: number }
   | { tool: 'today' }
-  | { tool: 'planning' };
+  | { tool: 'planning'; box?: AgentBox; page?: number };
 
 /** The five boxes of Planning as agents name them. */
 export const AGENT_BOXES = ['do_first', 'schedule', 'delegate', 'eliminate', 'unsorted'] as const;
@@ -56,11 +56,15 @@ type Masked = { title: string; body: string };
 /** Records are replaced, never mutated, when they change, so the record itself is the cache key. */
 const maskedRecords = new WeakMap<object, Masked>();
 
+/** Title and body as the one text that is masked: a "Wifi password" title says what the body holds. */
+export const recordText = (record: { title: string } & Partial<RichTextBodyFields>): string =>
+  `${record.title.replace(/\s+/g, ' ')}\n${agentPlainText(record)}`;
+
 /** Title and body are masked as one text: a "Wifi password" title says what the body holds. */
-function maskedRecord(record: { title: string } & Partial<RichTextBodyFields>): Masked {
+export function maskedRecord(record: { title: string } & Partial<RichTextBodyFields>): Masked {
   const known = maskedRecords.get(record);
   if (known) return known;
-  const { text } = maskText(`${record.title.replace(/\s+/g, ' ')}\n${agentPlainText(record)}`);
+  const { text } = maskText(recordText(record));
   const cut = text.indexOf('\n');
   const masked = cut === -1 ? { title: text, body: '' } : { title: text.slice(0, cut), body: text.slice(cut + 1) };
   maskedRecords.set(record, masked);
@@ -116,6 +120,7 @@ function lists(scope: AgentScope, grants: AgentGrants): AgentAnswer {
       noteLists: scope.noteLists.map((g) => ({ id: g.id, name: listName(g.name), notes: inList(g.id), ...writable(write.noteLists.includes(g.id)) })),
       ...(grants.unlistedNotes ? { notesInNoList: inList(undefined) } : {}),
       ...(write.unlistedNotes ? { canAddNotesInNoList: true } : {}),
+      ...(write.createTaskLists ? { canCreateTaskLists: true } : {}),
       taskLists: scope.taskLists.map((g) => ({
         id: g.id,
         name: listName(g.name),
@@ -154,12 +159,39 @@ function search(scope: AgentScope, query: string | undefined, listId: string | u
   return answer({ results: shown, more: hits.length > shown.length }, shown.map((h) => h.id));
 }
 
-export function taskRow(task: TodoItem) {
+/**
+ * How tasks are shown, given everything an agent may see. Sub-tasks and their parent are named only when the agent may
+ * see them: a parent it cannot see is not mentioned, and progress counts only the sub-tasks it can see.
+ */
+export type TaskRows = {
+  row: (task: TodoItem) => ReturnType<typeof taskRowWith>;
+  /** The sub-tasks of `id` the agent may see, in list order. */
+  subtasks: (id: string) => TodoItem[];
+};
+
+export function taskRows(data: Pick<AgentScopeData, 'todoItems'>, scope: Pick<AgentScope, 'tasks'>): TaskRows {
+  const tree = todoTree(data.todoItems ?? []);
+  const visible = new Set(scope.tasks.map((t) => t.id));
+  const subtasks = (id: string) => (tree.childrenOf.get(id) ?? []).filter((t) => visible.has(t.id));
+  return {
+    subtasks,
+    row: (task) => {
+      const parentId = tree.parentOf.get(task.id);
+      return taskRowWith(task, parentId !== undefined && visible.has(parentId) ? parentId : undefined, subtasks(task.id));
+    },
+  };
+}
+
+function taskRowWith(task: TodoItem, parentId: string | undefined, subtasks: readonly TodoItem[]) {
+  const progress = subtasks.length ? todoProgress(subtasks) : null;
   return {
     id: task.id,
     listId: task.groupId,
+    ...(parentId ? { parentId } : {}),
     title: maskedRecord(task).title,
     status: task.status,
+    ...(progress ? { subtasks: { done: progress.done, total: progress.total } } : {}),
+    updatedAt: task.updatedAt,
     ...(task.dueAt ? { dueAt: task.dueAt } : {}),
     ...(task.priority ? { priority: task.priority } : {}),
     ...(isPlanningHubItem(task) && isTodoOpen(task.status)
@@ -169,7 +201,10 @@ export function taskRow(task: TodoItem) {
   };
 }
 
-function read(scope: AgentScope, id: string, page = 1): AgentAnswer {
+/** Sub-tasks named in a parent's own answer; the rest are found with cadence_tasks. */
+export const AGENT_SUBTASKS_MAX = 50;
+
+function read(scope: AgentScope, rows: TaskRows, id: string, page = 1): AgentAnswer {
   const note = scope.notes.find((n) => n.id === id);
   const task = note ? undefined : scope.tasks.find((t) => t.id === id);
   const record = note ?? task;
@@ -182,9 +217,17 @@ function read(scope: AgentScope, id: string, page = 1): AgentAnswer {
     from = to;
     to = safeCut(body, from + AGENT_PAGE_CHARS);
   }
+  const subtasks = task ? rows.subtasks(task.id) : [];
+  const shown = subtasks.slice(0, AGENT_SUBTASKS_MAX);
   return answer(
     {
-      ...(task ? { type: 'task', ...taskRow(task) } : { type: 'note', id, title, listId: note?.groupId || null, ...madeByAgent(record) }),
+      ...(task ? { type: 'task', ...rows.row(task) } : { type: 'note', id, title, listId: note?.groupId || null, ...madeByAgent(record) }),
+      ...(shown.length
+        ? {
+            subtaskList: shown.map((t) => ({ id: t.id, title: maskedRecord(t).title, status: t.status })),
+            ...(subtasks.length > shown.length ? { subtaskListMore: true } : {}),
+          }
+        : {}),
       text: body.slice(from, to),
       page,
       more: to < body.length,
@@ -197,7 +240,7 @@ function read(scope: AgentScope, id: string, page = 1): AgentAnswer {
 
 const TASK_FILTERS = ['open', 'all', 'todo', 'in_progress', 'done', 'cancelled'];
 
-function tasks(scope: AgentScope, req: Extract<AgentRequest, { tool: 'tasks' }>, now: Date): AgentAnswer {
+function tasks(scope: AgentScope, rows: TaskRows, req: Extract<AgentRequest, { tool: 'tasks' }>, now: Date): AgentAnswer {
   const { listId, status = 'open', dueWithinDays: days, page = 1 } = req;
   if (!TASK_FILTERS.includes(status)) return refusal('bad_request');
   if (days !== undefined && !(Number.isInteger(days) && days >= 0 && days <= 3_650)) return refusal('bad_request');
@@ -209,10 +252,10 @@ function tasks(scope: AgentScope, req: Extract<AgentRequest, { tool: 'tasks' }>,
       (days === undefined || isTodoDueWithinLocalDays(t.dueAt, days, now)),
   );
   const shown = found.slice((page - 1) * AGENT_TASKS_MAX, page * AGENT_TASKS_MAX);
-  return answer({ tasks: shown.map(taskRow), page, more: found.length > page * AGENT_TASKS_MAX }, shown.map((t) => t.id));
+  return answer({ tasks: shown.map(rows.row), page, more: found.length > page * AGENT_TASKS_MAX }, shown.map((t) => t.id));
 }
 
-function today(scope: AgentScope, now: Date): AgentAnswer {
+function today(scope: AgentScope, rows: TaskRows, now: Date): AgentAnswer {
   const focus = filterFocusTodayItems(scope.tasks);
   const due = scope.tasks.filter((t) => isTodoOpen(t.status) && isTodoDueWithinLocalDays(t.dueAt, 0, now));
   const overdue = due.filter((t) => Date.parse(t.dueAt!) < now.getTime());
@@ -221,20 +264,35 @@ function today(scope: AgentScope, now: Date): AgentAnswer {
   const shown = Object.values(groups).flatMap((g) => g.slice(0, AGENT_TASKS_MAX));
   return answer(
     {
-      ...Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, g.slice(0, AGENT_TASKS_MAX).map(taskRow)])),
+      ...Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, g.slice(0, AGENT_TASKS_MAX).map(rows.row)])),
       more: Object.values(groups).some((g) => g.length > AGENT_TASKS_MAX),
     },
     [...new Set(shown.map((t) => t.id))],
   );
 }
 
-/** Planning as it is on screen, without the tasks of closed lists. At most 20 tasks are in it. */
-function planning(scope: AgentScope): AgentAnswer {
-  const hub = filterPlanningHubItems(scope.tasks);
-  const boxes = groupPlanningItemsByQuadrant(hub);
+/**
+ * Planning as it is on screen, without the tasks of closed lists. Planning has no limit, so each box comes in pages of
+ * AGENT_TASKS_MAX; `counts` says how many each holds and `more` which boxes have another page.
+ */
+function planning(scope: AgentScope, rows: TaskRows, req: Extract<AgentRequest, { tool: 'planning' }>): AgentAnswer {
+  const { box, page = 1 } = req;
+  if (box !== undefined && !(AGENT_BOXES as readonly unknown[]).includes(box)) return refusal('bad_request');
+  const groups = groupPlanningItemsByQuadrant(filterPlanningHubItems(scope.tasks));
+  const asked = box === undefined ? AGENT_BOXES : [box];
+  const pages = asked.map((b) => {
+    const all = groups[quadrantOfBox(b)];
+    return { box: b, all, shown: all.slice((page - 1) * AGENT_TASKS_MAX, page * AGENT_TASKS_MAX) };
+  });
+  const more = pages.filter((p) => p.all.length > page * AGENT_TASKS_MAX).map((p) => p.box);
   return answer(
-    Object.fromEntries(AGENT_BOXES.map((box) => [box, boxes[quadrantOfBox(box)].map(taskRow)])),
-    hub.map((t) => t.id),
+    {
+      ...Object.fromEntries(pages.map((p) => [p.box, p.shown.map(rows.row)])),
+      counts: Object.fromEntries(pages.map((p) => [p.box, p.all.length])),
+      page,
+      ...(more.length ? { more } : {}),
+    },
+    pages.flatMap((p) => p.shown.map((t) => t.id)),
   );
 }
 
@@ -264,6 +322,7 @@ export function previewForAgent(
 /** Answers one request from an agent. `request` comes from outside and is checked here. */
 export function answerAgent(data: AgentScopeData, grants: AgentGrants, request: AgentRequest, now = new Date()): AgentAnswer {
   const scope = agentScope(data, grants);
+  const rows = taskRows(data, scope);
   switch (request.tool) {
     case 'lists':
       return lists(scope, grants);
@@ -272,13 +331,13 @@ export function answerAgent(data: AgentScopeData, grants: AgentGrants, request: 
         ? search(scope, request.query, request.listId)
         : refusal('bad_request');
     case 'read':
-      return typeof request.id === 'string' && isPage(request.page) ? read(scope, request.id, request.page) : refusal('bad_request');
+      return typeof request.id === 'string' && isPage(request.page) ? read(scope, rows, request.id, request.page) : refusal('bad_request');
     case 'tasks':
-      return isPage(request.page) ? tasks(scope, request, now) : refusal('bad_request');
+      return isPage(request.page) ? tasks(scope, rows, request, now) : refusal('bad_request');
     case 'today':
-      return today(scope, now);
+      return today(scope, rows, now);
     case 'planning':
-      return planning(scope);
+      return isPage(request.page) ? planning(scope, rows, request) : refusal('bad_request');
     default:
       return refusal('bad_request');
   }

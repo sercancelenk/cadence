@@ -6,22 +6,21 @@ import {
   filterCandidatesDueSoon,
   PLANNING_QUADRANT_META,
   PLANNING_UNSORTED_META,
-  planningHubSlotsRemaining,
   sortPlanningCandidates,
   type PlanningQuadrant,
 } from '../../lib/planningMatrix';
 import { plainTextFromBodyFields } from '../../lib/richTextBody';
 import { PATH_TODOS } from '../../lib/routes';
-import type { TodoGroup, TodoItem } from '../../model';
+import { todoTree, type TodoGroup, type TodoItem } from '../../model';
 import { PlanningTaskMeta } from './PlanningTaskMeta';
 
 export type AddToPlanningModalProps = {
   candidates: TodoItem[];
   groups?: TodoGroup[];
-  hubCount: number;
-  atCapacity: boolean;
   onAddMany: (ids: string[], quadrant: PlanningQuadrant) => void;
   onClose: () => void;
+  /** Every task, to name the parent of a sub-task. Adding a parent adds only the parent. */
+  allItems?: readonly TodoItem[];
 };
 
 const ALL_LISTS = '';
@@ -34,18 +33,24 @@ const TARGETS: { id: PlanningQuadrant; title: string }[] = [
 export function AddToPlanningModal({
   candidates,
   groups = [],
-  hubCount,
-  atCapacity,
   onAddMany,
   onClose,
+  allItems = candidates,
 }: AddToPlanningModalProps) {
+  const parentTitle = useMemo(() => {
+    const { parentOf } = todoTree(allItems);
+    const byId = new Map(allItems.map((t) => [t.id, t.title]));
+    return (id: string) => {
+      const p = parentOf.get(id);
+      return p ? byId.get(p) : undefined;
+    };
+  }, [allItems]);
   const [query, setQuery] = useState('');
   const [dueSoonOnly, setDueSoonOnly] = useState(false);
   const [listId, setListId] = useState(ALL_LISTS);
   const [target, setTarget] = useState<PlanningQuadrant>('unsorted');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const anchor = useRef<string | null>(null);
-  const slotsLeft = planningHubSlotsRemaining(hubCount);
 
   const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
   const listsWithCandidates = useMemo(() => {
@@ -72,8 +77,7 @@ export function AddToPlanningModal({
   const hiddenSelected = selectedIds.filter((id) => !visibleIds.has(id)).length;
   const visibleSelected = filtered.filter((i) => selected.has(i.id)).length;
   const allVisibleSelected = filtered.length > 0 && visibleSelected === filtered.length;
-  const addCount = Math.min(selectedIds.length, slotsLeft);
-  const overCap = selectedIds.length > slotsLeft;
+  const addCount = selectedIds.length;
 
   const toggle = (id: string, range: boolean) => {
     setSelected((prev) => {
@@ -106,8 +110,8 @@ export function AddToPlanningModal({
   };
 
   const confirm = () => {
-    if (addCount === 0 || atCapacity) return;
-    onAddMany(selectedIds.slice(0, slotsLeft), target);
+    if (addCount === 0) return;
+    onAddMany(selectedIds, target);
   };
 
   const targetTitle = TARGETS.find((t) => t.id === target)?.title ?? 'Unsorted';
@@ -140,9 +144,9 @@ export function AddToPlanningModal({
             confirmLabel={
               addCount === 0
                 ? 'Add selected'
-                : `Add ${overCap ? 'first ' : ''}${addCount} task${addCount === 1 ? '' : 's'}${target === 'unsorted' ? '' : ` to ${targetTitle}`}`
+                : `Add ${addCount} task${addCount === 1 ? '' : 's'}${target === 'unsorted' ? '' : ` to ${targetTitle}`}`
             }
-            confirmDisabled={atCapacity || addCount === 0}
+            confirmDisabled={addCount === 0}
           />
         </div>
       }
@@ -156,16 +160,6 @@ export function AddToPlanningModal({
           }
         }}
       >
-        {atCapacity ? (
-          <p className="planning-add-dialog__notice" role="status">
-            Hub is full — remove a task from the matrix before adding more.
-          </p>
-        ) : (
-          <p className={`planning-add-dialog__notice small${overCap ? ' planning-add-dialog__notice--warn' : ' muted'}`} role="status">
-            {slotsLeft} slot{slotsLeft === 1 ? '' : 's'} left in the hub
-            {overCap ? ` · ${selectedIds.length} selected, so only the first ${slotsLeft} will be added` : null}
-          </p>
-        )}
         <label className="planning-add-dialog__search">
           <IcSearch size={16} aria-hidden />
           <input
@@ -216,7 +210,6 @@ export function AddToPlanningModal({
               <input
                 type="checkbox"
                 checked={allVisibleSelected}
-                disabled={atCapacity}
                 ref={(el) => {
                   if (el) el.indeterminate = visibleSelected > 0 && !allVisibleSelected;
                 }}
@@ -258,18 +251,24 @@ export function AddToPlanningModal({
               return (
                 <li key={item.id}>
                   <label
-                    className={`planning-add-dialog__row${checked ? ' is-selected' : ''}${atCapacity ? ' is-disabled' : ''}`}
+                    className={`planning-add-dialog__row${checked ? ' is-selected' : ''}`}
                   >
                     <input
                       type="checkbox"
                       checked={checked}
-                      disabled={atCapacity}
                       onChange={() => undefined}
                       onClick={(e) => toggle(item.id, e.shiftKey)}
                     />
                     <span className="planning-add-dialog__title">{item.title}</span>
                     <span className="planning-add-dialog__row-meta muted small">
                       <span className="planning-add-dialog__list-name">{groupById.get(item.groupId)?.name ?? 'List'}</span>
+                      {parentTitle(item.id) ? (
+                        <span className="planning-card__parent">
+                          <span aria-hidden>↳ </span>
+                          <span className="sr-only">Sub-task of </span>
+                          {parentTitle(item.id)}
+                        </span>
+                      ) : null}
                       <PlanningTaskMeta item={item} />
                     </span>
                   </label>

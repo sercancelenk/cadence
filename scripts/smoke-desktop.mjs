@@ -27,6 +27,12 @@ const mod = isMac ? 'Meta' : 'Control';
 const EMAIL = 'smoke@example.invalid';
 const PASSWORD = 'smoke-password-123';
 const PIN = '4826';
+/** What an agent is offered (electron/agentAccess/tools.cjs). By name: a new tool is added here on purpose. */
+const AGENT_TOOLS = [
+  'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_planning',
+  'cadence_add_note', 'cadence_add_task', 'cadence_set_task_status', 'cadence_plan_task',
+  'cadence_edit_task', 'cadence_move_task', 'cadence_add_task_list',
+];
 
 const temp = [];
 /** Short on purpose: the agent socket lies in this folder, and a macOS socket path has room for 103 bytes. */
@@ -465,7 +471,9 @@ async function awayAndBack(run, file, clientFile, { hello, rpc, call }, userData
   await until('the helper connects again', async () => out.includes('list_changed'), 20_000);
   child.stdin.write(rpc(4, 'tools/list', {}) + call(5, 'cadence_search'));
   await until('answers after Cadence came back', async () => answer(4) && answer(5));
-  check(answer(4).result.tools.length === 10 && answer(5).result.content[0].text.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
+  const missing = AGENT_TOOLS.filter((name) => !answer(4).result.tools.some((t) => t.name === name));
+  check(missing.length === 0 && answer(4).result.tools.length === AGENT_TOOLS.length, 'every tool is offered again', `missing: ${missing.join(', ') || 'none'}, offered: ${answer(4).result.tools.length}`);
+  check(answer(5).result.content[0].text.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
   child.stdin.end();
   return next;
 }

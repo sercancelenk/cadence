@@ -17,6 +17,8 @@
  * reported: docs/COMPATIBILITY.md lists what an older build is known to hide or replace. The second scenario has
  * every Document and JSON/YAML tab archived. A third one changes the password in the older build: images and files
  * must then open here, either directly or after the screen that asks for the earlier password or codes (electron/earlierPassword.cjs).
+ * A last one has the older build edit, delete, move, archive, finish and drag tasks that have sub-tasks, with its own
+ * actions: every other task must still be there, unchanged, and no sub-task may be hidden behind a parent it lost.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -25,7 +27,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { editorRoundTrip, loadRenderer, rendererSave } from './renderer.mjs';
-import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, FILE_DOC, FILE_ID, PASSWORD, PIN, REPAIRED_ID, canon, compareArchive, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
+import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, FAMILIES, FILE_DOC, FILE_ID, PASSWORD, PIN, REPAIRED_ID, canon, compareArchive, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -264,10 +266,77 @@ async function passwordChangedThere(ctx, how) {
   }
 }
 
+/** The older build knows no sub-tasks. It changes parents with its own actions, then the current build opens the result. */
+async function parentsChangedThere(ctx) {
+  console.log(`\n== parents of sub-tasks are changed in the older build (${commit.slice(0, 7)})`);
+  const open = [];
+  const start = (...args) => {
+    const h = loadMain(...args);
+    open.push(h);
+    return h;
+  };
+  try {
+    const currentMain = path.join(root, 'electron', 'main.cjs');
+    const first = start(currentMain);
+    const { uid } = await seed(first);
+    await seedArchive(first, uid, ctx.current, { allTabs: false });
+    const a = (await readArchive(first)).stored.todoItems;
+    const tree = (items) => ctx.current.model.todoTree(items);
+    const id = (name, part) => `td-${name}-${part}`;
+    const subs = (name) => ['sub1', 'sub2', 'sub3', 'sub4'].map((part) => id(name, part));
+    for (const name of FAMILIES) if (tree(a).childrenOf.get(id(name, 'parent0'))?.length !== 4) fail(`the current build did not write the sub-tasks of ${name}`);
+    await wait(500);
+    const copy = path.join(scratch, 'userData-parents');
+    fs.cpSync(first.userDataDir, copy, { recursive: true });
+
+    const mainJs = fs.readFileSync(path.join(worktree, 'electron', 'main.cjs'), 'utf8');
+    const older = start(path.join(worktree, 'electron', 'main.cjs'), { userDataDir: copy, legacyHistoryInit: !mainJs.includes("initNoteHistory(() => app.getPath('userData'), (uid)") });
+    const login = await older.invoke('account:login', { email: EMAIL, password: PASSWORD });
+    if (!login.ok) throw new Error(`the older build cannot sign in: ${login.error}`);
+    const act = ctx.older.actions;
+    const parent = (name) => id(name, 'parent0');
+    await rendererSave(older, ctx.older, uid, (d) => [
+      (x) => act.updateTodoItem(x, parent('edited'), { title: 'Renamed there' }),
+      (x) => act.updateTodoItem(x, id('edited', 'sub1'), { title: 'Sub renamed there' }),
+      (x) => act.removeTodoItem(x, parent('deleted')),
+      (x) => act.updateTodoItem(x, parent('moved'), { groupId: 'tg-arch-0002' }),
+      (x) => act.updateTodoItem(x, parent('archived'), { archived: true }),
+      (x) => act.setTodoStatus(x, parent('done'), 'done'),
+      (x) => act.reorderTodoItem(x, parent('dragged'), 'tg-arch-0001', id('edited', 'sub2')),
+    ].reduce((x, apply) => apply(x), d));
+    await wait(300);
+
+    const again = start(currentMain, { userDataDir: copy });
+    const relogin = await again.invoke('account:login', { email: EMAIL, password: PASSWORD });
+    if (!relogin.ok) throw new Error(`the current build cannot sign in again: ${relogin.error}`);
+    await rendererSave(again, ctx.current, uid, (d) => d);
+    const c = (await readArchive(again)).stored.todoItems;
+    const now = new Map(c.map((t) => [t.id, t]));
+    const missing = a.filter((t) => !now.has(t.id)).map((t) => t.id);
+    if (!same(missing, [parent('deleted')])) fail(`tasks missing: ${missing.join(', ') || 'not even the deleted one'}`);
+    if (c.length !== a.length - 1) fail(`${c.length} tasks, expected ${a.length - 1}`);
+    // Everything the older build was not asked to change is as it was; a drag renumbers a list.
+    const touched = new Set([...FAMILIES.map(parent), id('edited', 'sub1')]);
+    const rest = ({ sortOrder: _order, ...t }) => canon(t);
+    for (const t of a) if (!touched.has(t.id) && now.has(t.id) && rest(t) !== rest(now.get(t.id))) fail(`${t.id} changed`);
+    if (now.get(parent('edited'))?.title !== 'Renamed there' || now.get(id('edited', 'sub1'))?.title !== 'Sub renamed there') fail('an edit made there is lost');
+    for (const name of FAMILIES) if (now.get(parent(name)) && now.get(parent(name)).body !== a.find((t) => t.id === parent(name)).body) fail(`the description of ${name} changed`);
+    const { parentOf, childrenOf } = tree(c);
+    for (const name of ['edited', 'archived', 'done', 'dragged']) if (!same([...(childrenOf.get(parent(name)) ?? [])].map((t) => t.id).sort(), subs(name))) fail(`${name} lost its sub-tasks`);
+    // The parent is gone, or in another list: its sub-tasks are ordinary tasks here.
+    for (const name of ['deleted', 'moved']) for (const sub of subs(name)) if (parentOf.has(sub)) fail(`${sub} still counts as a sub-task`);
+    if (!failed) console.log(`✓ all ${c.length} other tasks are there; sub-tasks of a deleted or moved parent are ordinary tasks, the rest keep their parent`);
+  } catch (err) {
+    fail(err instanceof Error ? err.stack ?? err.message : String(err));
+  } finally {
+    for (const h of open) h.dispose();
+  }
+}
+
 try {
   const ctx = {
     current: loadRenderer(root, scratch, 'current', { actions: true }),
-    older: loadRenderer(worktree, scratch, 'older'),
+    older: loadRenderer(worktree, scratch, 'older', { actions: true }),
   };
   // A note with an attached file, opened and saved in the older build's own editor.
   const edited = editorRoundTrip(worktree, scratch, 'older', FILE_DOC);
@@ -277,6 +346,7 @@ try {
   await scenario('every Document and JSON/YAML tab archived', { allTabs: true }, ctx);
   await passwordChangedThere(ctx, 'changed');
   await passwordChangedThere(ctx, 'reset with the recovery codes');
+  await parentsChangedThere(ctx);
 } catch (err) {
   fail(err instanceof Error ? err.stack ?? err.message : String(err));
 } finally {

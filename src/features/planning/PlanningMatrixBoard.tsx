@@ -26,7 +26,6 @@ import { PlanningPointerSensor, PlanningTouchSensor } from './planningDragSensor
 import type { TodoGroup, TodoItem } from '../../model';
 import {
   PLANNING_FOCUS_MAX,
-  PLANNING_HUB_MAX_ITEMS,
   PLANNING_QUADRANT_META,
   PLANNING_UNSORTED_META,
   groupPlanningItemsByQuadrant,
@@ -675,6 +674,7 @@ export function PlanningMatrixBoard({
       focusIds,
       handlers: boardHandlers,
       dropActive: activeId !== null && overQuadrant === box,
+      keepId: activeId,
       style: placementStyle(rect),
       rearrange: rearrangeOn
         ? {
@@ -733,7 +733,7 @@ export function PlanningMatrixBoard({
       <div className="planning-matrix__head">
         <h2 className="planning-matrix__title">Eisenhower matrix</h2>
         <p className="planning-matrix__lead muted small">
-          {hubItems.length}/{PLANNING_HUB_MAX_ITEMS} in hub · drag a card to sort or move · drag a box by its header to move it, by
+          {hubItems.length} {hubItems.length === 1 ? 'task' : 'tasks'} in Planning · drag a card to sort or move · drag a box by its header to move it, by
           its edge to resize it · keys 1–4 on a card · today focus up to {PLANNING_FOCUS_MAX}
         </p>
         <div className="planning-matrix__actions">

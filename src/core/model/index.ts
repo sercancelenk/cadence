@@ -286,6 +286,11 @@ export interface TodoItem {
    * quick capture, so a retry of the same capture (after a main window reload) finds it and creates nothing.
    */
   quickCaptureId?: string;
+  /**
+   * The task this one is a sub-task of. Optional and expand-only: older builds keep it (`withExtras`) and show a
+   * plain task. Whether it counts is decided on every read (`todoTree.ts`), never by rewriting it.
+   */
+  parentId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -1166,6 +1171,7 @@ function parseTodoItems(raw: unknown[]): TodoItem[] {
         archived: parseOptionalBoolean(x.archived) === true ? true : undefined,
         archivedAt: parseArchivedAt(x.archivedAt),
         quickCaptureId: parseQuickCaptureId(x.quickCaptureId),
+        parentId: typeof x.parentId === 'string' && x.parentId ? x.parentId : undefined,
         createdAt: typeof x.createdAt === 'string' ? x.createdAt : nowIso(),
         updatedAt: typeof x.updatedAt === 'string' ? x.updatedAt : nowIso(),
       });
@@ -2284,3 +2290,4 @@ function ensureProfile(data: AppData): AppData {
 }
 
 export * from './noteGroupTree';
+export * from './todoTree';

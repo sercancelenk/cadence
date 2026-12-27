@@ -1399,7 +1399,7 @@ describe('daily backup without waiting for a save', () => {
 
   const dailyFolders = (mirror: string) => fs.readdirSync(mirror).filter((n) => n.includes('-daily-') && !n.endsWith('.partial'));
 
-  async function until(check: () => boolean, ms = 4000) {
+  async function until(check: () => boolean, ms = 15_000) {
     const end = Date.now() + ms;
     while (!check() && Date.now() < end) await new Promise((r) => setTimeout(r, 25));
     return check();
