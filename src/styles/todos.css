@@ -1238,3 +1238,293 @@
   justify-content: center;
   padding: 10px 0;
 }
+
+/* ---- Sub-tasks: one level in, measured from the left edge of a row's fill ----
+ * Every top-level row keeps an arrow slot, so parents and plain tasks line up: circle at 44 (8 padding + 26 slot +
+ * 10 gap), title at 74. The line under the parent circle's centre is at 54. A sub-task's fill (and its priority bar)
+ * starts at 69, its smaller circle at 78, its title at 104; "+ Add sub-task" stands with the circles at 78. */
+.todos-row__arrow {
+  flex: none;
+  width: 26px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+}
+
+.todos-row__arrow-btn {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  margin-top: -1px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--tp-text);
+  cursor: pointer;
+}
+
+/* A finger needs more than the arrow's 26px; the area stays clear of the circle 10px to the right. */
+.todos-row__arrow-btn::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.todos-row__arrow-btn:hover {
+  background: var(--tp-hover);
+}
+
+.todos-row__arrow-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.todos-row__arrow-btn svg {
+  transition: transform 0.15s ease;
+}
+
+.todos-row__arrow-btn[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todos-row__arrow-btn svg {
+    transition: none;
+  }
+}
+
+.todos-subtasks {
+  list-style: none;
+  margin-left: var(--todos-gutter);
+}
+
+.todos-subtasks__body {
+  margin: 0 0 6px 53.25px;
+  padding-left: 14.25px;
+  border-left: 1.5px solid color-mix(in srgb, var(--todo-ring, var(--border)) 45%, transparent);
+}
+
+.todos-subtasks__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.todos-row.todos-row--sub {
+  margin-left: 0;
+  padding: 7px 10px 7px 9px;
+}
+
+.todos-row--sub .todos-row__check,
+.todos-row--compact.todos-row--sub .todos-row__check {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-width: 1.75px;
+}
+
+.todos-row--sub .todos-row__title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--tp-text) 86%, var(--tp-muted));
+}
+
+.todos-row--sub.todos-row--done .todos-row__title {
+  color: var(--tp-muted);
+}
+
+.todos-subtasks__adds,
+.todos-subtasks__done,
+.todos-subtasks__add-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 4px 10px 4px 9px;
+}
+
+.todos-subtasks__done {
+  margin: 4px 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  font-size: 13px;
+}
+
+.todos-subtasks__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.todos-subtasks__link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.todos-subtasks__input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+/* Dropping on the middle of a row makes the dragged task its sub-task. */
+.todos-row.todos-row--drop-target.todos-row--drop-into {
+  box-shadow: none;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--accent-soft);
+}
+
+.todo-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 20px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+button.todo-progress {
+  cursor: pointer;
+}
+
+button.todo-progress:hover {
+  background: var(--surface-hover);
+}
+
+.todo-progress__bar {
+  width: 44px;
+  height: 5px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--border);
+}
+
+.todo-progress__fill {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+
+.todo-progress__next {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ok);
+}
+
+.todos-row__parent-tag,
+.todos-row__desc-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tp-muted);
+  cursor: pointer;
+}
+
+.todos-row__parent-tag {
+  color: var(--accent);
+}
+
+.todos-row__parent-tag:disabled {
+  cursor: default;
+  color: var(--tp-muted);
+}
+
+.todos-row__parent-tag-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.todos-row__desc-chip[aria-expanded='true'] {
+  color: var(--accent);
+}
+
+.todos-row__parent-tag:hover:not(:disabled),
+.todos-row__desc-chip:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.todos-row__more-menu {
+  right: 0;
+  left: auto;
+  min-width: 200px;
+}
+
+.todo-choice__actions {
+  flex-wrap: wrap;
+}
+
+.todo-pick__search {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.todo-pick__list {
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.todo-pick__list-name {
+  margin: 6px 0 4px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.todo-pick__option,
+.todo-pick__check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.todo-pick__option:hover,
+.todo-pick__check:hover {
+  background: var(--surface-hover);
+}
+
+.todo-pick__check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}

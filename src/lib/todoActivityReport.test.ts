@@ -330,3 +330,14 @@ describe('buildActivityReportFromData', () => {
     expect(report.period.preset).toBe('custom');
   });
 });
+
+describe('sub-tasks in the activity report', () => {
+  it('a sub-task line names its parent; other lines stay as they were', () => {
+    const data = emptyData({
+      todoItems: [todo({ id: 'p', title: 'Payment screen' }), todo({ id: 'a', title: 'Card form', parentId: 'p' })],
+    });
+    const records = collectActivityRecords(data, { source: 'personal' });
+    const list = records.find((r) => r.id === 'p')!.contextLabel;
+    expect(records.find((r) => r.id === 'a')!.contextLabel).toBe(`${list} · ↳ Payment screen`);
+  });
+});

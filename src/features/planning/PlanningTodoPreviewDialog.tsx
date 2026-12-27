@@ -1,11 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppModal } from '../../components/ui/AppModal';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import { RichTextEditor } from '../../components/ui/RichTextEditor';
 import { plainTextFromBodyFields, richTextPayloadToBodyFields, type RichTextBodyFields } from '../../lib/richTextBody';
 import { PATH_TODOS } from '../../lib/routes';
-import { PRIORITY_OPTIONS, TODO_STATUS_OPTIONS, type Priority, type TodoGroup, type TodoItem, type TodoStatus } from '../../model';
+import { PRIORITY_OPTIONS, TODO_STATUS_OPTIONS, isTodoOpen, type Priority, type TodoGroup, type TodoItem, type TodoStatus } from '../../model';
+import { registerTodoEditorBusy } from '../../lib/todoEditorBusy';
+import { PlanningSubtaskSection } from './PlanningSubtaskSection';
 import { itemToBodyFields, todoBodyPatchFromFields } from '../todos/todoBody';
 
 /**
@@ -89,9 +91,19 @@ export type PlanningTodoPreviewDialogProps = {
   item: TodoItem;
   groups: TodoGroup[];
   attachmentUserId?: string;
-  /** Writes the changed fields. Returns false when the save was refused. */
-  onSave: (patch: PlanningTodoPatch) => boolean;
+  /**
+   * Writes the changed fields. Returns false when the save was refused. `withSubtasks`: the user chose to close the
+   * open sub-tasks with the task.
+   */
+  onSave: (patch: PlanningTodoPatch, options?: { withSubtasks: boolean }) => boolean;
   onClose: () => void;
+  /** The sub-tasks of a parent (live), with what may be done to them; left out for a sub-task. */
+  subtasks?: readonly TodoItem[];
+  onSubtaskStatus?: (id: string, status: TodoStatus) => void;
+  onAddSubtask?: (title: string) => void;
+  /** For a sub-task: its parent, which the dialog can switch to. */
+  parent?: Pick<TodoItem, 'id' | 'title'>;
+  onOpenTask?: (id: string) => void;
 };
 
 /**
@@ -101,7 +113,18 @@ export type PlanningTodoPreviewDialogProps = {
  * With unsaved edits, Escape, Cancel and Open in To-dos ask before discarding,
  * and a backdrop click does nothing.
  */
-export function PlanningTodoPreviewDialog({ item, groups, attachmentUserId, onSave, onClose }: PlanningTodoPreviewDialogProps) {
+export function PlanningTodoPreviewDialog({
+  item,
+  groups,
+  attachmentUserId,
+  onSave,
+  onClose,
+  subtasks,
+  onSubtaskStatus,
+  onAddSubtask,
+  parent,
+  onOpenTask,
+}: PlanningTodoPreviewDialogProps) {
   const { confirm } = useConfirm();
   const navigate = useNavigate();
   // The item as it was when the dialog opened: the baseline for "what the user changed".
@@ -111,12 +134,20 @@ export function PlanningTodoPreviewDialog({ item, groups, attachmentUserId, onSa
   const dirty = Object.keys(patch).length > 0;
   const titleMissing = !draft.title.trim();
   const confirming = useRef(false);
+  // An outside writer (an AI agent) must not change the task while it is open here.
+  useEffect(() => registerTodoEditorBusy(opened.id), [opened.id]);
+  const openSubtasks = (subtasks ?? []).filter((t) => isTodoOpen(t.status)).length;
+  const closingStatus = draft.status === 'done' || draft.status === 'cancelled';
+  const asksSubtasks = closingStatus && isTodoOpen(opened.status) && openSubtasks > 0;
+  const [subtaskChoice, setSubtaskChoice] = useState<'all' | 'one' | null>(null);
+  const choiceMissing = asksSubtasks && subtaskChoice === null;
   const set = <K extends keyof PlanningTodoDraft>(key: K, value: PlanningTodoDraft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
 
   const save = () => {
-    if (titleMissing) return;
-    if (!dirty || onSave(patch)) onClose();
+    if (titleMissing || choiceMissing) return;
+    const saved = () => (asksSubtasks ? onSave(patch, { withSubtasks: subtaskChoice === 'all' }) : onSave(patch));
+    if (!dirty || saved()) onClose();
   };
 
   /** Closes right away when nothing changed; otherwise only after the user agrees to discard. */
@@ -173,7 +204,7 @@ export function PlanningTodoPreviewDialog({ item, groups, attachmentUserId, onSa
           <button type="button" className="btn btn--ghost" onClick={() => requestClose()}>
             Cancel
           </button>
-          <button type="button" className="btn btn--primary" onClick={save} disabled={titleMissing}>
+          <button type="button" className="btn btn--primary" onClick={save} disabled={titleMissing || choiceMissing}>
             {dirty ? 'Save' : 'Done'}
           </button>
         </div>
@@ -263,6 +294,35 @@ export function PlanningTodoPreviewDialog({ item, groups, attachmentUserId, onSa
             />
           </div>
         </div>
+        {asksSubtasks ? (
+          <fieldset className="planning-edit__finish">
+            <legend className="planning-edit__label">
+              {openSubtasks} {openSubtasks === 1 ? 'sub-task is' : 'sub-tasks are'} still open
+            </legend>
+            <label>
+              <input type="radio" name="planning-finish" checked={subtaskChoice === 'all'} onChange={() => setSubtaskChoice('all')} />
+              {draft.status === 'cancelled' ? 'Cancel those too' : 'Finish those too'}
+            </label>
+            <label>
+              <input type="radio" name="planning-finish" checked={subtaskChoice === 'one'} onChange={() => setSubtaskChoice('one')} />
+              Only this one
+            </label>
+          </fieldset>
+        ) : null}
+        {parent ? (
+          <p className="planning-edit__field">
+            <span className="planning-edit__label">Sub-task of</span>
+            {onOpenTask ? (
+              <button type="button" className="planning-subtasks__parent" onClick={() => requestClose(() => onOpenTask(parent.id))}>
+                ↳ {parent.title}
+              </button>
+            ) : (
+              <span>↳ {parent.title}</span>
+            )}
+          </p>
+        ) : subtasks && onSubtaskStatus ? (
+          <PlanningSubtaskSection subtasks={subtasks} onStatus={onSubtaskStatus} onAdd={onAddSubtask} />
+        ) : null}
         {opened.status !== draft.status && (draft.status === 'done' || draft.status === 'cancelled') ? (
           <p className="planning-edit__note muted small">Done and cancelled tasks leave Planning when you save.</p>
         ) : null}

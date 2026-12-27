@@ -1764,3 +1764,103 @@
     display: none;
   }
 }
+
+/* Boxes with many tasks mount 50 cards at a time. */
+.planning-quadrant__more {
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.planning-card__parent {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.planning-subtasks {
+  display: grid;
+  gap: 2px;
+}
+
+.planning-subtasks__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 2px 4px;
+  border-top: 1px solid var(--border);
+}
+
+.planning-subtasks__title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+}
+
+.planning-subtasks__row--closed .planning-subtasks__title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.planning-subtasks__check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.75px solid var(--ok);
+  background: transparent;
+  cursor: pointer;
+}
+
+.planning-subtasks__check[aria-checked='true'] {
+  background: var(--ok);
+}
+
+.planning-subtasks__add {
+  display: flex;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.planning-subtasks__add input {
+  flex: 1;
+  min-width: 0;
+}
+
+.planning-subtasks__parent {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.planning-subtasks__parent:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.planning-edit__finish {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.planning-edit__finish label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}

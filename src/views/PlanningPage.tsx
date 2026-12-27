@@ -13,8 +13,11 @@ import { useFeatures } from '../lib/features';
 import { useToast } from '../components/ui/Toast';
 import {
   setTodoStatus as setTodoStatusFn,
+  setTodoStatusWithSubtasks as setTodoStatusWithSubtasksFn,
   updateTodoItem as updateTodoItemFn,
 } from '../core/actions';
+import { PlanningTreeContext, planningTreeInfo } from '../features/planning/planningTree';
+import { useFinishSubtasksAsk } from '../features/todos/useTodoSubtaskFlows';
 import { IcPlus, IcTarget } from '../components/icons';
 import {
   AddToPlanningModal,
@@ -36,7 +39,17 @@ import {
   planningQuadrantFromItem,
   type PlanningQuadrant,
 } from '../lib/planningMatrix';
-import { isTodoOpen, type AppData, type TodoStatus } from '../model';
+import { isTodoOpen, todoSubtasksBeside, todoTree, type AppData, type TodoStatus } from '../model';
+
+/** Closes a task and its still open sub-tasks; every task that closed leaves Planning, as a single close does. */
+function closeWithSubtasks(data: AppData, id: string, status: TodoStatus): AppData {
+  const item = data.todoItems.find((t) => t.id === id);
+  if (!item) return data;
+  const closing = [item, ...todoSubtasksBeside(data.todoItems, item).filter((t) => isTodoOpen(t.status))].map((t) => t.id);
+  let out = setTodoStatusWithSubtasksFn(data, id, status);
+  for (const t of closing) out = updateTodoItemFn(out, t, { planFocusToday: false, planInHub: false });
+  return out;
+}
 
 const AIEisenhowerDialog = lazy(() =>
   import('../components/AIEisenhowerDialog').then((m) => ({ default: m.AIEisenhowerDialog })),
@@ -45,7 +58,8 @@ const AIEisenhowerDialog = lazy(() =>
 export function PlanningPage() {
   const toast = useToast();
   const { user } = useAccount();
-  const { update, updateTodoItem, getLatestSnapshot, addItem } = useAppDataActions();
+  const { update, updateTodoItem, getLatestSnapshot, addItem, addSubTodoItem } = useAppDataActions();
+  const { askFinish, dialog: finishDialog } = useFinishSubtasksAsk();
   const { features } = useFeatures();
   const aiSettings = useAppDataSelector((d) => d.aiSettings);
   const aiEnabled = features.ai && hasUsableConnection(aiSettings);
@@ -230,10 +244,16 @@ export function PlanningPage() {
   }, [toast, update]);
 
   const toggleComplete = useCallback(
-    (itemId: string) => {
+    async (itemId: string) => {
       const item = todoItems.find((x) => x.id === itemId);
       if (!item) return;
       const next: TodoStatus = isTodoOpen(item.status) ? 'done' : 'todo';
+      const answer = next === 'done' ? await askFinish(itemId, next) : 'none';
+      if (answer === null) return;
+      if (answer === 'all') {
+        update((data) => closeWithSubtasks(data, itemId, next));
+        return;
+      }
       update((data) => {
         let out = setTodoStatusFn(data, itemId, next);
         if (next === 'done') {
@@ -242,7 +262,7 @@ export function PlanningPage() {
         return out;
       });
     },
-    [todoItems, update],
+    [askFinish, todoItems, update],
   );
 
   /**
@@ -290,7 +310,13 @@ export function PlanningPage() {
   );
 
   const setItemStatus = useCallback(
-    (itemId: string, status: TodoStatus) => {
+    async (itemId: string, status: TodoStatus) => {
+      const answer = await askFinish(itemId, status);
+      if (answer === null) return;
+      if (answer === 'all') {
+        update((data) => closeWithSubtasks(data, itemId, status));
+        return;
+      }
       update((data) => {
         let out = setTodoStatusFn(data, itemId, status);
         if (status === 'done' || status === 'cancelled') {
@@ -299,7 +325,7 @@ export function PlanningPage() {
         return out;
       });
     },
-    [update],
+    [askFinish, update],
   );
 
   const renameItem = useCallback(
@@ -335,9 +361,13 @@ export function PlanningPage() {
   );
 
   const saveEdit = useCallback(
-    (itemId: string, patch: PlanningTodoPatch): boolean => {
+    (itemId: string, patch: PlanningTodoPatch, options?: { withSubtasks: boolean }): boolean => {
       const leaves = patch.status === 'done' || patch.status === 'cancelled';
       const ok = update((data) => {
+        if (leaves && options?.withSubtasks && patch.status) {
+          const { status, ...rest } = patch;
+          return closeWithSubtasks(updateTodoItemFn(data, itemId, rest), itemId, status);
+        }
         let out = updateTodoItemFn(data, itemId, patch);
         if (leaves) out = updateTodoItemFn(out, itemId, { planFocusToday: false, planInHub: false });
         return out;
@@ -346,6 +376,21 @@ export function PlanningPage() {
       return ok;
     },
     [toast, update],
+  );
+
+  const treeInfo = useMemo(() => planningTreeInfo(todoItems, [...hubItems, ...focusItems]), [todoItems, hubItems, focusItems]);
+  const previewTree = useMemo(() => {
+    if (!previewItem) return null;
+    const parentId = todoTree(todoItems).parentOf.get(previewItem.id);
+    const parent = parentId ? todoItems.find((t) => t.id === parentId) : undefined;
+    return parent ? { parent } : { subtasks: todoSubtasksBeside(todoItems, previewItem) };
+  }, [previewItem, todoItems]);
+  const addSubtaskToPreview = useCallback(
+    (title: string) => {
+      if (!previewId) return;
+      if (addSubTodoItem(previewId, title) === null) toast.showWarning('Could not add', 'Saving is temporarily blocked.');
+    },
+    [addSubTodoItem, previewId, toast],
   );
 
   const cardHandlers = useMemo<PlanningCardHandlers>(
@@ -394,6 +439,7 @@ export function PlanningPage() {
         </button>
       </header>
 
+      <PlanningTreeContext.Provider value={treeInfo}>
       <div className="planning-page__body">
         <PlanningMatrixBoard
           hubItems={hubItems}
@@ -418,6 +464,8 @@ export function PlanningPage() {
           }
         />
       </div>
+      </PlanningTreeContext.Provider>
+      {finishDialog}
 
       {classifyOpen ? (
         <Suspense fallback={null}>
@@ -437,6 +485,7 @@ export function PlanningPage() {
       {addOpen ? (
         <AddToPlanningModal
           candidates={candidates}
+          allItems={todoItems}
           groups={todoGroups}
           onAddMany={addManyToHub}
           onClose={() => setAddOpen(false)}
@@ -449,8 +498,13 @@ export function PlanningPage() {
           item={previewItem}
           groups={todoGroups}
           attachmentUserId={user?.id ?? 'anonymous'}
-          onSave={(patch) => saveEdit(previewItem.id, patch)}
+          onSave={(patch, options) => saveEdit(previewItem.id, patch, options)}
           onClose={() => setPreviewId(null)}
+          parent={previewTree?.parent}
+          subtasks={previewTree?.subtasks}
+          onSubtaskStatus={setItemStatus}
+          onAddSubtask={previewItem.archived === true ? undefined : addSubtaskToPreview}
+          onOpenTask={setPreviewId}
         />
       ) : null}
     </div>

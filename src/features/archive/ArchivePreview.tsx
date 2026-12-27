@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { AppData } from '../../core/model';
 import { effectiveParentId } from '../../core/model/noteGroupTree';
+import { todoSubtasksBeside, todoTree } from '../../core/model';
 import { ARCHIVE_KIND_LABEL, archiveEntryKey } from '../../lib/archive/archiveCategories';
 import type { ArchiveEntry } from '../../lib/archive/archiveIndex';
 import { erdSummary, sketchSummary } from '../../lib/archive/archiveSummary';
@@ -50,11 +51,17 @@ function describe(entry: ArchiveEntry, data: AppData): { meta: [string, string][
     case 'todo': {
       const t = data.todoItems.find((x) => x.id === id);
       if (!t) return null;
+      const parentId = todoTree(data.todoItems).parentOf.get(t.id);
+      const parent = parentId ? data.todoItems.find((x) => x.id === parentId) : undefined;
+      const subtasks = todoSubtasksBeside(data.todoItems, t).length;
       return {
         meta: [
           ['Status', t.status],
           ['Priority', t.priority ?? '—'],
           ['Due', fmtDate(t.dueAt)],
+          ...(parent ? ([['Sub-task of', parent.title]] as [string, string][]) : []),
+          // Restoring a parent brings back the sub-tasks archived with it.
+          ...(subtasks > 0 ? ([['Sub-tasks', `${subtasks} (restored with it)`]] as [string, string][]) : []),
         ],
         body: <ArchiveRichBody recordId={t.id} body={t.body ?? ''} format={t.bodyFormat} documentKind="todo" />,
       };

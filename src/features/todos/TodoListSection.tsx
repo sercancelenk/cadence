@@ -1,17 +1,21 @@
 import { FormEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { beforeItemIdAfterReorder, type DropPlacement } from '../../lib/listReorder';
+import { clearableClosedTodos } from '../../core/actions';
 import { IcChevronDown, IcGrip, IcListFolder, IcPlus, IcStar } from '../../components/icons';
 import type { ListTone } from '../../lib/listTones';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import type { EntityLinkPickerOption } from '../../components/ui/EntityLinkPicker';
 import { richTextPayloadToBodyFields } from '../../lib/richTextBody';
-import { PRIORITY_OPTIONS, isTodoOpen } from '../../model';
+import { PRIORITY_OPTIONS, isTodoOpen, subtaskRefusal, todoTree } from '../../model';
 import type { NoteTodoLink, Priority, TodoGroup, TodoItem } from '../../model';
 import { prefetchRichTextEditor } from './prefetchRichTextEditor';
 import { emptyInlineAddDraft, todoBodyPatchFromFields, type InlineAddDraft } from './todoBody';
 import { matchesStatusFilter, isSectionOpen, type SortMode, type StatusFilter, type TodoItemViewMode } from './todoPreferences';
 import { todoMatchesSearchQuery } from './sortTodoItemsByGroup';
-import { TodoTaskRow } from './TodoTaskRow';
+import { TodoTaskRow, type TodoDropPlacement, type TodoRowPatch } from './TodoTaskRow';
+import { TodoSubtaskGroup } from './TodoSubtaskGroup';
+import { buildTodoRows, unitIdHolding, type TodoRowUnit } from './todoListRows';
+import { todoDropAction } from './todoDrop';
+import type { TodoRowMenuActions } from './TodoRowMenu';
 import { TodoRowsLoadMore } from './TodoRowsLoadMore';
 import { DEFAULT_PROGRESSIVE, useProgressiveRows, type ProgressiveConfig } from './useProgressiveRows';
 
@@ -25,25 +29,7 @@ export type TodoListSectionCallbacks = {
     title: string,
     extra?: { body?: string; bodyFormat?: TodoItem['bodyFormat']; bodyPlainText?: string },
   ) => void;
-  updateTodoItem: (
-    id: string,
-    patch: Partial<
-      Pick<
-        TodoItem,
-        | 'title'
-        | 'body'
-        | 'bodyFormat'
-        | 'bodyPlainText'
-        | 'groupId'
-        | 'dueAt'
-        | 'priority'
-        | 'status'
-        | 'remindAt'
-        | 'remindRepeat'
-        | 'archived'
-      >
-    >,
-  ) => void;
+  updateTodoItem: (id: string, patch: TodoRowPatch) => void;
   toggleTodoItem: (id: string) => void;
   removeTodoItem: (id: string) => void;
   reorderTodoItem: (itemId: string, groupId: string, beforeItemId: string | null) => void;
@@ -59,6 +45,13 @@ export type TodoListSectionCallbacks = {
   onUnlinkNote: (noteId: string, todoId: string) => void;
   onAskAI: (item: TodoItem) => void;
   onBreakDown: (item: TodoItem) => void;
+  /** Makes tasks sub-tasks of `parentId`, or separate with null; `beforeId` then places the task as a reorder does. */
+  setTodoParent?: (ids: string[], parentId: string | null, beforeId?: string | null) => void;
+  addSubTodoItem?: (parentId: string, title: string) => void;
+  onMoveUnder?: (id: string) => void;
+  onAddExisting?: (id: string) => void;
+  /** Goes to a task (the "↳ parent" tag). */
+  onOpenTask?: (id: string) => void;
 };
 
 export type TodoListSectionProps = {
@@ -88,6 +81,11 @@ export type TodoListSectionProps = {
   noteOptions: readonly EntityLinkPickerOption[];
   /** Note links grouped by todo id (built once by the page). */
   linksByTodo: ReadonlyMap<string, NoteTodoLink[]>;
+  /** Every task, for sub-tasks and their parents; defaults to `list`. */
+  allItems?: TodoItem[];
+  /** Parents whose sub-tasks are folded away. */
+  closedParents?: ReadonlySet<string>;
+  onParentOpenChange?: (id: string, open: boolean) => void;
   /** How many rows mount first and per step; defaults suit the real page. */
   progressive?: ProgressiveConfig;
   attachmentUserId: string;
@@ -105,6 +103,30 @@ export type TodoListSectionProps = {
   onItemDragEnd: () => void;
   actions: TodoListSectionCallbacks;
 };
+
+const NO_CLOSED: ReadonlySet<string> = new Set();
+const unitRow = (u: TodoRowUnit) => ({ id: u.item.id });
+
+/**
+ * The "Clear closed" question. It counts what goes, says how many of those are sub-tasks, and says when closed parents
+ * stay because a sub-task of theirs is still open.
+ */
+export function clearClosedQuestion(listName: string, clearable: readonly TodoItem[], allItems: readonly TodoItem[], groupId: string) {
+  const { parentOf } = todoTree(allItems);
+  const n = clearable.length;
+  const subs = clearable.filter((t) => parentOf.has(t.id)).length;
+  const going = new Set(clearable.map((t) => t.id));
+  const kept = allItems.filter(
+    (t) => t.groupId === groupId && !t.archived && (t.status === 'done' || t.status === 'cancelled') && !going.has(t.id),
+  ).length;
+  let description = `${n} done or cancelled ${n === 1 ? 'task' : 'tasks'} will be removed from this list`;
+  if (subs > 0) description += `, ${subs} of them ${subs === 1 ? 'a sub-task' : 'sub-tasks'}`;
+  description += ". This can't be undone.";
+  if (kept > 0) {
+    description += ` ${kept} closed ${kept === 1 ? 'task stays' : 'tasks stay'} because ${kept === 1 ? 'it has' : 'they have'} open sub-tasks.`;
+  }
+  return { title: `Clear closed tasks in “${listName}”?`, description, confirmLabel: 'Clear closed', danger: true };
+}
 
 export function TodoListSection(props: TodoListSectionProps) {
   const { confirm } = useConfirm();
@@ -132,6 +154,9 @@ export function TodoListSection(props: TodoListSectionProps) {
     noteTitleById,
     noteOptions,
     linksByTodo,
+    allItems = list,
+    closedParents = NO_CLOSED,
+    onParentOpenChange,
     progressive = DEFAULT_PROGRESSIVE,
     attachmentUserId,
     totalGroupCount,
@@ -155,8 +180,9 @@ export function TodoListSection(props: TodoListSectionProps) {
   dragItemIdRef.current = dragItemId;
   const dragGroupIdRef = useRef(dragGroupId);
   dragGroupIdRef.current = dragGroupId;
-  const dropPlacementRef = useRef<DropPlacement>('before');
-  const [dropPlacement, setDropPlacement] = useState<DropPlacement>('before');
+  const dropPlacementRef = useRef<TodoDropPlacement>('before');
+  const [dropPlacement, setDropPlacement] = useState<TodoDropPlacement>('before');
+  const [addingSubFor, setAddingSubFor] = useState<string | null>(null);
 
   const archivedView = itemsViewMode === 'archived';
 
@@ -166,50 +192,57 @@ export function TodoListSection(props: TodoListSectionProps) {
     () => list.filter((it) => todoMatchesSearchQuery(it, q) && matchesStatusFilter(it.status, statusFilter)),
     [list, q, statusFilter],
   );
-  const { active, closed } = useMemo(
-    () => ({
-      active: matchedList.filter((x) => isTodoOpen(x.status)),
-      closed: matchedList.filter((x) => !isTodoOpen(x.status)),
-    }),
-    [matchedList],
-  );
-  const rows = useMemo(() => (hideDone ? active : [...active, ...closed]), [hideDone, active, closed]);
-  const mounted = useProgressiveRows(rows, focusedTaskId, progressive);
+  const closed = useMemo(() => matchedList.filter((x) => !isTodoOpen(x.status)), [matchedList]);
+  // Rows with their groups. Each task is judged by itself; a sub-task whose parent is not shown is a row of its own.
+  const units = useMemo(() => {
+    const built = buildTodoRows({
+      list,
+      allItems,
+      matches: (it) => todoMatchesSearchQuery(it, q) && matchesStatusFilter(it.status, statusFilter),
+      hideDone,
+      filtering: q.trim() !== '' || statusFilter !== 'all',
+      closedParents,
+      focusedId: focusedTaskId,
+      sortMode,
+    });
+    return [...built.active, ...built.closed];
+  }, [list, allItems, q, statusFilter, hideDone, closedParents, focusedTaskId, sortMode]);
+  const unitRows = useMemo(() => units.map(unitRow), [units]);
+  const mounted = useProgressiveRows(unitRows, unitIdHolding(units, focusedTaskId), progressive);
+  const unitById = useMemo(() => new Map(units.map((u) => [u.item.id, u])), [units]);
+
+  // A focus link to a sub-task of a closed group opens that group for good: the user went there.
+  useEffect(() => {
+    if (!focusedTaskId || !onParentOpenChange) return;
+    const parentId = todoTree(allItems).parentOf.get(focusedTaskId);
+    if (parentId && closedParents.has(parentId)) onParentOpenChange(parentId, true);
+  }, [focusedTaskId, allItems, closedParents, onParentOpenChange]);
 
   // Latest values for the stable drag handlers below, so every row gets the
   // same function identities on every render.
-  const latest = useRef({ list, groupId: g.id, actions, onItemDragStart, onItemDragOver, onItemDragEnd });
-  latest.current = { list, groupId: g.id, actions, onItemDragStart, onItemDragOver, onItemDragEnd };
+  const latest = useRef({ list, allItems, groupId: g.id, actions, onItemDragStart, onItemDragOver, onItemDragEnd });
+  latest.current = { list, allItems, groupId: g.id, actions, onItemDragStart, onItemDragOver, onItemDragEnd };
   const handleItemDragStart = useCallback((id: string) => {
     dragItemIdRef.current = id;
     latest.current.onItemDragStart(id);
   }, []);
-  const handleItemDragOver = useCallback((targetId: string, placement: DropPlacement) => {
+  const handleItemDragOver = useCallback((targetId: string, placement: TodoDropPlacement) => {
     dropPlacementRef.current = placement;
     setDropPlacement((prev) => (prev === placement ? prev : placement));
     latest.current.onItemDragOver(targetId);
   }, []);
-  const handleItemDrop = useCallback((targetId: string, placement: DropPlacement) => {
-    const { list: group, groupId, actions: act, onItemDragEnd: end } = latest.current;
+  const handleItemDrop = useCallback((targetId: string, placement: TodoDropPlacement) => {
+    const { list: group, allItems: everything, groupId, actions: act, onItemDragEnd: end } = latest.current;
     const sourceId = dragItemIdRef.current;
     if (sourceId && sourceId !== targetId) {
-      // The whole group, not the rows that survived the search / status filter
-      // (nor the rows currently mounted):
-      // `reorderTodoItem` positions the task among *every* peer in the group, so
-      // the order handed to it has to describe that same list. Computing against
-      // the visible subset resolves "dropped after the last visible row" to
-      // "append to the group", which parks the task behind tasks the filter is
-      // hiding — the user drops it below one row and it lands three rows further
-      // down as soon as they clear the search. Drag is only offered in manual sort
-      // mode, where `list` is already in `sortOrder`.
-      const draggableIds = group.map((it) => it.id);
-      const beforeId = beforeItemIdAfterReorder(
-        draggableIds,
-        sourceId,
-        targetId,
-        placement || dropPlacementRef.current,
-      );
-      if (beforeId !== undefined) act.reorderTodoItem(sourceId, groupId, beforeId);
+      // Placed in the whole list as it reads with its groups, not in the rows that survived the search / status
+      // filter (nor the rows currently mounted): `reorderTodoItem` positions the task among *every* task of the
+      // list, so the order handed to it has to describe that same list. Computing against the visible subset
+      // resolves "dropped after the last visible row" to "append to the list", which parks the task behind tasks
+      // the filter is hiding. Drag is only offered in manual sort mode, where `list` is already in `sortOrder`.
+      const drop = todoDropAction(group, everything, sourceId, targetId, placement || dropPlacementRef.current);
+      if (drop?.kind === 'reorder') act.reorderTodoItem(sourceId, groupId, drop.beforeId);
+      else if (drop && act.setTodoParent) act.setTodoParent([sourceId], drop.parentId, drop.beforeId);
     }
     end();
   }, []);
@@ -235,9 +268,32 @@ export function TodoListSection(props: TodoListSectionProps) {
     row?.querySelector<HTMLElement>('.todos-row__check')?.focus();
   });
   const loadMoreByButton = useCallback(() => {
-    focusAfterLoadRef.current = mounted.head.length < rows.length ? rows[mounted.head.length]?.id ?? null : null;
+    focusAfterLoadRef.current = mounted.head.length < units.length ? units[mounted.head.length]?.item.id ?? null : null;
     mounted.loadMore();
-  }, [mounted, rows]);
+  }, [mounted, units]);
+  const toggleParent = useCallback(
+    (id: string) => onParentOpenChange?.(id, closedParents.has(id)),
+    [closedParents, onParentOpenChange],
+  );
+  const addSubtask = useCallback(
+    (id: string) => {
+      onParentOpenChange?.(id, true);
+      setAddingSubFor(id);
+    },
+    [onParentOpenChange],
+  );
+  const menu = useMemo<TodoRowMenuActions | undefined>(
+    () =>
+      actions.setTodoParent
+        ? {
+            onAddSubtask: actions.addSubTodoItem ? addSubtask : undefined,
+            onAddExisting: actions.onAddExisting,
+            onMoveUnder: actions.onMoveUnder,
+            onMakeSeparate: (id) => actions.setTodoParent?.([id], null),
+          }
+        : undefined,
+    [actions, addSubtask],
+  );
 
   if (archivedView && list.length === 0) return null;
   if (q.trim() && matchedList.length === 0) return null;
@@ -245,6 +301,7 @@ export function TodoListSection(props: TodoListSectionProps) {
   const totalActive = list.filter((x) => isTodoOpen(x.status)).length;
   const totalClosed = list.filter((x) => !isTodoOpen(x.status)).length;
   const sectionOpen = isSectionOpen(sectionOpenMap, g.id);
+  const clearable = archivedView ? [] : clearableClosedTodos({ todoItems: allItems }, g.id);
   const isAdding = addingOpen;
 
   const peers = allGroupsSorted.filter(
@@ -254,10 +311,17 @@ export function TodoListSection(props: TodoListSectionProps) {
   const canMoveUp = myIdx > 0;
   const canMoveDown = myIdx >= 0 && myIdx < peers.length - 1;
 
-  const renderRow = (it: TodoItem) => {
+  const dragTree = dragItemId ? todoTree(allItems) : null;
+  const renderRow = (it: TodoItem, unit: TodoRowUnit | null) => {
     // Only open rows of a manual-sorted, non-archived list can be dragged.
     const allowDrag = sortMode === 'manual' && !archivedView && isTodoOpen(it.status);
     const isDropTgt = allowDrag && dropItemTargetId === it.id && dragItemId !== it.id;
+    const nestable =
+      !!unit &&
+      !!dragItemId &&
+      !!actions.setTodoParent &&
+      dragTree?.parentOf.get(dragItemId) !== it.id &&
+      subtaskRefusal(allItems, dragItemId, it.id) === null;
     return (
       <TodoTaskRow
         key={it.id}
@@ -275,6 +339,15 @@ export function TodoListSection(props: TodoListSectionProps) {
         noteOptions={noteOptions}
         isFocused={focusedTaskId === it.id}
         attachmentUserId={attachmentUserId}
+        level={unit ? 'top' : 'sub'}
+        progress={unit?.progress ?? null}
+        groupOpen={unit?.open ?? true}
+        onToggleGroup={onParentOpenChange ? toggleParent : undefined}
+        parentTag={unit?.parent}
+        onOpenParent={unit?.parent ? actions.onOpenTask : undefined}
+        menu={menu}
+        subtaskCount={unit?.subtasks.length ?? 0}
+        nestable={nestable}
         onAskAI={actions.onAskAI}
         onBreakDown={actions.onBreakDown}
         onOpenLinkedNote={actions.onOpenSourceNote}
@@ -289,6 +362,31 @@ export function TodoListSection(props: TodoListSectionProps) {
         onDragEnd={handleItemDragEnd}
       />
     );
+  };
+  /** A row, and under a parent its group: sub-tasks, the "all done" line and the add controls. */
+  const renderUnit = (row: { id: string }) => {
+    const unit = unitById.get(row.id);
+    if (!unit) return [];
+    const it = unit.item;
+    const adding = addingSubFor === it.id && !archivedView;
+    const out = [renderRow(it, unit)];
+    if ((unit.subtasks.length > 0 && unit.open) || adding) {
+      out.push(
+        <TodoSubtaskGroup
+          key={`sub-${it.id}`}
+          parent={it}
+          progress={unit.progress}
+          rows={unit.children.map((c) => renderRow(c, null))}
+          archivedView={archivedView}
+          adding={adding}
+          onAddingChange={(open) => setAddingSubFor(open ? it.id : null)}
+          onAdd={actions.addSubTodoItem}
+          onAddExisting={actions.onAddExisting}
+          onFinishParent={() => actions.updateTodoItem(it.id, { status: 'done' })}
+        />,
+      );
+    }
+    return out;
   };
 
   return (
@@ -463,22 +561,15 @@ export function TodoListSection(props: TodoListSectionProps) {
             <button
               type="button"
               className="todos-section__menu-item"
-              disabled={totalClosed === 0}
-              title="Removes all done and cancelled tasks from this list"
+              disabled={clearable.length === 0}
+              title="Removes the done and cancelled tasks from this list"
               onClick={async () => {
-                if (
-                  await confirm({
-                    title: `Clear closed tasks in “${g.name}”?`,
-                    description: "All done and cancelled tasks in this list will be removed. This can't be undone.",
-                    confirmLabel: 'Clear closed',
-                    danger: true,
-                  })
-                ) {
+                if (await confirm(clearClosedQuestion(g.name, clearable, allItems, g.id))) {
                   actions.clearCompletedInGroup(g.id);
                 }
               }}
             >
-              Clear closed ({totalClosed})
+              Clear closed ({clearable.length})
             </button>
             </>
             ) : null}
@@ -587,7 +678,7 @@ export function TodoListSection(props: TodoListSectionProps) {
             </form>
           ) : null}
 
-          {active.length === 0 && (hideDone || closed.length === 0) ? (
+          {units.length === 0 ? (
             <p className="todos-section__empty">
               {q.trim()
                 ? 'No matching tasks in this list.'
@@ -604,7 +695,7 @@ export function TodoListSection(props: TodoListSectionProps) {
               {/* One keyed array, so a row that moves between the slice and the
                   kept-mounted tail keeps its DOM node (and its drafts). */}
               {[
-                ...mounted.head.map(renderRow),
+                ...mounted.head.flatMap(renderUnit),
                 ...(mounted.hidden > 0
                   ? [
                       <TodoRowsLoadMore
@@ -616,7 +707,7 @@ export function TodoListSection(props: TodoListSectionProps) {
                       />,
                     ]
                   : []),
-                ...mounted.extras.map(renderRow),
+                ...mounted.extras.flatMap(renderUnit),
               ]}
             </ul>
           )}

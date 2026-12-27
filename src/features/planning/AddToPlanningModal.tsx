@@ -11,7 +11,7 @@ import {
 } from '../../lib/planningMatrix';
 import { plainTextFromBodyFields } from '../../lib/richTextBody';
 import { PATH_TODOS } from '../../lib/routes';
-import type { TodoGroup, TodoItem } from '../../model';
+import { todoTree, type TodoGroup, type TodoItem } from '../../model';
 import { PlanningTaskMeta } from './PlanningTaskMeta';
 
 export type AddToPlanningModalProps = {
@@ -19,6 +19,8 @@ export type AddToPlanningModalProps = {
   groups?: TodoGroup[];
   onAddMany: (ids: string[], quadrant: PlanningQuadrant) => void;
   onClose: () => void;
+  /** Every task, to name the parent of a sub-task. Adding a parent adds only the parent. */
+  allItems?: readonly TodoItem[];
 };
 
 const ALL_LISTS = '';
@@ -33,7 +35,16 @@ export function AddToPlanningModal({
   groups = [],
   onAddMany,
   onClose,
+  allItems = candidates,
 }: AddToPlanningModalProps) {
+  const parentTitle = useMemo(() => {
+    const { parentOf } = todoTree(allItems);
+    const byId = new Map(allItems.map((t) => [t.id, t.title]));
+    return (id: string) => {
+      const p = parentOf.get(id);
+      return p ? byId.get(p) : undefined;
+    };
+  }, [allItems]);
   const [query, setQuery] = useState('');
   const [dueSoonOnly, setDueSoonOnly] = useState(false);
   const [listId, setListId] = useState(ALL_LISTS);
@@ -251,6 +262,13 @@ export function AddToPlanningModal({
                     <span className="planning-add-dialog__title">{item.title}</span>
                     <span className="planning-add-dialog__row-meta muted small">
                       <span className="planning-add-dialog__list-name">{groupById.get(item.groupId)?.name ?? 'List'}</span>
+                      {parentTitle(item.id) ? (
+                        <span className="planning-card__parent">
+                          <span aria-hidden>↳ </span>
+                          <span className="sr-only">Sub-task of </span>
+                          {parentTitle(item.id)}
+                        </span>
+                      ) : null}
                       <PlanningTaskMeta item={item} />
                     </span>
                   </label>
