@@ -110,6 +110,8 @@ export function createSlashSuggestionRender() {
 
     onKeyDown: (props: { event: KeyboardEvent }) => {
       if (props.event.key === 'Escape') {
+        // The menu is closed already; the text after "/" merely keeps the session alive.
+        if (dismissed) return false;
         // Hide alone leaves the Suggestion session active — Enter would
         // still run the selected command invisibly. Tear down and ignore
         // keys until onExit/onStart for the next `/` session.

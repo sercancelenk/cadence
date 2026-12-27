@@ -171,6 +171,47 @@ test('to-dos: on a narrow screen the date opens the line under the title', async
   }
 });
 
+test('to-dos: the calendar of a row is whole in every window, its last row included', async ({ page }) => {
+  await openWithSample(page, 'light', '/todos');
+  for (const [width, height] of [[1280, 900], [900, 700], [880, 528], [600, 760], [390, 844], [390, 560]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(600);
+    for (const id of ['t1', 't3']) {
+      const where = `${id} at ${width}x${height}`;
+      await page.locator(`[data-todo-id="${id}"] .todos-row__date-trigger`).click();
+      const popover = page.getByRole('dialog', { name: 'Schedule' });
+      // The tallest it gets: with the repeat row.
+      if (await popover.getByRole('button', { name: 'Set reminder' }).count()) await popover.getByRole('button', { name: 'Set reminder' }).click();
+      await expect(popover.getByText('Repeat', { exact: true })).toBeVisible();
+      const seen = await popover.evaluate((el) => {
+        const [pop, done] = [el, el.querySelector('.sched-pop__footer .btn')!].map((n) => n.getBoundingClientRect());
+        const at = document.elementFromPoint(done!.left + done!.width / 2, done!.bottom - 2);
+        const pane = document.querySelector('.main')!.getBoundingClientRect();
+        return {
+          top: pop!.top - pane.top,
+          below: window.innerHeight - pop!.bottom,
+          left: pop!.left - pane.left,
+          right: pane.right - pop!.right,
+          doneInside: pop!.bottom - done!.bottom,
+          doneOnTop: !!at?.closest('.sched-pop__footer .btn'),
+          hidden: el.scrollHeight - el.clientHeight,
+          sideways: el.scrollWidth - el.clientWidth,
+        };
+      });
+      expect(seen.top, where).toBeGreaterThanOrEqual(0);
+      expect(seen.below, where).toBeGreaterThanOrEqual(0);
+      expect(Math.min(seen.left, seen.right), where).toBeGreaterThanOrEqual(0);
+      expect(seen.doneInside, where).toBeGreaterThan(4);
+      expect(seen.doneOnTop, where).toBe(true);
+      expect(seen.sideways, where).toBeLessThanOrEqual(0);
+      // Nothing to scroll where the window has the room.
+      if (height >= 700) expect(seen.hidden, where).toBeLessThanOrEqual(1);
+      await popover.getByRole('button', { name: 'Done' }).click();
+      await expect(popover).toHaveCount(0);
+    }
+  }
+});
+
 test('every button and field uses the app font, and none cuts off its text', async ({ page }) => {
   await openWithSample(page, 'light', '/');
   const screens = [

@@ -20,6 +20,7 @@ rather than per build number.
 - **Undo after a delete**, also for a single task.
 - **Add several tasks in a row:** the field under **+** stays open after Enter and keeps the order you type in. ⇧ Enter opens the new task on its description.
 - **Keyboard:** ↑ ↓ between tasks, E, P, S, D, A, L and Delete on the selected one.
+- **The calendar is whole in every window**, on To-dos and in a team member's workspace: its last row (*Done*) stays in sight, and it no longer opens under the sidebar.
 - **Menus stand out from the list** in both themes: the menus of a task and of a list and the calendar have a background, border and shadow of their own.
 
 ### Sub-tasks

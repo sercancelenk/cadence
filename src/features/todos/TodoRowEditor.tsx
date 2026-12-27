@@ -91,6 +91,7 @@ export function TodoRowEditor({
           placeholder="Details — paste screenshots with ⌘V, add tables, dates…"
           minHeight={88}
           autoFocus={edit.field === 'body'}
+          onEscape={edit.cancel}
           attachmentScope={{ documentKind: 'todo', documentId: itemId }}
           attachmentUserId={attachmentUserId}
         />

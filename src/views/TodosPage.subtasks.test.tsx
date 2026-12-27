@@ -16,6 +16,21 @@ const TS = '2026-01-01T00:00:00.000Z';
 const task = (id: string, sortOrder: number, over: object = {}) => ({
   id, groupId: 'work', title: `Task ${id}`, status: 'todo', done: false, sortOrder, createdAt: TS, updatedAt: TS, ...over,
 });
+const RICH = JSON.stringify({
+  type: 'doc',
+  content: [
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Plan' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Bring ' }, { type: 'text', marks: [{ type: 'bold' }], text: 'two' }, { type: 'text', text: ' lamps' }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'one' }] }] }] },
+    { type: 'image', attrs: { src: 'cadence-attachment://todo-abc-111111111111', attachmentId: 'todo-abc-111111111111', alt: null, width: 40, height: 30 } },
+  ],
+});
+/** Single tasks with every shape of details that is stored. */
+const DETAILED = [
+  task('rich', 10, { groupId: 'home', body: RICH, bodyFormat: 'prosemirror', bodyPlainText: 'Plan\n\nBring two lamps\n\none', priority: 'high', status: 'in_progress', dueAt: '2030-01-02T09:00:00.000Z', remindAt: '2030-01-02T09:00:00.000Z' }),
+  task('md', 20, { groupId: 'home', body: '# Plan\n\n- **one**\n', bodyFormat: 'markdown' }),
+  task('old', 30, { groupId: 'home', body: 'Written long ago\n\nwith two lines' }),
+];
 const seed = () =>
   normalizeData({
     ...normalizeData(null),
@@ -29,6 +44,7 @@ const seed = () =>
       task('b', 20, { parentId: 'p', status: 'done', done: true }),
       task('x', 30),
       task('h', 0, { groupId: 'home' }),
+      ...DETAILED,
     ],
   });
 
@@ -101,14 +117,34 @@ describe('sub-tasks on the To-dos page', () => {
     fireEvent.click(within(row('p')!).getByRole('button', { name: /^Delete/ }));
     const all = within(await screen.findByRole('dialog')).getAllByRole('button').find((b) => /2 sub-tasks/.test(b.textContent ?? ''));
     fireEvent.click(all!);
-    await waitFor(() => expect(rows()).toEqual(['x', 'h']));
+    await waitFor(() => expect(rows()).toEqual(['x', 'h', 'rich', 'md', 'old']));
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(row('a')).toBeTruthy());
     for (const id of ['p', 'a', 'b']) expect(item(id)).toEqual(before.find((t) => t.id === id));
     await flush();
     const disk = normalizeData(saved.at(-1)).todoItems;
-    expect(disk).toHaveLength(5);
+    expect(disk).toHaveLength(8);
     expect(todoTree(disk).childrenOf.get('p')).toHaveLength(2);
+  });
+
+  it.each(['rich', 'md', 'old'])('a single task (%s) comes back with Undo exactly as it was: details, format, place and all', async (id) => {
+    const before = rows();
+    const others = () => api.getLatestSnapshot().todoItems.filter((t) => t.id !== id);
+    const rest = others();
+    const task = item(id)!;
+    expect(task.body).toBeTruthy();
+    const remove = () => fireEvent.click(within(row(id)!).getByRole('button', { name: /^(Delete|Click again to confirm delete)$/ }));
+    remove();
+    expect(item(id)).toBeDefined();
+    remove();
+    expect(item(id)).toBeUndefined();
+    await flush();
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(item(id)).toEqual(task);
+    expect(others()).toEqual(rest);
+    expect(rows()).toEqual(before);
+    await flush();
+    expect(saved[saved.length - 1]!.todoItems.find((t) => t.id === id)).toEqual(task);
   });
 
   it('finishing the parent asks about the open sub-task first', async () => {
