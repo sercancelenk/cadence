@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { TodoItem } from '../model';
 import {
   PLANNING_FOCUS_MAX,
-  PLANNING_HUB_MAX_ITEMS,
-  canAddToPlanningHub,
   canToggleFocusToday,
   comparePlanningCandidates,
   filterCandidatesDueSoon,
@@ -17,7 +15,6 @@ import {
   localCalendarDayKey,
   pickIdsToAddToPlanningHub,
   planningAxesForQuadrant,
-  planningHubSlotsRemaining,
   planningPatchForAddToHub,
   planningPatchForRemoveFromHub,
   planningQuadrantFromItem,
@@ -126,13 +123,6 @@ describe('planning patches', () => {
 });
 
 describe('planning limits', () => {
-  it('enforces hub cap', () => {
-    expect(canAddToPlanningHub(PLANNING_HUB_MAX_ITEMS - 1)).toBe(true);
-    expect(canAddToPlanningHub(PLANNING_HUB_MAX_ITEMS)).toBe(false);
-    expect(planningHubSlotsRemaining(18)).toBe(2);
-    expect(planningHubSlotsRemaining(PLANNING_HUB_MAX_ITEMS)).toBe(0);
-  });
-
   it('enforces focus cap', () => {
     expect(canToggleFocusToday(PLANNING_FOCUS_MAX, false)).toBe(false);
     expect(canToggleFocusToday(PLANNING_FOCUS_MAX - 1, false)).toBe(true);
@@ -204,26 +194,15 @@ describe('planning candidate helpers', () => {
 });
 
 describe('pickIdsToAddToPlanningHub', () => {
-  it('respects live hub capacity and skips ineligible ids', () => {
-    const hub = Array.from({ length: PLANNING_HUB_MAX_ITEMS - 1 }, (_, i) =>
-      item({ id: `t${i}`, planInHub: true, status: 'todo' }),
-    );
+  it('has no limit, skips what cannot be added and takes each id once', () => {
     const items = [
-      ...hub,
-      item({ id: 'skip-done', status: 'done', done: true }),
-      item({ id: 'a', status: 'todo' }),
-      item({ id: 'b', status: 'todo' }),
+      ...Array.from({ length: 300 }, (_, i) => item({ id: `in${i}`, planInHub: true })),
+      ...Array.from({ length: 200 }, (_, i) => item({ id: `t${i}` })),
+      item({ id: 'done', status: 'done', done: true }),
+      item({ id: 'gone', archived: true }),
     ];
-    // MAX-1 open hub items → one slot; skip missing / done.
-    expect(pickIdsToAddToPlanningHub(items, ['missing', 'skip-done', 'a', 'b'])).toEqual(['a']);
-
-    const full = [
-      ...Array.from({ length: PLANNING_HUB_MAX_ITEMS }, (_, i) =>
-        item({ id: `f${i}`, planInHub: true, status: 'todo' }),
-      ),
-      item({ id: 'x', status: 'todo' }),
-    ];
-    expect(pickIdsToAddToPlanningHub(full, ['x'])).toEqual([]);
+    const wanted = Array.from({ length: 200 }, (_, i) => `t${i}`);
+    expect(pickIdsToAddToPlanningHub(items, ['missing', 'done', 'gone', 'in0', ...wanted, 't0'])).toEqual(wanted);
   });
 });
 

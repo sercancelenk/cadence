@@ -24,7 +24,6 @@ import {
   usePlanningFocusDayRollover,
 } from '../features/planning';
 import {
-  canAddToPlanningHub,
   canToggleFocusToday,
   filterFocusTodayItems,
   filterPlanningCandidates,
@@ -78,7 +77,6 @@ export function PlanningPage() {
   const candidates = useMemo(() => filterPlanningCandidates(todoItems), [todoItems]);
   const focusIds = useMemo(() => new Set(focusItems.map((x) => x.id)), [focusItems]);
   const unsortedItems = useMemo(() => hubItems.filter((i) => planningQuadrantFromItem(i) === 'unsorted'), [hubItems]);
-  const atCapacity = !canAddToPlanningHub(hubItems.length);
 
   const quadrantTitle = (q: PlanningQuadrant) =>
     q === 'unsorted' ? PLANNING_UNSORTED_META.title : PLANNING_QUADRANT_META.find((m) => m.id === q)?.title ?? q;
@@ -186,17 +184,12 @@ export function PlanningPage() {
         toast.showWarning('Could not update planning', 'Saving is temporarily blocked.');
         return;
       }
-      if (addedCount === 0) {
-        if (!canAddToPlanningHub(filterPlanningHubItems(todoItems).length)) {
-          toast.showWarning('Planning hub is full', 'Remove a task before adding more (max 20).');
-        }
-        return;
-      }
+      if (addedCount === 0) return;
       setAddOpen(false);
       const where = quadrant === 'unsorted' ? 'planning hub' : quadrantTitle(quadrant);
       toast.showSuccess(addedCount === 1 ? `Added to ${where}` : `Added ${addedCount} tasks to ${where}`);
     },
-    [toast, todoItems, update],
+    [toast, update],
   );
 
   const removeFromHub = useCallback((itemId: string) => removeMany([itemId]), [removeMany]);
@@ -389,13 +382,10 @@ export function PlanningPage() {
         <button
           type="button"
           className="btn btn--primary planning-page__add-btn"
-          disabled={atCapacity}
           title={
-            atCapacity
-              ? 'Hub is full — remove a task from the matrix first'
-              : candidates.length === 0
-                ? 'All open to-dos are already in Planning — create or reopen a task in To-dos'
-                : 'Add open to-dos to the planning hub'
+            candidates.length === 0
+              ? 'All open to-dos are already in Planning — create or reopen a task in To-dos'
+              : 'Add open to-dos to the planning hub'
           }
           onClick={() => setAddOpen(true)}
         >
@@ -448,8 +438,6 @@ export function PlanningPage() {
         <AddToPlanningModal
           candidates={candidates}
           groups={todoGroups}
-          hubCount={hubItems.length}
-          atCapacity={atCapacity}
           onAddMany={addManyToHub}
           onClose={() => setAddOpen(false)}
         />

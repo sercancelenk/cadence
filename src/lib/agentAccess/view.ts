@@ -228,7 +228,7 @@ function today(scope: AgentScope, now: Date): AgentAnswer {
   );
 }
 
-/** Planning as it is on screen, without the tasks of closed lists. At most 20 tasks are in it. */
+/** Planning as it is on screen, without the tasks of closed lists. */
 function planning(scope: AgentScope): AgentAnswer {
   const hub = filterPlanningHubItems(scope.tasks);
   const boxes = groupPlanningItemsByQuadrant(hub);

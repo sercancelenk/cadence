@@ -92,6 +92,16 @@ import {
   removeTeam as removeTeamFn,
   removeTodoGroup as removeTodoGroupFn,
   removeTodoItem as removeTodoItemFn,
+  addSubTodoItem as addSubTodoItemFn,
+  removeTodoItems as removeTodoItemsFn,
+  restoreTodoItems as restoreTodoItemsFn,
+  restoreTodoPlaces as restoreTodoPlacesFn,
+  todoPlaces,
+  type TodoPlace,
+  setTodoParent as setTodoParentFn,
+  setTodoStatusWithSubtasks as setTodoStatusWithSubtasksFn,
+  updateTodoWithSubtasks as updateTodoWithSubtasksFn,
+  type RemovedTodos,
   replaceNote as replaceNoteFn,
   setLastTeamId as setLastTeamIdFn,
   setNotesLock as setNotesLockFn,
@@ -109,7 +119,6 @@ import {
   removeAIConnection as removeAIConnectionFn,
   setAIRoute as setAIRouteFn,
   type AISettingsPatch,
-  updateTodoItem as updateTodoItemFn,
   updateUserProfile as updateUserProfileFn,
 } from '../core/actions';
 import type {
@@ -151,6 +160,9 @@ import {
 } from './appDataStore';
 
 export type { DataLossSuspicion, PersistError } from './appDataStore';
+
+/** A move of tasks under a parent or out of one, by where they were and where they are now. */
+export type TodoMove = { before: TodoPlace[]; after: TodoPlace[] };
 
 type Api = {
   data: AppData;
@@ -372,6 +384,24 @@ type Api = {
   toggleTodoItem: (id: string) => void;
   setTodoStatus: (id: string, status: TodoStatus) => void;
   removeTodoItem: (id: string) => void;
+  /** Adds a last sub-task and returns its id; null when nothing was added. */
+  addSubTodoItem: (
+    parentId: string,
+    title: string,
+    extras?: { priority?: Priority; dueAt?: string; body?: string; bodyFormat?: 'markdown' | 'prosemirror'; bodyPlainText?: string },
+  ) => string | null;
+  /**
+   * Makes tasks sub-tasks of `parentId`, or ordinary ones with null. Those that cannot be are left as they are; a task
+   * of another list moves to the parent's. The result names the moved ones and takes the move back with
+   * `restoreTodoPlaces`; null when nothing moved.
+   */
+  setTodoParent: (ids: readonly string[], parentId: string | null) => TodoMove | null;
+  restoreTodoPlaces: (move: TodoMove) => boolean;
+  /** Also sets the still open sub-tasks. */
+  setTodoStatusWithSubtasks: (id: string, status: TodoStatus) => boolean;
+  /** Deletes exactly these tasks. The result puts them back with `restoreTodoItems`; null when nothing was deleted. */
+  removeTodoItems: (ids: readonly string[]) => RemovedTodos | null;
+  restoreTodoItems: (removed: RemovedTodos) => boolean;
   linkNoteTodo: (noteId: string, todoId: string) => void;
   unlinkNoteTodo: (noteId: string, todoId: string) => void;
   addNote: (groupId?: string) => string;
@@ -2023,7 +2053,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       markAllCompleteInGroup: (groupId) => update((x) => markAllCompleteInGroupFn(x, groupId)),
       removeTodoGroup: (groupId) => update((x) => removeTodoGroupFn(x, groupId)),
       addTodoItem: (groupId, title, extras) => update((x) => addTodoItemFn(x, groupId, title, extras)),
-      updateTodoItem: (id, patch) => update((x) => updateTodoItemFn(x, id, patch)),
+      // A person's change of a parent takes its sub-tasks along to another list and to the archive.
+      updateTodoItem: (id, patch) => update((x) => updateTodoWithSubtasksFn(x, id, patch)),
       reorderTodoItem: (itemId, targetGroupId, beforeItemId) =>
         update((x) => reorderTodoItemFn(x, itemId, targetGroupId, beforeItemId)),
       updateTodoGroupPriority: (groupId, priority) =>
@@ -2034,6 +2065,45 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         cancelPendingReminderSlots(id);
         update((x) => removeTodoItemFn(x, id));
       },
+      addSubTodoItem: (parentId, title, extras) => {
+        const id = uuid();
+        let added = false;
+        const applied = update((x) => {
+          const next = addSubTodoItemFn(x, parentId, id, title, extras);
+          added = next !== x;
+          return next;
+        });
+        return applied && added ? id : null;
+      },
+      setTodoParent: (ids, parentId) => {
+        let move: TodoMove | null = null;
+        const applied = update((x) => {
+          const moved: string[] = [];
+          const next = ids.reduce((data, id) => {
+            const out = setTodoParentFn(data, id, parentId);
+            if (out !== data) moved.push(id);
+            return out;
+          }, x);
+          move = moved.length > 0 ? { before: todoPlaces(x.todoItems, moved), after: todoPlaces(next.todoItems, moved) } : null;
+          return next;
+        });
+        return applied ? move : null;
+      },
+      restoreTodoPlaces: (move) => update((x) => restoreTodoPlacesFn(x, move.before, move.after)),
+      setTodoStatusWithSubtasks: (id, status) => update((x) => setTodoStatusWithSubtasksFn(x, id, status)),
+      removeTodoItems: (ids) => {
+        let removed: RemovedTodos | null = null;
+        const applied = update((x) => {
+          const result = removeTodoItemsFn(x, ids);
+          removed = result.removed;
+          return result.data;
+        });
+        const gone = removed as RemovedTodos | null;
+        if (!applied || !gone || gone.items.length === 0) return null;
+        for (const t of gone.items) cancelPendingReminderSlots(t.id);
+        return gone;
+      },
+      restoreTodoItems: (removed) => update((x) => restoreTodoItemsFn(x, removed)),
       linkNoteTodo: (noteId, todoId) => update((x) => linkNoteTodoFn(x, noteId, todoId)),
       unlinkNoteTodo: (noteId, todoId) => update((x) => unlinkNoteTodoFn(x, noteId, todoId)),
       // Generate the id BEFORE the updater runs, so the updater itself is
@@ -2240,6 +2310,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setTodoStatus: (id: string, status: Parameters<Api['setTodoStatus']>[1]) =>
         actionsBridgeRef.current.setTodoStatus(id, status),
       removeTodoItem: (id: string) => actionsBridgeRef.current.removeTodoItem(id),
+      addSubTodoItem: (parentId: string, title: string, extras?: Parameters<Api['addSubTodoItem']>[2]) =>
+        actionsBridgeRef.current.addSubTodoItem(parentId, title, extras),
+      setTodoParent: (ids: readonly string[], parentId: string | null) => actionsBridgeRef.current.setTodoParent(ids, parentId),
+      restoreTodoPlaces: (move: TodoMove) => actionsBridgeRef.current.restoreTodoPlaces(move),
+      setTodoStatusWithSubtasks: (id: string, status: TodoStatus) => actionsBridgeRef.current.setTodoStatusWithSubtasks(id, status),
+      removeTodoItems: (ids: readonly string[]) => actionsBridgeRef.current.removeTodoItems(ids),
+      restoreTodoItems: (removed: RemovedTodos) => actionsBridgeRef.current.restoreTodoItems(removed),
       linkNoteTodo: (noteId: string, todoId: string) =>
         actionsBridgeRef.current.linkNoteTodo(noteId, todoId),
       unlinkNoteTodo: (noteId: string, todoId: string) =>

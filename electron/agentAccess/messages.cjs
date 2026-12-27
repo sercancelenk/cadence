@@ -19,7 +19,6 @@ const REFUSALS = Object.freeze({
   read_only:
     'You may read this, not change it. The user can allow changes for a list in Settings > Integrations > Agent access. Ask them; do not try another list instead.',
   has_mask: 'The text contains a hidden value (⟦hidden:…⟧). Leave it out or ask the user to write that part. Nothing was changed.',
-  planning_full: 'Planning is full (20 tasks). The user has to take something out first. Nothing was changed.',
   task_closed: 'Only an open task can be put into Planning. Nothing was changed.',
   not_writable: 'Cadence cannot save right now, so nothing was changed. The user can see why in the Cadence window.',
   unconfirmed:

@@ -575,8 +575,8 @@ describe('agent access', () => {
 
     it('that the window refuses say so', async () => {
       const { session } = await turnOnWriting();
-      w.reply = { ok: false, error: 'planning_full' };
-      expect(await w.access.handle(session, { tool: 'plan', id: 't1', box: 'schedule' })).toEqual({ ok: false, error: 'planning_full' });
+      w.reply = { ok: false, error: 'task_closed' };
+      expect(await w.access.handle(session, { tool: 'plan', id: 't1', box: 'schedule' })).toEqual({ ok: false, error: 'task_closed' });
       expect(log()).toMatchObject([{ outcome: 'refused', ids: ['t1'] }]);
       await w.access.handle(session, add);
       expect(log()).toMatchObject([{ outcome: 'refused', ids: [], records: 0 }, {}]);

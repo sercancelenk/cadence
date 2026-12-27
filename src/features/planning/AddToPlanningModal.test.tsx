@@ -18,15 +18,13 @@ const candidates = [
   item('c', 'Book travel', { groupId: 'g2', dueAt: '2026-03-02T09:00:00.000Z' }),
 ];
 
-function mount(over: { hubCount?: number; atCapacity?: boolean } = {}) {
+function mount() {
   const onAddMany = vi.fn();
   render(
     <MemoryRouter>
       <AddToPlanningModal
         candidates={candidates}
         groups={groups}
-        hubCount={over.hubCount ?? 0}
-        atCapacity={over.atCapacity ?? false}
         onAddMany={onAddMany}
         onClose={vi.fn()}
       />
@@ -100,14 +98,6 @@ describe('AddToPlanningModal', () => {
     fireEvent.change(screen.getByLabelText('Add to quadrant'), { target: { value: 'do' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 task to Do first' }));
     expect(onAddMany).toHaveBeenCalledWith(['b'], 'do');
-  });
-
-  it('warns before the hub cap and adds only what fits', () => {
-    const onAddMany = mount({ hubCount: 19 });
-    fireEvent.click(screen.getByLabelText(/Select all/));
-    expect(screen.getByText(/only the first 1 will be added/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Add first 1 task' }));
-    expect(onAddMany).toHaveBeenCalledWith(['b'], 'unsorted');
   });
 
   it('Ctrl+Enter adds the selection', () => {

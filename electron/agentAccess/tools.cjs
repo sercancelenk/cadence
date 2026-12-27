@@ -138,7 +138,7 @@ const WRITE_TOOLS = Object.freeze([
   {
     name: 'cadence_plan_task',
     title: 'Put a task into a Planning box',
-    description: 'Moves one open task of a list with canWrite into a box of Planning, adding it to Planning if it is not there. Planning holds 20 tasks.',
+    description: 'Moves one open task of a list with canWrite into a box of Planning, adding it to Planning if it is not there.',
     schema: object({ id: ID, box: BOX }, ['id', 'box']),
     toRequest: ({ id, box }) => ({ tool: 'plan', id, box }),
   },

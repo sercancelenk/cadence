@@ -4,7 +4,6 @@ import { isTodoOpen, isTodoItemArchived, priorityRank, type TodoItem } from '../
 /** Eisenhower quadrant — derived from manual axes, not stored. */
 export type PlanningQuadrant = 'do' | 'schedule' | 'delegate' | 'eliminate' | 'unsorted';
 
-export const PLANNING_HUB_MAX_ITEMS = 20;
 export const PLANNING_FOCUS_MAX = 10;
 
 /** localStorage key for the calendar day that currently owns “today focus” pins. */
@@ -191,10 +190,6 @@ export function planningOrderAtEnd(hubItems: TodoItem[], quadrant: PlanningQuadr
   return max + PLANNING_ORDER_STEP;
 }
 
-export function canAddToPlanningHub(currentHubCount: number): boolean {
-  return currentHubCount < PLANNING_HUB_MAX_ITEMS;
-}
-
 export function canToggleFocusToday(currentFocusCount: number, alreadyFocused: boolean): boolean {
   if (alreadyFocused) return true;
   return currentFocusCount < PLANNING_FOCUS_MAX;
@@ -223,27 +218,13 @@ export function planningPatchForRemoveFromHub(): Pick<
   };
 }
 
-export function planningHubSlotsRemaining(currentHubCount: number): number {
-  return Math.max(0, PLANNING_HUB_MAX_ITEMS - currentHubCount);
-}
-
-/**
- * Pick candidate ids to add without exceeding the hub cap.
- * Evaluates against live `items` (open + not already in hub).
- */
+/** The requested to-dos that can be added now: open, not archived and not in Planning yet, each once. */
 export function pickIdsToAddToPlanningHub(items: TodoItem[], requestedIds: string[]): string[] {
-  let hubCount = filterPlanningHubItems(items).length;
-  const picked: string[] = [];
-  for (const id of requestedIds) {
-    if (hubCount >= PLANNING_HUB_MAX_ITEMS) break;
-    const item = items.find((x) => x.id === id);
-    if (!item || item.planInHub || !isTodoOpen(item.status) || isTodoItemArchived(item)) {
-      continue;
-    }
-    picked.push(id);
-    hubCount += 1;
-  }
-  return picked;
+  const byId = new Map(items.map((t) => [t.id, t]));
+  return [...new Set(requestedIds)].filter((id) => {
+    const item = byId.get(id);
+    return !!item && !item.planInHub && isTodoOpen(item.status) && !isTodoItemArchived(item);
+  });
 }
 
 /** Local calendar day as `YYYY-MM-DD` (for focus-day rollover). */

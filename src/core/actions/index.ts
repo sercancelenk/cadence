@@ -52,7 +52,13 @@ import {
   groupDescendantIds,
   groupSubtreeHeight,
   isGroupEffectivelyArchived,
+  isTodoOpen,
+  todoSubtasksBeside,
+  todoTree,
 } from '../model';
+import { restampTodoList } from './todoTree';
+
+export * from './todoTree';
 
 /**
  * The only two fields archiving touches. Archiving keeps an existing stamp
@@ -851,18 +857,20 @@ export function moveTodoGroup(data: AppData, groupId: string, direction: 'up' | 
  * states. Old builds only cleared `done` rows; cancelled items now share
  * that "no longer active" semantics so they're swept up too.
  */
+/** The closed tasks "Clear closed" deletes. A closed parent with an open sub-task stays, so the open one keeps its place. */
+export function clearableClosedTodos(data: Pick<AppData, 'todoItems'>, groupId: string): TodoItem[] {
+  return data.todoItems.filter(
+    (t) =>
+      t.groupId === groupId &&
+      !t.archived &&
+      (t.status === 'done' || t.status === 'cancelled') &&
+      !todoSubtasksBeside(data.todoItems, t).some((child) => isTodoOpen(child.status)),
+  );
+}
+
 export function clearCompletedInGroup(data: AppData, groupId: string): AppData {
-  return {
-    ...data,
-    todoItems: data.todoItems.filter(
-      (t) =>
-        !(
-          t.groupId === groupId &&
-          !t.archived &&
-          (t.status === 'done' || t.status === 'cancelled')
-        ),
-    ),
-  };
+  const gone = new Set(clearableClosedTodos(data, groupId).map((t) => t.id));
+  return { ...data, todoItems: data.todoItems.filter((t) => !gone.has(t.id)) };
 }
 
 /**
@@ -915,6 +923,8 @@ export function addTodoItem(
     sourceNoteId?: string;
     /** Set only by desktop quick capture (dedupe marker for its retries). */
     quickCaptureId?: string;
+    /** Chosen by a caller that has to name the task before it exists. */
+    id?: string;
   } = {},
 ): AppData {
   const gid = data.todoGroups.some((g) => g.id === groupId) ? groupId : data.todoGroups[0]?.id;
@@ -944,7 +954,7 @@ export function addTodoItem(
         : undefined
       : undefined;
   const item: TodoItem = {
-    id: uuid(),
+    id: extras.id ?? uuid(),
     groupId: gid,
     title: title.trim() || 'Untitled task',
     status: 'todo',
@@ -1217,25 +1227,26 @@ export function reorderTodoItem(
     ...peers.slice(Math.max(0, insertAt)),
   ];
 
-  // Re-stamp sortOrder in 10-step increments to leave room for fine-grained
-  // future moves without rewriting every row.
-  const reordered = new Map<string, number>();
-  ordered.forEach((x, idx) => reordered.set(x.id, idx * 10));
-
-  return {
+  // Sub-tasks go with their parent; a sub-task that leaves for another list alone becomes an ordinary task there.
+  const leaves = target.groupId !== targetGroupId;
+  const { parentOf, childrenOf } = todoTree(data.todoItems);
+  const children = new Set((childrenOf.get(itemId) ?? []).map((x) => x.id));
+  const moved: AppData = {
     ...data,
     todoItems: data.todoItems.map((x) => {
-      const nextOrder = reordered.get(x.id);
-      if (nextOrder === undefined) return x;
-      const moved = x.id === itemId;
-      return {
-        ...x,
-        groupId: moved ? targetGroupId : x.groupId,
-        sortOrder: nextOrder,
-        updatedAt: moved ? nowIso() : x.updatedAt,
-      };
+      if (x.id === itemId) {
+        return { ...x, groupId: targetGroupId, updatedAt: nowIso(), ...(leaves && parentOf.has(x.id) ? { parentId: undefined } : {}) };
+      }
+      return leaves && children.has(x.id) ? { ...x, groupId: targetGroupId, updatedAt: nowIso() } : x;
     }),
   };
+  const byId = new Map(moved.todoItems.map((x) => [x.id, x]));
+  const inList = new Set(ordered.map((x) => x.id));
+  // 10-step increments, every parent directly followed by its sub-tasks.
+  return restampTodoList(moved, targetGroupId, [
+    ...ordered.map((x) => byId.get(x.id)!),
+    ...(childrenOf.get(itemId) ?? []).filter((x) => !inList.has(x.id)).map((x) => byId.get(x.id)!),
+  ]);
 }
 
 export function updateTodoGroupPriority(

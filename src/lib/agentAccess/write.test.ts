@@ -282,11 +282,11 @@ describe('changing a task and taking it back', () => {
     expect(undoForAgent(moved.data, o.undo!)).toEqual({ ok: false, error: 'changed' });
   });
 
-  it('does not overfill Planning, and adds nothing when it is full', () => {
-    const full = Array.from({ length: 20 }, (_, i) => task(`p${i}`, 'home', { planInHub: true }));
-    const data = base({ todoItems: [task('t', 'work'), task('d', 'work', { status: 'done', done: true }), ...full] });
-    expect(write(data, { tool: 'plan', id: 't', box: 'schedule' })).toEqual({ ok: false, error: 'planning_full' });
-    expect(write(data, { tool: 'add_task', title: 'x', listId: 'work', box: 'schedule' })).toEqual({ ok: false, error: 'planning_full' });
+  it('puts any number of open tasks into Planning, and no closed one', () => {
+    const many = Array.from({ length: 60 }, (_, i) => task(`p${i}`, 'home', { planInHub: true }));
+    const data = base({ todoItems: [task('t', 'work'), task('d', 'work', { status: 'done', done: true }), ...many] });
+    expect(ok(write(data, { tool: 'plan', id: 't', box: 'schedule' })).answer.result).toMatchObject({ task: { planning: 'schedule' } });
+    expect(ok(write(data, { tool: 'add_task', title: 'x', listId: 'work', box: 'schedule' })).answer.result).toMatchObject({ task: { planning: 'schedule' } });
     expect(write(data, { tool: 'plan', id: 'd', box: 'schedule' })).toEqual({ ok: false, error: 'task_closed' });
   });
 

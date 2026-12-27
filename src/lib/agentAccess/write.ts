@@ -9,7 +9,6 @@ import { addTodoItem, createNoteWithContent, patchNote, updateTodoItem } from '.
 import { isTodoOpen, type AppData, type Priority, type TodoItem, type TodoStatus } from '../../core/model';
 import { fromLocalDatetimeValue, toLocalDatetimeValue } from '../datetime';
 import {
-  canAddToPlanningHub,
   filterPlanningHubItems,
   planningAxesForQuadrant,
   planningOrderAtEnd,
@@ -45,7 +44,7 @@ export type AgentUndo =
   | { kind: 'status'; id: string; before: StatusFields & { notified: string[] }; after: Pick<TodoItem, 'status' | 'doneAt'>; step?: AgentStep }
   | { kind: 'plan'; id: string; before: PlanFields; after: PlanFields; step?: AgentStep };
 
-export type AgentWriteError = 'bad_request' | 'not_found' | 'read_only' | 'has_mask' | 'planning_full' | 'task_closed';
+export type AgentWriteError = 'bad_request' | 'not_found' | 'read_only' | 'has_mask' | 'task_closed';
 export type AgentWriteOutcome =
   | { ok: true; data: AppData; answer: AgentAnswer; undo: AgentUndo | null }
   | { ok: false; error: AgentWriteError };
@@ -98,13 +97,13 @@ const planFields = (t: TodoItem): PlanFields => ({
   planOrder: t.planOrder,
 });
 
-/** Into a box, at its end: only this task is written, never the order of the others. Null when Planning is full. */
-function placed(data: AppData, task: TodoItem, box: AgentBox): AppData | null {
+/** Into a box, at its end: only this task is written, never the order of the others. */
+function placed(data: AppData, task: TodoItem, box: AgentBox): AppData {
   const hub = filterPlanningHubItems(data.todoItems);
   const quadrant = quadrantOfBox(box);
   const planOrder = planningOrderAtEnd(hub, quadrant);
   if (hub.some((t) => t.id === task.id)) return updateTodoItem(data, task.id, { ...planningAxesForQuadrant(quadrant), planOrder });
-  return canAddToPlanningHub(hub.length) ? updateTodoItem(data, task.id, planningPatchForAddToHub(quadrant, planOrder)) : null;
+  return updateTodoItem(data, task.id, planningPatchForAddToHub(quadrant, planOrder));
 }
 
 const taskAnswer = (task: TodoItem, extra: Record<string, unknown> = {}) => answer({ ...extra, task: taskRow(task) }, [task.id]);
@@ -154,10 +153,9 @@ function addTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReques
   if (data.todoItems.some((t) => t.id === ctx.newId)) return fail('bad_request');
   const mark = `${AGENT_MARK}${ctx.newId}`;
   const added = addTodoItem(data, r.listId, title, { priority: r.priority, dueAt, body, bodyFormat, bodyPlainText, quickCaptureId: mark });
-  let next: AppData | null = { ...added, todoItems: added.todoItems.map((t) => (t.quickCaptureId === mark ? { ...t, id: ctx.newId } : t)) };
+  let next: AppData = { ...added, todoItems: added.todoItems.map((t) => (t.quickCaptureId === mark ? { ...t, id: ctx.newId } : t)) };
   const find = (d: AppData) => d.todoItems.find((t) => t.id === ctx.newId)!;
   if (r.box) next = placed(next, find(next), r.box);
-  if (!next) return fail('planning_full');
   const task = find(next);
   return { ok: true, data: next, answer: taskAnswer(task), undo: { kind: 'added_task', id: task.id, updatedAt: task.updatedAt } };
 }
@@ -190,7 +188,6 @@ function changeTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReq
   if (!isTodoOpen(task.status)) return fail('task_closed');
   if (task.planInHub && planningQuadrantFromItem(task) === quadrantOfBox(r.box)) return unchanged;
   const next = placed(data, task, r.box);
-  if (!next) return fail('planning_full');
   return done(next, (t) => ({ kind: 'plan', id: t.id, before: planFields(task), after: planFields(t), step: { from: task.updatedAt, to: t.updatedAt } }));
 }
 
