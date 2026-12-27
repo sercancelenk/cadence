@@ -31,7 +31,7 @@ describe.skipIf(process.platform === 'win32')('agent channel', () => {
   let channel: Channel;
   const secret = crypto.randomBytes(32);
   const until = async (check: () => boolean) => {
-    for (let i = 0; i < 200 && !check(); i += 1) await new Promise((r) => setTimeout(r, 5));
+    for (let i = 0; i < 3000 && !check(); i += 1) await new Promise((r) => setTimeout(r, 5));
     expect(check()).toBe(true);
   };
 

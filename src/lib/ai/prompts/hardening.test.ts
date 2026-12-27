@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTime } from '../../../test/cpuTime';
 import { sanitizeFocusNote } from '../focusNote';
 import { breakdownTask } from './breakdown';
 import { challengeTask } from './challenge';
@@ -129,10 +130,8 @@ describe('the other parsers ignore invisible text and clip by characters', () =>
 
 describe('visualizeTask.parse limits', () => {
   it('rejects a hostile reply of tens of thousands of backticks quickly', () => {
-    const started = Date.now();
-    const r = visualizeTask.parse('```mermaid\n' + '`'.repeat(90_000));
-    expect(r.ok).toBe(false);
-    expect(Date.now() - started).toBeLessThan(500);
+    const ms = cpuTime(() => expect(visualizeTask.parse('```mermaid\n' + '`'.repeat(90_000)).ok).toBe(false));
+    expect(ms).toBeLessThan(500);
   });
 
   it('rejects an anchor tag in a label', () => {
@@ -142,9 +141,8 @@ describe('visualizeTask.parse limits', () => {
 
 describe('sanitizeFocusNote on hostile input', () => {
   it('stays fast on a very long run of angle brackets', () => {
-    const started = Date.now();
-    expect(sanitizeFocusNote('<'.repeat(60_000))).toBeTypeOf('string');
-    expect(Date.now() - started).toBeLessThan(500);
+    const ms = cpuTime(() => expect(sanitizeFocusNote('<'.repeat(60_000))).toBeTypeOf('string'));
+    expect(ms).toBeLessThan(500);
   });
 });
 

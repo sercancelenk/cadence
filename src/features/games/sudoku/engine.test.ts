@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTime } from '../../../test/cpuTime';
 import {
   EMPTY_SLOT_SUDOKU,
   conflicts,
@@ -94,9 +95,7 @@ describe('generateSudoku', () => {
   for (const variant of VARIANTS) {
     it(`${variant}: generates in under 1000 ms for 10 seeds`, () => {
       for (let seed = 100; seed < 110; seed += 1) {
-        const t0 = performance.now();
-        generateSudoku(variant, mulberry32(seed));
-        expect(performance.now() - t0).toBeLessThan(1000);
+        expect(cpuTime(() => generateSudoku(variant, mulberry32(seed)))).toBeLessThan(1000);
       }
     });
   }

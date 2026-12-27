@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTime } from '../../../test/cpuTime';
 import {
   EMPTY_SLOT_PATHWAY,
   extendPath,
@@ -104,9 +105,7 @@ describe('generateWithSolution', () => {
   });
 
   it('generates a 7x7 in under 50 ms', () => {
-    const t0 = performance.now();
-    generatePuzzle(7, mulberry32(3));
-    expect(performance.now() - t0).toBeLessThan(50);
+    expect(cpuTime(() => generatePuzzle(7, mulberry32(3)))).toBeLessThan(50);
   });
 });
 

@@ -13,6 +13,9 @@ const require = createRequire(import.meta.url);
 const { loadMain } = require('./testing/mainHarness.cjs');
 const { createImportJournal } = require('./importJournal.cjs');
 
+/** Looks at every turn of the event loop, to catch an import in the middle. */
+const EACH_TURN = { interval: 0 };
+
 const PASSWORD = 'account-password-1';
 const EMAIL = 'imports@example.com';
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
@@ -91,7 +94,7 @@ async function start(dir: string) {
     },
   });
   loaded.push(h);
-  await vi.waitFor(() => expect(win).toBeTruthy());
+  await vi.waitFor(() => expect(win).toBeTruthy(), EACH_TURN);
   const say = (channel: string, value: unknown) => h.listeners.get(channel)({ sender: win.webContents }, value);
   return {
     h, boxes, win, say, windows, shortcuts,
@@ -139,7 +142,7 @@ async function crashInTheMiddle() {
   const { a, zip, apply } = await prepare();
   const running = apply();
   const attachments = path.join(dirOf('data'), 'attachments', uidIn(dirOf('data')));
-  await vi.waitFor(() => expect(fs.readdirSync(attachments).length).toBeGreaterThan(3), { interval: 0 });
+  await vi.waitFor(() => expect(fs.readdirSync(attachments).length).toBeGreaterThan(3), EACH_TURN);
   fs.cpSync(dirOf('data'), dirOf('crashed'), { recursive: true });
   expect(await running).toMatchObject({ ok: true, attachmentsRestored: 40 });
   expect(fs.existsSync(journalFile(dirOf('data')))).toBe(false);
@@ -263,7 +266,7 @@ describe('an import that was cut off', () => {
     fs.writeFileSync(journalFile(dirOf('crashed')), JSON.stringify({ v: 1, imports: [line] }));
     await next.invoke('account:logout');
     await next.invoke('account:login', { email: EMAIL, password: PASSWORD });
-    await vi.waitFor(() => expect(fs.existsSync(spare)).toBe(false));
+    await vi.waitFor(() => expect(fs.existsSync(spare)).toBe(false), EACH_TURN);
     expect(fs.existsSync(old)).toBe(true);
     // Nor when the user lowers how many are kept.
     const ask = await next.invoke('backupRetention:set', { snapshotRoutineKeep: 10 });
@@ -305,7 +308,7 @@ describe('quitting while a backup is imported', () => {
     const { a, apply } = await prepare();
     const attachments = path.join(dirOf('data'), 'attachments', uidIn(dirOf('data')));
     const running = apply();
-    await vi.waitFor(() => expect(fs.readdirSync(attachments).length).toBeGreaterThan(3), { interval: 0 });
+    await vi.waitFor(() => expect(fs.readdirSync(attachments).length).toBeGreaterThan(3), EACH_TURN);
     await a.invoke('account:logout');
     await new Promise((resolve) => setTimeout(resolve, 0));
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -330,7 +333,7 @@ describe('quitting while a backup is imported', () => {
     const { a, apply } = await prepare();
     a.say('app:flush-ready', true);
     const running = apply();
-    await vi.waitFor(() => expect(fs.existsSync(journalFile(dirOf('data')))).toBe(true), { interval: 0 });
+    await vi.waitFor(() => expect(fs.existsSync(journalFile(dirOf('data')))).toBe(true), EACH_TURN);
     expect(a.quit()).toBe(true);
     expect(a.quit()).toBe(true);
     a.say('app:flush-done', { saved: true });
@@ -338,15 +341,47 @@ describe('quitting while a backup is imported', () => {
     expect(await running).toMatchObject({ ok: true, attachmentsRestored: 40 });
     expect(a.win.webContents.sent.filter((c: string) => c === 'app:request-flush')).toHaveLength(2);
     a.say('app:flush-done', { saved: true });
-    expect(a.quits()).toBe(1);
+    // At once, or a turn later when the import took so long that its question is open: the answer takes that down first.
+    await vi.waitFor(() => expect(a.quits()).toBe(1), EACH_TURN);
     expect(await imagesThere(a)).toBe(40);
+  });
+
+  it('takes the question about a long import down by itself, and quits exactly once', async () => {
+    const { a, apply } = await prepare();
+    a.say('app:flush-ready', true);
+    // An import counts as long after a second (IMPORT_TELL_MS). Here it does at once, whatever the machine.
+    const later = globalThis.setTimeout;
+    const pause = (ms: number) => new Promise((resolve) => later(resolve, ms));
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number, ...rest: unknown[]) =>
+      later(run, ms === 1000 ? 0 : ms, ...rest)) as typeof setTimeout);
+    const running = apply();
+    await vi.waitFor(() => expect(fs.existsSync(journalFile(dirOf('data')))).toBe(true), EACH_TURN);
+    expect(a.quit()).toBe(true);
+    a.say('app:flush-done', { saved: true });
+    await vi.waitFor(() => expect(a.boxes).toHaveLength(1), EACH_TURN);
+    expect(a.boxes[0]!.message).toBe('Cadence is importing a backup');
+    expect(a.quit()).toBe(true);
+    expect(await running).toMatchObject({ ok: true, attachmentsRestored: 40 });
+    // The import is done, but what it brought in is only now in the page: no quit before the page has saved.
+    expect(a.win.webContents.sent.filter((c: string) => c === 'app:request-flush')).toHaveLength(2);
+    await pause(20);
+    expect(a.quits()).toBe(0);
+    a.say('app:flush-done', { saved: true });
+    expect(a.boxes[0]!.signal!.aborted).toBe(true);
+    await vi.waitFor(() => expect(a.quits()).toBe(1), EACH_TURN);
+    await pause(50);
+    expect(a.quits()).toBe(1);
+    expect(a.boxes).toHaveLength(1);
+    expect(await imagesThere(a)).toBe(40);
+    expect(await titles(a)).toEqual(['imported']);
+    expect(await unfinished(a)).toEqual([]);
   });
 
   it('a sign-out in the middle leaves it to be finished at the next sign-in', async () => {
     const { a, apply } = await prepare();
     const attachments = path.join(dirOf('data'), 'attachments', uidIn(dirOf('data')));
     const running = apply();
-    await vi.waitFor(() => expect(fs.readdirSync(attachments).length).toBeGreaterThan(3), { interval: 0 });
+    await vi.waitFor(() => expect(fs.readdirSync(attachments).length).toBeGreaterThan(3), EACH_TURN);
     await a.invoke('account:logout');
     await running;
     // Nothing is stored without the account's key.
@@ -362,7 +397,7 @@ describe('quitting while a backup is imported', () => {
   it('an update is not installed in the middle', async () => {
     const { a, apply } = await prepare();
     const running = apply();
-    await vi.waitFor(() => expect(fs.existsSync(journalFile(dirOf('data')))).toBe(true), { interval: 0 });
+    await vi.waitFor(() => expect(fs.existsSync(journalFile(dirOf('data')))).toBe(true), EACH_TURN);
     const quitAndInstall = vi.fn();
     const updater = require.resolve('electron-updater');
     const real = require.cache[updater];
@@ -372,7 +407,7 @@ describe('quitting while a backup is imported', () => {
       expect(await a.invoke('app:installUpdate')).toMatchObject({ ok: false, error: expect.stringContaining('still being imported') });
       await running;
       expect(await a.invoke('app:installUpdate')).toEqual({ ok: true });
-      await vi.waitFor(() => expect(quitAndInstall).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(quitAndInstall).toHaveBeenCalledTimes(1), EACH_TURN);
     } finally {
       if (real) require.cache[updater] = real;
       else delete require.cache[updater];
@@ -388,7 +423,7 @@ describe('text typed in the quick note window while Cadence is quitting', () => 
     let a: App;
     try {
       a = await start(dirOf('data'));
-      await vi.waitFor(() => expect(a.shortcuts.size).toBeGreaterThan(0));
+      await vi.waitFor(() => expect(a.shortcuts.size).toBeGreaterThan(0), EACH_TURN);
     } finally {
       Object.defineProperty(process, 'platform', platform);
     }
@@ -414,7 +449,7 @@ describe('text typed in the quick note window while Cadence is quitting', () => 
     expect(quick.webContents.sent).toHaveLength(2);
     fromQuick('quick-capture:quit-choice', 'discard');
     // Main asks Electron to quit again, which goes through the page's save once more.
-    await vi.waitFor(() => expect(a.quits()).toBe(1));
+    await vi.waitFor(() => expect(a.quits()).toBe(1), EACH_TURN);
   });
 });
 

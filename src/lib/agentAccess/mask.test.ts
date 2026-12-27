@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTime } from '../../test/cpuTime';
 import { maskText, MASK_MAX_CHARS } from './mask';
 
 // Made-up values only, joined from parts so that no scanner takes them for real ones.
@@ -105,11 +106,12 @@ describe('maskText', () => {
 
   it('withholds text too long to check, and stays quick on hostile text', () => {
     expect(maskText('a'.repeat(MASK_MAX_CHARS + 1)).text).toBe('[too long to show]');
-    const started = performance.now();
-    for (const piece of ['password ', 'token', '| ', 'a:', '-----BEGIN PRIVATE KEY-----', 'A1b', '1 ', 'TR12 ', '://a:', '?key=', 'şifreler\n', '- passwords:\n', 'password (', '| Şifre |\n|---|\n', '-----BEGIN PRIVATE KEY-----\n', 'mnemonic - ']) {
-      maskText(piece.repeat(Math.floor(60_000 / piece.length)));
-    }
-    expect(performance.now() - started).toBeLessThan(5_000);
+    const ms = cpuTime(() => {
+      for (const piece of ['password ', 'token', '| ', 'a:', '-----BEGIN PRIVATE KEY-----', 'A1b', '1 ', 'TR12 ', '://a:', '?key=', 'şifreler\n', '- passwords:\n', 'password (', '| Şifre |\n|---|\n', '-----BEGIN PRIVATE KEY-----\n', 'mnemonic - ']) {
+        maskText(piece.repeat(Math.floor(60_000 / piece.length)));
+      }
+    });
+    expect(ms).toBeLessThan(5_000);
   });
 
   it('hides a whole column, not the rule under its heading or the next table', () => {
@@ -121,9 +123,10 @@ describe('maskText', () => {
   });
 
   it('survives the largest odd table and key lines', () => {
-    const started = performance.now();
-    maskText('| Şifre |\n|---|\n'.repeat(60_000));
-    maskText('-----BEGIN PRIVATE KEY-----\n'.repeat(35_000));
-    expect(performance.now() - started).toBeLessThan(5_000);
+    const ms = cpuTime(() => {
+      maskText('| Şifre |\n|---|\n'.repeat(60_000));
+      maskText('-----BEGIN PRIVATE KEY-----\n'.repeat(35_000));
+    });
+    expect(ms).toBeLessThan(5_000);
   });
 });

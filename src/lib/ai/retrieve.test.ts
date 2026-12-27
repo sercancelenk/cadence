@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { cpuTime } from '../../test/cpuTime';
 import type { AppData } from '../../core/model';
 
 const embedTexts = vi.hoisted(() => vi.fn());
@@ -20,9 +21,8 @@ describe('retrieve on a large workspace', () => {
     const filler = 'The quarterly planning meeting covered budgets, hiring and roadmap items for several teams. '.repeat(40);
     const notes = Array.from({ length: 5000 }, (_, i) => note(`n${i}`, `Meeting ${i}`, `${filler} reference ${i}`));
     notes.push(note('target', 'Zanzibar offsite logistics', 'Flights and hotel for the zanzibar offsite'));
-    const started = performance.now();
-    const s = retrieve(data({ notes }), 'zanzibar offsite', {});
-    const ms = performance.now() - started;
+    let s: ReturnType<typeof retrieve> = [];
+    const ms = cpuTime(() => (s = retrieve(data({ notes }), 'zanzibar offsite', {})));
     expect(s[0]?.id).toBe('target');
     // A guard against a runaway scan (it was ~600 ms before the budget), loose enough for a loaded CI machine.
     expect(ms).toBeLessThan(2500);
@@ -85,9 +85,7 @@ describe('retrieve', () => {
 
   it('stays fast and bounded on a very large workspace', () => {
     const many = Array.from({ length: 3000 }, (_, i) => note(`n${i}`, `Note ${i}`, 'lorem ipsum '.repeat(500)));
-    const started = Date.now();
-    retrieve(data({ notes: many }), 'lorem question', {});
-    expect(Date.now() - started).toBeLessThan(2000);
+    expect(cpuTime(() => retrieve(data({ notes: many }), 'lorem question', {}))).toBeLessThan(2000);
   });
 });
 

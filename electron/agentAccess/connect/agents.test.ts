@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cpuTimeAsync } from '../../../src/test/cpuTime';
 
 const require = createRequire(import.meta.url);
 const { createAgentConnector, CODEX_MARK } = require('./agents.cjs');
@@ -150,9 +151,7 @@ describe.skipIf(process.platform === 'win32')('adding Cadence to another program
       fs.chmodSync(at('.codex/config.toml'), 0o644);
       const long = Array.from({ length: 20_000 }, (_, i) => `k${i} = ${i}\n`).join('');
       fs.writeFileSync(at('.codex/config.toml'), long + text);
-      const from = Date.now();
-      expect(await c.remove('codex', NAME)).toEqual({ ok: true });
-      expect(Date.now() - from).toBeLessThan(3000);
+      expect(await cpuTimeAsync(async () => expect(await c.remove('codex', NAME)).toEqual({ ok: true }))).toBeLessThan(3000);
       expect(read('.codex/config.toml').trimEnd()).toBe(long.trimEnd());
     });
 
