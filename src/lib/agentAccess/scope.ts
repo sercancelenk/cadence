@@ -28,10 +28,14 @@ export type AgentWriteGrants = {
   unlistedNotes: boolean;
   /** Tasks may be added here, and the tasks here changed. */
   taskLists: readonly string[];
+  /** Agents may make task lists; each is opened to them for writing. Absent: no, which is what older settings mean. */
+  createTaskLists?: boolean;
+  /** Task lists an agent made. Only a mark: what opens a list is `taskLists`. */
+  madeTaskLists?: readonly string[];
 };
 
 /** The requests that change something. Kept here because this module is always loaded; main has the same list. */
-export const AGENT_WRITES: readonly string[] = ['add_note', 'add_task', 'set_status', 'plan'];
+export const AGENT_WRITES: readonly string[] = ['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'add_task_list'];
 
 export const NO_WRITE: AgentWriteGrants = Object.freeze({ noteLists: [], unlistedNotes: false, taskLists: [] });
 
@@ -51,12 +55,16 @@ function idList(value: unknown): string[] | null {
 /** `write` without what is not open for reading; undefined when nothing is left. */
 export function writeWithin(grants: AgentGrants, write: AgentWriteGrants | undefined): AgentWriteGrants | undefined {
   if (!write) return undefined;
-  const next = {
+  const next: AgentWriteGrants = {
     noteLists: write.noteLists.filter((id) => grants.noteLists.includes(id)),
     unlistedNotes: write.unlistedNotes && grants.unlistedNotes,
     taskLists: write.taskLists.filter((id) => grants.taskLists.includes(id)),
+    ...(write.createTaskLists === true ? { createTaskLists: true } : {}),
+    ...(write.madeTaskLists?.some((id) => grants.taskLists.includes(id))
+      ? { madeTaskLists: write.madeTaskLists.filter((id) => grants.taskLists.includes(id)) }
+      : {}),
   };
-  return next.noteLists.length || next.unlistedNotes || next.taskLists.length ? next : undefined;
+  return next.noteLists.length || next.unlistedNotes || next.taskLists.length || next.createTaskLists ? next : undefined;
 }
 
 /** Grants from an untrusted value. Anything malformed closes everything: half-read grants could drop a "hide". */
@@ -73,8 +81,15 @@ export function parseAgentGrants(raw: unknown): AgentGrants {
   const w = (r.write ?? {}) as Record<string, unknown>;
   const writeNotes = idList(w.noteLists);
   const writeTasks = idList(w.taskLists);
-  if (!writeNotes || !writeTasks || typeof w.unlistedNotes !== 'boolean') return NO_GRANTS;
-  const write = writeWithin(grants, { noteLists: writeNotes, taskLists: writeTasks, unlistedNotes: w.unlistedNotes });
+  const made = w.madeTaskLists === undefined ? [] : idList(w.madeTaskLists);
+  if (!writeNotes || !writeTasks || !made || typeof w.unlistedNotes !== 'boolean') return NO_GRANTS;
+  const write = writeWithin(grants, {
+    noteLists: writeNotes,
+    taskLists: writeTasks,
+    unlistedNotes: w.unlistedNotes,
+    createTaskLists: w.createTaskLists === true,
+    madeTaskLists: made,
+  });
   return write ? { ...grants, write } : grants;
 }
 

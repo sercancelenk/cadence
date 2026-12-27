@@ -35,6 +35,7 @@ function setup() {
     dropped: [] as string[],
     access: null as any,
     restamped: [] as [string[], string][],
+    words: new Map<string, unknown>(),
   };
   const sealed = (prefix: string) => ({
     readText: (id: string) => files.get(prefix + id) ?? null,
@@ -53,6 +54,12 @@ function setup() {
       verifyPin: (pin: unknown) => (pin === '1234' ? { ok: true } : { ok: false, error: 'Incorrect PIN.' }),
       store: createAccessStore(sealed('access-')),
       activity: createActivityLog({ ...sealed('log-'), setAside: (id: string) => files.delete('log-' + id), now: () => new Date(w.time) }),
+      words: {
+        put: (id: string, key: string, words: unknown) => w.writes && !!w.words.set(`${id}|${key}`, words),
+        get: (id: string, key: string) => w.words.get(`${id}|${key}`) ?? null,
+        remove: (id: string, key: string) => w.words.delete(`${id}|${key}`),
+        prune: () => {},
+      },
       relay: {
         ask: async (body: unknown, options?: { onLate?: (o: any) => void }) => {
           w.relayed.push(body);
@@ -605,6 +612,110 @@ describe('agent access', () => {
       expect(await w.access.handle(session, add)).toEqual({ ok: false, error: 'unconfirmed' });
       w.unlocked = true;
       expect(log()).toMatchObject([{ outcome: 'answered', undo }]);
+    });
+
+    it('keep the words a change replaces only while it is on its way, and drop them after an undo or a refusal', async () => {
+      const { session } = await turnOnWriting();
+      const words = { title: { before: 'Old', after: 'New' } };
+      let kept: Result | null = null;
+      w.reply = (body: { key: string }) => ((kept = w.access.keepWords({ key: body.key, words })), made);
+      expect((await w.access.handle(session, { tool: 'edit_task', id: 't1', updatedAt: 'x', title: 'New' })).ok).toBe(true);
+      expect(kept).toEqual({ ok: true });
+      const { key } = w.access.activity().rows[0];
+      expect(w.relayed[0].key).toBe(key);
+      expect(w.access.undoWords({ key })).toEqual({ ok: true, words });
+      // Once nobody waits for it, words are not kept: the window then does not make the change.
+      expect(w.access.keepWords({ key, words }).ok).toBe(false);
+      expect(w.access.keepWords({ key: 'made-up', words }).ok).toBe(false);
+      expect(w.access.undone({ key }).ok).toBe(true);
+      expect(w.access.undoWords({ key }).ok).toBe(false);
+
+      w.reply = (body: { key: string }) => (w.access.keepWords({ key: body.key, words }), { ok: false, error: 'changed_since' });
+      expect(await w.access.handle(session, { tool: 'edit_task', id: 't1', updatedAt: 'x', title: 'New' })).toEqual({ ok: false, error: 'changed_since' });
+      expect(w.words.size).toBe(0);
+      w.unlocked = false;
+      expect(w.access.undoWords({ key }).ok).toBe(false);
+    });
+
+    describe('lists made by agents', () => {
+      const LISTS = { ...WRITE, write: { ...WRITE.write, createTaskLists: true } };
+      const list = { tool: 'add_task_list', name: 'Payments' };
+      const madeList = (body: { newId: string }) => ({
+        ok: true, answer: { result: { list: { id: body.newId } }, recordIds: [body.newId], hidden: 0 }, undo: { kind: 'added_list', id: body.newId },
+      });
+      const saved = () => JSON.parse(decryptPayload(w.files.get('access-a')!, KEY)!).grants;
+
+      it('need the PIN to be allowed, and none to be stopped', async () => {
+        const { session } = await turnOnWriting();
+        expect(await w.access.handle(session, list)).toEqual({ ok: false, error: 'cannot_create_lists' });
+        expect(w.relayed).toEqual([]);
+        expect(await w.access.setGrants({ grants: LISTS })).toMatchObject({ ok: false, needsPin: true });
+        expect((await w.access.setGrants({ grants: LISTS, pin: '1234' })).ok).toBe(true);
+        expect(saved().write.createTaskLists).toBe(true);
+        expect((await w.access.setGrants({ grants: WRITE })).ok).toBe(true);
+        expect(saved().write.createTaskLists).toBeUndefined();
+      });
+
+      it('are opened to their own id on disk before they are made, under a new stamp', async () => {
+        const { session } = await turnOnWriting();
+        await w.access.setGrants({ grants: LISTS, pin: '1234' });
+        const before = w.access.status().stamp;
+        let onDisk: any = null;
+        w.reply = (body: any) => ((onDisk = saved()), madeList(body));
+        expect(await w.access.handle(session, list)).toMatchObject({ ok: true });
+        const { newId, stamp, previousStamp, grants } = w.relayed[0];
+        expect(previousStamp).toBe(before);
+        expect(stamp).not.toBe(before);
+        expect(onDisk.taskLists).toContain(newId);
+        expect(onDisk.write).toMatchObject({ taskLists: ['t', newId], madeTaskLists: [newId] });
+        expect(grants.write.madeTaskLists).toEqual([newId]);
+        expect(w.access.status()).toMatchObject({ stamp, grants: { taskLists: ['t', newId] } });
+        expect(w.restamped.at(-1)).toEqual([[before], stamp]);
+        // Nothing else opened.
+        expect(saved().taskLists).toEqual(['t', newId]);
+      });
+
+      it('close their id again when the list was not made', async () => {
+        const { session } = await turnOnWriting();
+        await w.access.setGrants({ grants: LISTS, pin: '1234' });
+        for (const reply of [
+          { ok: false, error: 'bad_request' },
+          { ok: false, error: 'unconfirmed' },
+          { ok: true, answer: { result: { alreadyThere: true, list: { id: 'older' } }, recordIds: ['older'], hidden: 0 } },
+        ]) {
+          w.reply = reply;
+          await w.access.handle(session, list);
+          expect(saved().taskLists).toEqual(['t']);
+          expect(saved().write.madeTaskLists).toBeUndefined();
+        }
+      });
+
+      it('are not opened when the settings cannot be saved', async () => {
+        const { session } = await turnOnWriting();
+        await w.access.setGrants({ grants: LISTS, pin: '1234' });
+        // The first line of the record is noted in the settings too.
+        await w.access.handle(session, add);
+        w.relayed = [];
+        const real = w.files.set.bind(w.files);
+        w.files.set = (k: string, v: string) => (k === 'access-a' ? (undefined as never) : real(k, v));
+        expect(await w.access.handle(session, list)).toEqual({ ok: false, error: 'not_writable' });
+        expect(w.relayed).toEqual([]);
+        expect(log()[0]).toMatchObject({ action: 'add_task_list', outcome: 'refused' });
+      });
+
+      it('can be marked only by main: the window can drop a mark, not add one', async () => {
+        const { session } = await turnOnWriting();
+        await w.access.setGrants({ grants: LISTS, pin: '1234' });
+        w.reply = madeList;
+        await w.access.handle(session, list);
+        const id = w.relayed[0].newId;
+        const forged = { ...LISTS, taskLists: ['t', id], write: { ...LISTS.write, taskLists: ['t', id], madeTaskLists: [id, 't'] } };
+        expect((await w.access.setGrants({ grants: forged })).ok).toBe(true);
+        expect(saved().write.madeTaskLists).toEqual([id]);
+        const dropped = { ...forged, write: { ...forged.write, madeTaskLists: [] } };
+        expect((await w.access.setGrants({ grants: dropped })).ok).toBe(true);
+        expect(saved().write.madeTaskLists).toBeUndefined();
+      });
     });
 
     it('stop after many in a short time until the user says to go on', async () => {

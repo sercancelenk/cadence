@@ -31,7 +31,7 @@ export function AgentAccessBridge() {
     const api = window.cadence?.agentAccess;
     if (!active || !api) return;
 
-    const change = async (request: AgentWriteRequest, { grants, stamp, newId }: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const change = async (request: AgentWriteRequest, { grants, stamp, newId, key, previousStamp }: Record<string, unknown>): Promise<Record<string, unknown>> => {
       const [{ writeForAgent }, { agentNoteBody, agentTaskBody }] = await Promise.all([
         import('../../lib/agentAccess/write'),
         import('../../lib/agentAccess/noteBody'),
@@ -40,29 +40,50 @@ export function AgentAccessBridge() {
       if (!s.active) return { ok: false, error: 'locked' };
       if (s.isWorkspaceUnreadable()) return { ok: false, error: 'not_ready' };
       if (s.isPersistBlocked()) return { ok: false, error: 'not_writable' };
-      // Nothing below waits before the change is made, so one check is enough.
+      // Checked again after keeping the words, the one wait before the change is made.
       if (agentWritesHeld()) return { ok: false, error: 'not_ready' };
       if (typeof stamp !== 'string' || !stamp) return { ok: false, error: 'confirm_again' };
       if (typeof newId !== 'string' || !/^[0-9a-f-]{36}$/.test(newId)) return { ok: false, error: 'bad_request' };
       const open = parseAgentGrants(grants);
       const ctx = { now: new Date(), newId, noteBody: agentNoteBody, taskBody: agentTaskBody };
-      const attempt = (data: AppData): AgentWriteOutcome | null => (data.agentAccessStamp === stamp ? writeForAgent(data, open, request, ctx) : null);
+      // Main opened a new list under a new stamp just now; a workspace that held the one before takes it with the list.
+      const listing = request.tool === 'add_task_list' && typeof previousStamp === 'string' && previousStamp !== '';
+      const matches = (data: AppData) => data.agentAccessStamp === stamp || (listing && data.agentAccessStamp === previousStamp);
+      const attempt = (data: AppData): AgentWriteOutcome | null => (matches(data) ? writeForAgent(data, open, request, ctx) : null);
 
       // A first look without writing: what is refused or already there must not cause a save.
       const look = attempt(s.getLatestSnapshot());
       if (!look) return { ok: false, error: 'confirm_again' };
       if (!look.ok) return { ok: false, error: look.error };
       if (!look.undo) return { ok: true, answer: look.answer };
+      // What the change replaces is on disk first: without it there is no undo, and no change.
+      const words = look.words ? JSON.stringify(look.words) : null;
+      if (look.words) {
+        if (typeof key !== 'string') return { ok: false, error: 'bad_request' };
+        const kept = await api.keepWords({ key, words: look.words }).catch(() => null);
+        if (!kept?.ok) return { ok: false, error: 'not_writable' };
+        if (!live.current.active) return { ok: false, error: 'locked' };
+        if (agentWritesHeld() || live.current.isWorkspaceUnreadable()) return { ok: false, error: 'not_ready' };
+        if (live.current.isPersistBlocked()) return { ok: false, error: 'not_writable' };
+      }
       // Checked again and made in one step, on the workspace as it is at that moment.
       let made: AgentWriteOutcome | null = null;
-      const written = s.update((data) => {
+      let other = false;
+      const written = live.current.update((data) => {
         made = attempt(data);
-        return made?.ok ? made.data : data;
+        if (!made?.ok) return data;
+        // The task changed while the words were saved: they would not be what the change replaced.
+        if ((made.words ? JSON.stringify(made.words) : null) !== words) {
+          other = true;
+          return data;
+        }
+        return listing ? { ...made.data, agentAccessStamp: stamp as string } : made.data;
       });
       const outcome = made as AgentWriteOutcome | null;
       if (!written) return { ok: false, error: 'not_writable' };
       if (!outcome) return { ok: false, error: 'confirm_again' };
       if (!outcome.ok) return { ok: false, error: outcome.error };
+      if (other) return { ok: false, error: 'changed_since' };
       const saved = await s.flushPendingSave().then(
         () => !live.current.isPersistBlocked(),
         () => false,
