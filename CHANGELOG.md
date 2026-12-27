@@ -12,6 +12,16 @@ rather than per build number.
 
 ## Unreleased
 
+### To-dos: a calmer row
+
+- **One line for everything.** The list's icon, all circles and the line to the sub-tasks share one centre; the list's name and all titles start at the same place. Sub-tasks stand one step in, tied to their task by a line with round corners.
+- **Actions where the pointer is.** Edit, priority, status, add sub-task, link a note, ⋯ and delete show next to the date while you point at a task. They never move the row, cover the title or leave an empty line. On a narrow window what does not fit is in ⋯, one click each.
+- **Edit in place** with the pencil, a double-click or E. Enter or ⌘/Ctrl+Enter saves. **What you type is not lost:** Esc offers *Undo*; another window, a lock, quitting, leaving the page or folding the list saves the words; a save that is refused keeps the editor open. A task that was changed somewhere else meanwhile keeps the newer words until you press Save.
+- **Undo after a delete**, also for a single task.
+- **Add several tasks in a row:** the field under **+** stays open after Enter and keeps the order you type in. ⇧ Enter opens the new task on its description.
+- **Keyboard:** ↑ ↓ between tasks, E, P, S, D, A, L and Delete on the selected one.
+- **Menus stand out from the list** in both themes: the menus of a task and of a list and the calendar have a background, border and shadow of their own.
+
 ### Sub-tasks
 
 - **A task can have sub-tasks**, one level deep. They stand under their task, one step in, and the arrow before the task opens and closes them; Cadence remembers which are closed. A sub-task is a full task with its own status, date, reminder and description. The parent shows how many are done, and nothing closes by itself: when all are done, Cadence offers to finish the parent.

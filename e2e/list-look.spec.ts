@@ -94,16 +94,21 @@ for (const theme of ['dark', 'light'] as const) {
     await row('n-b').hover();
   });
 
-  test(`to-dos (${theme}): dates stand in one column at the right end, level with the title`, async ({ page }) => {
+  test(`to-dos (${theme}): one line of circles and titles, dates at the right end, actions that move nothing`, async ({ page }) => {
     await openWithSample(page, theme, '/todos');
     const row = (id: string) => page.locator(`[data-todo-id="${id}"]`);
     const date = (id: string) => row(id).locator('.todos-row__date-trigger');
     const icon = await box(page.locator('.todos-section').first().locator('.notes-list-tile'));
+    const name = page.locator('.todos-section__title').first();
+    const nameLeft = (await box(name)).x + (await name.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft)));
 
     for (const view of ['Compact', 'Comfortable']) {
       const rights: number[] = [];
       for (const id of ['t1', 't2', 't3', 't4']) {
         near((await box(row(id))).x, icon.x, `fill of ${id}`);
+        const ring = await box(row(id).locator('.todos-row__ring'));
+        near(ring.x + ring.width / 2, icon.x + icon.width / 2, `circle of ${id} under the middle of the list icon`);
+        near((await box(row(id).locator('.todos-row__title'))).x, nameLeft, `title of ${id} under the name of the list`);
         await page.mouse.move(0, 0);
         const [d, title, r] = [await box(date(id)), await box(row(id).locator('.todos-row__title')), await box(row(id))];
         rights.push(d.x + d.width);
@@ -114,7 +119,11 @@ for (const theme of ['dark', 'light'] as const) {
         await row(id).hover();
         const [hovered, tools] = [await box(date(id)), await box(row(id).locator('.todos-row__toolbar'))];
         expect(hovered).toEqual(d);
-        expect(tools.y, `${id} actions under the date`).toBeGreaterThanOrEqual(d.y + d.height - 0.75);
+        expect((await box(row(id))).height, `${id} keeps its height`).toBe(r.height);
+        // Between the title and the date, on the title's first line, over neither.
+        expect(tools.x, `${id} actions after the title`).toBeGreaterThanOrEqual(title.x + title.width);
+        expect(tools.x + tools.width, `${id} actions before the date`).toBeLessThanOrEqual(d.x);
+        near(tools.y + tools.height / 2, title.y + 10, `${id} actions on the first line`);
       }
       expect(Math.max(...rights) - Math.min(...rights)).toBeLessThanOrEqual(0.75);
       await page.getByRole('button', { name: view, exact: true }).click();
@@ -131,7 +140,7 @@ for (const theme of ['dark', 'light'] as const) {
 
 test('to-dos: on a narrow screen the date opens the line under the title', async ({ page }) => {
   await openWithSample(page, 'light', '/todos');
-  for (const width of [600, 390]) {
+  for (const width of [520, 390]) {
     await page.setViewportSize({ width, height: 800 });
     // The menu slides away and the new layout settles.
     await page.waitForTimeout(600);
@@ -139,14 +148,24 @@ test('to-dos: on a narrow screen the date opens the line under the title', async
       const row = page.locator(`[data-todo-id="${id}"]`);
       const [d, title] = [await box(row.locator('.todos-row__date-trigger')), await box(row.locator('.todos-row__title'))];
       expect(d.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
-      near(d.x, title.x, `${id} at ${width}`);
-      const ring = await box(row.locator('.todos-row__check'));
+      // What is drawn starts where the title starts: the icon, or the tint of a date that has passed (t1).
+      const start = id === 't1' ? d : await box(row.locator('.todos-row__date-trigger svg').first());
+      near(start.x, title.x, `${id} at ${width}`);
+      const ring = await box(row.locator('.todos-row__ring'));
       near(ring.width, ring.height, `${id} round ring at ${width}`);
     }
     await page.locator('[data-todo-id="t2"] .todos-row__date-trigger').click();
     const popover = await box(page.getByRole('dialog').first());
     expect(popover.x).toBeGreaterThanOrEqual(0);
     expect(popover.x + popover.width).toBeLessThanOrEqual(width);
+    await page.keyboard.press('Escape');
+    // ⋯ holds what the narrow row leaves out, and stands inside the window.
+    await page.locator('[data-todo-id="t4"]').hover();
+    await page.locator('[data-todo-id="t4"]').getByRole('button', { name: /^More actions/ }).click();
+    const menu = await box(page.getByRole('menu'));
+    expect(menu.x).toBeGreaterThanOrEqual(0);
+    expect(menu.x + menu.width).toBeLessThanOrEqual(width);
+    await expect(page.getByRole('group', { name: 'Date' })).toBeVisible();
     await page.keyboard.press('Escape');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   }

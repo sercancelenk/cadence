@@ -74,7 +74,6 @@ export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
     getLatestSnapshot,
     updateTodoItem,
     toggleTodoItem,
-    removeTodoItem,
     reorderTodoItem,
     setTodoStatusWithSubtasks,
     setTodoParent: setParent,
@@ -140,17 +139,46 @@ export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
     [askFinish, blocked, getLatestSnapshot, setTodoStatusWithSubtasks, toast, updateTodoItem],
   );
 
-  /** A task without sub-tasks goes at once (its row asked twice already); a parent asks first, in a dialog. */
+  const read = useCallback((id: string) => getLatestSnapshot().todoItems.find((t) => t.id === id), [getLatestSnapshot]);
+
+  /**
+   * Words typed in a row's editor. False when they did not reach the task (saving is blocked, or the task is gone):
+   * the editor then keeps them. `quiet`: a flush in the background, not the user's own save.
+   */
+  const saveText = useCallback(
+    (id: string, change: TodoRowPatch, quiet: boolean): boolean => {
+      if (!getLatestSnapshot().todoItems.some((t) => t.id === id)) return false;
+      if (updateTodoItem(id, change)) return true;
+      if (!quiet) blocked();
+      return false;
+    },
+    [blocked, getLatestSnapshot, updateTodoItem],
+  );
+
+  /** A task without sub-tasks goes at once, with Undo (its row asked twice already); a parent asks first, in a dialog. */
   const remove = useCallback(
     (id: string) => {
       const items = getLatestSnapshot().todoItems;
       const item = items.find((t) => t.id === id);
       if (!item) return;
       const subtasks = todoSubtasksBeside(items, item);
-      if (subtasks.length === 0) removeTodoItem(id);
+      if (subtasks.length === 0) {
+        const removed = removeTodoItems([id]);
+        if (!removed) {
+          blocked();
+          return;
+        }
+        toast.show({
+          kind: 'success',
+          // No title: the toast can still be up when the lock screen comes.
+          title: 'Task deleted',
+          durationMs: 8_000,
+          action: { label: 'Undo', onClick: () => restoreTodoItems(removed) || blocked() },
+        });
+      }
       else setDeleting({ item, subtasks });
     },
-    [getLatestSnapshot, removeTodoItem],
+    [blocked, getLatestSnapshot, removeTodoItems, restoreTodoItems, toast],
   );
 
   const finishDelete = (choice: DeleteChoice | null) => {
@@ -220,7 +248,9 @@ export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
 
   const addSub = useCallback(
     (parentId: string, title: string) => {
-      if (addSubTodoItem(parentId, title) === null) blocked();
+      if (addSubTodoItem(parentId, title) !== null) return true;
+      blocked();
+      return false;
     },
     [addSubTodoItem, blocked],
   );
@@ -277,8 +307,8 @@ export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
   );
 
   const actions = useMemo(
-    () => ({ toggle, patch, remove, setTodoParent, addSub, openMoveUnder, openAddExisting }),
-    [toggle, patch, remove, setTodoParent, addSub, openMoveUnder, openAddExisting],
+    () => ({ toggle, patch, read, saveText, remove, setTodoParent, addSub, openMoveUnder, openAddExisting }),
+    [toggle, patch, read, saveText, remove, setTodoParent, addSub, openMoveUnder, openAddExisting],
   );
   return { actions, dialogs };
 }

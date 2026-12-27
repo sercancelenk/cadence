@@ -58,6 +58,16 @@
   --shadow-sm: none;
   --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.4);
 
+  /* Menus that open over a list: a surface of their own, so they never look like more rows. */
+  --menu-surface: #302e2a;
+  --menu-border: rgba(255, 255, 255, 0.24);
+  --menu-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+  --menu-hover: rgba(255, 255, 255, 0.09);
+  --menu-muted: #d0d0d4;
+  --menu-normal: #a9c4ff;
+  --menu-danger: #ffa8a8;
+  --menu-accent: #dcc4a0;
+
   --font: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
     Helvetica, Arial, sans-serif;
   /* Code, JSON, YAML and keys: the only fixed-width stack; use the token, never a copy of the list. */
@@ -193,6 +203,15 @@
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.1);
+
+  --menu-surface: #f6f0e6;
+  --menu-border: rgba(74, 56, 24, 0.3);
+  --menu-shadow: 0 14px 36px rgba(60, 44, 16, 0.24);
+  --menu-hover: rgba(74, 56, 24, 0.1);
+  --menu-muted: #57534c;
+  --menu-normal: #1e3a9c;
+  --menu-danger: #a31515;
+  --menu-accent: #6f5427;
 
   --input-bg: #ffffff;
   --input-border: rgba(0, 0, 0, 0.12);

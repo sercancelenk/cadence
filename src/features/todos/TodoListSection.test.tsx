@@ -60,12 +60,11 @@ function sectionProps(list: TodoItem[], over: Partial<TodoListSectionProps> = {}
     focusedTaskId: null,
     sectionOpenMap: {},
     onSectionOpenChange: noop,
-    draft: { title: '', body: { body: '', bodyFormat: 'markdown', bodyPlainText: '' } } as never,
+    draft: '',
     onDraftChange: noop,
     addingOpen: false,
     onAddingOpenChange: noop,
     allGroupsSorted: [group],
-    groupById: new Map([[group.id, group]]),
     noteTitleById: new Map([
       ['n1', 'Note one'],
       ['n2', 'Note two'],
@@ -153,7 +152,7 @@ describe('TodoListSection rendering cost', () => {
   it('builds link picker options only for a row whose picker is open', () => {
     render(ui(sectionProps(todos(5))));
     expect(pickerSpy.calls).toBe(0);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Link note' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Link a note' })[0]!);
     expect(pickerSpy.calls).toBeGreaterThan(0);
     const afterOpen = pickerSpy.calls;
     expect(afterOpen).toBeLessThanOrEqual(2); // one row, StrictMode-free render

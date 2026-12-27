@@ -15,12 +15,10 @@ import {
   TodosPageHeader,
   TodosToolbar,
   todoBodyPatchFromFields,
-  emptyInlineAddDraft,
   buildItemsByGroup,
   filterTodoItemsForView,
   useTodoFocus,
   useTodoPagePreferences,
-  type InlineAddDraft,
 } from '../features/todos';
 import { useTodoSubtaskFlows } from '../features/todos/useTodoSubtaskFlows';
 import { todoTree } from '../model';
@@ -88,7 +86,7 @@ export function TodosPage() {
 
   const [newGroupName, setNewGroupName] = useState('');
   const [newListOpen, setNewListOpen] = useState(false);
-  const [draftByGroup, setDraftByGroup] = useState<Record<string, InlineAddDraft>>({});
+  const [draftByGroup, setDraftByGroup] = useState<Record<string, string>>({});
   const [addingGroupId, setAddingGroupId] = useState<string | null>(null);
   const [compact, setCompact] = useState(false);
   const [dragGroupId, setDragGroupId] = useState<string | null>(null);
@@ -209,13 +207,14 @@ export function TodosPage() {
     [workspace.todoGroups, visibleTodoItems, sortMode],
   );
   const tones = useMemo(() => listTones(allGroupsSorted), [allGroupsSorted]);
-  const groupById = useMemo(() => new Map(allGroupsSorted.map((g) => [g.id, g])), [allGroupsSorted]);
 
   const openTask = useCallback((id: string) => navigate(`/todos?focus=${encodeURIComponent(id)}`), [navigate]);
   const listActions = useMemo(
     () => ({
       addTodoItem,
       updateTodoItem: subtaskFlows.patch,
+      saveTodoText: subtaskFlows.saveText,
+      readTodo: subtaskFlows.read,
       toggleTodoItem: subtaskFlows.toggle,
       removeTodoItem: subtaskFlows.remove,
       reorderTodoItem,
@@ -363,13 +362,12 @@ export function TodosPage() {
           onSectionOpenChange={(groupId, open) =>
             setSectionOpenMap((prev) => ({ ...prev, [groupId]: open }))
           }
-          draft={draftByGroup[g.id] ?? emptyInlineAddDraft()}
+          draft={draftByGroup[g.id] ?? ''}
           onDraftChange={(next) => setDraftByGroup((prev) => ({ ...prev, [g.id]: next }))}
           addingOpen={addingGroupId === g.id}
           onAddingOpenChange={(open) => setAddingGroupId(open ? g.id : null)}
           allGroupsSorted={allGroupsSorted}
           tone={tones.get(g.id)}
-          groupById={groupById}
           noteTitleById={noteTitleById}
           noteOptions={noteOptions}
           linksByTodo={linksByTodo}

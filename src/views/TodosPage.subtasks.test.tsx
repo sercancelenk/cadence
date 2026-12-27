@@ -74,7 +74,7 @@ afterEach(() => {
 
 describe('sub-tasks on the To-dos page', () => {
   it('adds one, folds the group, and remembers it', async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Add sub-task' }));
+    fireEvent.click(within(row('p')!).getByRole('button', { name: 'Add sub-task' }));
     const input = screen.getByLabelText('New sub-task of Task p');
     fireEvent.change(input, { target: { value: 'Write the test' } });
     fireEvent.keyDown(input, { key: 'Enter' });

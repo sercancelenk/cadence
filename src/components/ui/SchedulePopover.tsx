@@ -104,7 +104,7 @@ function isInFuture(when: Date, now: Date) {
 
 const TIME_CHIP_OPTIONS = ['09:00', '12:00', '17:00'] as const;
 
-const QUICK_PRESET_DEFS: { key: string; label: string; getDate: (now: Date) => Date }[] = [
+export const QUICK_PRESET_DEFS: { key: string; label: string; getDate: (now: Date) => Date }[] = [
   {
     key: 'today-5pm',
     label: 'Today 5pm',

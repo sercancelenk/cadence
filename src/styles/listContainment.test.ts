@@ -19,7 +19,7 @@ function css(name: string): string {
 }
 
 const notesCss = css('./notes.css');
-const todosCss = css('./todos.css');
+const todosCss = css('./todos-row.css');
 
 function ruleBody(sheet: string, selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

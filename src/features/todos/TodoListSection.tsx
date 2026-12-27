@@ -1,18 +1,18 @@
-import { FormEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { clearableClosedTodos } from '../../core/actions';
 import { IcChevronDown, IcGrip, IcListFolder, IcPlus, IcStar } from '../../components/icons';
 import type { ListTone } from '../../lib/listTones';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import type { EntityLinkPickerOption } from '../../components/ui/EntityLinkPicker';
-import { richTextPayloadToBodyFields } from '../../lib/richTextBody';
 import { PRIORITY_OPTIONS, isTodoOpen, subtaskRefusal, todoTree } from '../../model';
 import type { NoteTodoLink, Priority, TodoGroup, TodoItem } from '../../model';
 import { isTodoEditorBusy, subscribeTodoEditorBusy, todoEditorBusyVersion } from '../../lib/todoEditorBusy';
 import { AssistantListTag } from '../agentAccess/AssistantListTag';
 import { prefetchRichTextEditor } from './prefetchRichTextEditor';
-import { emptyInlineAddDraft, todoBodyPatchFromFields, type InlineAddDraft } from './todoBody';
 import { matchesStatusFilter, isSectionOpen, type SortMode, type StatusFilter, type TodoItemViewMode } from './todoPreferences';
 import { todoMatchesSearchQuery } from './sortTodoItemsByGroup';
+import { uuid } from '../../lib/uuid';
+import { TodoAddField } from './TodoAddField';
 import { TodoTaskRow, type TodoDropPlacement, type TodoRowPatch } from './TodoTaskRow';
 import { TodoSubtaskGroup } from './TodoSubtaskGroup';
 import { buildTodoRows, unitIdHolding, type TodoRowUnit } from './todoListRows';
@@ -21,17 +21,17 @@ import type { TodoRowMenuActions } from './TodoRowMenu';
 import { TodoRowsLoadMore } from './TodoRowsLoadMore';
 import { DEFAULT_PROGRESSIVE, useProgressiveRows, type ProgressiveConfig } from './useProgressiveRows';
 
-const RichTextEditor = lazy(() =>
-  import('../../components/ui/RichTextEditor').then((m) => ({ default: m.RichTextEditor })),
-);
-
 export type TodoListSectionCallbacks = {
   addTodoItem: (
     groupId: string,
     title: string,
-    extra?: { body?: string; bodyFormat?: TodoItem['bodyFormat']; bodyPlainText?: string },
-  ) => void;
+    extra?: { id?: string },
+  ) => void | boolean;
   updateTodoItem: (id: string, patch: TodoRowPatch) => void;
+  /** The task as it is stored now (see TodoTaskRow `readTodo`). */
+  readTodo?: (id: string) => TodoItem | undefined;
+  /** Words typed in a row's editor; false when they were refused (see TodoTaskRow `onSaveText`). */
+  saveTodoText?: (id: string, patch: TodoRowPatch, quiet: boolean) => boolean;
   toggleTodoItem: (id: string) => void;
   removeTodoItem: (id: string) => void;
   reorderTodoItem: (itemId: string, groupId: string, beforeItemId: string | null) => void;
@@ -49,7 +49,7 @@ export type TodoListSectionCallbacks = {
   onBreakDown: (item: TodoItem) => void;
   /** Makes tasks sub-tasks of `parentId`, or separate with null; `beforeId` then places the task as a reorder does. */
   setTodoParent?: (ids: string[], parentId: string | null, beforeId?: string | null) => void;
-  addSubTodoItem?: (parentId: string, title: string) => void;
+  addSubTodoItem?: (parentId: string, title: string) => void | boolean;
   onMoveUnder?: (id: string) => void;
   onAddExisting?: (id: string) => void;
   /** Goes to a task (the "↳ parent" tag). */
@@ -70,14 +70,14 @@ export type TodoListSectionProps = {
   focusedTaskId: string | null;
   sectionOpenMap: Record<string, boolean>;
   onSectionOpenChange: (groupId: string, open: boolean) => void;
-  draft: InlineAddDraft;
-  onDraftChange: (draft: InlineAddDraft) => void;
+  /** The words in the field for a new task. */
+  draft: string;
+  onDraftChange: (draft: string) => void;
   addingOpen: boolean;
   onAddingOpenChange: (open: boolean) => void;
   allGroupsSorted: TodoGroup[];
   /** Menu tone (tokens.css) of the list: its icon, its tasks' rings and their list tag. */
   tone?: ListTone;
-  groupById: Map<string, TodoGroup>;
   noteTitleById: ReadonlyMap<string, string>;
   /** Every note as a link-picker option (built once by the page). */
   noteOptions: readonly EntityLinkPickerOption[];
@@ -152,7 +152,6 @@ export function TodoListSection(props: TodoListSectionProps) {
     onAddingOpenChange,
     allGroupsSorted,
     tone,
-    groupById,
     noteTitleById,
     noteOptions,
     linksByTodo,
@@ -185,6 +184,20 @@ export function TodoListSection(props: TodoListSectionProps) {
   const dropPlacementRef = useRef<TodoDropPlacement>('before');
   const [dropPlacement, setDropPlacement] = useState<TodoDropPlacement>('before');
   const [addingSubFor, setAddingSubFor] = useState<string | null>(null);
+  /** Words in the add fields of the groups, by parent. */
+  const [subDrafts, setSubDrafts] = useState<Record<string, string>>({});
+  /** A task just added with ⇧ Enter: its row opens its editor on the description. */
+  const [editNew, setEditNew] = useState<string | null>(null);
+  const clearEditNew = useCallback(() => setEditNew(null), []);
+  // A new task that a search or a filter hides must not open its editor later, when it happens to be shown again.
+  useEffect(() => {
+    if (!editNew) return;
+    const t = window.setTimeout(clearEditNew, 1000);
+    return () => window.clearTimeout(t);
+  }, [clearEditNew, editNew]);
+  const addButton = useRef<HTMLButtonElement>(null);
+  /** The task added last from the open field: the next one goes behind it, so a run of tasks keeps its order. */
+  const lastAdded = useRef<string | null>(null);
 
   const archivedView = itemsViewMode === 'archived';
 
@@ -300,6 +313,29 @@ export function TodoListSection(props: TodoListSectionProps) {
     [actions, addSubtask],
   );
 
+  useEffect(() => {
+    if (!addingOpen) lastAdded.current = null;
+  }, [addingOpen]);
+  const addTask = (details: boolean) => {
+    const id = uuid();
+    if (actions.addTodoItem(g.id, draft.trim(), { id }) === false) return;
+    // A new task goes to the top; the ones after it follow it.
+    const previous = lastAdded.current;
+    const { parentOf } = todoTree(allItems);
+    const inOrder = allItems.filter((t) => t.groupId === g.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const at = previous ? inOrder.findIndex((t) => t.id === previous) : -1;
+    if (at >= 0) {
+      const next = inOrder.slice(at + 1).find((t) => parentOf.get(t.id) !== previous);
+      actions.reorderTodoItem(id, g.id, next?.id ?? null);
+    }
+    lastAdded.current = id;
+    onDraftChange('');
+    if (details) {
+      setEditNew(id);
+      onAddingOpenChange(false);
+    }
+  };
+
   if (archivedView && list.length === 0) return null;
   if (q.trim() && matchedList.length === 0) return null;
 
@@ -331,7 +367,6 @@ export function TodoListSection(props: TodoListSectionProps) {
       <TodoTaskRow
         key={it.id}
         item={it}
-        group={groupById.get(it.groupId) ?? g}
         groups={allGroupsSorted}
         compact={compact}
         aiEnabled={aiEnabled && !archivedView}
@@ -347,6 +382,7 @@ export function TodoListSection(props: TodoListSectionProps) {
         level={unit ? 'top' : 'sub'}
         progress={unit?.progress ?? null}
         groupOpen={unit?.open ?? true}
+        groupShown={(unit?.children.length ?? 0) > 0}
         onToggleGroup={onParentOpenChange ? toggleParent : undefined}
         parentTag={unit?.parent}
         onOpenParent={unit?.parent ? actions.onOpenTask : undefined}
@@ -359,6 +395,10 @@ export function TodoListSection(props: TodoListSectionProps) {
         onLinkNote={actions.onLinkNote}
         onUnlinkNote={actions.onUnlinkNote}
         onPatch={actions.updateTodoItem}
+        onSaveText={actions.saveTodoText}
+        readTodo={actions.readTodo}
+        startEditing={editNew === it.id ? 'body' : undefined}
+        onEditStarted={clearEditNew}
         onToggle={actions.toggleTodoItem}
         onRemove={actions.removeTodoItem}
         onDragStart={handleItemDragStart}
@@ -386,6 +426,8 @@ export function TodoListSection(props: TodoListSectionProps) {
           folded={!unit.open}
           adding={adding}
           onAddingChange={(open) => setAddingSubFor(open ? it.id : null)}
+          draft={subDrafts[it.id] ?? ''}
+          onDraftChange={(next) => setSubDrafts((prev) => ({ ...prev, [it.id]: next }))}
           onAdd={actions.addSubTodoItem}
           onAddExisting={actions.onAddExisting}
           onFinishParent={() => actions.updateTodoItem(it.id, { status: 'done' })}
@@ -492,6 +534,7 @@ export function TodoListSection(props: TodoListSectionProps) {
         </button>
         {!archivedView ? (
         <button
+          ref={addButton}
           type="button"
           className={`todos-section__add${isAdding ? ' todos-section__add--active' : ''}`}
           title="Add task"
@@ -610,79 +653,18 @@ export function TodoListSection(props: TodoListSectionProps) {
       {sectionOpen ? (
         <>
           {isAdding && !archivedView ? (
-            <form
-              className="todos-add-inline todos-add-inline--multi"
-              aria-label="New task"
-              onSubmit={(e: FormEvent) => {
-                e.preventDefault();
-                const title = draft.title.trim();
-                if (!title) {
-                  onAddingOpenChange(false);
-                  return;
-                }
-                const bodyPatch = todoBodyPatchFromFields(draft.body);
-                actions.addTodoItem(
-                  g.id,
-                  title,
-                  bodyPatch.body
-                    ? {
-                        body: bodyPatch.body,
-                        bodyFormat: bodyPatch.bodyFormat,
-                        bodyPlainText: bodyPatch.bodyPlainText,
-                      }
-                    : undefined,
-                );
-                onDraftChange(emptyInlineAddDraft());
+            <TodoAddField
+              level="top"
+              value={draft}
+              onChange={onDraftChange}
+              onAdd={addTask}
+              onClose={() => {
                 onAddingOpenChange(false);
+                addButton.current?.focus();
               }}
-            >
-              <div className="todos-add-inline__header">
-                <span className="todos-add-inline__heading">New task</span>
-                <div className="todos-add-inline__actions todos-add-inline__actions--top">
-                  <button
-                    type="button"
-                    className="todos-add-inline__cancel"
-                    onClick={() => onAddingOpenChange(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="todos-add-inline__submit">
-                    Add task
-                  </button>
-                </div>
-              </div>
-              <div className="todos-add-inline__body" role="region" aria-label="New task">
-                <input
-                  className="todos-row__title-input todos-add-inline__title"
-                  value={draft.title}
-                  onChange={(e) => onDraftChange({ ...draft, title: e.target.value })}
-                  placeholder="Task title"
-                  aria-label="New task title"
-                  autoFocus
-                />
-                <Suspense fallback={<div className="todos-row__details-loading muted small">Loading editor…</div>}>
-                  <RichTextEditor
-                    value={draft.body.body}
-                    valueFormat={draft.body.bodyFormat ?? 'auto'}
-                    onChange={(payload) =>
-                      onDraftChange({ ...draft, body: richTextPayloadToBodyFields(payload) })
-                    }
-                    placeholder="Details (optional)"
-                    minHeight={140}
-                    attachmentScope={{ documentKind: 'todo', documentId: `new-${g.id}` }}
-                    attachmentUserId={attachmentUserId}
-                  />
-                </Suspense>
-              </div>
-              <div className="todos-add-inline__actions todos-add-inline__actions--bottom">
-                <button type="button" className="todos-add-inline__cancel" onClick={() => onAddingOpenChange(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="todos-add-inline__submit">
-                  Add task
-                </button>
-              </div>
-            </form>
+              label={`New task in ${g.name}`}
+              placeholder="New task"
+            />
           ) : null}
 
           {units.length === 0 ? (

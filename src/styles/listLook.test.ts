@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 const sheet = (name: string) => postcss.parse(readFileSync(`src/styles/${name}.css`, 'utf8'));
 const notes = sheet('notes');
 const todos = sheet('todos');
+const todosRow = sheet('todos-row');
 const todosDnd = sheet('todos-dnd');
 
 /** Last value of a declaration for an exact selector, outside media queries or inside the one named. */
@@ -66,9 +67,9 @@ it('the fill of a task starts at the left edge of its list icon', () => {
     px(value(todos, '.todos-section__head > .notes-list-tile', 'margin-left'));
   expect(px(value(todos, '.todos-section', '--todos-icon'))).toBe(icon);
   expect(value(todos, '.todos-section', '--todos-gutter')).toBe('var(--todos-icon)');
-  expect(value(todos, '.todos-row', 'margin-left')).toBe('var(--todos-gutter)');
+  expect(value(todosRow, '.todos-row', 'margin-left')).toBe('var(--todos-gutter)');
   // Dropping a task that is dragged by its grip: the gutter has to count as the row.
-  expect(value(todos, '.todos-row::after', 'width')).toBe('var(--todos-gutter)');
+  expect(value(todosRow, '.todos-row::after', 'width')).toBe('var(--todos-gutter)');
 });
 
 describe('small coloured text', () => {
@@ -102,7 +103,7 @@ describe('small coloured text', () => {
   });
 
   it('nothing in the app is set smaller than 11px', () => {
-    for (const name of ['analytics', 'dialogs', 'erd', 'home', 'misc-teams-people', 'notes', 'planning', 'richtext', 'todos']) {
+    for (const name of ['analytics', 'dialogs', 'erd', 'home', 'misc-teams-people', 'notes', 'planning', 'richtext', 'todos', 'todos-row']) {
       sheet(name).walkDecls('font-size', (d) => {
         const size = px(d.value);
         if (!Number.isNaN(size)) expect(size, `${name}: ${(d.parent as Rule).selector}`).toBeGreaterThanOrEqual(11);

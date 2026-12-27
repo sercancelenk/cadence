@@ -511,7 +511,7 @@ describe('D1: a draft an editor could not hand over stops the sign-out', () => {
       off();
     }
     expect(isSignOutSealError(error)).toBe(true);
-    expect((error as Error).message).toMatch(/A note could not be saved/);
+    expect((error as Error).message).toMatch(/A note or a task could not be saved/);
     expect(draft).toBe('locked-body');
     draft = null;
     await expectUsableAfterFailedSignOut(bridge, 'after-unsaved-draft');

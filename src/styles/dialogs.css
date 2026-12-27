@@ -979,75 +979,6 @@
   justify-content: flex-end;
 }
 
-.todos-row__ai-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  border: 1px solid var(--tp-divider);
-  background: var(--tp-input-bg);
-  color: var(--accent);
-  cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease, transform 0.08s ease;
-}
-.todos-row__ai-btn:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.todos-row__ai-btn:active { transform: scale(0.97); }
-
-/* Source-note backlink chip on a todo row.
- *
- * The chip is intentionally tiny and tonal — it sits inline with the
- * schedule/priority pills and shouldn't compete with them visually.
- * On hover we lift it just enough to read as interactive; the orphan
- * variant (note deleted) gets a muted, non-interactive treatment so
- * the user sees the link existed without being able to click into a
- * dead reference.
- */
-.todos-row__note-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 6px;
-  border: 1px solid var(--tp-divider);
-  background: var(--tp-input-bg);
-  color: color-mix(in srgb, var(--accent) 90%, var(--text));
-  cursor: pointer;
-  transition: background 0.12s ease, transform 0.08s ease, color 0.12s ease;
-}
-.todos-row__note-chip:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.todos-row__note-chip:active { transform: scale(0.94); }
-.todos-row__note-chip:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
-  outline-offset: 1px;
-}
-.todos-row__note-chip--orphan {
-  color: var(--muted);
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-.todos-row__note-chip--orphan:hover { background: var(--tp-input-bg); }
-
-/* Brief flash applied to a row when the user navigates here from a
- * note's backlinks panel (e.g. "open this task" from /notes). The
- * keyframe just blooms a tinted glow and fades it out. Class is
- * removed after ~1.6s by the page-level effect. */
-.todos-row--focused {
-  animation: todos-row-focus-flash 1.6s ease-out;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 65%, transparent);
-}
-@keyframes todos-row-focus-flash {
-  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent); }
-  20%  { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 60%, transparent); }
-  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .todos-row--focused { animation: none; }
-}
-
 /* —— Entity link pills (notes ↔ todos N:N) —— */
 .entity-link-pills {
   display: flex;
@@ -1154,13 +1085,6 @@
   padding: 0 2px;
 }
 
-.todos-row__entity-links {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  max-width: min(420px, 55vw);
-}
-
 .entity-link-picker__body {
   display: flex;
   flex-direction: column;
@@ -1220,197 +1144,6 @@
 
 .entity-link-picker__empty {
   margin: 12px 0 0;
-}
-
-.todos-row__icon-btn--confirm {
-  background: linear-gradient(180deg, rgba(255, 99, 99, 0.2), rgba(255, 99, 99, 0.3));
-  border-color: rgba(255, 99, 99, 0.55);
-  color: var(--danger);
-  min-width: 56px;
-  padding: 0 8px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.todos-row__icon-btn-label {
-  font-size: 11px;
-  text-transform: uppercase;
-}
-
-/* —— Drag handle + priorities —— */
-.todos-row__handle {
-  /* In the gutter left of the row's fill, touching it so the pointer never leaves the row on its way there. */
-  position: absolute;
-  z-index: 1;
-  top: 6px;
-  right: 100%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 26px;
-  color: var(--tp-muted);
-  cursor: grab;
-  opacity: 0;
-  transition: opacity 0.12s ease, color 0.12s ease;
-  user-select: none;
-  -webkit-user-drag: element;
-  touch-action: none;
-}
-.todos-row:hover .todos-row__handle { opacity: 1; }
-@media (hover: none) {
-  .todos-row__handle { width: 24px; opacity: 0.6; }
-}
-.todos-row__handle:active { cursor: grabbing; }
-
-.todos-row--manual .todos-row__mid {
-  user-select: text;
-  -webkit-user-select: text;
-}
-
-.todos-row--dragging {
-  opacity: 0.6;
-  outline: 1px dashed var(--accent);
-  outline-offset: -2px;
-}
-
-.todos-row--drop-target.todos-row--drop-before {
-  box-shadow: 0 3px 0 0 var(--accent) inset;
-}
-
-.todos-row--drop-target.todos-row--drop-after,
-.todos-row--drop-target:not(.todos-row--drop-before) {
-  box-shadow: 0 -3px 0 0 var(--accent) inset;
-}
-
-.todos-row__prio {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  margin-left: 6px;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  border-radius: 5px;
-  border: 1px solid currentColor;
-  background: rgba(255, 255, 255, 0.04);
-  text-transform: uppercase;
-}
-
-.todos-row__prio--urgent { color: var(--task-urgent); }
-.todos-row__prio--high   { color: var(--task-high); }
-.todos-row__prio--normal { color: var(--task-normal); }
-.todos-row__prio--low    { color: var(--task-low); }
-
-/* "No priority" chip — used as a click target so the user has somewhere
- * to set a priority from. Visually subdued so it doesn't compete with
- * real chips. Shrinks margin since it doesn't follow a status pill. */
-.todos-row__prio--none {
-  color: var(--tp-muted);
-  background: transparent;
-  border-color: color-mix(in srgb, var(--tp-muted) 35%, transparent);
-  border-style: dashed;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  padding: 0 8px;
-  margin-left: 0;
-}
-
-.todos-row__prio--none:hover {
-  background: var(--tp-hover);
-  color: var(--text);
-}
-
-/* A stripe at the left edge of the row's fill; --todo-stripe is its colour. */
-.todos-row::before {
-  content: '';
-  position: absolute;
-  top: 9px;
-  bottom: 9px;
-  left: 0;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--todo-stripe, transparent);
-}
-.todos-row--prio-urgent { --todo-stripe: color-mix(in srgb, var(--task-urgent) 75%, transparent); }
-.todos-row--prio-high   { --todo-stripe: color-mix(in srgb, var(--task-high) 75%, transparent); }
-
-/* ---- Todo status badges & row modifiers -------------------------------
- *
- * Each non-default status (`in_progress`, `done`, `cancelled`) gets a small
- * pill in the row's top line. `todo` is the default — no badge — to keep
- * the list quiet for tasks that haven't been touched yet.
- *
- * The status dropdown in the row toolbar mirrors the same tone so the
- * picker visually reflects the current state without needing to read the
- * label. The colours intentionally reuse the existing semantic palette
- * (info / warn / ok / muted) so they sit next to priority pills without
- * fighting them.
- */
-.todos-row__status {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 8px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  border-radius: 999px;
-  white-space: nowrap;
-  border: 1px solid transparent;
-}
-.todos-row__status--in_progress {
-  color: var(--task-high);
-  background: rgba(255, 178, 74, 0.13);
-  border-color: rgba(255, 178, 74, 0.32);
-}
-.todos-row__status--done {
-  color: var(--ok);
-  background: rgba(74, 222, 128, 0.13);
-  border-color: rgba(74, 222, 128, 0.32);
-}
-.todos-row__status--cancelled {
-  color: var(--tp-muted);
-  background: rgba(148, 163, 184, 0.12);
-  border-color: rgba(148, 163, 184, 0.28);
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
-}
-
-/* Inline status select picks up an accent tone from its current value
- * (set via the dynamic className on the <select>). This makes the
- * dropdown read as a status indicator even when collapsed. */
-.todos-row__status-select--in_progress { color: var(--task-high); }
-.todos-row__status-select--done        { color: var(--ok); }
-.todos-row__status-select--cancelled   { color: var(--tp-muted); }
-.todos-row__status-select               { font-weight: 600; }
-
-/* WIP rows get a subtle amber left stripe so a glance down the list shows
- * "what am I in the middle of?" without scanning every status pill.
- * Priority stripes (urgent / high) take precedence — they're more
- * actionable so they shouldn't be hidden by an in-progress mark. */
-.todos-row--wip:not(.todos-row--prio-urgent):not(.todos-row--prio-high) {
-  --todo-stripe: color-mix(in srgb, var(--task-high) 55%, transparent);
-}
-
-/* Cancelled rows get a heavier dim than completed rows so they read as
- * "explicitly dropped" rather than "this is just done". The existing
- * `--done` modifier already handles the strikethrough on the title; we
- * extend it here with a stronger opacity and a muted left stripe so the
- * row recedes visually. */
-.todos-row--cancelled {
-  opacity: 0.55;
-}
-.todos-row--cancelled .todos-row__title {
-  color: var(--tp-muted);
-}
-.todos-row--cancelled:not(.todos-row--prio-urgent):not(.todos-row--prio-high) {
-  --todo-stripe: rgba(148, 163, 184, 0.4);
 }
 
 .todos-section__prio {
@@ -1513,8 +1246,8 @@
   .select,
   .textarea,
   .todos-row__title-input,
-  .todos-section__title,
-  .todos-row__date {
+  .todos-add__input,
+  .todos-section__title {
     font-size: 16px !important;
   }
 
