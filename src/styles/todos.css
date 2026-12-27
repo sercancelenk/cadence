@@ -688,7 +688,7 @@
   flex-wrap: wrap;
   align-items: center;
   /* Chips + schedule hug the left; the toolbar grows to fill the rest
-   * (flex: 1 1 0) and right-aligns its own children. We deliberately
+   * (flex: 1 0 auto) and right-aligns its own children. We deliberately
    * drop `space-between` here so individual chips stay close together
    * — the toolbar's flex-grow handles the right-side push. */
   gap: 6px 8px;
@@ -741,10 +741,10 @@
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  /* `flex: 1 1 0` (instead of the old `1 1 220px`) means the toolbar
-   * stretches to fill whatever the meta hasn't claimed without forcing
-   * a wrap when the inline content would have fit in <220 px. */
-  flex: 1 1 0;
+  /* As wide as its buttons and then the rest of the line. Without room for
+   * all of them they go to a line of their own, never one under the other. */
+  flex: 1 0 auto;
+  max-width: 100%;
   min-width: 0;
   /* Hover-only secondary actions. Resting rows show only the schedule
    * trigger on the left so the row reads as just "title + chips +
@@ -1433,6 +1433,7 @@ button.todo-progress:hover {
 .todos-row__desc-chip {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   max-width: 100%;
   min-height: 20px;
   padding: 0;
@@ -1477,8 +1478,12 @@ button.todo-progress:hover {
   min-width: 200px;
 }
 
-.todo-choice__actions {
-  flex-wrap: wrap;
+/* Three choices do not fit side by side at any width of this dialog: one under the other, the main one on top. */
+.app-modal__actions.todo-choice__actions {
+  width: 100%;
+  flex-flow: column-reverse nowrap;
+  align-items: stretch;
+  gap: 8px;
 }
 
 .todo-pick__search {

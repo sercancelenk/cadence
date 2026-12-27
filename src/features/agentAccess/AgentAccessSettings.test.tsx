@@ -557,6 +557,25 @@ describe('AgentAccessSettings', () => {
     expect(note!.textContent).toContain('4 older lines were removed');
   });
 
+  it('shows whether assistants may make task lists: off unless it was turned on, and not at all while access is off', async () => {
+    const toggle = () => screen.queryByRole('switch', { name: 'May create task lists' }) as HTMLInputElement | null;
+    status = { ...status, grants: { ...EMPTY, taskLists: ['Tasks'], write: { noteLists: [], unlistedNotes: false, taskLists: ['Tasks'] } } };
+    await show();
+    expect(toggle()!.checked).toBe(false);
+    expect(screen.getByText('Off. Turning it on asks for your PIN once.')).toBeTruthy();
+    cleanup();
+
+    status = { ...status, grants: { ...status.grants!, write: { ...status.grants!.write!, createTaskLists: true } } };
+    await show();
+    expect(toggle()!.checked).toBe(true);
+    expect(screen.getByText('On. They can write only to lists they made. Each one is marked in To-dos.')).toBeTruthy();
+    cleanup();
+
+    status = { ...status, enabled: false, grants: null } as unknown as AgentAccessStatus;
+    await show();
+    expect(toggle()).toBeNull();
+  });
+
   it('lets assistants make task lists after the PIN, and stops that without one', async () => {
     status = { ...status, grants: { ...EMPTY, taskLists: ['Tasks'] } };
     await show();

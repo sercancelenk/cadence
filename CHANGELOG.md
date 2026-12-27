@@ -19,7 +19,7 @@ rather than per build number.
 - **Deleting a task that has sub-tasks always asks first.** It says how many there are and how many are still open. *Undo* brings all of them back, with their descriptions, links and files.
 - **What you do to the parent:** moving it to another list or archiving it takes its sub-tasks along; finishing it asks whether the open ones are finished too. *Clear closed* keeps a finished task whose sub-tasks are still open.
 - **In Planning** a sub-task is a card of its own that names its parent, so each one can be in a different box.
-- **Fixed on the way:** choosing *No priority* did nothing, and saving a task's title could put back an older version of a description that had changed in the meantime.
+- **Fixed on the way:** choosing *No priority* did nothing. Saving a task's title could put back an older version of a description that had changed in the meantime. The tasks of a deleted list were mixed in between those of the other list; they now follow them in their old order, and never go to an archived list while another is in use.
 - **Data format:** one new optional field on a task, `parentId`. Every supported earlier version keeps it and shows sub-tasks as ordinary tasks. See *Known gaps* in `docs/COMPATIBILITY.md` for adding (not replacing) from a backup there.
 
 ### Planning: no limit on tasks

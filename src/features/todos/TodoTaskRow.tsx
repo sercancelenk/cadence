@@ -716,7 +716,8 @@ export const TodoTaskRow = memo(function TodoTaskRow({
               title={titleExpanded ? 'Hide the description' : 'Show the description'}
               onClick={toggleTitleExpanded}
             >
-              <span aria-hidden>≡ </span>Description
+              <span aria-hidden>≡</span>
+              Description
             </button>
           ) : null}
 

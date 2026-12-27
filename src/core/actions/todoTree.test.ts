@@ -216,4 +216,32 @@ describe('sub-task actions', () => {
     expect(d.todoItems).toHaveLength(4);
     expect([parentOf(d, 'a'), parentOf(d, 'b')]).toEqual(['p', 'p']);
   });
+
+  it('the tasks of a deleted list stand together after those of the other one, in their old order', () => {
+    // Both lists count from 0. The records themselves are in no particular order.
+    const d = base([
+      task('b', { parentId: 'p', sortOrder: 20 }), task('h3', { groupId: 'home', sortOrder: 20 }), task('p', { sortOrder: 0 }),
+      task('h1', { groupId: 'home', sortOrder: 0 }), task('x', { sortOrder: 5 }), task('h2', { groupId: 'home', sortOrder: 10, parentId: 'h1' }),
+      task('a', { parentId: 'p', sortOrder: 10, archived: true }), task('y'),
+    ]);
+    const was = order(d);
+    const after = removeTodoGroup(d, 'work');
+    expect(order(after, 'home')).toEqual(['h1', 'h2', 'h3', 'p', 'a', 'b', 'y', 'x']);
+    expect(order(after, 'home').filter((id) => was.includes(id)).filter((id) => !['a', 'b'].includes(id))).toEqual(was.filter((id) => !['a', 'b'].includes(id)));
+    // Only the list and the place change.
+    for (const t of d.todoItems) expect({ ...get(after, t.id), groupId: t.groupId, sortOrder: t.sortOrder }).toEqual({ ...t, sortOrder: t.sortOrder });
+  });
+
+  it('the tasks of a deleted list go to one in use, not to an archived one', () => {
+    const d = base([task('p')], {
+      todoGroups: [
+        { id: 'old', name: 'Old', sortOrder: 0, createdAt: t, archived: true },
+        { id: 'work', name: 'Work', sortOrder: 1, createdAt: t },
+        { id: 'home', name: 'Home', sortOrder: 2, createdAt: t },
+      ],
+    });
+    expect(get(removeTodoGroup(d, 'work'), 'p').groupId).toBe('home');
+    const onlyOld = { ...d, todoGroups: d.todoGroups.slice(0, 2) };
+    expect(get(removeTodoGroup(onlyOld, 'work'), 'p').groupId).toBe('old');
+  });
 });

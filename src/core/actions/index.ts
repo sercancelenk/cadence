@@ -751,12 +751,15 @@ export function updateTodoGroup(
 
 export function removeTodoGroup(data: AppData, groupId: string): AppData {
   if (data.todoGroups.length <= 1) return data;
-  const fallback = data.todoGroups.find((g) => g.id !== groupId)?.id;
-  if (!fallback) return data;
   const todoGroups = data.todoGroups.filter((g) => g.id !== groupId);
-  if (todoGroups.length === 0) return data;
+  // A list in use, when there is one: in an archived list the tasks would be out of sight.
+  const fallback = (todoGroups.find((g) => !g.archived) ?? todoGroups[0])?.id;
+  if (!fallback) return data;
+  const inOrder = (id: string) =>
+    data.todoItems.filter((x) => x.groupId === id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   const todoItems = data.todoItems.map((x) => (x.groupId === groupId ? { ...x, groupId: fallback } : x));
-  return { ...data, todoGroups, todoItems };
+  // Both lists count from 0: without new numbers the moved tasks would stand between the ones that are there.
+  return restampTodoList({ ...data, todoGroups, todoItems }, fallback, [...inOrder(fallback), ...inOrder(groupId)]);
 }
 
 /**
