@@ -188,12 +188,23 @@ export function restoreTodoItems(data: AppData, removed: RemovedTodos): AppData 
   };
 }
 
-export type TodoPlace = Pick<TodoItem, 'id' | 'groupId' | 'parentId' | 'sortOrder'>;
+export type TodoPlace = Pick<TodoItem, 'id' | 'groupId' | 'parentId' | 'sortOrder'> & {
+  /** The task right before it in its list, null for the first. A move renumbers the list, so `sortOrder` alone may not say. */
+  prevId?: string | null;
+};
 
-/** Where tasks are, to take a move back later. */
+/** Where tasks are, in list order, to take a move back later. */
 export function todoPlaces(items: readonly TodoItem[], ids: readonly string[]): TodoPlace[] {
   const wanted = new Set(ids);
-  return items.filter((t) => wanted.has(t.id)).map(({ id, groupId, parentId, sortOrder }) => ({ id, groupId, parentId, sortOrder }));
+  const lists = new Set(items.filter((t) => wanted.has(t.id)).map((t) => t.groupId));
+  return [...lists].flatMap((list) =>
+    items
+      .filter((t) => t.groupId === list)
+      .sort((a, b) => orderOf(a) - orderOf(b))
+      .flatMap(({ id, groupId, parentId, sortOrder }, i, all) =>
+        wanted.has(id) ? [{ id, groupId, parentId, sortOrder, prevId: all[i - 1]?.id ?? null }] : [],
+      ),
+  );
 }
 
 /**
@@ -204,14 +215,27 @@ export function restoreTodoPlaces(data: AppData, before: readonly TodoPlace[], a
   const lists = new Set(data.todoGroups.map((g) => g.id));
   const from = new Map(after.map((p) => [p.id, p]));
   const to = new Map(before.filter((p) => lists.has(p.groupId)).map((p) => [p.id, p]));
-  let changed = false;
+  const moved = new Set<string>();
   const todoItems = data.todoItems.map((t) => {
     const back = to.get(t.id);
     const put = from.get(t.id);
     if (!back || !put || t.groupId !== put.groupId || t.parentId !== put.parentId) return t;
     if (t.groupId === back.groupId && t.parentId === back.parentId && t.sortOrder === back.sortOrder) return t;
-    changed = true;
+    moved.add(t.id);
     return { ...t, groupId: back.groupId, parentId: back.parentId, sortOrder: back.sortOrder, updatedAt: nowIso() };
   });
-  return changed ? { ...data, todoItems } : data;
+  if (moved.size === 0) return data;
+  return before.reduce((d, p) => (moved.has(p.id) ? putAfter(d, p) : d), { ...data, todoItems });
+}
+
+/** Puts a task right after the one that was before it, when its number no longer does. Without that task the number decides. */
+function putAfter(data: AppData, { id, groupId, prevId }: TodoPlace): AppData {
+  const list = listInOrder(data, groupId);
+  const at = list.findIndex((t) => t.id === id);
+  const tied = [list[at - 1], list[at + 1]].some((t) => t && orderOf(t) === orderOf(list[at]!));
+  if (prevId === undefined || (!tied && (list[at - 1]?.id ?? null) === prevId)) return data;
+  const others = list.filter((t) => t.id !== id);
+  const prev = others.findIndex((t) => t.id === prevId);
+  if (prevId !== null && prev === -1) return data;
+  return restampTodoList(data, groupId, [...others.slice(0, prev + 1), list[at]!, ...others.slice(prev + 1)]);
 }

@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   IcArchive,
   IcCalendar,
@@ -123,6 +123,10 @@ export type TodoTaskRowProps = {
   dropPlacement?: TodoDropPlacement;
 };
 
+type EditDraft = { base: TodoItem; title: string; body: RichTextBodyFields };
+/** Unsaved words of a row that is being mounted anew elsewhere in the list, for that moment only. */
+const movingDrafts = new Map<string, EditDraft>();
+
 /**
  * `memo`: every prop is a primitive or an identity-stable value (see
  * TodoListSection), so a change to one task re-renders only that task's row.
@@ -203,6 +207,30 @@ export const TodoTaskRow = memo(function TodoTaskRow({
 
   // While the row is in edit mode an outside writer (an AI agent) must not change the task under it.
   useEffect(() => (editing ? registerTodoEditorBusy(item.id) : undefined), [editing, item.id]);
+
+  // A sub-task's row moves in the page when its parent stops or starts being shown, which mounts it anew. The unsaved
+  // words go with it: the old row leaves them as it goes, and the new one takes them in the same commit.
+  const leaving = useRef<EditDraft | null>(null);
+  leaving.current = editing ? { base: editBase.current, title: draftTitle, body: draftBody } : null;
+  useLayoutEffect(() => {
+    const kept = movingDrafts.get(item.id);
+    if (kept) {
+      movingDrafts.delete(item.id);
+      editBase.current = kept.base;
+      setDraftTitle(kept.title);
+      setDraftBody(kept.body);
+      setEditing(true);
+    }
+    return () => {
+      const draft = leaving.current;
+      if (!draft) return;
+      movingDrafts.set(item.id, draft);
+      // Only for a row that is back at once; a row that really left the page takes its draft with it, as before.
+      window.setTimeout(() => {
+        if (movingDrafts.get(item.id) === draft) movingDrafts.delete(item.id);
+      }, 0);
+    };
+  }, [item.id]);
 
   const beginEdit = () => {
     editBase.current = item;

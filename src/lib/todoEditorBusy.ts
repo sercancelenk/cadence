@@ -6,10 +6,27 @@
  */
 
 const open = new Map<string, number>();
+const listeners = new Set<() => void>();
+let version = 0;
+
+function changed() {
+  version += 1;
+  for (const l of [...listeners]) l();
+}
+
+/** Tells `listener` whenever a task starts or stops being edited; returns the function that ends it. */
+export function subscribeTodoEditorBusy(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** Grows with every start and end of an edit, for useSyncExternalStore. */
+export const todoEditorBusyVersion = (): number => version;
 
 /** Marks `id` as being edited; returns the function that ends it. Calling that function twice ends it once. */
 export function registerTodoEditorBusy(id: string): () => void {
   open.set(id, (open.get(id) ?? 0) + 1);
+  changed();
   let done = false;
   return () => {
     if (done) return;
@@ -17,6 +34,7 @@ export function registerTodoEditorBusy(id: string): () => void {
     const left = (open.get(id) ?? 1) - 1;
     if (left > 0) open.set(id, left);
     else open.delete(id);
+    changed();
   };
 }
 

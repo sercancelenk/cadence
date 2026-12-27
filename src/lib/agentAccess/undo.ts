@@ -167,7 +167,7 @@ export function agentSteps(rows: ActivityRows, id: string): AgentStep[] {
 
 const isPlace = (p: unknown): p is TodoPlace => {
   const x = p as TodoPlace;
-  return !!x && typeof x === 'object' && text(x.id) && text(x.groupId) && optionalText(x.parentId) && (x.sortOrder === undefined || Number.isFinite(x.sortOrder));
+  return !!x && typeof x === 'object' && text(x.id) && text(x.groupId) && optionalText(x.parentId) && (x.prevId === null || optionalText(x.prevId)) && (x.sortOrder === undefined || Number.isFinite(x.sortOrder));
 };
 
 /** An undo read back from the activity record; null when it is not one. */

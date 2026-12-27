@@ -79,6 +79,25 @@ describe('sub-task actions', () => {
     expect(restoreTodoPlaces(noHome, before, after)).toBe(noHome);
   });
 
+  it('a move within a list, taken back, puts the task exactly where it was', () => {
+    // Moving renumbers the list, so the old number alone would land one place off.
+    const d = base(['p', 'b', 'c', 'x', 'e'].map((id, i) => task(id, { sortOrder: i * 10 })).reverse());
+    for (const id of ['b', 'x', 'e']) {
+      const before = todoPlaces(d.todoItems, [id]);
+      const inside = setTodoParent(d, id, 'p');
+      expect(order(inside).slice(0, 2)).toEqual(['p', id]);
+      expect(order(restoreTodoPlaces(inside, before, todoPlaces(inside.todoItems, [id])))).toEqual(['p', 'b', 'c', 'x', 'e']);
+    }
+    // Several at once, and a neighbour that is gone meanwhile.
+    const many = ['c', 'x'];
+    const inside = many.reduce((n, id) => setTodoParent(n, id, 'p'), d);
+    const after = todoPlaces(inside.todoItems, many);
+    expect(order(restoreTodoPlaces(inside, todoPlaces(d.todoItems, many), after))).toEqual(['p', 'b', 'c', 'x', 'e']);
+    const back = restoreTodoPlaces(removeTodoItem(inside, 'b'), todoPlaces(d.todoItems, many), after);
+    expect(order(back).sort()).toEqual(['c', 'e', 'p', 'x']);
+    expect(back.todoItems.every((t) => t.parentId === undefined)).toBe(true);
+  });
+
   it('a chain or a loop in the data survives every change of other tasks', () => {
     const d = base([task('c'), task('b', { parentId: 'c' }), task('a', { parentId: 'b' }), task('l1', { parentId: 'l2' }), task('l2', { parentId: 'l1' }), task('x', { sortOrder: 9 })]);
     for (const next of [reorderTodoItem(d, 'x', 'work', 'c'), updateTodoWithSubtasks(d, 'x', { title: 'y' }), setTodoParent(d, 'x', 'c'), addSubTodoItem(d, 'c', 'n', 'n')]) {

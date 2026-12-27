@@ -11,6 +11,7 @@ export function TodoSubtaskGroup({
   progress,
   rows,
   archivedView,
+  folded = false,
   adding,
   onAddingChange,
   onAdd,
@@ -21,6 +22,8 @@ export function TodoSubtaskGroup({
   progress: TodoProgress | null;
   rows: ReactNode[];
   archivedView: boolean;
+  /** The group is closed and only what holds unsaved words is still shown. */
+  folded?: boolean;
   adding: boolean;
   onAddingChange: (open: boolean) => void;
   onAdd?: (parentId: string, title: string) => void;
@@ -29,7 +32,7 @@ export function TodoSubtaskGroup({
 }) {
   const [draft, setDraft] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  const allDone = !!progress && progress.total > 0 && progress.open === 0 && isTodoOpen(parent.status) && !archivedView;
+  const allDone = !!progress && progress.total > 0 && progress.open === 0 && isTodoOpen(parent.status) && !archivedView && !folded;
   const canAdd = !archivedView && parent.archived !== true;
 
   const add = () => {
@@ -92,7 +95,7 @@ export function TodoSubtaskGroup({
               Done
             </button>
           </div>
-        ) : canAdd && (onAdd || onAddExisting) ? (
+        ) : canAdd && !folded && (onAdd || onAddExisting) ? (
           <div className="todos-subtasks__adds">
             {onAdd ? (
               <button type="button" className="todos-subtasks__link" onClick={() => onAddingChange(true)}>

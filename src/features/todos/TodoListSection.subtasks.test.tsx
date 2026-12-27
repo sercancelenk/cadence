@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmProvider } from '../../components/ui/ConfirmProvider';
 import type { TodoGroup, TodoItem } from '../../model';
 import { clearClosedQuestion, TodoListSection, type TodoListSectionProps } from './TodoListSection';
+
+vi.mock('../../components/ui/RichTextEditor', () => ({ RichTextEditor: () => null }));
 
 const TS = '2026-01-01T00:00:00.000Z';
 const group: TodoGroup = { id: 'g1', name: 'Inbox', sortOrder: 0, createdAt: TS } as TodoGroup;
@@ -202,6 +205,71 @@ function dropIntoParent() {
   fireEvent.drop(row, { clientY: 20, dataTransfer: { dropEffect: '' } });
   expect(setTodoParent).toHaveBeenCalledWith(['q'], 'p', undefined);
 }
+
+describe('unsaved words of a sub-task being edited', () => {
+  const title = () => screen.getByLabelText('Task title') as HTMLInputElement;
+  const edit = (text: string) => {
+    fireEvent.doubleClick(screen.getByText('Task a'));
+    fireEvent.change(title(), { target: { value: text } });
+  };
+  function Page({ patch, start }: { patch: (id: string, p: unknown) => void; start?: Partial<TodoListSectionProps> }) {
+    const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+    const [hideDone, setHideDone] = useState(false);
+    const [list, setList] = useState(family);
+    const base = props(list, start);
+    return (
+      <>
+        <button type="button" onClick={() => setHideDone((v) => !v)}>hide done</button>
+        <button type="button" onClick={() => setList((l) => l.map((t) => (t.id === 'p' ? { ...t, status: 'done', done: true } : t)))}>finish parent</button>
+        {ui({
+          ...base,
+          hideDone,
+          closedParents: closed,
+          onParentOpenChange: (id, open) => setClosed(open ? new Set() : new Set([id])),
+          actions: { ...base.actions, updateTodoItem: patch },
+        })}
+      </>
+    );
+  }
+
+  it('closing the group keeps only the row being edited, until the edit ends', () => {
+    const patch = vi.fn();
+    const { container } = render(<Page patch={patch} />);
+    edit('Half written');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide sub-tasks of Task p' }));
+    expect(rowIds(container)).toEqual(['p', 'a', 'q']);
+    expect(title().value).toBe('Half written');
+    expect(screen.queryByText('Add sub-task')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(patch).toHaveBeenCalledWith('a', { title: 'Half written' });
+    expect(rowIds(container)).toEqual(['p', 'q']);
+  });
+
+  it('when the parent stops being shown, the row moves out with its words; Cancel still drops them', () => {
+    const patch = vi.fn();
+    const { container } = render(<Page patch={patch} />);
+    edit('Half written');
+    fireEvent.click(screen.getByText('hide done'));
+    fireEvent.click(screen.getByText('finish parent'));
+    expect(rowIds(container)).toEqual(['a', 'q']);
+    expect(title().value).toBe('Half written');
+    fireEvent.click(screen.getByText('hide done'));
+    expect(title().value).toBe('Half written');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByText('hide done'));
+    expect(screen.queryByLabelText('Task title')).toBeNull();
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('a row that left the page does not come back in edit mode later', async () => {
+    const view = render(<Page patch={noop} />);
+    edit('Half written');
+    view.unmount();
+    await new Promise((r) => setTimeout(r, 5));
+    render(<Page patch={noop} />);
+    expect(screen.queryByLabelText('Task title')).toBeNull();
+  });
+});
 
 describe('"Clear closed" says what it clears', () => {
   it('counts sub-tasks and says when closed parents stay because of open sub-tasks', () => {

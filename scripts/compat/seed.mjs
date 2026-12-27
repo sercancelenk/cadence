@@ -137,6 +137,24 @@ const erd = {
   relations: [],
 };
 
+/** Parents with sub-tasks (`parentId`), one per thing the older build does to a parent in downgrade-check.mjs. */
+export const FAMILIES = ['edited', 'deleted', 'moved', 'archived', 'done', 'dragged'];
+const family = (name, at) => {
+  const task = (part, over) => ({
+    id: `td-${name}-${part}`, groupId: 'tg-arch-0001', title: `${part} of ${name}`, status: 'todo', done: false,
+    sortOrder: 1000 + at * 100 + Number(part.slice(-1)) * 10, createdAt: T, updatedAt: T, ...over,
+  });
+  const under = { parentId: `td-${name}-parent0` };
+  return [
+    task('parent0', { body: rich(`Body of ${name}`), bodyFormat: 'prosemirror', bodyPlainText: `Body of ${name}`, priority: 'high' }),
+    task('sub1', { ...under, body: rich(`Sub body of ${name}`), bodyFormat: 'prosemirror', bodyPlainText: `Sub body of ${name}`, dueAt: '2027-01-08T09:00:00.000Z' }),
+    task('sub2', { ...under, status: 'done', done: true, doneAt: T }),
+    task('sub3', { ...under, planInHub: true, planUrgent: true, planOrder: 2048 + at }),
+    // Archived by ARCHIVE_TARGETS.
+    task('sub4', under),
+  ];
+};
+
 /** Every record the archive feature touches, written WITHOUT archive flags; `ARCHIVE_TARGETS` says what to shelve. */
 export const archiveRecords = () => ({
   people: [{ id: 'person-arch-0001', teamId: 'team-compat-0001', name: 'Pat Archive', createdAt: T }],
@@ -164,6 +182,7 @@ export const archiveRecords = () => ({
     { id: 'td-arch-0001', groupId: 'tg-arch-0001', title: 'Archived todo', status: 'todo', done: false, createdAt: T, updatedAt: T },
     { id: 'td-arch-0002', groupId: 'tg-arch-0001', title: 'Active todo', status: 'todo', done: false, createdAt: T, updatedAt: T },
     { id: 'td-arch-0003', groupId: 'tg-arch-0002', title: 'Todo inside archived list', status: 'todo', done: false, createdAt: T, updatedAt: T },
+    ...FAMILIES.flatMap(family),
   ],
   utilityDocumentTabs: [
     { id: 'doc-active-0001', title: 'Active document', body: 'Active document body\nsecond line', updatedAt: T },
@@ -208,6 +227,7 @@ export const ARCHIVE_TARGETS = (actions, allTabs) => [
   (d) => actions.updateNoteGroup(d, 'ng-arch-0002', { archived: true }),
   (d) => actions.updateTodoItem(d, 'td-arch-0001', { archived: true }),
   (d) => actions.updateTodoGroup(d, 'tg-arch-0002', { archived: true }),
+  (d) => FAMILIES.reduce((x, name) => actions.updateTodoItem(x, `td-${name}-sub4`, { archived: true }), d),
   ...(allTabs
     ? [(d) => actions.setDocumentTabArchived(d, 'doc-active-0001', true), (d) => actions.setStructuredTabArchived(d, 'json-active-0001', true)]
     : []),

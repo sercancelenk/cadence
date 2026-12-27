@@ -1,4 +1,4 @@
-import { FormEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { clearableClosedTodos } from '../../core/actions';
 import { IcChevronDown, IcGrip, IcListFolder, IcPlus, IcStar } from '../../components/icons';
 import type { ListTone } from '../../lib/listTones';
@@ -7,6 +7,8 @@ import type { EntityLinkPickerOption } from '../../components/ui/EntityLinkPicke
 import { richTextPayloadToBodyFields } from '../../lib/richTextBody';
 import { PRIORITY_OPTIONS, isTodoOpen, subtaskRefusal, todoTree } from '../../model';
 import type { NoteTodoLink, Priority, TodoGroup, TodoItem } from '../../model';
+import { isTodoEditorBusy, subscribeTodoEditorBusy, todoEditorBusyVersion } from '../../lib/todoEditorBusy';
+import { AssistantListTag } from '../agentAccess/AssistantListTag';
 import { prefetchRichTextEditor } from './prefetchRichTextEditor';
 import { emptyInlineAddDraft, todoBodyPatchFromFields, type InlineAddDraft } from './todoBody';
 import { matchesStatusFilter, isSectionOpen, type SortMode, type StatusFilter, type TodoItemViewMode } from './todoPreferences';
@@ -193,6 +195,7 @@ export function TodoListSection(props: TodoListSectionProps) {
     [list, q, statusFilter],
   );
   const closed = useMemo(() => matchedList.filter((x) => !isTodoOpen(x.status)), [matchedList]);
+  const editorVersion = useSyncExternalStore(subscribeTodoEditorBusy, todoEditorBusyVersion);
   // Rows with their groups. Each task is judged by itself; a sub-task whose parent is not shown is a row of its own.
   const units = useMemo(() => {
     const built = buildTodoRows({
@@ -203,10 +206,12 @@ export function TodoListSection(props: TodoListSectionProps) {
       filtering: q.trim() !== '' || statusFilter !== 'all',
       closedParents,
       focusedId: focusedTaskId,
+      isEditing: isTodoEditorBusy,
       sortMode,
     });
     return [...built.active, ...built.closed];
-  }, [list, allItems, q, statusFilter, hideDone, closedParents, focusedTaskId, sortMode]);
+    // editorVersion: a folded group keeps a sub-task that is being edited until that edit ends.
+  }, [editorVersion, list, allItems, q, statusFilter, hideDone, closedParents, focusedTaskId, sortMode]);
   const unitRows = useMemo(() => units.map(unitRow), [units]);
   const mounted = useProgressiveRows(unitRows, unitIdHolding(units, focusedTaskId), progressive);
   const unitById = useMemo(() => new Map(units.map((u) => [u.item.id, u])), [units]);
@@ -370,7 +375,7 @@ export function TodoListSection(props: TodoListSectionProps) {
     const it = unit.item;
     const adding = addingSubFor === it.id && !archivedView;
     const out = [renderRow(it, unit)];
-    if ((unit.subtasks.length > 0 && unit.open) || adding) {
+    if ((unit.subtasks.length > 0 && unit.open) || unit.children.length > 0 || adding) {
       out.push(
         <TodoSubtaskGroup
           key={`sub-${it.id}`}
@@ -378,6 +383,7 @@ export function TodoListSection(props: TodoListSectionProps) {
           progress={unit.progress}
           rows={unit.children.map((c) => renderRow(c, null))}
           archivedView={archivedView}
+          folded={!unit.open}
           adding={adding}
           onAddingChange={(open) => setAddingSubFor(open ? it.id : null)}
           onAdd={actions.addSubTodoItem}
@@ -472,6 +478,7 @@ export function TodoListSection(props: TodoListSectionProps) {
             </span>
           ) : null}
           {g.archived ? <span className="pill" style={{ marginLeft: 8 }}>archived</span> : null}
+          <AssistantListTag listId={g.id} />
         </span>
         <button
           type="button"

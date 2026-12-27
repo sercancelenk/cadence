@@ -9,7 +9,7 @@ export type TodoRowUnit = {
   progress: TodoProgress | null;
   /** Whether the group is shown open (stored state, or opened by a search, filter or focus link). */
   open: boolean;
-  /** The sub-tasks shown under the row, in order. Empty while the group is closed. */
+  /** The sub-tasks shown under the row, in order. While the group is closed, only those being edited. */
   children: TodoItem[];
   /** For a sub-task that stands on its own because its parent is not shown here: that parent. */
   parent?: TodoItem;
@@ -28,6 +28,8 @@ export type TodoRowsInput = {
   closedParents: ReadonlySet<string>;
   /** A task a focus link points at; its group opens. */
   focusedId?: string | null;
+  /** Whether a task is being edited; folding its group must not throw the unsaved words away. */
+  isEditing?: (id: string) => boolean;
   sortMode: SortMode;
 };
 
@@ -41,7 +43,7 @@ const dueValue = (iso: string | undefined) => {
  * when that parent's row is shown here; otherwise it is a row of its own, tagged with the parent when it exists.
  */
 export function buildTodoRows(input: TodoRowsInput): { active: TodoRowUnit[]; closed: TodoRowUnit[] } {
-  const { list, allItems, matches, hideDone, filtering, closedParents, focusedId, sortMode } = input;
+  const { list, allItems, matches, hideDone, filtering, closedParents, focusedId, isEditing, sortMode } = input;
   const tree = todoTree(allItems);
   const byId = new Map(allItems.map((t) => [t.id, t]));
   const shown = (t: TodoItem) => matches(t) && (!hideDone || isTodoOpen(t.status));
@@ -74,7 +76,7 @@ export function buildTodoRows(input: TodoRowsInput): { active: TodoRowUnit[]; cl
       subtasks,
       progress: subtasks.length > 0 ? todoProgress(subtasks) : null,
       open: opened,
-      children: opened ? kids : [],
+      children: opened ? kids : isEditing ? kids.filter((t) => isEditing(t.id)) : [],
       ...(stored ? { parent: stored } : {}),
     };
   });
