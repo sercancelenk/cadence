@@ -20,6 +20,18 @@ const REFUSALS = Object.freeze({
     'You may read this, not change it. The user can allow changes for a list in Settings > Integrations > Agent access. Ask them; do not try another list instead.',
   has_mask: 'The text contains a hidden value (⟦hidden:…⟧). Leave it out or ask the user to write that part. Nothing was changed.',
   task_closed: 'Only an open task can be put into Planning. Nothing was changed.',
+  changed_since: 'The task changed since you read it. Read it again and use its new updated_at. Nothing was changed.',
+  in_use: 'The user has this task open for editing in Cadence right now. Nothing was changed. Try again later.',
+  hidden_value:
+    'This would change or show a value Cadence hides (⟦hidden:…⟧), so nothing was changed. Ask the user to make this change in Cadence.',
+  not_unique: 'That text occurs more than once in the details. Use a longer phrase that occurs once. Nothing was changed.',
+  unreadable: 'The details of this task cannot be changed by an assistant. The user can edit them in Cadence. Nothing was changed.',
+  one_level:
+    'There is one level of sub-tasks only: a sub-task cannot have sub-tasks, and a task with sub-tasks cannot become one. Nothing was changed.',
+  too_many_subtasks: 'This task has too many sub-tasks to move at once. The user can move it in Cadence. Nothing was changed.',
+  cannot_create_lists:
+    'The user has not let assistants create task lists. They can allow it in Settings > Integrations > Agent access. Ask them; do not use another list instead.',
+  not_possible: 'This cannot be done. Nothing was changed.',
   not_writable: 'Cadence cannot save right now, so nothing was changed. The user can see why in the Cadence window.',
   unconfirmed:
     'Cadence did not confirm this change, so it may or may not have been made. Read the list again before you try once more, and tell the user.',

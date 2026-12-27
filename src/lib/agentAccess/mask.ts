@@ -336,30 +336,49 @@ function spansIn(text: string): Span[] {
   return spans.concat(labelledSpans(lines, text), tableSpans(lines), numberSpans(text), randomSpans(text));
 }
 
+/** The text the patterns run on, and the merged spans they hide in it. */
+export function maskedSpans(input: string): { text: string; spans: { start: number; end: number; kind: HiddenKind }[] } {
+  const text = normalizeForMask(input);
+  // Merge overlaps; the earliest, longest finding names the kind.
+  const found = spansIn(text).sort((a, b) => a.start - b.start || b.end - a.end);
+  const spans: Span[] = [];
+  for (let i = 0; i < found.length; ) {
+    const { start, kind } = found[i]!;
+    let { end } = found[i]!;
+    for (i += 1; i < found.length && found[i]!.start < end; i += 1) end = Math.max(end, found[i]!.end);
+    spans.push({ start, end, kind });
+  }
+  return { text, spans };
+}
+
+/** The values `maskText` hides, as they are written. Only for comparing before and after a change; never sent. */
+export function hiddenValues(input: string): string[] {
+  if (input.length > MASK_MAX_CHARS) return [input];
+  const { text, spans } = maskedSpans(input);
+  return spans.map((s) => text.slice(s.start, s.end));
+}
+
+/** What the patterns see: the same length as `maskText`'s output except where masks stand. */
+export const normalizeForMask = (input: string): string =>
+  input
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '')
+    .replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g, ' ')
+    .replace(/⟦/g, '[')
+    .replace(/⟧/g, ']');
+
 /**
  * Text as an agent may read it. Characters nobody sees are dropped first, since one inside a key would hide the
  * key from the patterns, and the mask's own bracket cannot be written by a note.
  */
 export function maskText(input: string): MaskedText {
   if (input.length > MASK_MAX_CHARS) return { text: '[too long to show]', hidden: 0 };
-  const text = input
-    .replace(/\r\n?/g, '\n')
-    .replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '')
-    .replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g, ' ')
-    .replace(/⟦/g, '[')
-    .replace(/⟧/g, ']');
-  // Merge overlaps; the earliest, longest finding names the kind.
-  const spans = spansIn(text).sort((a, b) => a.start - b.start || b.end - a.end);
+  const { text, spans } = maskedSpans(input);
   let out = '';
   let at = 0;
-  let hidden = 0;
-  for (let i = 0; i < spans.length; ) {
-    const { start, kind } = spans[i]!;
-    let { end } = spans[i]!;
-    for (i += 1; i < spans.length && spans[i]!.start < end; i += 1) end = Math.max(end, spans[i]!.end);
+  for (const { start, end, kind } of spans) {
     out += text.slice(at, start) + maskToken(kind);
     at = end;
-    hidden += 1;
   }
-  return { text: out + text.slice(at), hidden };
+  return { text: out + text.slice(at), hidden: spans.length };
 }

@@ -11,6 +11,7 @@ const nodeFs = require('fs');
 const path = require('path');
 const { createAccessStore, CLIENT_KINDS } = require('./accessStore.cjs');
 const { createActivityLog } = require('./activityLog.cjs');
+const { createUndoWords, wordFiles } = require('./undoWords.cjs');
 const { createAgentChannel } = require('./channel.cjs');
 const { clientFilePath, writeClientFile, removeClientFile } = require('./clientFile.cjs');
 const { createAgentAccess } = require('./controller.cjs');
@@ -22,10 +23,14 @@ const { createAgentConnector } = require('./connect/agents.cjs');
 
 const accessFile = (dataDir, accountId) => path.join(dataDir, `agent-access-${accountId}.json`);
 const activityFile = (dataDir, accountId) => path.join(dataDir, `agent-activity-${accountId}.json`);
+const undoDir = (dataDir, accountId) => path.join(dataDir, `agent-undo-${accountId}`);
 
 /** Sealed under the account's data key, so a password change has to carry them along (main.cjs, sidecar re-key). */
 function listAgentAccessFiles(dataDir, accountId, fs = nodeFs) {
-  return [accessFile(dataDir, accountId), activityFile(dataDir, accountId)].filter((f) => fs.existsSync(f));
+  return [
+    ...[accessFile(dataDir, accountId), activityFile(dataDir, accountId)].filter((f) => fs.existsSync(f)),
+    ...wordFiles(undoDir(dataDir, accountId), fs),
+  ];
 }
 
 /**
@@ -123,6 +128,14 @@ function createDesktopAgentAccess(deps) {
         const file = activityFile(deps.dataDir(), id);
         fs.renameSync(file, `${file}.unreadable`);
       },
+    }),
+    words: createUndoWords({
+      dir: (id) => undoDir(deps.dataDir(), id),
+      fs,
+      writeFile: deps.writeFile,
+      getKey: deps.getKey,
+      seal: deps.seal,
+      open: deps.open,
     }),
     relay,
     channel: {
@@ -354,6 +367,8 @@ function createDesktopAgentAccess(deps) {
       setPaused: (r) => withStatus(access.setPaused(r?.paused === true)),
       activity: access.activity,
       undone: (r) => access.undone(r ?? {}),
+      keepWords: (r) => access.keepWords(r ?? {}),
+      undoWords: (r) => access.undoWords(r ?? {}),
     },
   };
 }

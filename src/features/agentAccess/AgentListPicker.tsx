@@ -91,7 +91,8 @@ export function AgentListPicker({ grants, onChange, onPreview, disabled }: {
       </fieldset>
       <p className="muted small">
         A note or task moved into an open list becomes readable. A list you make inside an open one starts closed. Changing tasks
-        means their status and their box in Planning. Assistants cannot delete anything or rewrite your text.
+        means their status, box in Planning, title, date and priority, adding sub-tasks, moving them, and adding to their details or
+        changing a phrase there. Assistants cannot delete anything.
       </p>
     </>
   );

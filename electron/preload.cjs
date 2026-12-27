@@ -319,6 +319,9 @@ const api = {
     setPaused: (payload) => ipcRenderer.invoke('agentAccess:setPaused', payload),
     activity: () => ipcRenderer.invoke('agentAccess:activity'),
     undone: (payload) => ipcRenderer.invoke('agentAccess:undone', payload),
+    /** Before a change is made: what it replaces, sealed by main under the change's key. */
+    keepWords: (payload) => ipcRenderer.invoke('agentAccess:keepWords', payload),
+    undoWords: (payload) => ipcRenderer.invoke('agentAccess:undoWords', payload),
     onChanged: (cb) => {
       const listener = () => cb();
       ipcRenderer.on('agent-access:changed', listener);

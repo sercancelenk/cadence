@@ -74,7 +74,10 @@ export function sameGrants(a: AgentGrants | null, b: AgentGrants | null): boolea
   const x = a ?? NO_GRANTS;
   const y = b ?? NO_GRANTS;
   const sameLists = (p: AgentWriteGrants, q: AgentWriteGrants) =>
-    p.unlistedNotes === q.unlistedNotes && sameIds(p.noteLists, q.noteLists) && sameIds(p.taskLists, q.taskLists);
+    p.unlistedNotes === q.unlistedNotes &&
+    sameIds(p.noteLists, q.noteLists) &&
+    sameIds(p.taskLists, q.taskLists) &&
+    (p.createTaskLists === true) === (q.createTaskLists === true);
   return (
     sameLists(x, y) &&
     sameLists(x.write ?? NO_WRITE, y.write ?? NO_WRITE) &&
@@ -90,4 +93,19 @@ export function openListNames(grants: AgentWriteGrants, noteGroups: AppData['not
     ...(grants.unlistedNotes ? ['Notes in no list'] : []),
     ...todoGroups.filter((g) => !g.archived && grants.taskLists.includes(g.id)).map((g) => g.name),
   ];
+}
+
+/** `grants` with making task lists on or off. Off keeps the lists already made, and what they are open for. */
+export function withCreateTaskLists(grants: AgentGrants, on: boolean): AgentGrants {
+  const { createTaskLists: _before, ...write } = grants.write ?? NO_WRITE;
+  return withWrite(grants, on ? { ...write, createTaskLists: true } : write);
+}
+
+/** `grants` without one task list, for reading and writing. */
+export function withoutTaskList(grants: AgentGrants, id: string): AgentGrants {
+  const write = grants.write ?? NO_WRITE;
+  return withWrite(
+    { ...grants, taskLists: grants.taskLists.filter((x) => x !== id) },
+    { ...write, taskLists: write.taskLists.filter((x) => x !== id), madeTaskLists: (write.madeTaskLists ?? []).filter((x) => x !== id) },
+  );
 }

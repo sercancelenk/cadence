@@ -1,13 +1,14 @@
 /**
- * What an agent may change: add a note or a task to a list the user opened for writing, set a task's status there, and
- * move a task between the boxes of Planning. Nothing here deletes, and nothing rewrites a title or a text the user has.
+ * What an agent may change: add a note or a task to a list the user opened for writing, change a task there (status,
+ * place in Planning, title, date, priority, details in part, its parent or list), and make a task list when the user
+ * allows it. Nothing here deletes, and nothing rewrites a text the user has as a whole.
  *
  * Pure functions over the whole workspace, so the caller can run them inside one update: what is checked is what is
  * changed. Each change says how to take it back. A record that is closed answers like one that is missing.
  */
 import { addTodoItem, createNoteWithContent, patchNote, updateTodoItem } from '../../core/actions';
-import { isTodoOpen, type AppData, type Priority, type TodoItem, type TodoStatus } from '../../core/model';
-import { fromLocalDatetimeValue, toLocalDatetimeValue } from '../datetime';
+import { addSubTodoItem } from '../../core/actions/todoTree';
+import { isTodoOpen, todoSubtasks, todoTree, type AppData, type TodoItem } from '../../core/model';
 import {
   filterPlanningHubItems,
   planningAxesForQuadrant,
@@ -16,78 +17,33 @@ import {
   planningQuadrantFromItem,
 } from '../planningMatrix';
 import { reminderNotifyKey } from '../reminderNotify';
-import type { RichTextBodyFields } from '../richTextBody';
+import { editTask } from './edit';
+import { addTaskList } from './lists';
+import { moveTask } from './move';
 import { agentScope, NO_WRITE, type AgentGrants } from './scope';
-import { AGENT_BOXES, AGENT_MARK, answer, quadrantOfBox, taskRow, type AgentAnswer, type AgentBox } from './view';
+import { AGENT_MARK, answer, quadrantOfBox, type AgentBox } from './view';
+import {
+  AGENT_SUBTASKS_ADD_MAX,
+  derivedId,
+  dueAtFrom,
+  fail,
+  hasMask,
+  isBox,
+  manyLines,
+  oneLine,
+  PRIORITIES,
+  repeated,
+  STATUSES,
+  taskAnswer,
+  type AgentUndo,
+  type AgentWriteContext,
+  type AgentWriteOutcome,
+  type AgentWriteRequest,
+  type PlanFields,
+} from './writeCommon';
 
-export const AGENT_TITLE_MAX = 200;
-export const AGENT_TEXT_MAX = 20_000;
-/** The same thing added again within this time is a retry whose first answer got lost. */
-export const AGENT_REPEAT_MS = 10 * 60_000;
-
-export type AgentWriteRequest =
-  | { tool: 'add_note'; title: string; text?: string; listId?: string }
-  | { tool: 'add_task'; title: string; listId: string; details?: string; due?: string; priority?: Priority; box?: AgentBox }
-  | { tool: 'set_status'; id: string; status: TodoStatus }
-  | { tool: 'plan'; id: string; box: AgentBox };
-
-type StatusFields = Pick<TodoItem, 'status' | 'doneAt' | 'remindAt' | 'remindRepeat'>;
-type PlanFields = Pick<TodoItem, 'planInHub' | 'planImportant' | 'planUrgent' | 'planFocusToday' | 'planOrder'>;
-
-/** One change of a record, named by its `updatedAt` before and after. */
-export type AgentStep = { from: string; to: string };
-
-/** How to take one change back. Kept with its line in the activity record; holds no title and no text. */
-export type AgentUndo =
-  | { kind: 'added_note'; id: string; updatedAt: string }
-  | { kind: 'added_task'; id: string; updatedAt: string }
-  | { kind: 'status'; id: string; before: StatusFields & { notified: string[] }; after: Pick<TodoItem, 'status' | 'doneAt'>; step?: AgentStep }
-  | { kind: 'plan'; id: string; before: PlanFields; after: PlanFields; step?: AgentStep };
-
-export type AgentWriteError = 'bad_request' | 'not_found' | 'read_only' | 'has_mask' | 'task_closed';
-export type AgentWriteOutcome =
-  | { ok: true; data: AppData; answer: AgentAnswer; undo: AgentUndo | null }
-  | { ok: false; error: AgentWriteError };
-
-export type AgentWriteContext = {
-  now: Date;
-  /** Of the note or task to add. Chosen by main, so its record names it before it is made. */
-  newId: string;
-  noteBody: (title: string, markdown: string) => RichTextBodyFields;
-  taskBody: (markdown: string) => RichTextBodyFields;
-};
-
-const fail = (error: AgentWriteError): AgentWriteOutcome => ({ ok: false, error });
-
-const STATUSES: readonly string[] = ['todo', 'in_progress', 'done', 'cancelled'];
-const PRIORITIES: readonly string[] = ['low', 'normal', 'high', 'urgent'];
-const isBox = (value: unknown): value is AgentBox => (AGENT_BOXES as readonly unknown[]).includes(value);
-
-/** Characters that are not seen, or that turn the text around them. Joiners stay: emoji and some scripts need them. */
-const UNSEEN = /[\u0080-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
-
-const oneLine = (value: unknown): string | null => {
-  if (typeof value !== 'string') return null;
-  const text = value.replace(UNSEEN, '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return text && text.length <= AGENT_TITLE_MAX ? text : null;
-};
-const manyLines = (value: unknown): string | null => {
-  if (value === undefined) return '';
-  if (typeof value !== 'string' || value.length > AGENT_TEXT_MAX) return null;
-  return value.replace(UNSEEN, '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
-};
-/** Text copied from an answer would keep "hidden" where the real value was. */
-const hasMask = (...texts: string[]) => texts.some((t) => t.includes('⟦hidden:'));
-
-/** A day, or a day and a time, as the user's clock shows them. A day alone means noon, as when Cadence's own AI adds tasks. */
-function dueAtFrom(due: unknown): string | undefined | null {
-  if (due === undefined) return undefined;
-  if (typeof due !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/.test(due)) return null;
-  const local = due.length === 10 ? `${due}T12:00` : due;
-  const iso = fromLocalDatetimeValue(local);
-  // 31 February becomes a day in March.
-  return iso && toLocalDatetimeValue(iso).slice(0, 10) === due.slice(0, 10) ? iso : null;
-}
+export * from './writeCommon';
+export { agentSteps, parseAgentUndo, undoForAgent, undoNeedsWords, type AgentUndoOutcome } from './undo';
 
 const planFields = (t: TodoItem): PlanFields => ({
   planInHub: t.planInHub,
@@ -104,14 +60,6 @@ function placed(data: AppData, task: TodoItem, box: AgentBox): AppData {
   const planOrder = planningOrderAtEnd(hub, quadrant);
   if (hub.some((t) => t.id === task.id)) return updateTodoItem(data, task.id, { ...planningAxesForQuadrant(quadrant), planOrder });
   return updateTodoItem(data, task.id, planningPatchForAddToHub(quadrant, planOrder));
-}
-
-const taskAnswer = (task: TodoItem, extra: Record<string, unknown> = {}) => answer({ ...extra, task: taskRow(task) }, [task.id]);
-
-/** An agent's own record with the same content, made moments ago. */
-function repeated<T extends { quickCaptureId?: string; createdAt: string; archived?: boolean }>(records: T[], now: Date, same: (r: T) => boolean) {
-  const since = new Date(now.getTime() - AGENT_REPEAT_MS).toISOString();
-  return records.find((r) => r.quickCaptureId?.startsWith(AGENT_MARK) && r.createdAt >= since && !r.archived && same(r));
 }
 
 function addNote(data: AppData, grants: AgentGrants, r: Extract<AgentWriteRequest, { tool: 'add_note' }>, ctx: AgentWriteContext): AgentWriteOutcome {
@@ -139,25 +87,69 @@ function addTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReques
   const title = oneLine(r.title);
   const details = manyLines(r.details);
   const dueAt = dueAtFrom(r.due);
-  if (title === null || details === null || dueAt === null || typeof r.listId !== 'string') return fail('bad_request');
+  const subtitles = r.subtasks === undefined ? [] : Array.isArray(r.subtasks) ? r.subtasks.map((t) => oneLine(t)) : [null];
+  if (title === null || details === null || dueAt === null || subtitles.includes(null)) return fail('bad_request');
+  if ([r.listId, r.parentId].some((v) => v !== undefined && typeof v !== 'string') || (r.listId === undefined && r.parentId === undefined)) return fail('bad_request');
+  if (r.subtasks !== undefined && (subtitles.length < 1 || subtitles.length > AGENT_SUBTASKS_ADD_MAX)) return fail('bad_request');
   if ((r.priority !== undefined && !PRIORITIES.includes(r.priority)) || (r.box !== undefined && !isBox(r.box))) return fail('bad_request');
-  // Checked here: `addTodoItem` puts a task of an unknown list into the first one.
   const scope = agentScope(data, grants);
-  if (!scope.taskLists.some((g) => g.id === r.listId)) return fail('not_found');
-  if (!grants.write?.taskLists.includes(r.listId)) return fail('read_only');
-  const { body, bodyFormat, bodyPlainText } = ctx.taskBody(details);
-  if (hasMask(title, details, bodyPlainText ?? '')) return fail('has_mask');
-  const before = repeated(scope.tasks, ctx.now, (t) => t.groupId === r.listId && t.title === title && (t.body ?? '') === body && t.dueAt === dueAt);
-  if (before) return { ok: true, data, answer: taskAnswer(before, { alreadyThere: true }), undo: null };
+  const writable = (id: string) => grants.write?.taskLists.includes(id) === true;
 
-  if (data.todoItems.some((t) => t.id === ctx.newId)) return fail('bad_request');
-  const mark = `${AGENT_MARK}${ctx.newId}`;
-  const added = addTodoItem(data, r.listId, title, { priority: r.priority, dueAt, body, bodyFormat, bodyPlainText, quickCaptureId: mark });
-  let next: AppData = { ...added, todoItems: added.todoItems.map((t) => (t.quickCaptureId === mark ? { ...t, id: ctx.newId } : t)) };
-  const find = (d: AppData) => d.todoItems.find((t) => t.id === ctx.newId)!;
-  if (r.box) next = placed(next, find(next), r.box);
-  const task = find(next);
-  return { ok: true, data: next, answer: taskAnswer(task), undo: { kind: 'added_task', id: task.id, updatedAt: task.updatedAt } };
+  let parent: TodoItem | undefined;
+  if (r.parentId !== undefined) {
+    parent = scope.tasks.find((t) => t.id === r.parentId);
+    if (!parent) return fail('not_found');
+    if (r.listId !== undefined && r.listId !== parent.groupId) return fail('bad_request');
+    if (!writable(parent.groupId)) return fail('read_only');
+    const grand = todoTree(data.todoItems).parentOf.get(parent.id);
+    if (grand !== undefined) {
+      return scope.tasks.some((t) => t.id === grand) ? fail('one_level') : fail('not_found');
+    }
+    if (subtitles.length > 0) return fail('one_level');
+  } else {
+    // Checked here: `addTodoItem` puts a task of an unknown list into the first one.
+    if (!scope.taskLists.some((g) => g.id === r.listId)) return fail('not_found');
+    if (!writable(r.listId!)) return fail('read_only');
+  }
+  const listId = parent?.groupId ?? r.listId!;
+  const subtaskTitles = subtitles as string[];
+  const { body, bodyFormat, bodyPlainText } = ctx.taskBody(details);
+  if (hasMask(title, details, bodyPlainText ?? '', ...subtaskTitles)) return fail('has_mask');
+
+  const tree = todoTree(data.todoItems);
+  const visibleChildren = (id: string) => todoSubtasks(data.todoItems, id).filter((c) => scope.tasks.includes(c));
+  const before = repeated(
+    scope.tasks,
+    ctx.now,
+    (t) =>
+      t.groupId === listId &&
+      t.title === title &&
+      (t.body ?? '') === body &&
+      t.dueAt === dueAt &&
+      tree.parentOf.get(t.id) === parent?.id &&
+      (subtaskTitles.length === 0 || visibleChildren(t.id).map((c) => c.title).join('\n') === subtaskTitles.join('\n')),
+  );
+  if (before) return { ok: true, data, answer: taskAnswer(data, grants, before, { alreadyThere: true }), undo: null };
+
+  const ids = [ctx.newId, ...subtaskTitles.map((_t, i) => derivedId(ctx.newId, i + 1))];
+  if (data.todoItems.some((t) => ids.includes(t.id))) return fail('bad_request');
+  const mark = (id: string) => `${AGENT_MARK}${id}`;
+  const extras = { priority: r.priority, dueAt, body, bodyFormat, bodyPlainText, quickCaptureId: mark(ctx.newId) };
+  let next = parent ? addSubTodoItem(data, parent.id, ctx.newId, title, extras) : addTodoItem(data, listId, title, { ...extras, id: ctx.newId });
+  subtaskTitles.forEach((t, i) => {
+    next = addSubTodoItem(next, ctx.newId, ids[i + 1]!, t, { quickCaptureId: mark(ids[i + 1]!) });
+  });
+  const find = (d: AppData, id: string) => d.todoItems.find((t) => t.id === id);
+  if (ids.some((id) => !find(next, id))) return fail('bad_request');
+  if (r.box) next = placed(next, find(next, ctx.newId)!, r.box);
+  const task = find(next, ctx.newId)!;
+  const subtasks = ids.slice(1).map((id) => ({ id, updatedAt: find(next, id)!.updatedAt }));
+  return {
+    ok: true,
+    data: next,
+    answer: taskAnswer(next, grants, task, {}, ids.slice(1)),
+    undo: { kind: 'added_task', id: task.id, updatedAt: task.updatedAt, ...(subtasks.length ? { subtasks } : {}) },
+  };
 }
 
 function changeTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteRequest, { tool: 'set_status' | 'plan' }>): AgentWriteOutcome {
@@ -165,10 +157,10 @@ function changeTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReq
   const task = agentScope(data, grants).tasks.find((t) => t.id === r.id);
   if (!task) return fail('not_found');
   if (!grants.write?.taskLists.includes(task.groupId)) return fail('read_only');
-  const unchanged: AgentWriteOutcome = { ok: true, data, answer: taskAnswer(task, { unchanged: true }), undo: null };
+  const unchanged: AgentWriteOutcome = { ok: true, data, answer: taskAnswer(data, grants, task, { unchanged: true }), undo: null };
   const done = (next: AppData, undo: (t: TodoItem) => AgentUndo): AgentWriteOutcome => {
     const after = next.todoItems.find((t) => t.id === task.id)!;
-    return { ok: true, data: next, answer: taskAnswer(after), undo: undo(after) };
+    return { ok: true, data: next, answer: taskAnswer(next, grants, after), undo: undo(after) };
   };
 
   if (r.tool === 'set_status') {
@@ -180,6 +172,7 @@ function changeTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReq
       remindRepeat: task.remindRepeat,
       notified: data.notifiedReminderIds.filter((entry) => entry === task.id || (task.remindAt && entry === reminderNotifyKey(task.id, task.remindAt))),
     };
+    // Only this task: its sub-tasks keep their own status.
     return done(updateTodoItem(data, task.id, { status: r.status }), (t) => ({
       kind: 'status', id: t.id, before, after: { status: t.status, doneAt: t.doneAt }, step: { from: task.updatedAt, to: t.updatedAt },
     }));
@@ -201,100 +194,13 @@ export function writeForAgent(data: AppData, grants: AgentGrants, request: Agent
     case 'set_status':
     case 'plan':
       return changeTask(data, grants, request);
+    case 'edit_task':
+      return editTask(data, grants, request, ctx);
+    case 'move_task':
+      return moveTask(data, grants, request);
+    case 'add_task_list':
+      return addTaskList(data, grants, request, ctx);
     default:
       return fail('bad_request');
   }
-}
-
-/** `changed`: the record is not as the agent left it. For something the agent added, `anyway` goes on. */
-export type AgentUndoOutcome = { ok: true; data: AppData; step?: AgentStep } | { ok: false; error: 'gone' | 'changed' };
-
-/** Whether every change from `from` to `to` is one of the known steps. A step that is missing means somebody else's. */
-function onlySteps(from: string, to: string, steps: readonly AgentStep[]): boolean {
-  const left = [...steps];
-  for (let at = from; at !== to; ) {
-    const next = left.findIndex((s) => s.from === at);
-    if (next === -1) return false;
-    at = left.splice(next, 1)[0]!.to;
-  }
-  return true;
-}
-
-const sameFields = <T extends object>(now: T, then: Partial<T>, keys: (keyof T)[]) => keys.every((k) => (now[k] ?? undefined) === (then[k] ?? undefined));
-
-/**
- * Takes one change back. What an agent added goes to the archive, never away. A status or a place in Planning is put
- * back only while it is still the one the agent set; everything else in the task stays as it is.
- * `steps`: what agents changed in this record, and what undoing that changed. With only those since, an added task
- * holds nobody else's work and `changed` is not answered.
- */
-export function undoForAgent(
-  data: AppData,
-  undo: AgentUndo,
-  { anyway = false, now = new Date(), steps = [] }: { anyway?: boolean; now?: Date; steps?: readonly AgentStep[] } = {},
-): AgentUndoOutcome {
-  if (undo.kind === 'added_note') {
-    const note = data.notes.find((n) => n.id === undo.id);
-    if (!note || note.archived) return { ok: false, error: 'gone' };
-    if (note.updatedAt !== undo.updatedAt && !anyway) return { ok: false, error: 'changed' };
-    return { ok: true, data: patchNote(data, note.id, { archived: true }) };
-  }
-  const task = data.todoItems.find((t) => t.id === undo.id);
-  if (!task || task.archived) return { ok: false, error: 'gone' };
-  if (undo.kind === 'added_task') {
-    if (!anyway && !onlySteps(undo.updatedAt, task.updatedAt, steps)) return { ok: false, error: 'changed' };
-    return { ok: true, data: updateTodoItem(data, task.id, { archived: true }) };
-  }
-  const updatedAt = now.toISOString();
-  const step = { from: task.updatedAt, to: updatedAt };
-  const put = (d: AppData, fields: Partial<TodoItem>): AppData => ({
-    ...d,
-    todoItems: d.todoItems.map((t) => (t.id === task.id ? { ...t, ...fields, updatedAt } : t)),
-  });
-  if (undo.kind === 'plan') {
-    const keys: (keyof PlanFields)[] = ['planInHub', 'planImportant', 'planUrgent', 'planFocusToday', 'planOrder'];
-    if (!sameFields<PlanFields>(task, undo.after, keys)) return { ok: false, error: 'changed' };
-    return { ok: true, data: put(data, Object.fromEntries(keys.map((k) => [k, undo.before[k]]))), step };
-  }
-  if (!sameFields(task, undo.after, ['status', 'doneAt'])) return { ok: false, error: 'changed' };
-  const { status, doneAt, remindAt, remindRepeat, notified } = undo.before;
-  const back = put(updateTodoItem(data, task.id, { status }), { doneAt });
-  // Only finishing a task clears its reminder. After any other change, a missing one was removed by the user.
-  if (!remindAt || task.remindAt || !isTodoOpen(status) || isTodoOpen(undo.after.status)) return { ok: true, data: back, step };
-  // Without `notified` a reminder that already went off would go off again.
-  return { ok: true, step, data: { ...put(back, { remindAt, remindRepeat }), notifiedReminderIds: [...new Set([...back.notifiedReminderIds, ...notified])] } };
-}
-
-const text = (value: unknown): value is string => typeof value === 'string' && value.length <= 200;
-const optionalText = (value: unknown) => value === undefined || text(value);
-
-/** What the lines of the activity record say agents changed in one record, their undos included. */
-export function agentSteps(rows: readonly { undo?: unknown; undoneStep?: unknown }[], id: string): AgentStep[] {
-  return rows.flatMap((row) => {
-    const undo = parseAgentUndo(row.undo);
-    if (!undo || undo.id !== id || undo.kind === 'added_note' || undo.kind === 'added_task') return [];
-    return [undo.step, row.undoneStep].filter((s): s is AgentStep => !!s && text((s as AgentStep).from) && text((s as AgentStep).to));
-  });
-}
-
-/** An undo read back from the activity record; null when it is not one. */
-export function parseAgentUndo(raw: unknown): AgentUndo | null {
-  const u = raw as AgentUndo | null;
-  if (!u || typeof u !== 'object' || !text(u.id)) return null;
-  if (u.kind === 'added_note') return text(u.updatedAt) ? u : null;
-  if (u.kind === 'added_task') return text(u.updatedAt) ? u : null;
-  if (!u.before || typeof u.before !== 'object' || !u.after || typeof u.after !== 'object') return null;
-  if (u.kind === 'status') {
-    const { before: b, after: a } = u;
-    const ok =
-      [b.status, a.status].every((s) => STATUSES.includes(s)) && [b.doneAt, b.remindAt, b.remindRepeat, a.doneAt].every(optionalText) &&
-      Array.isArray(b.notified) && b.notified.every(text);
-    return ok ? u : null;
-  }
-  if (u.kind !== 'plan') return null;
-  const flags = ['planInHub', 'planImportant', 'planUrgent', 'planFocusToday'] as const;
-  const ok = [u.before, u.after].every(
-    (f) => flags.every((k) => f[k] === undefined || typeof f[k] === 'boolean') && (f.planOrder === undefined || Number.isFinite(f.planOrder)),
-  );
-  return ok ? u : null;
 }

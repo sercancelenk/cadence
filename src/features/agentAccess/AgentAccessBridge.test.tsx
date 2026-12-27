@@ -179,6 +179,63 @@ describe('AgentAccessBridge', () => {
       expect(flush).not.toHaveBeenCalled();
     });
 
+    describe('that replace words', () => {
+      const taskGrants = { ...grants, taskLists: ['work'], write: { noteLists: [], unlistedNotes: false, taskLists: ['work'] } };
+      const edit = { request: { tool: 'edit_task', id: 't', updatedAt: AT, title: 'New' }, grants: taskGrants, newId: add.newId, key: '11111111-1111-4111-8111-111111111111' };
+      let kept: unknown[];
+      let keep: () => Promise<{ ok: boolean }>;
+      beforeEach(() => {
+        store.data = {
+          ...store.data,
+          todoGroups: [{ id: 'work', name: 'Work', sortOrder: 0, createdAt: AT }],
+          todoItems: [{ id: 't', groupId: 'work', title: 'Old', status: 'todo', done: false, createdAt: AT, updatedAt: AT }],
+        } as unknown as AppData;
+        kept = [];
+        keep = async () => ({ ok: true });
+        Object.assign(window.cadence!.agentAccess!, { keepWords: (p: unknown) => (kept.push(p), keep()) });
+      });
+
+      it('keep them in main before the change is made', async () => {
+        render(<AgentAccessBridge />);
+        store.beforeUpdate = () => expect(kept).toHaveLength(1);
+        expect(await send(edit)).toMatchObject({ ok: true, undo: { kind: 'edit', fields: ['title'] } });
+        expect(kept).toEqual([{ key: edit.key, words: { title: { before: 'Old', after: 'New' } } }]);
+        expect(store.data.todoItems[0]!.title).toBe('New');
+      });
+
+      it('change nothing when main cannot keep them', async () => {
+        keep = async () => ({ ok: false });
+        render(<AgentAccessBridge />);
+        expect(await send(edit)).toMatchObject({ ok: false, error: 'not_writable' });
+        expect([store.updates, store.data.todoItems[0]!.title]).toEqual([0, 'Old']);
+      });
+
+      it('change nothing when the task changed while they were kept', async () => {
+        keep = async () => {
+          store.data = { ...store.data, todoItems: store.data.todoItems.map((t) => ({ ...t, title: 'Mine' })) };
+          return { ok: true };
+        };
+        render(<AgentAccessBridge />);
+        expect(await send(edit)).toMatchObject({ ok: false, error: 'changed_since' });
+        expect(store.data.todoItems[0]!.title).toBe('Mine');
+      });
+    });
+
+    it('makes a list main opened under a new stamp, and takes that stamp over with it', async () => {
+      const id = '00000000-0000-4000-8000-0000000000aa';
+      const opened = { ...grants, taskLists: [id], write: { noteLists: [], unlistedNotes: false, taskLists: [id], createTaskLists: true, madeTaskLists: [id] } };
+      const list = { request: { tool: 'add_task_list', name: 'Payments' }, grants: opened, newId: id, stamp: 's2', previousStamp: 's1' };
+      render(<AgentAccessBridge />);
+      expect(await send(list)).toMatchObject({ ok: true, undo: { kind: 'added_list', id } });
+      expect(store.data.agentAccessStamp).toBe('s2');
+      expect(store.data.todoGroups.at(-1)).toMatchObject({ id, name: 'Payments' });
+      // Only from the stamp it held.
+      store.data = { ...store.data, agentAccessStamp: 'other' };
+      expect(await send({ ...list, newId: '00000000-0000-4000-8000-0000000000bb' })).toMatchObject({ ok: false, error: 'confirm_again' });
+      // Any other change keeps to its own stamp.
+      expect(await send({ ...add, stamp: 's2', previousStamp: 'other' })).toMatchObject({ ok: false, error: 'confirm_again' });
+    });
+
     it('says when the change is there but not on disk', async () => {
       flush.mockRejectedValueOnce(new Error('disk full'));
       render(<AgentAccessBridge />);

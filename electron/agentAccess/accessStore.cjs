@@ -39,7 +39,9 @@ const EMPTY_GRANTS = Object.freeze({
 });
 
 /**
- * @typedef {{ noteLists: string[]; unlistedNotes: boolean; taskLists: string[] }} WriteGrants lists agents may also change
+ * @typedef {{ noteLists: string[]; unlistedNotes: boolean; taskLists: string[]; createTaskLists?: boolean; madeTaskLists?: string[] }} WriteGrants
+ *   lists agents may also change. `createTaskLists`: agents may make task lists, each opened to them for writing as it is
+ *   made; `madeTaskLists` marks those. An older version drops both when it saves, which turns making lists off.
  * @typedef {{ noteLists: string[]; unlistedNotes: boolean; taskLists: string[]; hiddenNotes: string[]; hiddenTasks: string[]; write?: WriteGrants }} Grants
  * @typedef {{ id: string; kind: string; secret: string; createdAt: string; paused?: boolean; allowed?: boolean; entry?: 'pending' | 'added'; entryName?: string }} Client
  *   `allowed`: the user let it in for as long as it is connected here, so it is not asked about at each session. Agents
@@ -66,18 +68,22 @@ function parseGrants(raw) {
   if (raw.write === undefined) return grants;
   const write = parseWrite(raw.write, grants);
   if (!write) return null;
-  return write.noteLists.length || write.unlistedNotes || write.taskLists.length ? { ...grants, write } : grants;
+  return write.noteLists.length || write.unlistedNotes || write.taskLists.length || write.createTaskLists ? { ...grants, write } : grants;
 }
 
 /** Never wider than what is open for reading. @returns {WriteGrants | null} */
 function parseWrite(raw, grants) {
   const noteLists = idList(raw?.noteLists);
   const taskLists = idList(raw?.taskLists);
-  if (!noteLists || !taskLists || typeof raw.unlistedNotes !== 'boolean') return null;
+  const made = raw?.madeTaskLists === undefined ? [] : idList(raw.madeTaskLists);
+  if (!noteLists || !taskLists || !made || typeof raw.unlistedNotes !== 'boolean') return null;
   return {
     noteLists: noteLists.filter((id) => grants.noteLists.includes(id)),
     unlistedNotes: raw.unlistedNotes && grants.unlistedNotes,
     taskLists: taskLists.filter((id) => grants.taskLists.includes(id)),
+    ...(raw.createTaskLists === true ? { createTaskLists: true } : {}),
+    // Only lists still open for reading: the mark is kept small.
+    ...(made.some((id) => grants.taskLists.includes(id)) ? { madeTaskLists: made.filter((id) => grants.taskLists.includes(id)) } : {}),
   };
 }
 
@@ -92,6 +98,7 @@ function opensMore(current, next) {
     added(before.noteLists, after.noteLists) ||
     added(before.taskLists, after.taskLists) ||
     (after.unlistedNotes && !before.unlistedNotes) ||
+    (after.createTaskLists === true && before.createTaskLists !== true) ||
     added(current.noteLists, next.noteLists) ||
     added(current.taskLists, next.taskLists) ||
     (next.unlistedNotes && !current.unlistedNotes) ||

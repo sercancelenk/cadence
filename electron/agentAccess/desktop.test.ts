@@ -18,7 +18,7 @@ import { writeForAgent } from '../../src/lib/agentAccess/write';
  */
 const require = createRequire(import.meta.url);
 const { loadMain } = require('../testing/mainHarness.cjs');
-const { decryptPayload } = require('../persistence/dataEnvelope.cjs');
+const { decryptPayload, encryptPayload } = require('../persistence/dataEnvelope.cjs');
 
 const HELPER = path.join(__dirname, 'testing/referenceHelper.cjs');
 const X = 'zebrafish';
@@ -77,19 +77,24 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
           send = (channel: string, payload: any) => {
             if (channel === 'agent-access:connect-asked') connectAsked.push(payload);
             if (channel !== 'agent-access:request') return;
-            const { requestId, request, grants, stamp: sent, newId } = payload;
-            const play = () => {
-              if (sent !== stamp) return { ok: false, error: 'confirm_again' };
+            const { requestId, request, grants, stamp: sent, newId, key, previousStamp } = payload;
+            // What AgentAccessBridge does, without React.
+            const play = async () => {
+              const listing = request.tool === 'add_task_list' && previousStamp === stamp;
+              if (sent !== stamp && !listing) return { ok: false, error: 'confirm_again' };
               if (!AGENT_WRITES.includes(request.tool)) return { ok: true, answer: answerAgent(DATA, parseAgentGrants(grants), request) };
               const made = writeForAgent(DATA, parseAgentGrants(grants), request, {
                 now: new Date(), newId, noteBody: agentNoteBody, taskBody: agentTaskBody,
               });
               if (!made.ok) return made;
+              if (made.words && !(await h.handlers.get('agentAccess:keepWords')({ sender: this }, { key, words: made.words })).ok) {
+                return { ok: false, error: 'not_writable' };
+              }
               DATA = made.data;
+              if (listing && made.undo) stamp = sent;
               return { ok: true, answer: made.answer, undo: made.undo };
             };
-            const outcome = play();
-            setImmediate(() => h.listeners.get('agent-access:answer')({ sender: this }, { ...outcome, requestId }));
+            void play().then((outcome) => setImmediate(() => h.listeners.get('agent-access:answer')({ sender: this }, { ...outcome, requestId })));
           };
         }
         stub.BrowserWindow = class extends EventEmitter {
@@ -228,9 +233,12 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(tools.map((t: any) => t.name)).toEqual([
       'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_planning',
       'cadence_add_note', 'cadence_add_task', 'cadence_set_task_status', 'cadence_plan_task',
+      'cadence_edit_task', 'cadence_move_task', 'cadence_add_task_list',
     ]);
     expect(tools.filter((t: any) => t.annotations.readOnlyHint).map((t: any) => t.name)).toHaveLength(6);
-    expect(tools.filter((t: any) => !t.annotations.idempotentHint).map((t: any) => t.name)).toEqual(['cadence_add_note', 'cadence_add_task']);
+    expect(tools.filter((t: any) => !t.annotations.idempotentHint).map((t: any) => t.name)).toEqual([
+      'cadence_add_note', 'cadence_add_task', 'cadence_edit_task', 'cadence_add_task_list',
+    ]);
     expect(tools.every((t: any) => t.annotations.destructiveHint === false && t.inputSchema.type === 'object')).toBe(true);
 
     const all = [
@@ -292,6 +300,37 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     ]);
     expect(await call('undone', { key: rows[1].key })).toEqual({ ok: true });
     expect(questions).toHaveLength(0);
+  });
+
+  it('an agent edits, groups and makes lists through the new tools, and the words it replaced stay sealed apart', async () => {
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    const said = async (name: string, args: object) => (await client.tool(name, args)).content[0].text as string;
+    const write = { noteLists: [], unlistedNotes: false, taskLists: ['tasks'] };
+    expect((await call('setGrants', { grants: { ...GRANTS, write }, pin: '1234' })).ok).toBe(true);
+    const read = JSON.parse(await said('cadence_read', { id: 't1' }));
+    expect(JSON.parse(await said('cadence_edit_task', { id: 't1', updated_at: read.updatedAt, title: 'Zebrafish plan', due: null, priority: null }))).toMatchObject({
+      task: { title: 'Zebrafish plan' },
+    });
+    expect(await said('cadence_edit_task', { id: 't1', updated_at: read.updatedAt, title: 'Again' })).toContain('changed since you read it');
+    const parent = JSON.parse(await said('cadence_add_task', { title: 'Release', list_id: 'tasks', subtasks: ['Notes', 'Build'] }));
+    expect(parent.task.subtasks).toEqual({ done: 0, total: 2 });
+    expect(JSON.parse(await said('cadence_move_task', { id: 't1', parent_id: parent.task.id }))).toMatchObject({ task: { parentId: parent.task.id } });
+    expect(await said('cadence_add_task_list', { name: 'Payments' })).toContain('not let assistants create task lists');
+
+    expect((await call('setGrants', { grants: { ...GRANTS, write: { ...write, createTaskLists: true } }, pin: '1234' })).ok).toBe(true);
+    const list = JSON.parse(await said('cadence_add_task_list', { name: 'Payments' }));
+    expect(DATA.todoGroups.at(-1)).toMatchObject({ id: list.list.id, name: 'Payments' });
+    expect((await call('status')).grants.write).toMatchObject({ createTaskLists: true, madeTaskLists: [list.list.id] });
+    expect(JSON.parse(await said('cadence_add_task', { title: 'Card', list_id: list.list.id }))).toMatchObject({ task: { listId: list.list.id } });
+
+    const { rows } = await call('activity');
+    const edit = rows.find((r: any) => r.action === 'edit_task' && r.undo);
+    const logFile = fs.readFileSync(path.join(dir, 'data', `agent-activity-${uid()}.json`), 'utf8');
+    expect(decryptPayload(logFile, accountKey('password-1'))).not.toContain('Zebrafish');
+    expect(await call('undoWords', { key: edit.key })).toMatchObject({ ok: true, words: { title: { after: 'Zebrafish plan' } } });
+    expect(await call('undone', { key: edit.key })).toEqual({ ok: true });
+    expect((await call('undoWords', { key: edit.key })).ok).toBe(false);
   });
 
   it('the wizard adds only its own entry to Codex, over a link that follows the helper, and disconnecting takes it out', async () => {
@@ -433,12 +472,20 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     let client = mcp(clientFile(id));
     await client.start();
     await client.tool('cadence_lists');
+    // Words kept to undo an agent's change are sealed with the same key and go along.
+    const before = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'cadence-accounts.json'), 'utf8')).users[0];
+    const oldKey = crypto.scryptSync('password-1', Buffer.from(before.encSalt, 'hex'), 32);
+    const wordsDir = path.join(dir, 'data', `agent-undo-${before.id}`);
+    fs.mkdirSync(wordsDir);
+    const wordsFile = path.join(wordsDir, `${Date.now()}-11111111-1111-4111-8111-111111111111.json`);
+    fs.writeFileSync(wordsFile, encryptPayload(JSON.stringify({ purpose: 'cadence-agent-undo', account: before.id, words: {} }), oldKey));
     expect((await h.invoke('account:changePassword', { oldPassword: 'password-1', newPassword: 'password-2' })).ok).toBe(true);
     await client.tool('cadence_lists');
     appEvents.emit('will-quit');
 
     const account = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'cadence-accounts.json'), 'utf8')).users[0];
     const key = crypto.scryptSync('password-2', Buffer.from(account.encSalt, 'hex'), 32);
+    expect(decryptPayload(fs.readFileSync(wordsFile, 'utf8'), key)).toContain('cadence-agent-undo');
     for (const name of ['agent-access', 'agent-activity']) {
       const file = path.join(dir, 'data', `${name}-${account.id}.json`);
       expect(decryptPayload(fs.readFileSync(file, 'utf8'), key), name).toContain(account.id);
