@@ -23,6 +23,7 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 - Tasks live in **lists** (groups). Each list has its own priority and can be pinned.
 - Each task has a **status**: To do, In progress, Done, or Cancelled.
 - Use **Add details** (or the 📝 toggle) for rich-text notes on a task — same editor family as Notes.
+- **Sub-tasks:** use **Add sub-task** in a task's ⋯ menu, or drag a task onto the middle of another. The arrow before the task opens and closes them. Each sub-task has its own status, date and description. Moving or archiving the parent takes them along; deleting it asks first, and **Undo** brings everything back.
 - **Quick add** (floating + button) creates a task or note from any page.
 - **Recurring reminders** (daily / weekly / monthly) fire as desktop notifications when the app is in the background.
 
@@ -90,6 +91,7 @@ Scratch pads under **Tools**. They are not notes or to-dos, but they are saved w
 
 - **Planning** (sidebar) is your personal Eisenhower matrix: drag tasks into **Do first**, **Schedule**, **Delegate**, or **Eliminate** based on urgency and importance.
 - Tasks come from your personal to-do lists; the matrix is a view, not a separate copy.
+- There is no limit on how many tasks you plan. **Today focus** holds up to 10. A sub-task is a card of its own and names its parent.
 
 ### People & teams
 
@@ -262,7 +264,7 @@ Cadence has no sync service. Live LAN pairing and Google Drive sync were retired
 
 ## AI agents on your Mac (optional)
 
-An AI assistant on your Mac, such as the ChatGPT app, Codex, Claude Code, Cursor or OpenCode, can read the notes and tasks you choose, see them in Planning, and add to the lists where you allow it. It can never delete anything or rewrite your text. This is off until you turn it on, and it needs a PIN.
+An AI assistant on your Mac, such as the ChatGPT app, Codex, Claude Code, Cursor or OpenCode, can read the notes and tasks you choose, see them in Planning, and add to the lists where you allow it. It can never delete anything. This is off until you turn it on, and it needs a PIN.
 
 1. Open **Settings → Integrations → Agent access**, press **Connect an assistant** and pick yours.
 2. Tick the note and task lists it may read, and next to a list whether it may also add or change things there, and enter your PIN. If you have no PIN yet, you set one here with your account password.
@@ -280,8 +282,8 @@ An AI assistant on your Mac, such as the ChatGPT app, Codex, Claude Code, Cursor
 Good to know:
 
 - All connected agents share the same open lists. **Change**, under *What they can see*, opens them; **Preview** next to a list shows it exactly as an agent sees it, and lets you hide single notes and tasks.
-- **What an assistant may change:** in a note list with *Can add notes*, add new notes. In a task list with *Can add and change tasks*, add tasks, mark them to do, in progress, done or cancelled, and move them between the boxes of Planning. You open this per list, with your PIN; every connected assistant gets it.
-- **Undo:** *Show what assistants did*, under *More*, lists every change for 30 days. **Undo** moves an added note or task to the archive, and puts a status or a place in Planning back as long as you have not changed it since.
+- **What an assistant may change:** in a note list with *Can add notes*, add new notes. In a task list with *Can add and change tasks*, add tasks, add sub-tasks, change a title, due date or priority, add to a description or change one phrase in it, mark tasks to do, in progress, done or cancelled, and move them between lists, under another task and between the boxes of Planning. Text next to a hidden password or key stays as it is. With *May create task lists* on (it is off at first), it can also make task lists, which it can then write to; they are marked *Assistant can write*. You open this per list, with your PIN; every connected assistant gets it.
+- **Undo:** *Show what assistants did*, under *More*, lists every change for 30 days. **Undo** moves an added note or task to the archive, and puts a text, date, status or place back as long as you have not changed it since.
 - The assistant's own app may still ask you before it changes something; that question comes from the app, not from Cadence.
 - **Disconnect**, in the ⋯ menu next to an assistant, deletes the agent's key and takes only Cadence's own entry out of its settings. Entries you or other programs made are never changed. Before it changes a settings file itself, Cadence keeps a copy of it in its own data folder.
 - What an agent reads goes to the AI provider that agent uses. Open only the lists it needs.

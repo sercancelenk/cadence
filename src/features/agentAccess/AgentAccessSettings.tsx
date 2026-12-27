@@ -411,9 +411,11 @@ export function AgentAccessSettings() {
       toast.showError('Not undone', why);
       return;
     }
-    await flushPendingSave().catch(() => toast.showError('Not saved yet', 'The change is undone here but could not be written to disk yet.'));
-    toast.showSuccess(undo.kind === 'added_note' || undo.kind === 'added_task' || undo.kind === 'added_list' ? 'Moved to the archive' : 'Undone');
-    await access.undone({ key, ...(outcome.step ? { step: outcome.step } : {}) }).catch(() => undefined);
+    const saved = await flushPendingSave().then(() => !isPersistBlocked(), () => false);
+    if (saved) toast.showSuccess(undo.kind === 'added_note' || undo.kind === 'added_task' || undo.kind === 'added_list' ? 'Moved to the archive' : 'Undone');
+    else toast.showError('Not saved yet', 'The change is undone here but could not be written to disk yet.');
+    // Main then drops the words the change replaced. Until the undo is on disk they are the only copy there.
+    if (saved) await access.undone({ key, ...(outcome.step ? { step: outcome.step } : {}) }).catch(() => undefined);
     // An archived list stays closed to assistants, also if it comes back.
     if (undo.kind === 'added_list' && status.grants?.taskLists.includes(undo.id)) {
       await changeOrToast(() => access.setGrants({ grants: withoutTaskList(status.grants ?? NO_GRANTS, undo.id) }));

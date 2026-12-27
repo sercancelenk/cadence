@@ -727,6 +727,16 @@ describe('agent access', () => {
       expect(w.asked[0]!.title).toContain('keep making changes');
       expect(w.relayed).toHaveLength(BRAKE_CHANGES);
     });
+
+    it('counts every task one change made or moved', async () => {
+      const { session } = await turnOnWriting();
+      w.reply = { ok: true, answer: { result: {}, recordIds: Array.from({ length: 21 }, (_v, i) => `r${i}`), hidden: 0 }, undo: { kind: 'added_task', id: 'r0', updatedAt: 'a' } };
+      w.answers = [false];
+      const outcomes = [];
+      for (let i = 0; i < 4; i += 1) outcomes.push((await w.access.handle(session, add)).ok);
+      expect(outcomes).toEqual([true, true, true, false]);
+      expect(w.asked.at(-1)!.title).toContain('keep making changes');
+    });
   });
 
   it('writes no title, text or search word to the record, and nothing readable to disk', async () => {

@@ -12,6 +12,27 @@ rather than per build number.
 
 ## Unreleased
 
+### Sub-tasks
+
+- **A task can have sub-tasks**, one level deep. They stand under their task, one step in, and the arrow before the task opens and closes them; Cadence remembers which are closed. A sub-task is a full task with its own status, date, reminder and description. The parent shows how many are done, and nothing closes by itself: when all are done, Cadence offers to finish the parent.
+- **Add them** with *Add sub-task*, bring tasks you already have with *Add existing tasks…* or *Move under a task…*, or drag a task onto the middle of another. A task from another list moves to that list. Every move has *Undo*.
+- **Deleting a task that has sub-tasks always asks first.** It says how many there are and how many are still open. *Undo* brings all of them back, with their descriptions, links and files.
+- **What you do to the parent:** moving it to another list or archiving it takes its sub-tasks along; finishing it asks whether the open ones are finished too. *Clear closed* keeps a finished task whose sub-tasks are still open.
+- **In Planning** a sub-task is a card of its own that names its parent, so each one can be in a different box.
+- **Fixed on the way:** choosing *No priority* did nothing, and saving a task's title could put back an older version of a description that had changed in the meantime.
+- **Data format:** one new optional field on a task, `parentId`. Every supported earlier version keeps it and shows sub-tasks as ordinary tasks. See *Known gaps* in `docs/COMPATIBILITY.md` for adding (not replacing) from a backup there.
+
+### Planning: no limit on tasks
+
+- **Any number of tasks fits in Planning.** The limit of 20 is gone; a long box shows its first cards and a button for the rest. *Today focus* stays at 10.
+
+### Agent access: sub-tasks, editing, and lists of its own
+
+- **Assistants can change a task** in lists where you allow it: its title, due date and priority, add to its description or change one phrase in it, move it under another task or to another list, and add sub-tasks. They never see or overwrite a whole description, and never change text next to a hidden password or key.
+- **Assistants can make a task list** if you turn on *May create task lists*, with your PIN. It is off at first. Such a list is marked *Assistant can write*.
+- **Undo for each of these**, as before. What a change replaced is kept encrypted on this computer for 30 days. Nothing can be deleted.
+- **Data format:** unchanged. An earlier version drops the new permission.
+
 ### Your earlier password opens what an older version left behind (desktop)
 
 - **If you go back to 2026.10.82, 2026.10.83 or 2026.10.84 and change or reset your password there,** those versions leave your images, attached files and note versions under the earlier password. Back in this version, Cadence asks once for that password, or for the recovery codes you had then, and opens all of it for good. Automatic snapshots from that time open again too. Your current password stays as it is.

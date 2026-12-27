@@ -197,6 +197,14 @@ describe('sub-task actions', () => {
     expect([get(back, 'p').groupId, parentOf(back, 'a')]).toEqual(['home', 'p']);
   });
 
+  it('undo never puts tasks into an archived list while another is in use', () => {
+    const d = base([task('p', { groupId: 'gone' })], {
+      todoGroups: [{ id: 'old', name: 'Old', sortOrder: 0, createdAt: t, archived: true }, { id: 'home', name: 'Home', sortOrder: 1, createdAt: t }],
+    });
+    const { data, removed } = removeTodoItems(d, ['p']);
+    expect(get(restoreTodoItems(data, removed), 'p').groupId).toBe('home');
+  });
+
   it('clear closed keeps a closed parent that still has an open sub-task', () => {
     const closed = (id: string) => task(id, { status: 'done', done: true });
     const d = base([closed('p'), task('a', { parentId: 'p' }), { ...closed('b'), parentId: 'p' }, closed('q'), { ...closed('c'), parentId: 'q' }]);

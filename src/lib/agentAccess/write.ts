@@ -23,6 +23,7 @@ import { moveTask } from './move';
 import { agentScope, NO_WRITE, type AgentGrants } from './scope';
 import { AGENT_MARK, answer, quadrantOfBox, type AgentBox } from './view';
 import {
+  AGENT_UNDO_MAX_CHARS,
   AGENT_SUBTASKS_ADD_MAX,
   derivedId,
   dueAtFrom,
@@ -186,6 +187,11 @@ function changeTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReq
 
 /** One request of an agent. It comes from outside and is checked here. */
 export function writeForAgent(data: AppData, grants: AgentGrants, request: AgentWriteRequest, ctx: AgentWriteContext): AgentWriteOutcome {
+  const outcome = change(data, grants, request, ctx);
+  return outcome.ok && outcome.undo && JSON.stringify(outcome.undo).length > AGENT_UNDO_MAX_CHARS ? fail('too_many_subtasks') : outcome;
+}
+
+function change(data: AppData, grants: AgentGrants, request: AgentWriteRequest, ctx: AgentWriteContext): AgentWriteOutcome {
   switch (request.tool) {
     case 'add_note':
       return addNote(data, grants, request, ctx);

@@ -23,7 +23,7 @@ const REFUSALS = Object.freeze({
   changed_since: 'The task changed since you read it. Read it again and use its new updated_at. Nothing was changed.',
   in_use: 'The user has this task open for editing in Cadence right now. Nothing was changed. Try again later.',
   hidden_value:
-    'This would change or show a value Cadence hides (⟦hidden:…⟧), so nothing was changed. Ask the user to make this change in Cadence.',
+    'This text, or a title or line above a hidden value (⟦hidden:…⟧), cannot be changed by an assistant. Nothing was changed. You can add at the end; ask the user to make other changes in Cadence.',
   not_unique: 'That text occurs more than once in the details. Use a longer phrase that occurs once. Nothing was changed.',
   unreadable: 'The details of this task cannot be changed by an assistant. The user can edit them in Cadence. Nothing was changed.',
   one_level:

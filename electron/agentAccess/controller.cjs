@@ -411,6 +411,8 @@ function createAgentAccess(deps) {
     complete(outcome);
     if (listing && !(outcome.ok && outcome.answer.recordIds[0] === newId && outcome.undo)) closeMadeList(newId);
     if (!outcome.ok) return refuse(outcome.error);
+    // Every further task a change touched counts for the brake as a change of its own.
+    outcome.answer.recordIds.slice(1).forEach((_id, i) => brakes.get(`${clientId}|write`)?.seen.set(`${key}/${i}`, now()));
     // Made, but locked, paused or closed meanwhile: nothing about it leaves.
     if (closedReason(clientId) || state().stamp !== sent.stamp || !sessions.has(session)) return refuse('unconfirmed');
     return { ok: true, result: outcome.answer.result };

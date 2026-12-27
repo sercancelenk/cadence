@@ -13,7 +13,6 @@ import { useFeatures } from '../lib/features';
 import { useToast } from '../components/ui/Toast';
 import {
   setTodoStatus as setTodoStatusFn,
-  setTodoStatusWithSubtasks as setTodoStatusWithSubtasksFn,
   updateTodoItem as updateTodoItemFn,
 } from '../core/actions';
 import { PlanningTreeContext, planningTreeInfo } from '../features/planning/planningTree';
@@ -39,17 +38,8 @@ import {
   planningQuadrantFromItem,
   type PlanningQuadrant,
 } from '../lib/planningMatrix';
+import { applyPlanningEdit, closeWithSubtasks } from '../features/planning/planningEdit';
 import { isTodoOpen, todoSubtasksBeside, todoTree, type AppData, type TodoStatus } from '../model';
-
-/** Closes a task and its still open sub-tasks; every task that closed leaves Planning, as a single close does. */
-function closeWithSubtasks(data: AppData, id: string, status: TodoStatus): AppData {
-  const item = data.todoItems.find((t) => t.id === id);
-  if (!item) return data;
-  const closing = [item, ...todoSubtasksBeside(data.todoItems, item).filter((t) => isTodoOpen(t.status))].map((t) => t.id);
-  let out = setTodoStatusWithSubtasksFn(data, id, status);
-  for (const t of closing) out = updateTodoItemFn(out, t, { planFocusToday: false, planInHub: false });
-  return out;
-}
 
 const AIEisenhowerDialog = lazy(() =>
   import('../components/AIEisenhowerDialog').then((m) => ({ default: m.AIEisenhowerDialog })),
@@ -362,16 +352,7 @@ export function PlanningPage() {
 
   const saveEdit = useCallback(
     (itemId: string, patch: PlanningTodoPatch, options?: { withSubtasks: boolean }): boolean => {
-      const leaves = patch.status === 'done' || patch.status === 'cancelled';
-      const ok = update((data) => {
-        if (leaves && options?.withSubtasks && patch.status) {
-          const { status, ...rest } = patch;
-          return closeWithSubtasks(updateTodoItemFn(data, itemId, rest), itemId, status);
-        }
-        let out = updateTodoItemFn(data, itemId, patch);
-        if (leaves) out = updateTodoItemFn(out, itemId, { planFocusToday: false, planInHub: false });
-        return out;
-      });
+      const ok = update((data) => applyPlanningEdit(data, itemId, patch, options?.withSubtasks === true));
       if (!ok) toast.showWarning('Could not save', 'Saving is temporarily blocked.');
       return ok;
     },

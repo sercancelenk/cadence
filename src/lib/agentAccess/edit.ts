@@ -4,7 +4,9 @@
  *
  * Hidden values stay hidden: a title that holds one is not changed, text with a mask in it is refused, and after the
  * change every value that was hidden must still be hidden. Masks depend on what is around them ("Wifi password" over a
- * line hides that line), so a rename alone could show a password; such a change is refused with one answer for all.
+ * line hides that line), so a rename alone could show a password. Whether one particular change would do so depends on the
+ * hidden value and so says something about it. That is why text over or beside a mask is not changed at all: the agent
+ * sees the mask, so that answer tells it nothing.
  */
 import { updateTodoItem } from '../../core/actions';
 import type { AppData, TodoItem } from '../../core/model';
@@ -12,7 +14,7 @@ import { isTodoEditorBusy } from '../todoEditorBusy';
 import { appendToBody, replaceInBody, type BodyFields } from './bodyEdit';
 import { hiddenValues } from './mask';
 import { agentScope, type AgentGrants } from './scope';
-import { maskedRecord, recordText } from './view';
+import { recordText } from './view';
 import {
   dueAtFrom,
   fail,
@@ -20,6 +22,7 @@ import {
   manyLines,
   oneLine,
   PRIORITIES,
+  seenOnly,
   taskAnswer,
   type AgentWords,
   type AgentWriteContext,
@@ -67,7 +70,7 @@ export function editTask(data: AppData, grants: AgentGrants, r: EditRequest, ctx
   const priority = r.priority === null ? '' : r.priority;
   const append = r.appendDetails === undefined ? undefined : manyLines(r.appendDetails);
   const find = r.replace === undefined ? undefined : phrase(r.replace?.find, 1, FIND_MAX);
-  const by = r.replace === undefined ? undefined : phrase(r.replace?.with, 0, WITH_MAX);
+  const by = r.replace === undefined ? undefined : phrase(seenOnly(r.replace?.with), 0, WITH_MAX);
   if (title === null || dueAt === null || append === null || append === '' || find === null || by === null) return fail('bad_request');
   if (priority !== undefined && priority !== '' && !PRIORITIES.includes(priority)) return fail('bad_request');
   if ((find === undefined) !== (by === undefined)) return fail('bad_request');
@@ -78,7 +81,7 @@ export function editTask(data: AppData, grants: AgentGrants, r: EditRequest, ctx
   if (task.updatedAt !== r.updatedAt) return fail('changed_since');
   if (isTodoEditorBusy(task.id)) return fail('in_use');
   if (hasMask(title ?? '', append ?? '', find ?? '', by ?? '')) return fail('has_mask');
-  if (title !== undefined && title !== task.title && maskedRecord(task).title.includes('⟦hidden:')) return fail('hidden_value');
+  if (title !== undefined && title !== task.title && hiddenValues(recordText(task)).length > 0) return fail('hidden_value');
 
   let fields = bodyOf(task);
   if (find !== undefined && by !== undefined) {
@@ -95,6 +98,7 @@ export function editTask(data: AppData, grants: AgentGrants, r: EditRequest, ctx
     fields = appended;
   }
   const nextTitle = title ?? task.title;
+  // A second look; the rules above should leave nothing for it.
   if (!keepsHidden(recordText(task), recordText({ title: nextTitle, ...fields }))) return fail('hidden_value');
 
   const edited: EditedField[] = [];

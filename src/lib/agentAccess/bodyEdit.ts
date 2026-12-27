@@ -43,8 +43,18 @@ function plainMarkdown(markdown: string): string {
   return markdown
     .replace(/!\[([^\]\n]{0,1000})\]\([^)\n]*\)/g, '$1')
     .replace(/<\/?[a-zA-Z][^>\n]*>/g, '')
-    .replace(/\]\((?!https?:\/\/|mailto:)[^)\n]*\)/gi, ']');
+    .replace(/\]\((?!https?:\/\/|mailto:)[^)\n]*\)/gi, ']')
+    // What is left of a tag or a comment would still start a block of HTML.
+    .replace(/<(?=[a-zA-Z/!?])/g, '&lt;');
 }
+
+/** Pictures, HTML, other links, reference links and code fences: a changed phrase in legacy markdown may not add one, also not by completing it. */
+const MARKDOWN_PARTS = [/!\[/g, /<(?=[a-zA-Z/!?])/g, /\]\(\s*(?!https?:\/\/|mailto:)/gi, /^\s{0,3}\[[^\]\n]+\]:/gm, /^[ \t]*(?:```|~~~)/gm];
+const partsOf = (raw: string) => MARKDOWN_PARTS.map((part) => [...raw.matchAll(part)].length);
+const addsPart = (before: string, after: string) => {
+  const had = partsOf(before);
+  return partsOf(after).some((n, i) => n > had[i]!);
+};
 
 /** `addition`: the agent's markdown as the editor's own document (`noteBody.ts`). Null: nothing to add. */
 export function appendToBody(fields: BodyFields, markdown: string, addition: RichTextBodyFields): BodyFields | null | 'unreadable' {
@@ -146,18 +156,21 @@ function changedRegion(base: string, changed: string): { start: number; end: num
 
 /**
  * The one place where `find` is, among those the agent can see. A place inside a hidden value, a link's address, a
- * picture or a file is never one, and the answer is the same as for text that is not there at all.
+ * picture or a file is never one, and the answer is the same as for text that is not there at all. `byMask`: something is
+ * hidden in the same line or further down, and what stands there decides what is hidden.
  */
 function visiblePlace<T>(
   record: Titled,
   candidates: T[],
   withSentinel: (candidate: T) => BodyFields,
-): T | null {
+): { place: T; byMask: boolean } | null {
   if (candidates.length === 0 || candidates.length > MAX_CANDIDATES) return null;
   const { text, spans } = maskedSpans(recordText(record));
-  const seen = candidates.filter((candidate) => {
+  const seen = candidates.flatMap((candidate) => {
     const region = changedRegion(text, normalizeForMask(recordText({ ...record, ...withSentinel(candidate) })));
-    return region.start < region.end && !spans.some((s) => s.start < region.end && s.end > region.start);
+    if (region.start >= region.end || spans.some((s) => s.start < region.end && s.end > region.start)) return [];
+    const line = text.lastIndexOf('\n', region.start - 1) + 1;
+    return [{ place: candidate, byMask: spans.some((s) => s.end > line) }];
   });
   return seen.length === 1 ? seen[0]! : null;
 }
@@ -171,11 +184,12 @@ function markdownProtected(raw: string): { start: number; end: number }[] {
   return out;
 }
 
-export type ReplaceOutcome = { ok: true; fields: BodyFields } | { ok: false; error: 'not_found' | 'not_unique' | 'unreadable' };
+export type ReplaceOutcome = { ok: true; fields: BodyFields } | { ok: false; error: 'not_found' | 'not_unique' | 'unreadable' | 'hidden_value' | 'bad_request' };
 
 /**
  * Changes the one place where `find` occurs in the details as the agent reads them (masked). Not there, or only inside
- * something hidden: `not_found`. More than once where the agent can see it: `not_unique`.
+ * something hidden: `not_found`. More than once where the agent can see it: `not_unique`. Over or beside something hidden:
+ * `hidden_value`, whatever the change is.
  */
 export function replaceInBody(record: Titled, find: string, replacement: string): ReplaceOutcome {
   const body = readBody(record);
@@ -192,16 +206,21 @@ export function replaceInBody(record: Titled, find: string, replacement: string)
     const fenced = markdownProtected(body.raw);
     const candidates = occurrences(body.raw, find).filter((at) => !fenced.some((p) => p.start < at + find.length && p.end > at));
     const swap = (at: number, by: string) => body.raw.slice(0, at) + by + body.raw.slice(at + find.length);
-    const at = visiblePlace(record, candidates, (c) => markdownFields(record, swap(c, sentinel)));
-    if (at === null) return { ok: false, error: 'not_found' };
-    return { ok: true, fields: markdownFields(record, swap(at, replacement)) };
+    const found = visiblePlace(record, candidates, (c) => markdownFields(record, swap(c, sentinel)));
+    if (found === null) return { ok: false, error: 'not_found' };
+    if (found.byMask) return { ok: false, error: 'hidden_value' };
+    const next = swap(found.place, replacement);
+    const line = body.raw.slice(body.raw.lastIndexOf('\n', found.place - 1) + 1);
+    if (addsPart(body.raw, next) || (line.trimStart().startsWith('|') && replacement.includes('|'))) return { ok: false, error: 'bad_request' };
+    return { ok: true, fields: markdownFields(record, next) };
   }
 
   const candidates: Candidate[] = textBlocks(body.doc).flatMap(({ path, text }) =>
     occurrences(text, find).map((start) => ({ path, start, end: start + find.length })),
   );
   const docWith = (c: Candidate, by: string) => withBlock(body.doc, c.path, replaceInBlock(blockAt(body.doc, c.path), c.start, c.end, by));
-  const place = visiblePlace(record, candidates, (c) => richFields(docWith(c, sentinel), record.bodyFormat));
-  if (place === null) return { ok: false, error: 'not_found' };
-  return { ok: true, fields: richFields(docWith(place, replacement), record.bodyFormat) };
+  const found = visiblePlace(record, candidates, (c) => richFields(docWith(c, sentinel), record.bodyFormat));
+  if (found === null) return { ok: false, error: 'not_found' };
+  if (found.byMask) return { ok: false, error: 'hidden_value' };
+  return { ok: true, fields: richFields(docWith(found.place, replacement), record.bodyFormat) };
 }

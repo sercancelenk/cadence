@@ -165,11 +165,11 @@ export function removeTodoItems(data: AppData, ids: readonly string[]): { data: 
   };
 }
 
-/** Puts deleted tasks back as they were. A task that is there already is left alone; a list that is gone becomes the first one. */
+/** Puts deleted tasks back as they were. A task that is there already is left alone; a list that is gone becomes the first one in use. */
 export function restoreTodoItems(data: AppData, removed: RemovedTodos): AppData {
   const here = new Set(data.todoItems.map((t) => t.id));
   const lists = new Set(data.todoGroups.map((g) => g.id));
-  const fallback = data.todoGroups[0]?.id;
+  const fallback = (data.todoGroups.find((g) => !g.archived) ?? data.todoGroups[0])?.id;
   const items = removed.items
     .filter((t) => !here.has(t.id))
     .map((t) => (lists.has(t.groupId) || !fallback ? t : { ...t, groupId: fallback }));

@@ -11,6 +11,8 @@ export const AGENT_TITLE_MAX = 200;
 export const AGENT_TEXT_MAX = 20_000;
 export const AGENT_LIST_NAME_MAX = 80;
 export const AGENT_SUBTASKS_ADD_MAX = 20;
+/** Main keeps no longer undo (`requestRelay.cjs`), and a change without one is not made. */
+export const AGENT_UNDO_MAX_CHARS = 16_000;
 /** The same thing added again within this time is a retry whose first answer got lost. */
 export const AGENT_REPEAT_MS = 10 * 60_000;
 
@@ -107,6 +109,9 @@ export const isBox = (value: unknown): value is AgentBox => (AGENT_BOXES as read
 
 /** Characters that are not seen, or that turn the text around them. Joiners stay: emoji and some scripts need them. */
 const UNSEEN = /[\u0080-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ue000-\uf8ff\ufffc]/g;
+
+/** Without the characters nobody sees. */
+export const seenOnly = (value: unknown): unknown => (typeof value === 'string' ? value.replace(UNSEEN, '') : value);
 
 export const oneLine = (value: unknown, max = AGENT_TITLE_MAX): string | null => {
   if (typeof value !== 'string') return null;

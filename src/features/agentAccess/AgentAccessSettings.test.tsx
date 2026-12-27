@@ -597,6 +597,15 @@ describe('AgentAccessSettings', () => {
       expect(order).toEqual(['flush']);
     });
 
+    it('keeps the words of the change when the undo could not be written to disk', async () => {
+      const [button] = await open(status1);
+      actions.flushPendingSave.mockRejectedValueOnce(new Error('disk full'));
+      fireEvent.click(button!);
+      expect(await screen.findByText('Not saved yet')).toBeTruthy();
+      expect(store.data.todoItems[0]).toMatchObject({ status: 'todo' });
+      expect(api.undone).not.toHaveBeenCalled();
+    });
+
     it('archives an added note, and asks first when it was changed since', async () => {
       store.data = { ...store.data, notes: store.data.notes.map((n) => ({ ...n, updatedAt: '2027-01-01T00:00:00.000Z' })) };
       const [button] = await open(added);

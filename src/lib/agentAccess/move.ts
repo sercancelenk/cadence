@@ -13,7 +13,7 @@ import { fail, taskAnswer, type AgentWriteOutcome, type AgentWriteRequest } from
 type MoveRequest = Extract<AgentWriteRequest, { tool: 'move_task' }>;
 
 /** Each moved task is a line in the undo, which has to stay small. */
-export const AGENT_MOVE_SUBTASKS_MAX = 40;
+export const AGENT_MOVE_SUBTASKS_MAX = 20;
 
 export function moveTask(data: AppData, grants: AgentGrants, r: MoveRequest): AgentWriteOutcome {
   const { parentId, listId } = r;
@@ -58,6 +58,8 @@ export function moveTask(data: AppData, grants: AgentGrants, r: MoveRequest): Ag
       if (!leaves) return unchanged();
       next = setTodoParent(data, task.id, null);
     } else {
+      // Going to another list alone takes it out of its parent.
+      if (parent !== undefined && !visible.has(parent)) return fail('not_found');
       if (!childrenSeen) return fail('not_found');
       if (children.length > AGENT_MOVE_SUBTASKS_MAX) return fail('too_many_subtasks');
       moved = [task.id, ...children.map((c) => c.id)];
@@ -75,7 +77,8 @@ export function moveTask(data: AppData, grants: AgentGrants, r: MoveRequest): Ag
       kind: 'move',
       id: task.id,
       before: todoPlaces(data.todoItems, moved),
-      after: todoPlaces(next.todoItems, moved),
+      // Only looked at to see whether each task is still there.
+      after: todoPlaces(next.todoItems, moved).map(({ id, groupId, parentId }) => ({ id, groupId, parentId })),
       step: { from: task.updatedAt, to: after.updatedAt },
     },
   };

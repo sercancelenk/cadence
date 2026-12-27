@@ -94,13 +94,33 @@ describe('editing a task', () => {
     const d = data(task('a', 'work', { title: 'Wifi şifresi', ...agentTaskBody('kahve1923') }));
     expect(shown(d).text).toContain('⟦hidden:password');
     expect(edit(d, { id: 'a', title: 'Ofis internet bilgisi' })).toEqual({ ok: false, error: 'hidden_value' });
-    expect(edit(d, { id: 'a', title: 'Wifi şifresi (ofis)' }).ok).toBe(true);
+    // Not even when the value would stay hidden: which names do that says something about it.
+    expect(edit(d, { id: 'a', title: 'Wifi şifresi (ofis)' })).toEqual({ ok: false, error: 'hidden_value' });
+    expect(edit(d, { id: 'a', priority: 'low', appendDetails: 'Ask Ada' }).ok).toBe(true);
   });
 
   it('does not show a hidden value by changing the phrase above it', () => {
     const d = data(task('a', 'work', { ...rich(p(t('Wifi şifresi')), p(t('kahve1923')), p(t('Ask Ada'))) }));
     expect(edit(d, { id: 'a', replace: { find: 'Wifi şifresi', with: 'Ofis bilgisi' } })).toEqual({ ok: false, error: 'hidden_value' });
     expect(edit(d, { id: 'a', replace: { find: 'Ask Ada', with: 'Ask Bo' } }).ok).toBe(true);
+  });
+
+  it('gives one answer for every change over or beside a mask, whatever the hidden value is', () => {
+    const titles = ['api key:', 'password -', 'password', 'x', 'Password now:'];
+    for (const secret of ['hunter2', 'two words', 'abc,def1', 'kahvekahve', 'abc']) {
+      for (const bodyFormat of ['markdown', 'prosemirror'] as const) {
+        const line = `note, password: ${secret}`;
+        const body = bodyFormat === 'markdown' ? { body: `Intro\n\n${line}\n\nBelow it`, bodyFormat } : rich(p(t('Intro')), p(t(line)), p(t('Below it')));
+        const d = data(task('a', 'work', { title: 'Router', ...body }));
+        expect(shown(d).text).not.toContain(secret);
+        for (const by of titles) {
+          expect(edit(d, { id: 'a', replace: { find: 'password:', with: by } }), `${secret} ${by}`).toEqual({ ok: false, error: 'hidden_value' });
+          expect(edit(d, { id: 'a', replace: { find: 'Intro', with: by } }), `${secret} ${by}`).toEqual({ ok: false, error: 'hidden_value' });
+          expect(edit(d, { id: 'a', title: by }), `${secret} ${by}`).toEqual({ ok: false, error: 'hidden_value' });
+        }
+        expect(edit(d, { id: 'a', replace: { find: 'Below it', with: 'After it' } }).ok).toBe(true);
+      }
+    }
   });
 
   it('cannot be used to guess a hidden value', () => {
@@ -164,6 +184,23 @@ describe('editing a task', () => {
     expect(edit(d, { id: 'a', replace: { find: 'docs.test', with: 'evil.test' } })).toEqual({ ok: false, error: 'not_found' });
     const added = ok(edit(d, { id: 'a', appendDetails: 'More <b>x</b> ![p](cadence-attachment://z) [l](file:///etc)' }));
     expect(after(added).body).toBe(`${md}\n\nMore x p [l]`);
+  });
+
+  it('a changed phrase in legacy markdown adds no picture, HTML, unsafe link or fence, also not in two steps', () => {
+    const md = 'Call Dana about it\n\n| a | b |\n|---|---|\n| one | 2 |\n\nsee ](cadence-attachment://img-9) and [x](https://a.test) end';
+    const d = data(task('a', 'work', { body: md }));
+    for (const by of ['![p](cadence-attachment://z)', '<b>x', '<!-- ', '</div', '[l](javascript:alert(1))', '[l]( file:///etc)', '![p']) {
+      expect(edit(d, { id: 'a', replace: { find: 'about', with: by } }), by).toEqual({ ok: false, error: 'bad_request' });
+    }
+    for (const by of ['```', '~~~ x', '[ref]: https://a.test']) {
+      expect(edit(d, { id: 'a', replace: { find: 'Call', with: by } }), by).toEqual({ ok: false, error: 'bad_request' });
+    }
+    expect(edit(d, { id: 'a', replace: { find: 'one', with: 'x | y' } })).toEqual({ ok: false, error: 'bad_request' });
+    expect(edit(d, { id: 'a', replace: { find: 'see', with: '![x' } })).toEqual({ ok: false, error: 'bad_request' });
+    // Characters nobody sees are left out; ordinary text and a safe link go in as they are.
+    const o = ok(edit(d, { id: 'a', replace: { find: 'about', with: 'a\u202eb < 5 [doc](https://b.test)' } }));
+    expect(after(o).body).toBe(md.replace('about', 'ab < 5 [doc](https://b.test)'));
+    expect(after(ok(edit(d, { id: 'a', appendDetails: 'x <!-- y' }))).body).toBe(`${md}\n\nx &lt;!-- y`);
   });
 
   it('refuses details it cannot read as the agent did, but still changes the title', () => {

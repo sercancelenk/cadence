@@ -1,9 +1,13 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { emptyData, todoTree, type AppData, type TodoGroup, type TodoItem } from '../../core/model';
 import { agentNoteBody, agentTaskBody } from './noteBody';
 import { parseAgentGrants, type AgentGrants } from './scope';
 import { answerAgent } from './view';
-import { agentSteps, derivedId, parseAgentUndo, undoForAgent, writeForAgent, type AgentUndo, type AgentWriteRequest } from './write';
+import { AGENT_MOVE_SUBTASKS_MAX } from './move';
+import { agentSteps, AGENT_UNDO_MAX_CHARS, derivedId, parseAgentUndo, undoForAgent, writeForAgent, type AgentUndo, type AgentWriteRequest } from './write';
+
+const { MAX_UNDO_CHARS } = createRequire(import.meta.url)('../../../electron/agentAccess/requestRelay.cjs') as { MAX_UNDO_CHARS: number };
 
 const AT = '2026-12-20T09:00:00.000Z';
 const NOW = new Date();
@@ -201,8 +205,30 @@ describe('moving', () => {
     expect(write(family(), { tool: 'move_task', id: 'p', listId: 'home' })).toEqual({ ok: false, error: 'not_found' });
     const archivedChild = base(task('p', 'work'), task('a', 'work', { parentId: 'p', archived: true }));
     expect(write(archivedChild, { tool: 'move_task', id: 'p', listId: 'home' })).toEqual({ ok: false, error: 'not_found' });
-    const many = base(task('p', 'work'), ...Array.from({ length: 41 }, (_v, i) => task(`c${i}`, 'work', { parentId: 'p' })));
+    const many = base(task('p', 'work'), ...Array.from({ length: 21 }, (_v, i) => task(`c${i}`, 'work', { parentId: 'p' })));
     expect(write(many, { tool: 'move_task', id: 'p', listId: 'home' })).toEqual({ ok: false, error: 'too_many_subtasks' });
+  });
+
+  it('the undo of the largest move fits what main keeps', () => {
+    const id = () => crypto.randomUUID();
+    const [parent, work, home] = [id(), id(), id()];
+    const d = {
+      ...base(task(parent, work), ...Array.from({ length: AGENT_MOVE_SUBTASKS_MAX }, () => task(id(), work, { parentId: parent, sortOrder: 123_450 }))),
+      todoGroups: [work, home].map((g) => ({ id: g, name: g, sortOrder: 0, createdAt: AT }) as unknown as TodoGroup),
+    };
+    const open = { ...grants, taskLists: [work, home], write: { ...grants.write!, taskLists: [work, home] } };
+    const o = ok(write(d, { tool: 'move_task', id: parent, listId: home }, open));
+    expect(JSON.stringify(o.undo).length).toBeLessThan(AGENT_UNDO_MAX_CHARS);
+    expect(MAX_UNDO_CHARS).toBe(AGENT_UNDO_MAX_CHARS);
+    expect(parseAgentUndo(JSON.parse(JSON.stringify(o.undo)))).toBeTruthy();
+    const back = undoForAgent(o.data, o.undo!);
+    expect(back.ok && back.data.todoItems.every((t) => t.groupId === work)).toBe(true);
+  });
+
+  it('does not take a sub-task away from a parent it cannot see', () => {
+    const d = base(task('p', 'work', { archived: true }), task('c', 'work', { parentId: 'p' }));
+    expect(write(d, { tool: 'move_task', id: 'c', listId: 'home' })).toEqual({ ok: false, error: 'not_found' });
+    expect(write(d, { tool: 'move_task', id: 'c', parentId: null })).toMatchObject({ ok: true, undo: null });
   });
 
   it('takes a sub-task out of its parent when it goes to another list', () => {
@@ -220,7 +246,7 @@ describe('moving', () => {
   it('is undone while every task is where the move put it', () => {
     const d = base(task('p', 'work'), task('c1', 'work', { parentId: 'p' }), task('h', 'home'));
     const listMove = ok(write(d, { tool: 'move_task', id: 'p', listId: 'home' }));
-    expect(JSON.stringify(listMove.undo).length).toBeLessThan(8_000);
+    expect(JSON.stringify(listMove.undo).length).toBeLessThan(1_000);
     const back = undoForAgent(listMove.data, listMove.undo!);
     if (!back.ok) throw new Error(back.error);
     expect(back.data.todoItems.filter((t) => t.groupId === 'work').map((t) => t.id).sort()).toEqual(['c1', 'p']);
