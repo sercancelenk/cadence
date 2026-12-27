@@ -367,7 +367,6 @@ type Api = {
         | 'dueAt'
         | 'done'
         | 'status'
-        | 'priority'
         | 'remindAt'
         | 'remindRepeat'
         | 'planInHub'
@@ -377,7 +376,10 @@ type Api = {
         | 'planOrder'
         | 'archived'
       >
-    >,
+    > & {
+      /** Left out keeps the priority; `''` clears it. */
+      priority?: Priority | '';
+    },
   ) => boolean;
   reorderTodoItem: (itemId: string, targetGroupId: string, beforeItemId: string | null) => boolean;
   updateTodoGroupPriority: (groupId: string, priority: Priority | undefined) => void;

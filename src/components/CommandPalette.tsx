@@ -41,7 +41,7 @@ import {
 import { plainTextFromBodyFields } from '../lib/richTextBody';
 import { teamBase, teamPeople, teamPersonWorkspacePath, withItemFocus } from '../lib/teamPaths';
 import type { AppData, Item, Note, NoteGroup, Person, Team, TodoItem } from '../model';
-import { isTodoItemArchived, noteArchiveLens } from '../model';
+import { isTodoItemArchived, noteArchiveLens, todoTree } from '../model';
 import { openQuickAdd, openQuickAddMenu } from '../lib/quickAddEvents';
 import { openShortcutsSheet } from '../features/shortcuts/shortcutsState';
 import { availableAiActions } from '../lib/ai/entryPoints';
@@ -579,8 +579,11 @@ export function buildCommands(
     });
   }
 
+  const { parentOf } = todoTree(data.todoItems);
+  const todoTitleById = new Map(data.todoItems.map((t) => [t.id, t.title]));
   for (const t of data.todoItems) {
     if (isTodoItemArchived(t)) continue;
+    const parentTitle = todoTitleById.get(parentOf.get(t.id) ?? '');
     const bodyPlain = (plainTextFromBodyFields(t) || t.body || '').trim();
     const title = (t.title || '').trim();
     if (!title && !bodyPlain) continue;
@@ -599,8 +602,9 @@ export function buildCommands(
       id: `todo-${t.id}`,
       group: 'To-dos',
       label: title || (bodyPlain.length > 80 ? `${bodyPlain.slice(0, 77)}…` : bodyPlain) || 'Untitled task',
-      hint,
-      searchText: bodyPlain || undefined,
+      // A sub-task names its parent, and is found by it too.
+      hint: parentTitle ? `${hint} · ↳ ${parentTitle}` : hint,
+      searchText: [bodyPlain, parentTitle].filter(Boolean).join(' ') || undefined,
       icon: <IcListTodo size={16} />,
       run: () => navigate(`${PATH_TODOS}?focus=${encodeURIComponent(t.id)}`),
     });

@@ -1,5 +1,5 @@
 import type { AppData, Item, Person, Team, TodoGroup, TodoStatus } from '../model';
-import { isTodoItemArchived, isTodoOpen } from '../model';
+import { isTodoItemArchived, isTodoOpen, todoTree } from '../model';
 import { isPlanningHubItem } from './planningMatrix';
 import { calendarStartOfDay, formatCalendarRangeLabel } from './calendarGrid';
 import { PATH_TODOS } from './routes';
@@ -235,6 +235,8 @@ function teamItemDoneAt(item: Item): Date | null {
   return parseActivityDate(item.doneAt) ?? parseActivityDate(item.updatedAt);
 }
 
+const withParent = (list: string, parent: string | undefined) => (parent ? `${list} · ↳ ${parent}` : list);
+
 export function collectActivityRecords(
   data: AppData,
   options: CollectActivityRecordsOptions,
@@ -246,6 +248,9 @@ export function collectActivityRecords(
   const out: ActivityRecord[] = [];
 
   if (source === 'personal') {
+    // A sub-task's line names its parent, so "Write tests" reads as part of the work it belongs to.
+    const { parentOf } = todoTree(data.todoItems);
+    const titleById = new Map(data.todoItems.map((t) => [t.id, t.title]));
     for (const item of data.todoItems) {
       if (isTodoItemArchived(item)) continue;
       if (planningHubOnly && !isPlanningHubItem(item)) continue;
@@ -263,7 +268,7 @@ export function collectActivityRecords(
             ? parseActivityDate(item.doneAt) ?? parseActivityDate(item.updatedAt) ?? createdAt
             : null,
         dueAt: parseActivityDate(item.dueAt),
-        contextLabel: groupById.get(item.groupId)?.name ?? 'List',
+        contextLabel: withParent(groupById.get(item.groupId)?.name ?? 'List', titleById.get(parentOf.get(item.id) ?? '')),
         planInHub: item.planInHub === true,
         navPath: `${PATH_TODOS}?focus=${encodeURIComponent(item.id)}`,
       });

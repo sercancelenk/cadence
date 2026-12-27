@@ -674,6 +674,7 @@ export function PlanningMatrixBoard({
       focusIds,
       handlers: boardHandlers,
       dropActive: activeId !== null && overQuadrant === box,
+      keepId: activeId,
       style: placementStyle(rect),
       rearrange: rearrangeOn
         ? {

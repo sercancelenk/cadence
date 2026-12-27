@@ -26,10 +26,15 @@ type Props = {
    * partial save: that many of the LAST steps were added (new tasks go in last to first).
    */
   onCreateTasks: (steps: BreakdownStep[]) => boolean | void | { created: number };
+  /**
+   * Given when the task can have sub-tasks: the host adds one sub-task per step, in order, and this choice is
+   * preselected. `{ created }` reports a partial save: that many of the FIRST steps were added.
+   */
+  onCreateSubtasks?: (steps: BreakdownStep[]) => boolean | void | { created: number };
 };
 
 type Row = { rowId: string; title: string; detail?: string };
-type Mode = 'checklist' | 'tasks';
+type Mode = 'checklist' | 'tasks' | 'subtasks';
 
 const MAX_CHARS = 16_000;
 
@@ -37,7 +42,7 @@ const MAX_CHARS = 16_000;
  * "Break down": splits a task into steps. The steps can be edited or removed; nothing is
  * written until the user chooses where they go (a checklist in the task's details, or new tasks).
  */
-export function AIBreakDownDialog({ open, onClose, task, context, onAppendChecklist, onCreateTasks }: Props) {
+export function AIBreakDownDialog({ open, onClose, task, context, onAppendChecklist, onCreateTasks, onCreateSubtasks }: Props) {
   const { data } = useAppData();
   const { features } = useFeatures();
   const navigate = useNavigate();
@@ -46,7 +51,7 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [started, setStarted] = useState(false);
-  const [mode, setMode] = useState<Mode>('checklist');
+  const [mode, setMode] = useState<Mode>(onCreateSubtasks ? 'subtasks' : 'checklist');
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<{ message: string; diagnostic?: string } | null>(null);
   const [blocked, setBlocked] = useState<{ message: string; canOpenSettings: boolean } | null>(null);
@@ -117,14 +122,20 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
 
   const apply = () => {
     if (!canApply) return;
+    const steps = kept.map((r) => (r.detail ? { title: r.title, detail: r.detail } : { title: r.title }));
+    const subtasks = mode === 'subtasks' && !!onCreateSubtasks;
     const done: boolean | void | { created: number } =
       mode === 'checklist'
         ? onAppendChecklist(kept.map((r) => r.title))
-        : onCreateTasks(kept.map((r) => (r.detail ? { title: r.title, detail: r.detail } : { title: r.title })));
+        : subtasks
+          ? onCreateSubtasks(steps)
+          : onCreateTasks(steps);
     if (done && typeof done === 'object' && done.created > 0) {
-      // The last `created` steps are in; keep only the ones still missing so a retry cannot duplicate.
+      // Keep only the steps still missing so a retry cannot duplicate: new tasks go in last to first, sub-tasks first to last.
       const total = kept.length;
-      const missing = new Set(rows.filter((r) => r.title.trim()).slice(0, Math.max(0, total - done.created)).map((r) => r.rowId));
+      const named = rows.filter((r) => r.title.trim());
+      const left = subtasks ? named.slice(done.created) : named.slice(0, Math.max(0, total - done.created));
+      const missing = new Set(left.map((r) => r.rowId));
       setRows((cur) => cur.filter((r) => missing.has(r.rowId)));
       setError({ message: `${done.created} of ${total} tasks were created before saving stopped. The steps not created are still here; nothing was duplicated.` });
       return;
@@ -179,7 +190,13 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
           : undefined
       }
       truncated={truncated}
-      applyLabel={mode === 'checklist' ? 'Add checklist to details' : `Create ${kept.length} ${kept.length === 1 ? 'task' : 'tasks'}`}
+      applyLabel={
+        mode === 'checklist'
+          ? 'Add checklist to details'
+          : mode === 'subtasks' && onCreateSubtasks
+            ? `Add ${kept.length} ${kept.length === 1 ? 'sub-task' : 'sub-tasks'}`
+            : `Create ${kept.length} ${kept.length === 1 ? 'task' : 'tasks'}`
+      }
       onCopy={started && kept.length > 0 ? () => void copy() : undefined}
       onApply={started && rows.length > 0 ? apply : undefined}
       applyDisabled={!canApply}
@@ -260,6 +277,12 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
           </ul>
           <fieldset className="ai-breakdown__mode">
             <legend className="muted small">Where should the steps go?</legend>
+            {onCreateSubtasks ? (
+              <label>
+                <input type="radio" name="breakdown-mode" checked={mode === 'subtasks'} onChange={() => setMode('subtasks')} />{' '}
+                Add as sub-tasks of this task
+              </label>
+            ) : null}
             <label>
               <input type="radio" name="breakdown-mode" checked={mode === 'checklist'} onChange={() => setMode('checklist')} />{' '}
               Add as a checklist in the task&apos;s details

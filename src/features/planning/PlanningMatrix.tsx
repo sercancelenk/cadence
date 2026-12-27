@@ -13,6 +13,9 @@ import {
   type PlanningQuadrant,
 } from '../../lib/planningMatrix';
 import { PlanningTaskMeta } from './PlanningTaskMeta';
+import { usePlanningTreeInfo } from './planningTree';
+import { TodoProgressPill } from '../todos/TodoProgressPill';
+import { registerTodoEditorBusy } from '../../lib/todoEditorBusy';
 import {
   PLANNING_RESIZE_EDGES,
   clampPlanningTravel,
@@ -171,6 +174,9 @@ export function PlanningTaskCard({
   const [draft, setDraft] = useState(item.title);
   const clickTimer = useRef<number | null>(null);
   const statusMeta = TODO_STATUS_OPTIONS.find((o) => o.value === item.status);
+  const tree = usePlanningTreeInfo(item.id);
+  // A renamed title is written on blur; meanwhile an outside writer must leave the task alone.
+  useEffect(() => (renaming ? registerTodoEditorBusy(item.id) : undefined), [renaming, item.id]);
   // Unsorted cards carry the bulk-select box at the left of the title. A second bare square
   // for "done" next to it was easy to hit by mistake, so there "done" lives only in the
   // labelled status menu in the footer.
@@ -315,6 +321,14 @@ export function PlanningTaskCard({
       <div className="planning-card__meta muted small">
         <span className="planning-card__meta-left">
           <span className="planning-card__list-name">{groupName}</span>
+          {tree?.parent ? (
+            <span className="planning-card__parent" title={`Sub-task of “${tree.parent.title}”`}>
+              <span aria-hidden>↳ </span>
+              <span className="sr-only">Sub-task of </span>
+              {tree.parent.title}
+            </span>
+          ) : null}
+          {tree?.progress ? <TodoProgressPill progress={tree.progress} title={item.title} /> : null}
           <PlanningTaskMeta item={item} />
         </span>
         {overlay ? null : (
@@ -440,6 +454,10 @@ export type PlanningQuadrantCellProps = {
   delegates?: DelegateOption[];
   /** True while a dragged card is over this quadrant. */
   dropActive: boolean;
+  /** A card that stays mounted even past the first cards (the one being dragged). */
+  keepId?: string | null;
+  /** How many cards mount first and per "Show more"; the counts and every action still use all of `items`. */
+  pageSize?: number;
   selectable?: boolean;
   selectedIds?: Set<string>;
   onSelect?: (id: string, range: boolean) => void;
@@ -460,6 +478,9 @@ export type PlanningQuadrantCellProps = {
   style?: CSSProperties;
   className?: string;
 };
+
+/** Cards mounted per box at first and per "Show more": a box with hundreds of tasks stays quick. */
+export const PLANNING_PAGE_SIZE = 50;
 
 /** DOM id of a box. */
 export const planningBoxId = (q: PlanningQuadrant) => `planning-box-${q}`;
@@ -502,6 +523,8 @@ export function PlanningQuadrantCell({
   handlers,
   delegates,
   dropActive,
+  keepId = null,
+  pageSize = PLANNING_PAGE_SIZE,
   selectable = false,
   selectedIds,
   onSelect,
@@ -534,6 +557,10 @@ export function PlanningQuadrantCell({
     ? Object.fromEntries(Object.entries(listeners ?? {}).filter(([event]) => event !== 'onKeyDown'))
     : undefined;
   const listId = `planning-quadrant-list-${quadrant}`;
+  const [limit, setLimit] = useState(pageSize);
+  const keepAt = keepId ? items.findIndex((i) => i.id === keepId) : -1;
+  const mounted = keepAt >= limit ? [...items.slice(0, limit), items[keepAt]!] : items.slice(0, limit);
+  const hidden = items.length - mounted.length;
   return (
     <section
       ref={setNodeRef}
@@ -581,12 +608,12 @@ export function PlanningQuadrantCell({
       </header>
       {toolbar}
       {collapsed ? null : (
-        <SortableContext id={planningContainerId(quadrant)} items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
+        <SortableContext id={planningContainerId(quadrant)} items={mounted.map((i) => i.id)} strategy={verticalListSortingStrategy}>
           <ul className="planning-quadrant__list" id={listId}>
             {items.length === 0 ? (
               <li className="planning-quadrant__empty muted small">Drop tasks here</li>
             ) : (
-              items.map((item) => (
+              mounted.map((item) => (
                 <SortablePlanningCard
                   key={item.id}
                   item={item}
@@ -601,6 +628,18 @@ export function PlanningQuadrantCell({
                 />
               ))
             )}
+            {hidden > 0 ? (
+              <li className="planning-quadrant__more">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--small"
+                  onClick={() => setLimit((l) => l + pageSize)}
+                  aria-label={`Show ${Math.min(pageSize, hidden)} more tasks in ${title}, ${hidden} not shown`}
+                >
+                  Show {Math.min(pageSize, hidden)} more
+                </button>
+              </li>
+            ) : null}
           </ul>
         </SortableContext>
       )}

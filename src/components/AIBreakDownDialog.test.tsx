@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AISettings } from '../model';
+import type { BreakdownStep } from '../lib/ai/prompts/breakdown';
 
 const runAiTask = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
@@ -39,7 +40,7 @@ const ok = (steps = STEPS, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function mount() {
+function mount(onCreateSubtasks?: (steps: BreakdownStep[]) => boolean | void | { created: number }) {
   const onClose = vi.fn();
   const onAppendChecklist = vi.fn();
   const onCreateTasks = vi.fn();
@@ -52,6 +53,7 @@ function mount() {
         context={{ listName: 'Q4', dueAt: '2026-11-01', priority: 'high' }}
         onAppendChecklist={onAppendChecklist}
         onCreateTasks={onCreateTasks}
+        onCreateSubtasks={onCreateSubtasks}
       />
     </MemoryRouter>,
   );
@@ -246,5 +248,35 @@ describe('AIBreakDownDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: /Regenerate/ }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/Boom/));
     expect(titles()).toHaveLength(3);
+  });
+
+  it('offers "Add as sub-tasks", preselected, when the task can have sub-tasks', async () => {
+    const onCreateSubtasks = vi.fn();
+    const { onAppendChecklist, onCreateTasks } = mount(onCreateSubtasks);
+    await run();
+    await waitFor(() => expect(titles()).toHaveLength(3));
+    expect((screen.getByLabelText(/Add as sub-tasks/) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByLabelText(/checklist/)).toBeTruthy();
+    expect(screen.getByLabelText(/Create separate tasks/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Add 3 sub-tasks$/ }));
+    expect(onCreateSubtasks).toHaveBeenCalledWith(STEPS);
+    expect(onAppendChecklist).not.toHaveBeenCalled();
+    expect(onCreateTasks).not.toHaveBeenCalled();
+  });
+
+  it('a partial sub-task save keeps only the steps not added (the last ones)', async () => {
+    const onCreateSubtasks = vi.fn((_steps: BreakdownStep[]) => ({ created: 1 }));
+    mount(onCreateSubtasks);
+    await run();
+    await waitFor(() => expect(titles()).toHaveLength(3));
+    fireEvent.click(screen.getByRole('button', { name: /^Add 3 sub-tasks$/ }));
+    await waitFor(() => expect(titles()).toEqual(['Tag the build', 'Publish the release']));
+  });
+
+  it('is not offered for a sub-task (no handler)', async () => {
+    mount();
+    await run();
+    await waitFor(() => expect(titles()).toHaveLength(3));
+    expect(screen.queryByLabelText(/Add as sub-tasks/)).toBeNull();
   });
 });

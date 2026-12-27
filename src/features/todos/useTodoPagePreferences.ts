@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ALLOWED_SORT_MODES,
+  parseClosedParents,
   parseStatusFilter,
   todoHideDoneKey,
   todoItemViewKey,
@@ -8,6 +9,7 @@ import {
   todoShowArchivedKey,
   todoSortModeKey,
   todoStatusFilterKey,
+  todoSubtasksClosedKey,
   type SortMode,
   type StatusFilter,
   type TodoItemViewMode,
@@ -24,6 +26,7 @@ export function useTodoPagePreferences(userId: string) {
   const [sortMode, setSortMode] = useState<SortMode>('manual');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [closedParentList, setClosedParentList] = useState<string[]>([]);
 
   useEffect(() => {
     if (!userId) {
@@ -51,6 +54,7 @@ export function useTodoPagePreferences(userId: string) {
         ALLOWED_SORT_MODES.includes(sortRaw as SortMode) ? (sortRaw as SortMode) : 'manual',
       );
       setStatusFilter(parseStatusFilter(localStorage.getItem(todoStatusFilterKey(userId))));
+      setClosedParentList(parseClosedParents(localStorage.getItem(todoSubtasksClosedKey(userId))));
     } catch {
       setSectionOpenMap({});
     }
@@ -95,7 +99,35 @@ export function useTodoPagePreferences(userId: string) {
     }
   }, [hideDone, sortMode, statusFilter, sectionsHydrated, userId]);
 
+  useEffect(() => {
+    if (!sectionsHydrated || !userId) return;
+    try {
+      localStorage.setItem(todoSubtasksClosedKey(userId), JSON.stringify(closedParentList));
+    } catch {
+      /* ignore */
+    }
+  }, [closedParentList, sectionsHydrated, userId]);
+
+  const closedParents = useMemo(() => new Set(closedParentList), [closedParentList]);
+  const setParentOpen = useCallback((id: string, open: boolean) => {
+    setClosedParentList((prev) => {
+      const has = prev.includes(id);
+      if (open) return has ? prev.filter((x) => x !== id) : prev;
+      return has ? prev : [...prev, id];
+    });
+  }, []);
+  /** Forgets closed groups of tasks that no longer exist. Call only with a loaded workspace. */
+  const pruneClosedParents = useCallback((existing: ReadonlySet<string>) => {
+    setClosedParentList((prev) => {
+      const kept = prev.filter((id) => existing.has(id));
+      return kept.length === prev.length ? prev : kept;
+    });
+  }, []);
+
   return {
+    closedParents,
+    setParentOpen,
+    pruneClosedParents,
     sectionOpenMap,
     setSectionOpenMap,
     search,

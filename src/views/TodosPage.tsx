@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from '../AccountContext';
-import { useAppDataActions, useAppDataSelector } from '../AppDataContext';
+import { useAppDataActions, useAppDataSelector, usePersistStatus } from '../AppDataContext';
 import { useToast } from '../components/ui/Toast';
 import {
   legacyBodyPlainText,
@@ -22,6 +22,8 @@ import {
   useTodoPagePreferences,
   type InlineAddDraft,
 } from '../features/todos';
+import { useTodoSubtaskFlows } from '../features/todos/useTodoSubtaskFlows';
+import { todoTree } from '../model';
 import { noteDisplayTitle } from '../features/notes/noteDisplay';
 import { noteLinkOptions } from '../features/todos/todoNoteLinks';
 import { listTones } from '../lib/listTones';
@@ -57,9 +59,8 @@ export function TodosPage() {
     addTodoItem,
     updateTodoItem,
     getLatestSnapshot,
-    toggleTodoItem,
-    removeTodoItem,
     reorderTodoItem,
+    addSubTodoItem,
     updateTodoGroupPriority,
     updateTodoGroup,
     moveTodoGroup,
@@ -100,6 +101,9 @@ export function TodosPage() {
 
   const prefs = useTodoPagePreferences(userId);
   const {
+    closedParents,
+    setParentOpen,
+    pruneClosedParents,
     sectionOpenMap,
     setSectionOpenMap,
     search,
@@ -130,6 +134,14 @@ export function TodosPage() {
     navigate(location.pathname, { replace: true });
   }, [aiIntent, aiEnabled, navigate, location.pathname]);
   const allGroupsSorted = useMemo(() => sortGroups(workspace.todoGroups), [workspace.todoGroups]);
+  const { actions: subtaskFlows, dialogs: subtaskDialogs } = useTodoSubtaskFlows(allGroupsSorted);
+
+  // Closed groups of tasks that are gone are forgotten, but only from a loaded workspace: an empty one while loading
+  // would forget them all.
+  const { ready } = usePersistStatus();
+  useEffect(() => {
+    if (ready) pruneClosedParents(new Set(workspace.todoItems.map((t) => t.id)));
+  }, [ready, workspace.todoItems, pruneClosedParents]);
   const archivedItemCount = useMemo(
     () => workspace.todoItems.filter((it) => it.archived === true).length,
     [workspace.todoItems],
@@ -199,13 +211,19 @@ export function TodosPage() {
   const tones = useMemo(() => listTones(allGroupsSorted), [allGroupsSorted]);
   const groupById = useMemo(() => new Map(allGroupsSorted.map((g) => [g.id, g])), [allGroupsSorted]);
 
+  const openTask = useCallback((id: string) => navigate(`/todos?focus=${encodeURIComponent(id)}`), [navigate]);
   const listActions = useMemo(
     () => ({
       addTodoItem,
-      updateTodoItem,
-      toggleTodoItem,
-      removeTodoItem,
+      updateTodoItem: subtaskFlows.patch,
+      toggleTodoItem: subtaskFlows.toggle,
+      removeTodoItem: subtaskFlows.remove,
       reorderTodoItem,
+      setTodoParent: subtaskFlows.setTodoParent,
+      addSubTodoItem: subtaskFlows.addSub,
+      onMoveUnder: subtaskFlows.openMoveUnder,
+      onAddExisting: subtaskFlows.openAddExisting,
+      onOpenTask: openTask,
       updateTodoGroup,
       updateTodoGroupPriority,
       moveTodoGroup,
@@ -221,9 +239,8 @@ export function TodosPage() {
     }),
     [
       addTodoItem,
-      updateTodoItem,
-      toggleTodoItem,
-      removeTodoItem,
+      subtaskFlows,
+      openTask,
       reorderTodoItem,
       updateTodoGroup,
       updateTodoGroupPriority,
@@ -331,6 +348,9 @@ export function TodosPage() {
           group={g}
           sectionIndex={idx}
           list={itemsByGroup.get(g.id) ?? []}
+          allItems={workspace.todoItems}
+          closedParents={closedParents}
+          onParentOpenChange={setParentOpen}
           searchQuery={deferredSearch}
           statusFilter={statusFilter}
           hideDone={hideDone}
@@ -399,6 +419,7 @@ export function TodosPage() {
       ) : null}
 
       {allGroupsSorted.length === 0 ? <TodosNoListsHint /> : null}
+      {subtaskDialogs}
 
       {aiTask || extractorOpen || breakTask ? (
         <Suspense fallback={null}>
@@ -456,6 +477,30 @@ export function TodosPage() {
                 offerBodyUndo('Checklist added', 'The steps were added to this task\u2019s details.', breakTask.id, applied, latest);
                 return true;
               }}
+              onCreateSubtasks={
+                breakTask.archived === true || todoTree(workspace.todoItems).parentOf.has(breakTask.id)
+                  ? undefined
+                  : (steps) => {
+                      // Sub-tasks go in last among the parent's, so first to last keeps the order.
+                      let created = 0;
+                      for (const step of steps) {
+                        const note = step.detail?.trim();
+                        const id = addSubTodoItem(
+                          breakTask.id,
+                          step.title,
+                          note ? { body: note, bodyFormat: 'markdown', bodyPlainText: note } : undefined,
+                        );
+                        if (id === null) return created > 0 ? { created } : false;
+                        created += 1;
+                      }
+                      setParentOpen(breakTask.id, true);
+                      toast.showSuccess(
+                        `${steps.length} ${steps.length === 1 ? 'sub-task' : 'sub-tasks'} added`,
+                        `They are under “${breakTask.title}”.`,
+                      );
+                      return true;
+                    }
+              }
               onCreateTasks={(steps) => {
                 // New tasks go to the top of the list, so add them last to first to keep the order.
                 let created = 0;
