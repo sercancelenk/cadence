@@ -22,8 +22,11 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 
 - Tasks live in **lists** (groups). Each list has its own priority and can be pinned.
 - Each task has a **status**: To do, In progress, Done, or Cancelled.
-- Use **Add details** (or the 📝 toggle) for rich-text notes on a task — same editor family as Notes.
-- **Sub-tasks:** use **Add sub-task** in a task's ⋯ menu, or drag a task onto the middle of another. The arrow before the task opens and closes them. Each sub-task has its own status, date and description. Moving or archiving the parent takes them along; deleting it asks first, and **Undo** brings everything back.
+- **Add** with **+** in the list: Enter adds a task and the field stays open for the next one, ⇧ Enter adds it and opens its description, Esc closes the field.
+- **Edit** a task in its row: the pencil, a double-click, or **E**. The description is the same editor as in Notes. Enter in the title or ⌘/Ctrl+Enter saves, Esc cancels and offers **Undo**. Leaving the page or quitting saves what you typed.
+- **The actions of a task** show next to its date when you point at it. On a narrow window or a touch screen they are in the ⋯ menu.
+- **Keys on a selected task:** ↑ ↓ go from task to task, → to its actions. **E** edits, **P** sets the priority, **S** the status, **D** the date, **A** adds a sub-task, **L** links a note, **Delete** deletes (press twice).
+- **Sub-tasks:** use **Add sub-task** on a task, or drag a task onto the middle of another. The arrow before the task opens and closes them. Each sub-task has its own status, date and description. Moving or archiving the parent takes them along; deleting it asks first, and **Undo** brings everything back.
 - **Quick add** (floating + button) creates a task or note from any page.
 - **Recurring reminders** (daily / weekly / monthly) fire as desktop notifications when the app is in the background.
 

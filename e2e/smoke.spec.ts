@@ -16,9 +16,10 @@ test('register → add todo → reload persists', async ({ page }) => {
   await completeOnboarding(page);
 
   await page.getByRole('button', { name: /add task to/i }).first().click();
-  const addForm = page.getByRole('form', { name: 'New task' });
-  await addForm.getByPlaceholder('Task title').fill(todoTitle);
-  await addForm.getByRole('button', { name: /^add task$/i }).first().click();
+  const field = page.getByRole('textbox', { name: /^New task in/ });
+  await field.fill(todoTitle);
+  await field.press('Enter');
+  await field.press('Escape');
 
   await expect(page.getByText(todoTitle)).toBeVisible();
 

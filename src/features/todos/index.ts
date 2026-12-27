@@ -4,13 +4,11 @@ export { TodosPageHeader } from './TodosPageHeader';
 export { TodosToolbar } from './TodosToolbar';
 export { TodosFilteredEmptyHint, TodosArchivedEmptyHint, TodosGroupDropTail, TodosNoListsHint } from './TodosEmptyHints';
 export {
-  emptyInlineAddDraft,
   itemToBodyFields,
   legacyBodyPlainText,
   schedulePatchToTodoPatch,
   todoBodyPatchFromFields,
   todoHasBody,
-  type InlineAddDraft,
 } from './todoBody';
 export { prefetchRichTextEditor } from './prefetchRichTextEditor';
 export { buildItemsByGroup, todoMatchesSearchQuery } from './sortTodoItemsByGroup';

@@ -1,6 +1,6 @@
 import type { Range } from '@tiptap/core';
 import { BubbleMenu, type Editor } from '@tiptap/react';
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type MutableRefObject } from 'react';
 import { IcListTodo } from '../icons';
 import { AiActionsMenu } from '../ai/AiActionsMenu';
 import { createEditorTarget, type AiEditorTarget } from '../../lib/ai/editorTarget';
@@ -25,6 +25,8 @@ type Props = {
   /** AI actions valid for a selection; shown as one ✨ menu. */
   aiActions?: readonly { id: string; label: string; hint: string }[];
   onAiAction?: (actionId: string, selectionText: string, target: AiEditorTarget) => void;
+  /** Holds what closes the open link field; null while it is closed. */
+  closeFieldRef?: MutableRefObject<(() => void) | null>;
 };
 
 /** Keep editor focus + selection when interacting with the bubble. */
@@ -39,7 +41,7 @@ function keepSelection(event: MouseEvent) {
  * Link editing uses an inline field (not `window.prompt`) — Electron does not
  * implement `window.prompt`, and a modal would steal focus / collapse the selection.
  */
-export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiActions, onAiAction }: Props) {
+export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiActions, onAiAction, closeFieldRef }: Props) {
   const active = useEditorToolbarState(editor, readRichTextBubbleToolbarState);
   const [linkOpen, setLinkOpen] = useState(false);
   // The AI menu must not stay expanded when the selection moves and the bubble comes back later.
@@ -116,6 +118,14 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
     linkRangeRef.current = null;
     editor.chain().focus().run();
   }, [editor]);
+
+  useEffect(() => {
+    if (!linkOpen || !closeFieldRef) return;
+    closeFieldRef.current = closeLinkEditor;
+    return () => {
+      closeFieldRef.current = null;
+    };
+  }, [closeFieldRef, closeLinkEditor, linkOpen]);
 
   return (
     <BubbleMenu

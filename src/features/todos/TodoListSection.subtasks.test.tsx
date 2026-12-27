@@ -61,12 +61,11 @@ function props(list: TodoItem[], over: Partial<TodoListSectionProps> = {}): Todo
     focusedTaskId: null,
     sectionOpenMap: {},
     onSectionOpenChange: noop,
-    draft: { title: '', body: { body: '', bodyFormat: 'markdown', bodyPlainText: '' } } as never,
+    draft: '',
     onDraftChange: noop,
     addingOpen: false,
     onAddingOpenChange: noop,
     allGroupsSorted: [group],
-    groupById: new Map([[group.id, group]]),
     noteTitleById: new Map(),
     noteOptions: [],
     linksByTodo: new Map(),
@@ -151,15 +150,29 @@ describe('sub-tasks in a list', () => {
     const addSubTodoItem = vi.fn();
     const base = props(family());
     render(ui({ ...base, actions: { ...base.actions, addSubTodoItem } }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add sub-task' }));
+    fireEvent.click(screen.getByText('Add sub-task'));
     const input = screen.getByRole('textbox', { name: 'New sub-task of Task p' });
     fireEvent.change(input, { target: { value: 'Write tests' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(addSubTodoItem).toHaveBeenCalledWith('p', 'Write tests');
     const again = screen.getByRole('textbox', { name: 'New sub-task of Task p' }) as HTMLInputElement;
     expect(again.value).toBe('');
+    // Words that were not added wait for the next time.
+    fireEvent.change(again, { target: { value: 'Half a title' } });
     fireEvent.keyDown(again, { key: 'Escape' });
     expect(screen.queryByRole('textbox', { name: 'New sub-task of Task p' })).toBeNull();
+    fireEvent.click(screen.getByText('Add sub-task'));
+    expect((screen.getByRole('textbox', { name: 'New sub-task of Task p' }) as HTMLInputElement).value).toBe('Half a title');
+  });
+
+  it('a sub-task that could not be added keeps its words in the field', () => {
+    const base = props(family());
+    render(ui({ ...base, actions: { ...base.actions, addSubTodoItem: () => false } }));
+    fireEvent.click(screen.getByText('Add sub-task'));
+    const input = screen.getByRole('textbox', { name: 'New sub-task of Task p' }) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Write tests' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input.value).toBe('Write tests');
   });
 
   it('progressive mounting counts a parent with its group as one row and keeps every task reachable', () => {
@@ -268,6 +281,67 @@ describe('unsaved words of a sub-task being edited', () => {
     await new Promise((r) => setTimeout(r, 5));
     render(<Page patch={noop} />);
     expect(screen.queryByLabelText('Task title')).toBeNull();
+  });
+});
+
+describe('the field for a new task', () => {
+  function Page({ actions, start }: { actions: Partial<TodoListSectionProps['actions']>; start: TodoItem[] }) {
+    const [list, setList] = useState(start);
+    const [draft, setDraft] = useState('');
+    const [open, setOpen] = useState(true);
+    const base = props(list, { draft, onDraftChange: setDraft, addingOpen: open, onAddingOpenChange: setOpen });
+    return ui({
+      ...base,
+      actions: {
+        ...base.actions,
+        // As the store does it: a new task goes to the top.
+        addTodoItem: (_g, title, extra) =>
+          setList((l) => [task(extra!.id!, Math.min(0, ...l.map((t) => t.sortOrder ?? 0)) - 1, { title }), ...l]),
+        ...actions,
+      },
+    });
+  }
+  const field = () => screen.queryByRole('textbox', { name: 'New task in Inbox' }) as HTMLInputElement | null;
+  const add = (title: string, init: object = {}) => {
+    fireEvent.change(field()!, { target: { value: title } });
+    fireEvent.keyDown(field()!, { key: 'Enter', ...init });
+  };
+
+  it('stays open and empty after Enter, and a run of tasks keeps the order it was typed in', () => {
+    const reorderTodoItem = vi.fn();
+    const { container } = render(<Page actions={{ reorderTodoItem }} start={[task('old', 5)]} />);
+    add('One');
+    expect(field()!.value).toBe('');
+    expect(reorderTodoItem).not.toHaveBeenCalled();
+    const one = rowIds(container)[0]!;
+    add('Two');
+    const two = rowIds(container)[0]!;
+    // Two goes right behind One: before the task that follows it.
+    expect(reorderTodoItem).toHaveBeenCalledWith(two, 'g1', 'old');
+    expect(one).not.toBe(two);
+  });
+
+  it('⇧ Enter opens the new task on its details', () => {
+    render(<Page actions={{}} start={[]} />);
+    add('One', { shiftKey: true });
+    expect((screen.getByLabelText('Task title') as HTMLInputElement).value).toBe('One');
+    expect(field()).toBeNull();
+  });
+
+  it('Escape closes it, gives focus back to +, and the words wait there', () => {
+    render(<Page actions={{}} start={[]} />);
+    fireEvent.change(field()!, { target: { value: 'Half a title' } });
+    fireEvent.keyDown(field()!, { key: 'Escape' });
+    expect(field()).toBeNull();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Add task to Inbox');
+    fireEvent.click(document.activeElement!);
+    expect(field()!.value).toBe('Half a title');
+  });
+
+  it('a task that could not be added keeps its words in the field', () => {
+    render(<Page actions={{ addTodoItem: () => false }} start={[]} />);
+    add('One');
+    expect(field()!.value).toBe('One');
   });
 });
 

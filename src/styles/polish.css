@@ -195,16 +195,6 @@
   box-shadow: var(--shadow-md);
 }
 
-/* ── Todos row hover (Spotify tracklist feel) ── */
-.todos-row:hover {
-  background: var(--surface-hover);
-}
-
-.todos-row--selected,
-.todos-row:focus-within {
-  background: var(--surface-pressed);
-}
-
 /* ── Command palette ── */
 .cmdp__panel {
   border-radius: var(--radius-md);
@@ -275,7 +265,6 @@
    These controls are drawn smaller than 24x24 CSS px. An invisible, centred ::after grows the area
    that takes the pointer to at least 24x24; the drawn size and the layout do not change. */
 .toast__close,
-.todos-row__check,
 .planning-focus__unpin,
 .planning-card__check,
 .planning-card__star,
@@ -283,7 +272,6 @@
   position: relative;
 }
 .toast__close::after,
-.todos-row__check::after,
 .planning-focus__unpin::after,
 .planning-card__check::after,
 .planning-card__star::after,

@@ -1,0 +1,66 @@
+import { useEffect, useRef } from 'react';
+import { isComposingKey } from '../../lib/imeKey';
+
+/**
+ * The field a task is typed into where it will stand: a dashed circle in the circles' place, the text in the titles'.
+ * Enter adds and the field stays open and empty for the next one; Escape closes it and the words stay in `value`.
+ */
+export function TodoAddField({
+  value,
+  onChange,
+  onAdd,
+  onClose,
+  label,
+  placeholder,
+  level,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  /** `details`: ⇧ Enter, open the new task on its description. */
+  onAdd: (details: boolean) => void;
+  onClose: () => void;
+  label: string;
+  placeholder: string;
+  level: 'top' | 'sub';
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const add = (details: boolean) => {
+    if (!value.trim()) return;
+    onAdd(details);
+    if (!details) input.current?.focus();
+  };
+  return (
+    <div className={`todos-add todos-add--${level}`}>
+      <span className="todos-add__ring" aria-hidden />
+      <input
+        ref={input}
+        className="todos-add__input"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={label}
+        onKeyDown={(e) => {
+          if (isComposingKey(e)) return;
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            add(e.shiftKey && level === 'top');
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+      />
+      <span className="todos-add__hint">
+        <kbd>Enter</kbd> add{level === 'top' ? <> · <kbd>⇧ Enter</kbd> add with details</> : null} · <kbd>Esc</kbd> close
+      </span>
+      <button type="button" className="btn btn--small btn--primary" onClick={() => add(false)} disabled={!value.trim()}>
+        Add
+      </button>
+      <button type="button" className="btn btn--small" onClick={onClose}>
+        Done
+      </button>
+    </div>
+  );
+}

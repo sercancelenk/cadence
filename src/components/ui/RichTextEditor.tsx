@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type MutableRefObject } from 'react';
 import { SYNC_BEFORE_APPLY } from '../../lib/syncApplyGuard';
 import { registerBeforeFlushHook, trackUserOperation } from '../../lib/pendingSaveFlush';
 import { registerNoteEditorBusyProbe } from '../../lib/noteEditorBusy';
@@ -12,6 +12,8 @@ import {
 } from '../../lib/richText';
 import { canonicalDocSignature } from '../../lib/richTextBody';
 import { applyCodeBlockLanguage } from '../../lib/richTextCodeBlock';
+import { isComposingKey } from '../../lib/imeKey';
+import { createFreeEscapeExtension } from '../../lib/richTextFreeEscape';
 import { createRichTextExtensions, isSafeEditorLinkUrl } from '../../lib/richTextEditorExtensions';
 import {
   decidePendingExternalFlush,
@@ -106,6 +108,12 @@ export type RichTextEditorProps = {
   /** Focus the editor once when it becomes editable (e.g. new note). */
   autoFocus?: boolean;
   onAutoFocusHandled?: () => void;
+  /**
+   * Opt-in: Escape that nothing inside the editor needed. Whatever is open in it (the slash menu, find, the link, image
+   * and date fields, an enlarged picture) takes the Escape first and closes alone. ProseMirror marks every Escape as
+   * handled, so a host cannot tell the two apart from the event.
+   */
+  onEscape?: () => void;
   /**
    * Opt-in: when provided, the selection bubble shows “Create task”.
    * Notes wire this; todos/people/utilities omit it (no UI change).
@@ -292,6 +300,7 @@ export function RichTextEditor({
   onAiAction,
   aiHost,
   onAutoFocusHandled,
+  onEscape,
   onEditorReady,
   ariaLabel,
   busyProbeNoteId,
@@ -413,12 +422,36 @@ export function RichTextEditor({
   );
   const aiSlashItemsRef = useRef(aiSlashItems);
   aiSlashItemsRef.current = aiSlashItems;
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
+  const flushLocalPendingRef = useRef<() => void>(() => {});
+  /** Closes what the toolbar has open (link, image, date); null while nothing is. */
+  const closeToolbarFieldRef = useRef<(() => void) | null>(null);
+  /** The same for the link field of the selection bubble. */
+  const closeBubbleLinkRef = useRef<(() => void) | null>(null);
+  const closeOpenLayer = useCallback((): boolean => {
+    if (imageLightboxOpenRef.current) closeImageLightboxRef.current();
+    else if (closeBubbleLinkRef.current) closeBubbleLinkRef.current();
+    else if (closeToolbarFieldRef.current) closeToolbarFieldRef.current();
+    else if (findOpenRef.current) setFindOpen(false);
+    else return false;
+    return true;
+  }, []);
   const extensions = useMemo(
     () => [
       ...createRichTextExtensions(placeholder),
+      createFreeEscapeExtension(() => {
+        if (!onEscapeRef.current) return false;
+        if (!closeOpenLayer()) {
+          // The words of the last moment are still waiting for the pause in typing: the host gets them first.
+          flushLocalPendingRef.current();
+          onEscapeRef.current();
+        }
+        return true;
+      }),
       createSlashCommandExtension({ getExtraItems: () => aiSlashItemsRef.current }),
     ],
-    [placeholder],
+    [closeOpenLayer, placeholder],
   );
 
   const syncBaselineFromEditor = useCallback((ed: Editor) => {
@@ -547,6 +580,7 @@ export function RichTextEditor({
     const ed = editorRef.current;
     if (ed) flushChange(ed);
   }, [flushChange]);
+  flushLocalPendingRef.current = flushLocalPending;
 
   const flushPending = useCallback(() => {
     flushLocalPending();
@@ -1037,6 +1071,7 @@ export function RichTextEditor({
         onNotice={showEditorNotice}
         onInsertImageFile={insertImageFromFile}
         onInsertFiles={attachmentScope?.documentKind === 'note' ? insertFiles : undefined}
+        closeFieldRef={closeToolbarFieldRef}
       />
     ) : null;
 
@@ -1047,6 +1082,10 @@ export function RichTextEditor({
       style={{ '--rich-editor-min-h': `${minHeight}px` } as CSSProperties}
       onClickCapture={handleEditorClickCapture}
       onDoubleClickCapture={handleEditorImageDoubleClick}
+      onKeyDown={(e) => {
+        // Focus on a button of the toolbar, of an open field or of the enlarged picture.
+        if (e.key === 'Escape' && onEscape && !e.defaultPrevented && !isComposingKey(e) && closeOpenLayer()) e.preventDefault();
+      }}
     >
       {toolbarNode && !toolbarMountEl ? toolbarNode : null}
       {toolbarNode && toolbarMountEl ? createPortal(toolbarNode, toolbarMountEl) : null}
@@ -1069,6 +1108,7 @@ export function RichTextEditor({
           onCreateTaskFromSelection={onCreateTaskFromSelection}
           aiActions={aiOn ? availableAiActions('bubble', { aiEnabled: true, host: aiHost }) : undefined}
           onAiAction={aiOn ? onAiAction : undefined}
+          closeFieldRef={closeBubbleLinkRef}
         />
       ) : null}
       {imageLightbox ? (
@@ -1089,9 +1129,11 @@ type ToolbarProps = {
   onInsertImageFile: (file: Blob | File, alt?: string) => Promise<void>;
   /** Notes only; without it there is no File button. */
   onInsertFiles?: (files: File[]) => Promise<void>;
+  /** Holds what closes the open link, image or date field. */
+  closeFieldRef: MutableRefObject<(() => void) | null>;
 };
 
-function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles }: ToolbarProps) {
+function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, closeFieldRef }: ToolbarProps) {
   const active = useEditorToolbarState(editor, readRichTextToolbarState);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
@@ -1100,6 +1142,17 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles }:
   const [imageUrl, setImageUrl] = useState('');
   const [dateOpen, setDateOpen] = useState(false);
   const [dateIso, setDateIso] = useState(todayIsoDate);
+  useEffect(() => {
+    if (!linkOpen && !imageOpen && !dateOpen) return;
+    closeFieldRef.current = () => {
+      setLinkOpen(false);
+      setImageOpen(false);
+      setDateOpen(false);
+    };
+    return () => {
+      closeFieldRef.current = null;
+    };
+  }, [closeFieldRef, dateOpen, imageOpen, linkOpen]);
   const linkInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
 

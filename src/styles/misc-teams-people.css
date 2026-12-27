@@ -1034,14 +1034,6 @@
   font-weight: 700;
 }
 
-.todos-row--archived-item {
-  opacity: 0.88;
-}
-
-.todos-row--archived-item .todos-row__title {
-  color: color-mix(in srgb, var(--text) 78%, var(--muted));
-}
-
 /* Top row of the toolbar: a focused search field on the left, the
  * Filters disclosure (and the AI Extract button when enabled) anchored
  * to the right. Wraps gracefully on narrow widths. */
@@ -1335,47 +1327,15 @@
   /* List section head wraps neatly */
   .todos-section__head {
     flex-wrap: wrap;
-    gap: 6px 8px;
+    /* No gap between the columns: the icon stands on the line of the tasks' circles here too. */
+    gap: 6px 0;
   }
   .todos-section__title {
     flex: 1 1 84px;
   }
-  /* A narrow screen keeps only the room a row's grip needs. */
-  .todos-route .todos-section {
-    --todos-gutter: 24px;
-  }
   .todos-section__counts {
     margin-left: 4px;
     font-size: 11.5px;
-  }
-
-  /* Row layout becomes single-column with toolbar wrapping under meta */
-  .todos-row__title,
-  .todos-row__title-input {
-    font-size: 15px;
-  }
-  .todos-row__tag {
-    font-size: 11px;
-  }
-  /* The ring stays round; its target grows around it. */
-  .todos-row .todos-row__check::after {
-    min-width: 40px;
-    min-height: 40px;
-  }
-  /* The chips stay side by side; the actions take a line of their own. */
-  .todos-section .todos-row__sub {
-    flex-wrap: wrap;
-    margin-top: 4px;
-  }
-  .todos-row__toolbar {
-    flex: 1 1 100%;
-  }
-  .todos-row__date {
-    flex: 1 1 130px;
-    min-width: 120px;
-  }
-  .todos-row__move {
-    flex: 1 1 120px;
   }
 
   /* Command palette: full screen on phones */

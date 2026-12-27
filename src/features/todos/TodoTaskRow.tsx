@@ -1,38 +1,22 @@
-import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  IcArchive,
-  IcCalendar,
-  IcCheck,
-  IcChevronRight,
-  IcClock,
-  IcGrip,
-  IcListTodo,
-  IcSparkles,
-  IcTrash,
-} from '../../components/icons';
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { IcCalendar, IcCheck, IcChevronRight, IcClock, IcFlag, IcGrip, IcTextLines } from '../../components/icons';
 import { EntityLinkPills } from '../../components/ui/EntityLinkPills';
 import { EntityLinkPicker, type EntityLinkPickerOption } from '../../components/ui/EntityLinkPicker';
 import { SchedulePopover } from '../../components/ui/SchedulePopover';
-import { formatDateShort, formatTimeOnly, isPast } from '../../lib/datetime';
-import {
-  plainTextFromBodyFields,
-  richTextPayloadToBodyFields,
-  type RichTextBodyFields,
-} from '../../lib/richTextBody';
+import { buildScheduleDateTimePatch } from '../../components/ui/schedulePopoverPatch';
+import { formatDateShort, formatTimeOnly, isPast, isSameLocalDay } from '../../lib/datetime';
 import { PRIORITY_OPTIONS, TODO_STATUS_OPTIONS, isTodoOpen } from '../../model';
 import type { NoteTodoLink, Priority, TodoGroup, TodoItem, TodoProgress } from '../../model';
-import { registerTodoEditorBusy } from '../../lib/todoEditorBusy';
 import type { DropPlacement } from '../../lib/listReorder';
 import { availableNoteOptions, linkedNotePills } from './todoNoteLinks';
-import {
-  itemToBodyFields,
-  schedulePatchToTodoPatch,
-  todoBodyPatchFromFields,
-  todoHasBody,
-} from './todoBody';
-import { priorityShort } from './todoUiUtils';
+import { schedulePatchToTodoPatch, todoHasBody } from './todoBody';
+import { TodoMenu } from './TodoMenu';
 import { TodoProgressPill } from './TodoProgressPill';
-import { TodoRowMenu, type TodoRowMenuActions } from './TodoRowMenu';
+import { rowActionButtons, TodoRowActions, type RowMenuState } from './TodoRowActions';
+import { TodoRowEditor } from './TodoRowEditor';
+import { PriorityItems, StatusItems, TodoMoreMenu, type TodoRowMenuActions } from './TodoRowMenu';
+import { useTodoRowEdit, type TodoEditField } from './useTodoRowEdit';
+
 
 /** What a row may change on its task. `priority: ''` clears the priority; leaving it out keeps it. */
 export type TodoRowPatch = Partial<
@@ -69,7 +53,6 @@ const RichTextEditor = lazy(() =>
 );
 export type TodoTaskRowProps = {
   item: TodoItem;
-  group: TodoGroup;
   groups: TodoGroup[];
   compact: boolean;
   aiEnabled: boolean;
@@ -90,12 +73,14 @@ export type TodoTaskRowProps = {
    */
   isFocused?: boolean;
   attachmentUserId: string;
-  /** 'sub' for a sub-task shown under its parent. A top-level row keeps an arrow slot so every circle lines up. */
+  /** 'sub' for a sub-task shown under its parent. */
   level?: 'top' | 'sub';
   /** Progress of the sub-tasks of a parent; null for a task without sub-tasks. */
   progress?: TodoProgress | null;
   /** Whether the sub-tasks of this parent are shown. */
   groupOpen?: boolean;
+  /** Whether sub-tasks stand under this row now; the line from its circle goes down to them. */
+  groupShown?: boolean;
   onToggleGroup?: (id: string) => void;
   /** The parent of a sub-task shown on its own, for the "↳ parent" tag. */
   parentTag?: Pick<TodoItem, 'id' | 'title'>;
@@ -114,6 +99,16 @@ export type TodoTaskRowProps = {
   onLinkNote?: (noteId: string, todoId: string) => void;
   onUnlinkNote?: (noteId: string, todoId: string) => void;
   onPatch: (id: string, patch: TodoRowPatch) => void;
+  /**
+   * Writes the words of the row's editor; false when they were refused, and then the editor keeps them. `quiet`: not
+   * the user's own save, so no message. Without it the words go through `onPatch`.
+   */
+  onSaveText?: (id: string, patch: TodoRowPatch, quiet: boolean) => boolean;
+  /** The task as it is stored now; undefined when it is gone. An open editor compares with it before it writes. */
+  readTodo?: (id: string) => TodoItem | undefined;
+  /** Open the editor on this field as soon as the row is there (a task just added with ⇧ Enter). */
+  startEditing?: TodoEditField;
+  onEditStarted?: () => void;
   onToggle: (id: string) => void;
   onRemove: (id: string) => void;
   onDragStart: (itemId: string) => void;
@@ -123,17 +118,12 @@ export type TodoTaskRowProps = {
   dropPlacement?: TodoDropPlacement;
 };
 
-type EditDraft = { base: TodoItem; title: string; body: RichTextBodyFields };
-/** Unsaved words of a row that is being mounted anew elsewhere in the list, for that moment only. */
-const movingDrafts = new Map<string, EditDraft>();
-
 /**
  * `memo`: every prop is a primitive or an identity-stable value (see
  * TodoListSection), so a change to one task re-renders only that task's row.
  */
 export const TodoTaskRow = memo(function TodoTaskRow({
   item,
-  group,
   groups,
   compact,
   aiEnabled,
@@ -148,6 +138,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
   level = 'top',
   progress = null,
   groupOpen = true,
+  groupShown = false,
   onToggleGroup,
   parentTag,
   onOpenParent,
@@ -161,6 +152,10 @@ export const TodoTaskRow = memo(function TodoTaskRow({
   onLinkNote,
   onUnlinkNote,
   onPatch,
+  onSaveText,
+  readTodo,
+  startEditing,
+  onEditStarted,
   onToggle,
   onRemove,
   onDragStart,
@@ -173,141 +168,91 @@ export const TodoTaskRow = memo(function TodoTaskRow({
     () => linkedNotePills(links, noteTitleById ?? EMPTY_TITLES),
     [links, noteTitleById],
   );
-  const [editing, setEditing] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
-  /**
-   * Single "row is expanded" toggle. When true:
-   *   - The title's 2-line clamp is removed so the full text is
-   *     visible (the trailing `…` on the clamped text is the
-   *     affordance the user clicks).
-   *   - If the task has a Markdown body, it is rendered inline
-   *     beneath the meta sub-row.
-   *
-   * One state, one gesture, every row: single-click on the title
-   * toggles expand; double-click drops into edit mode. There is no
-   * separate body chip — body content surfaces automatically as
-   * part of the same expand action.
-   */
+  /** One click on the title: the whole title instead of two lines, and the task's description under it. */
   const [titleExpanded, setTitleExpanded] = useState(false);
-  // Which inline chip-menu is open. We use one state for all three chips
-  // because only one menu can be open at a time — clicking a different
-  // chip should swap menus, clicking outside should close. The outside-
-  // click handler below scopes to the chips wrapper so this works even
-  // though the menus render inside their own chip containers.
-  const [openChip, setOpenChip] = useState<null | 'status' | 'priority' | 'group'>(null);
-  const statusChipRef = useRef<HTMLDivElement | null>(null);
-  const priorityChipRef = useRef<HTMLDivElement | null>(null);
-  const groupChipRef = useRef<HTMLDivElement | null>(null);
-  const [draftTitle, setDraftTitle] = useState(() => item.title);
-  const [draftBody, setDraftBody] = useState<RichTextBodyFields>(() => itemToBodyFields(item));
-  /** The task as it was when editing began: Save writes only what the user changed since, never an older copy. */
-  const editBase = useRef<TodoItem>(item);
-
-  // While the row is in edit mode an outside writer (an AI agent) must not change the task under it.
-  useEffect(() => (editing ? registerTodoEditorBusy(item.id) : undefined), [editing, item.id]);
-
-  // A sub-task's row moves in the page when its parent stops or starts being shown, which mounts it anew. The unsaved
-  // words go with it: the old row leaves them as it goes, and the new one takes them in the same commit.
-  const leaving = useRef<EditDraft | null>(null);
-  leaving.current = editing ? { base: editBase.current, title: draftTitle, body: draftBody } : null;
-  useLayoutEffect(() => {
-    const kept = movingDrafts.get(item.id);
-    if (kept) {
-      movingDrafts.delete(item.id);
-      editBase.current = kept.base;
-      setDraftTitle(kept.title);
-      setDraftBody(kept.body);
-      setEditing(true);
-    }
-    return () => {
-      const draft = leaving.current;
-      if (!draft) return;
-      movingDrafts.set(item.id, draft);
-      // Only for a row that is back at once; a row that really left the page takes its draft with it, as before.
-      window.setTimeout(() => {
-        if (movingDrafts.get(item.id) === draft) movingDrafts.delete(item.id);
-      }, 0);
-    };
-  }, [item.id]);
-
-  const beginEdit = () => {
-    editBase.current = item;
-    setDraftTitle(item.title);
-    setDraftBody(itemToBodyFields(item));
-    setEditing(true);
-  };
-
-  const saveEdit = () => {
-    setEditing(false);
-    const patch = todoEditPatch(editBase.current, draftTitle, draftBody);
-    if (Object.keys(patch).length > 0) onPatch(item.id, patch);
-  };
-  const cancelEdit = () => {
-    setDraftTitle(item.title);
-    setDraftBody(itemToBodyFields(item));
-    setEditing(false);
-  };
-  // The schedule trigger ref is forwarded to the popover so the popover's
-  // outside-click detection ignores re-clicks on the trigger itself
-  // (otherwise close+immediate-reopen ping-pongs around setState batching).
-  const scheduleTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [openMenu, setOpenMenu] = useState<RowMenuState>(null);
   const rowRef = useRef<HTMLLIElement | null>(null);
+  const titleRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  // The popover ignores presses on its own trigger, so a second click on it closes the popover once.
+  const scheduleTriggerRef = useRef<HTMLButtonElement | null>(null);
+  /** Where focus stood when a menu or the calendar was opened. */
+  const openedFrom = useRef<HTMLElement | null>(null);
+  const focusTitleNext = useRef(false);
 
-  const toggleTitleExpanded = () => {
-    setTitleExpanded((v) => !v);
+  const edit = useTodoRowEdit({
+    item,
+    userId: attachmentUserId ?? '',
+    read: readTodo ? () => readTodo(item.id) : undefined,
+    editorRef,
+    write: (patch, quiet) => {
+      if (onSaveText) return onSaveText(item.id, patch, quiet);
+      onPatch(item.id, patch);
+      return true;
+    },
+    onClosed: () => {
+      focusTitleNext.current = true;
+    },
+  });
+  const { editing } = edit;
+  useLayoutEffect(() => {
+    if (editing || !focusTitleNext.current) return;
+    focusTitleNext.current = false;
+    titleRef.current?.focus({ preventScroll: true });
+  }, [editing]);
+
+  const beginEdit = (field: TodoEditField = 'title') => {
+    setOpenMenu(null);
+    setScheduleOpen(false);
+    setConfirmDelete(false);
+    edit.begin(field);
   };
+  useEffect(() => {
+    if (!startEditing) return;
+    beginEdit(startEditing);
+    onEditStarted?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
+  }, [startEditing]);
 
-  const dueLabel = item.dueAt ? formatTimeOnly(item.dueAt) : '';
+  const toggleTitleExpanded = () => setTitleExpanded((v) => !v);
+  const focusTitle = () => titleRef.current?.focus();
+
+  const dueTime = item.dueAt ? formatTimeOnly(item.dueAt) : '';
   const dueDateShort = formatDateShort(item.dueAt);
-  // Only OPEN rows (todo / in_progress) can be overdue. Done items aren't
-  // pending anymore, and cancelled ones were explicitly dropped — flagging
-  // either with an "Overdue" warning would just add noise.
-  const overdue = item.dueAt && isPast(item.dueAt) && isTodoOpen(item.status);
+  // Only OPEN rows (todo / in_progress) can be overdue.
+  const overdue = !!item.dueAt && isPast(item.dueAt) && isTodoOpen(item.status);
   const reminderArmed = !!item.remindAt && isTodoOpen(item.status);
 
-  // Close the currently open chip menu when the user clicks outside its
-  // container or hits Escape. Clicking ANOTHER chip's button counts as
-  // "outside" the current one — that mousedown closes the old menu,
-  // then the new chip's onClick opens the new one in the next tick.
-  useEffect(() => {
-    if (!openChip) return;
-    const ref =
-      openChip === 'status'
-        ? statusChipRef
-        : openChip === 'priority'
-          ? priorityChipRef
-          : groupChipRef;
-    const onClick = (e: MouseEvent) => {
-      const node = ref.current;
-      if (node && !node.contains(e.target as Node)) setOpenChip(null);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenChip(null);
-    };
-    document.addEventListener('mousedown', onClick);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onClick);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [openChip]);
-
-  // 3-second "click-to-confirm" delete. We auto-revert the confirm state so
-  // the trash button doesn't sit in a dangerous mode after the user navigates
-  // away mentally. Two clicks are required only when the user is hovering on
-  // the same row, which keeps the keyboard-driven flow as one mental step.
+  // The second click of a delete has to come soon, so the button does not stay armed.
   useEffect(() => {
     if (!confirmDelete) return;
     const t = window.setTimeout(() => setConfirmDelete(false), 3000);
     return () => window.clearTimeout(t);
   }, [confirmDelete]);
 
-  const handleDeleteClick = () => {
+  /**
+   * Runs an action that may take the row, or the button that has focus, off the page. Focus that would be lost goes to
+   * the row's title, or to the next row (else the one before) when this one is gone.
+   */
+  const keepingFocus = (run: () => void) => {
+    const titles = allTitles();
+    const own = titleRef.current;
+    const at = titles.indexOf(own!);
+    const candidates = [own, titles[at + 1], titles[at - 1]];
+    run();
+    window.setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      candidates.find((el) => el?.isConnected)?.focus({ preventScroll: true });
+    }, 0);
+  };
+  const handleDelete = () => {
     // A parent's delete always asks in a dialog that names its sub-tasks.
     if (subtaskCount > 0) {
       setConfirmDelete(false);
+      setOpenMenu(null);
       onRemove(item.id);
       return;
     }
@@ -316,52 +261,187 @@ export const TodoTaskRow = memo(function TodoTaskRow({
       return;
     }
     setConfirmDelete(false);
-    onRemove(item.id);
+    setOpenMenu(null);
+    if (rowRef.current?.contains(document.activeElement)) keepingFocus(() => onRemove(item.id));
+    else onRemove(item.id);
   };
 
-  // Status meta is centralised so we don't repeat the lookup in every JSX
-  // branch. `tone` maps onto the `.badge--<tone>` modifiers in `app.css`,
-  // keeping the row's accent in sync with the global badge palette
-  // (info/warn/ok/muted).
-  const statusMeta = TODO_STATUS_OPTIONS.find((o) => o.value === item.status);
-  const statusTone = statusMeta?.tone ?? 'info';
-  const statusShort = statusMeta?.shortLabel ?? 'To do';
+  const rememberOpener = () => {
+    const active = document.activeElement;
+    openedFrom.current = active instanceof HTMLElement && rowRef.current?.contains(active) ? active : null;
+  };
+  const toggleMenu = (next: NonNullable<RowMenuState>) => {
+    rememberOpener();
+    setScheduleOpen(false);
+    setConfirmDelete(false);
+    setOpenMenu((cur) => (cur && cur.kind === next.kind && cur.at === next.at ? null : next));
+  };
+  const closeMenu = (restoreFocus: boolean) => {
+    setOpenMenu(null);
+    setConfirmDelete(false);
+    if (!restoreFocus) return;
+    const back = openedFrom.current;
+    (back?.isConnected ? back : titleRef.current)?.focus({ preventScroll: true });
+  };
+  const openSchedule = () => {
+    rememberOpener();
+    setOpenMenu(null);
+    setScheduleOpen(true);
+  };
+  const closeSchedule = () => {
+    // Escape or Done inside the calendar: focus must not fall out of the row.
+    const inside = document.activeElement?.closest('.sched-pop');
+    setScheduleOpen(false);
+    if (inside && rowRef.current?.contains(inside)) (openedFrom.current ?? titleRef.current)?.focus({ preventScroll: true });
+  };
+  const openLinkPicker = onLinkNote ? () => setLinkPickerOpen(true) : undefined;
 
-  // The "done" CSS modifier was historically driven by `item.done` alone,
-  // which is fine for the checkmark but not enough now: cancelled rows
-  // also want the strikethrough treatment to read as "this is no longer
-  // an active task". We branch on status here and pass that through to
-  // every visual the row uses.
+  const statusMeta = TODO_STATUS_OPTIONS.find((o) => o.value === item.status);
+  // Cancelled rows are struck through like done ones: neither is an active task any more.
   const isTerminal = item.status === 'done' || item.status === 'cancelled';
   const isArchived = item.archived === true;
+
+  // A sub-task cannot have sub-tasks of its own, so "Add sub-task" on one adds beside it, under the same parent.
+  const subtaskParent = level === 'sub' ? item.parentId : parentTag ? undefined : item.id;
+  const addSubtask = !isArchived && menu?.onAddSubtask && subtaskParent ? () => menu.onAddSubtask!(subtaskParent) : undefined;
+
+  /** Keys on the focused title and on the action group. Never with a modifier, never while something is typed. */
+  const onShortcut = (e: KeyboardEvent) => {
+    // A key that is held down acts once: a held Delete must not confirm itself, nor go on to the next task.
+    if (e.nativeEvent.isComposing || e.repeat) return;
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+      if (edit.undoCancel()) e.preventDefault();
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    /** Opens the row's own button for it, or the same line of ⋯ where that button is hidden. */
+    const open = (action: string, direct: () => void, line: string) => {
+      if (rowActionButtons(rowRef.current).some((b) => b.dataset.rowAction === action)) direct();
+      else toggleMenu({ kind: 'more', at: 'bar', focus: line });
+    };
+    const run: Record<string, (() => void) | undefined> = {
+      e: () => beginEdit(),
+      F2: () => beginEdit(),
+      // An archived task has no priority or status control to open.
+      p: isArchived ? undefined : () => open('priority', () => toggleMenu({ kind: 'priority', at: 'bar' }), '[aria-label="Priority"]'),
+      s: isArchived ? undefined : () => open('status', () => toggleMenu({ kind: 'status', at: 'bar' }), '[aria-label="Status"]'),
+      d: () => open('date', openSchedule, '[aria-label="Date"]'),
+      a: addSubtask,
+      l: openLinkPicker,
+      Delete: () => deleteByKey(),
+      Backspace: () => deleteByKey(),
+    };
+    const action = run[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!action) return;
+    e.preventDefault();
+    e.stopPropagation();
+    action();
+  };
+  const deleteByKey = () => {
+    const button = rowActionButtons(rowRef.current).find((b) => b.dataset.rowAction === 'delete');
+    if (!button && subtaskCount === 0) {
+      toggleMenu({ kind: 'more', at: 'bar', focus: '[data-menu-delete]' });
+      setConfirmDelete(true);
+      return;
+    }
+    handleDelete();
+    if (!confirmDelete && subtaskCount === 0) button?.focus();
+  };
+
+  const onTitleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleTitleExpanded();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const titles = allTitles();
+      titles[titles.indexOf(titleRef.current!) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      rowActionButtons(rowRef.current)[0]?.focus();
+    } else onShortcut(e);
+  };
+
+  const choose = (run: () => void) => () => {
+    closeMenu(true);
+    keepingFocus(run);
+  };
+  const menuContent =
+    openMenu?.kind === 'priority' ? (
+      <TodoMenu label="Priority" className={openMenu.at === 'meta' ? 'todos-row__menu--start' : ''} onClose={closeMenu}>
+        <PriorityItems item={item} choose={choose} onPick={(priority) => onPatch(item.id, { priority })} />
+      </TodoMenu>
+    ) : openMenu?.kind === 'status' ? (
+      <TodoMenu label="Status" className={openMenu.at === 'meta' ? 'todos-row__menu--start' : ''} onClose={closeMenu}>
+        <StatusItems item={item} choose={choose} onPick={(status) => onPatch(item.id, { status })} />
+      </TodoMenu>
+    ) : openMenu?.kind === 'more' ? (
+      <TodoMoreMenu
+        item={item}
+        groups={groups}
+        actions={menu}
+        isSubtask={level === 'sub' || !!parentTag}
+        nested={level === 'sub'}
+        hasSubtasks={subtaskCount > 0}
+        aiEnabled={aiEnabled}
+        confirmDelete={confirmDelete}
+        focus={openMenu.focus}
+        onClose={closeMenu}
+        choose={choose}
+        onEdit={() => beginEdit()}
+        onSchedule={(when) => onPatch(item.id, schedulePatchToTodoPatch(buildScheduleDateTimePatch(when.toISOString(), !!item.remindAt)))}
+        onPickDate={openSchedule}
+        onPriority={(priority) => onPatch(item.id, { priority })}
+        onStatus={(status) => onPatch(item.id, { status })}
+        onAddSubtask={addSubtask}
+        onLinkNote={openLinkPicker}
+        onMoveToList={(groupId) => onPatch(item.id, { groupId })}
+        onAskAI={() => onAskAI(item)}
+        onBreakDown={() => onBreakDown(item)}
+        onArchive={() => onPatch(item.id, { archived: !isArchived })}
+        onDelete={handleDelete}
+      />
+    ) : null;
+
+  const priority = PRIORITY_OPTIONS.find((p) => p.value === item.priority);
+  const showsStatus = item.status === 'in_progress' || item.status === 'cancelled';
+  const hasBody = todoHasBody(item);
+  const hasMeta = !!parentTag || !!progress || !!priority || showsStatus || hasBody || linkedNotes.length > 0;
+
+  const over = (e: React.DragEvent<HTMLLIElement>) => {
+    if (!allowDrag) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    onDragOver(item.id, todoDropPlacement(e.clientY, e.currentTarget.getBoundingClientRect(), nestable));
+  };
+
+  const classes = [
+    'todos-row',
+    level === 'sub' && 'todos-row--sub',
+    progress && 'todos-row--parent',
+    groupShown && 'todos-row--open',
+    compact && 'todos-row--compact',
+    isTerminal && 'todos-row--done',
+    item.status === 'cancelled' && 'todos-row--cancelled',
+    item.status === 'in_progress' && 'todos-row--wip',
+    isArchived && 'todos-row--archived-item',
+    item.priority && `todos-row--prio-${item.priority}`,
+    editing && 'todos-row--editing',
+    (openMenu || scheduleOpen) && 'todos-row--menu-open',
+    confirmDelete && 'todos-row--confirming',
+    isDragSrc && 'todos-row--dragging',
+    isDropTgt && `todos-row--drop-target todos-row--drop-${dropPlacement}`,
+    isFocused && 'todos-row--focused',
+    allowDrag && 'todos-row--manual',
+  ].filter(Boolean);
 
   return (
     <li
       ref={rowRef}
       data-todo-id={item.id}
-      className={`todos-row${level === 'sub' ? ' todos-row--sub' : ''}${progress ? ' todos-row--parent' : ''}${compact ? ' todos-row--compact' : ''}${isTerminal ? ' todos-row--done' : ''}${
-        item.status === 'cancelled' ? ' todos-row--cancelled' : ''
-      }${item.status === 'in_progress' ? ' todos-row--wip' : ''}${
-        isArchived ? ' todos-row--archived-item' : ''
-      }${item.priority ? ` todos-row--prio-${item.priority}` : ''}${isDragSrc ? ' todos-row--dragging' : ''}${isDropTgt ? ' todos-row--drop-target' : ''}${
-        isDropTgt && dropPlacement === 'before' ? ' todos-row--drop-before' : ''
-      }${isDropTgt && dropPlacement === 'after' ? ' todos-row--drop-after' : ''}${
-        isDropTgt && dropPlacement === 'into' ? ' todos-row--drop-into' : ''
-      }${
-        isFocused ? ' todos-row--focused' : ''
-      }${allowDrag ? ' todos-row--manual' : ''}`}
-      onDragEnter={(e) => {
-        if (!allowDrag) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        onDragOver(item.id, todoDropPlacement(e.clientY, e.currentTarget.getBoundingClientRect(), nestable));
-      }}
-      onDragOver={(e) => {
-        if (!allowDrag) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        onDragOver(item.id, todoDropPlacement(e.clientY, e.currentTarget.getBoundingClientRect(), nestable));
-      }}
+      className={classes.join(' ')}
+      onDragEnter={over}
+      onDragOver={over}
       onDrop={(e) => {
         if (!allowDrag) return;
         e.preventDefault();
@@ -399,21 +479,17 @@ export const TodoTaskRow = memo(function TodoTaskRow({
           <IcGrip size={14} />
         </span>
       ) : null}
-      {level === 'top' ? (
-        <span className="todos-row__arrow">
-          {progress && onToggleGroup ? (
-            <button
-              type="button"
-              className="todos-row__arrow-btn"
-              aria-expanded={groupOpen}
-              aria-label={`${groupOpen ? 'Hide' : 'Show'} sub-tasks of ${item.title}`}
-              title={groupOpen ? 'Hide sub-tasks' : 'Show sub-tasks'}
-              onClick={() => onToggleGroup(item.id)}
-            >
-              <IcChevronRight size={16} strokeWidth={2.5} />
-            </button>
-          ) : null}
-        </span>
+      {level === 'top' && progress && onToggleGroup ? (
+        <button
+          type="button"
+          className="todos-row__arrow-btn"
+          aria-expanded={groupOpen}
+          aria-label={`${groupOpen ? 'Hide' : 'Show'} sub-tasks of ${item.title}`}
+          title={groupOpen ? 'Hide sub-tasks' : 'Show sub-tasks'}
+          onClick={() => onToggleGroup(item.id)}
+        >
+          <IcChevronRight size={16} strokeWidth={2.5} />
+        </button>
       ) : null}
       <button
         type="button"
@@ -424,364 +500,207 @@ export const TodoTaskRow = memo(function TodoTaskRow({
         aria-label={`${item.done ? 'Mark not done' : 'Mark done'}: ${item.title}`}
         onClick={() => onToggle(item.id)}
       >
-        {item.done ? <IcCheck size={14} strokeWidth={2.5} /> : null}
+        <span className="todos-row__ring">
+          {item.done ? <IcCheck size={level === 'sub' ? 11 : 14} strokeWidth={level === 'sub' ? 3 : 2.5} /> : null}
+        </span>
       </button>
 
       <div className={`todos-row__mid${editing ? '' : ' todos-row__mid--view'}`}>
         {editing ? (
-          <div className="todos-row__edit">
-            <input
-              className="todos-row__title-input"
-              value={draftTitle}
-              onChange={(e) => setDraftTitle(e.target.value)}
-              placeholder="Task title"
-              aria-label="Task title"
-              autoFocus
-            />
-            <Suspense
-              fallback={
-                <div className="todos-row__details-loading muted small">Loading editor…</div>
-              }
-            >
-              <RichTextEditor
-                value={draftBody.body}
-                valueFormat={draftBody.bodyFormat ?? 'auto'}
-                onChange={(payload) => setDraftBody(richTextPayloadToBodyFields(payload))}
-                placeholder="Details — paste screenshots with ⌘V, add tables, dates…"
-                minHeight={160}
-                attachmentScope={{ documentKind: 'todo', documentId: item.id }}
-                attachmentUserId={attachmentUserId}
-              />
-            </Suspense>
-            <div className="todos-row__edit-actions">
-              <button type="button" className="btn btn--small" onClick={cancelEdit}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn--small btn--primary"
-                onClick={saveEdit}
-              >
-                Save
-              </button>
-            </div>
-          </div>
+          <TodoRowEditor itemId={item.id} edit={edit} attachmentUserId={attachmentUserId} rootRef={editorRef} />
         ) : (
           <>
             <div
+              ref={titleRef}
               className={`todos-row__title${titleExpanded ? ' todos-row__title--expanded' : ''}`}
-              // Native tooltip surfaces the FULL title on hover even
-              // when the visible row is line-clamped. Cheap a11y win
-              // for users who paste long single-line content (e.g.
-              // SSH prompts or stack traces) into the title field.
+              // The full title for a row that is cut after two lines.
               title={item.title}
               aria-expanded={titleExpanded}
+              aria-keyshortcuts="E F2 P S D A L Delete"
               role="button"
               tabIndex={0}
               onClick={(e) => {
-                // Skip the toggle when this is the first click of a
-                // dblclick (detail >= 2 fires for the second click; the
-                // first click still toggles once before dblclick lands —
-                // that flicker isn't visible because edit mode replaces
-                // the title display immediately afterwards).
+                // The second click of a double click opens the editor instead.
                 if (e.detail >= 2) return;
                 const sel = window.getSelection();
                 if (sel && sel.toString().length > 0) return;
                 toggleTitleExpanded();
               }}
-              onDoubleClick={beginEdit}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  toggleTitleExpanded();
-                }
-              }}
+              onDoubleClick={() => beginEdit()}
+              onKeyDown={onTitleKeyDown}
             >
               {item.title}
             </div>
-            <div className="todos-row__sched">
-              <button
-                ref={scheduleTriggerRef}
-                type="button"
-                className={`todos-row__date-trigger${item.dueAt ? ' todos-row__date-trigger--set' : ''}${
-                  overdue ? ' todos-row__date-trigger--warn' : ''
-                }${reminderArmed ? ' todos-row__date-trigger--reminder' : ''}`}
-                aria-haspopup="dialog"
-                aria-expanded={scheduleOpen}
-                title={
-                  item.dueAt
-                    ? `Scheduled for ${formatDateShort(item.dueAt)} ${formatTimeOnly(item.dueAt)}${
-                        reminderArmed ? ' · reminder set' : ''
-                      } — click to change`
-                    : 'Schedule a due date'
-                }
-                onClick={() => setScheduleOpen((o) => !o)}
-              >
-                <span className="todos-row__meta-ic" aria-hidden>
-                  <IcCalendar size={14} />
-                </span>
-                {item.dueAt ? (
-                  <>
-                    <span>
-                      {dueDateShort}
-                      {dueLabel ? ` · ${dueLabel}` : ''}
+            <TodoRowActions
+              item={item}
+              rowRef={rowRef}
+              menu={openMenu}
+              scheduleOpen={scheduleOpen}
+              confirmDelete={confirmDelete}
+              onMenu={(kind) => toggleMenu({ kind, at: 'bar' })}
+              onEdit={() => beginEdit()}
+              onAddSubtask={addSubtask}
+              onLinkNote={openLinkPicker}
+              onRestore={isArchived ? () => keepingFocus(() => onPatch(item.id, { archived: false })) : undefined}
+              onDelete={handleDelete}
+              onDeleteBlur={() => setConfirmDelete(false)}
+              onShortcut={onShortcut}
+              focusTitle={focusTitle}
+              menuContent={openMenu?.at === 'bar' ? menuContent : null}
+            >
+              {(rove) => (
+                <div className="todos-row__sched">
+                  <button
+                    ref={scheduleTriggerRef}
+                    type="button"
+                    data-row-action="date"
+                    className={`todos-row__date-trigger${
+                      overdue ? ' todos-row__date-trigger--warn' : ''
+                    }${item.dueAt && !overdue && isSameLocalDay(item.dueAt) ? ' todos-row__date-trigger--today' : ''}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={scheduleOpen}
+                    aria-keyshortcuts="D"
+                    title={
+                      item.dueAt
+                        ? `${overdue ? 'Overdue since' : 'Scheduled for'} ${dueDateShort} ${dueTime}${
+                            reminderArmed ? ' · reminder set' : ''
+                          } — click to change (D)`
+                        : 'Schedule a due date (D)'
+                    }
+                    {...rove}
+                    onClick={() => (scheduleOpen ? setScheduleOpen(false) : openSchedule())}
+                  >
+                    <span className="todos-row__meta-ic" aria-hidden>
+                      <IcCalendar size={14} />
                     </span>
-                    {reminderArmed ? (
-                      <span className="todos-row__meta-ic todos-row__meta-ic--muted" aria-hidden title="Reminder set">
-                        <IcClock size={13} />
-                      </span>
+                    {item.dueAt ? (
+                      <>
+                        <span>{overdue ? `Overdue · ${dueDateShort}` : `${dueDateShort}${dueTime ? ` · ${dueTime}` : ''}`}</span>
+                        {reminderArmed ? (
+                          <span className="todos-row__meta-ic" aria-hidden>
+                            <IcClock size={13} />
+                          </span>
+                        ) : null}
+                      </>
                     ) : null}
-                  </>
+                  </button>
+                  {scheduleOpen ? (
+                    <SchedulePopover
+                      anchorRef={scheduleTriggerRef}
+                      itemId={item.id}
+                      dueAt={item.dueAt}
+                      remindAt={item.remindAt}
+                      remindRepeat={item.remindRepeat}
+                      onPatch={(patch) => onPatch(item.id, schedulePatchToTodoPatch(patch))}
+                      onClose={closeSchedule}
+                    />
+                  ) : null}
+                </div>
+              )}
+            </TodoRowActions>
+
+            {hasMeta ? (
+              // What the task has, never an empty prompt. The values repeat what the actions do, so for the keyboard
+              // they are no stops of their own; the parent and the linked notes lead elsewhere and are.
+              <div className="todos-row__sub">
+                {parentTag ? (
+                  <button
+                    type="button"
+                    className="todos-row__value todos-row__parent-tag"
+                    title={onOpenParent ? `Sub-task of “${parentTag.title}”. Go to it` : `Sub-task of “${parentTag.title}”`}
+                    aria-label={`Sub-task of ${parentTag.title}${onOpenParent ? '. Go to it' : ''}`}
+                    disabled={!onOpenParent}
+                    onClick={() => onOpenParent?.(parentTag.id)}
+                  >
+                    <span aria-hidden>↳ </span>
+                    <span className="todos-row__value-text">{parentTag.title}</span>
+                  </button>
                 ) : null}
-              </button>
-              {scheduleOpen ? (
-                <SchedulePopover
-                  anchorRef={scheduleTriggerRef}
-                  itemId={item.id}
-                  dueAt={item.dueAt}
-                  remindAt={item.remindAt}
-                  remindRepeat={item.remindRepeat}
-                  onPatch={(patch) => onPatch(item.id, schedulePatchToTodoPatch(patch))}
-                  onClose={() => setScheduleOpen(false)}
+                {progress ? (
+                  <TodoProgressPill
+                    progress={progress}
+                    title={item.title}
+                    expanded={groupOpen}
+                    onToggle={onToggleGroup ? () => onToggleGroup(item.id) : undefined}
+                    showNext={!groupOpen}
+                  />
+                ) : null}
+                {priority ? (
+                  <span className="todos-row__menu-wrap">
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      className={`todos-row__value todos-row__value--${priority.value}`}
+                      title={`Priority: ${priority.value} — click to change`}
+                      aria-haspopup="menu"
+                      aria-expanded={openMenu?.kind === 'priority' && openMenu.at === 'meta'}
+                      onClick={() => toggleMenu({ kind: 'priority', at: 'meta' })}
+                    >
+                      <IcFlag size={13} />
+                      {priority.label}
+                    </button>
+                    {openMenu?.kind === 'priority' && openMenu.at === 'meta' ? menuContent : null}
+                  </span>
+                ) : null}
+                {showsStatus ? (
+                  <span className="todos-row__menu-wrap">
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      className={`todos-row__value todos-row__value--${item.status}`}
+                      title={`Status: ${statusMeta?.label ?? item.status} — click to change`}
+                      aria-haspopup="menu"
+                      aria-expanded={openMenu?.kind === 'status' && openMenu.at === 'meta'}
+                      onClick={() => toggleMenu({ kind: 'status', at: 'meta' })}
+                    >
+                      {statusMeta?.label ?? item.status}
+                    </button>
+                    {openMenu?.kind === 'status' && openMenu.at === 'meta' ? menuContent : null}
+                  </span>
+                ) : null}
+                {hasBody ? (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    className="todos-row__value todos-row__desc-chip"
+                    aria-expanded={titleExpanded}
+                    title={titleExpanded ? 'Hide the description' : 'Show the description'}
+                    onClick={toggleTitleExpanded}
+                  >
+                    <IcTextLines size={13} />
+                    Description
+                  </button>
+                ) : null}
+                <EntityLinkPills
+                  items={linkedNotes}
+                  ariaLabel="Linked notes"
+                  onOpen={(noteId) => onOpenLinkedNote?.(noteId)}
+                  onRemove={onUnlinkNote ? (noteId) => onUnlinkNote(noteId, item.id) : undefined}
                 />
-              ) : null}
-            </div>
+              </div>
+            ) : null}
+
+            {titleExpanded && hasBody ? (
+              <div
+                className="todos-row__body-preview"
+                onDoubleClick={() => beginEdit('body')}
+                title="Click image to enlarge · Double-click to edit"
+              >
+                <Suspense fallback={<div className="muted small">Loading preview…</div>}>
+                  <RichTextEditor
+                    value={item.body}
+                    valueFormat={item.bodyFormat ?? 'auto'}
+                    editable={false}
+                    toolbar={false}
+                    minHeight={72}
+                    attachmentScope={{ documentKind: 'todo', documentId: item.id }}
+                    attachmentUserId={attachmentUserId}
+                  />
+                </Suspense>
+              </div>
+            ) : null}
           </>
         )}
-
-        {!editing && titleExpanded && todoHasBody(item) ? (
-          <div
-            className="todos-row__body-preview"
-            onDoubleClick={beginEdit}
-            title="Click image to enlarge · Double-click to edit"
-          >
-            <Suspense fallback={<div className="muted small">Loading preview…</div>}>
-              <RichTextEditor
-                value={item.body}
-                valueFormat={item.bodyFormat ?? 'auto'}
-                editable={false}
-                toolbar={false}
-                minHeight={72}
-                attachmentScope={{ documentKind: 'todo', documentId: item.id }}
-                attachmentUserId={attachmentUserId}
-              />
-            </Suspense>
-          </div>
-        ) : null}
-
-        {!editing ? (
-        /* ---- Sub row ----
-         * Single horizontal strip ALWAYS rendered last in the row
-         * (below title and any expanded body preview). Combines, in
-         * order: group · priority · status, then a hover-
-         * only action toolbar pushed to the right. Each chip is a
-         * button that opens a small popover — replacing the three
-         * <select>s that used to crowd the toolbar. */
-        <div className="todos-row__sub">
-          {parentTag ? (
-            <button
-              type="button"
-              className="todos-row__parent-tag"
-              title={onOpenParent ? `Sub-task of “${parentTag.title}”. Go to it` : `Sub-task of “${parentTag.title}”`}
-              aria-label={`Sub-task of ${parentTag.title}${onOpenParent ? '. Go to it' : ''}`}
-              disabled={!onOpenParent}
-              onClick={() => onOpenParent?.(parentTag.id)}
-            >
-              <span aria-hidden>↳ </span>
-              <span className="todos-row__parent-tag-name">{parentTag.title}</span>
-            </button>
-          ) : null}
-          {progress ? (
-            <TodoProgressPill
-              progress={progress}
-              title={item.title}
-              expanded={groupOpen}
-              onToggle={onToggleGroup ? () => onToggleGroup(item.id) : undefined}
-              showNext={!groupOpen}
-            />
-          ) : null}
-          <div className="todos-row__chip-wrap" ref={groupChipRef}>
-            <button
-              type="button"
-              className="todos-row__tag todos-row__chip-btn"
-              title={`List: ${group.name} — click to move`}
-              aria-haspopup="menu"
-              aria-expanded={openChip === 'group'}
-              onClick={() => setOpenChip((cur) => (cur === 'group' ? null : 'group'))}
-            >
-              <span className="todos-row__tag-name">{group.name}</span>
-              <span className="todos-row__hash">#</span>
-            </button>
-            {openChip === 'group' ? (
-              <div className="todos-row__chip-menu" role="menu">
-                {groups.map((gr) => (
-                  <button
-                    key={gr.id}
-                    type="button"
-                    role="menuitem"
-                    className={`todos-row__chip-menu-item${item.groupId === gr.id ? ' is-active' : ''}`}
-                    onClick={() => {
-                      if (gr.id !== item.groupId) onPatch(item.id, { groupId: gr.id });
-                      setOpenChip(null);
-                    }}
-                  >
-                    {gr.name}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="todos-row__chip-wrap" ref={priorityChipRef}>
-            <button
-              type="button"
-              className={`todos-row__prio${
-                item.priority ? ` todos-row__prio--${item.priority}` : ' todos-row__prio--none'
-              } todos-row__chip-btn`}
-              title={`Priority: ${item.priority ?? 'none'} — click to change`}
-              aria-haspopup="menu"
-              aria-expanded={openChip === 'priority'}
-              onClick={() => setOpenChip((cur) => (cur === 'priority' ? null : 'priority'))}
-            >
-              {item.priority ? priorityShort(item.priority) : '— Priority'}
-            </button>
-            {openChip === 'priority' ? (
-              <div className="todos-row__chip-menu" role="menu">
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={`todos-row__chip-menu-item${!item.priority ? ' is-active' : ''}`}
-                  onClick={() => {
-                    onPatch(item.id, { priority: '' });
-                    setOpenChip(null);
-                  }}
-                >
-                  No priority
-                </button>
-                {PRIORITY_OPTIONS.map((p) => (
-                  <button
-                    key={p.value}
-                    type="button"
-                    role="menuitem"
-                    className={`todos-row__chip-menu-item${item.priority === p.value ? ' is-active' : ''}`}
-                    onClick={() => {
-                      onPatch(item.id, { priority: p.value as Priority });
-                      setOpenChip(null);
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="todos-row__chip-wrap" ref={statusChipRef}>
-            <button
-              type="button"
-              className={`todos-row__status todos-row__status--${item.status} todos-row__chip-btn`}
-              data-tone={statusTone}
-              title={`Status: ${statusMeta?.label ?? item.status} — click to change`}
-              aria-haspopup="menu"
-              aria-expanded={openChip === 'status'}
-              onClick={() => setOpenChip((cur) => (cur === 'status' ? null : 'status'))}
-            >
-              {statusShort}
-            </button>
-            {openChip === 'status' ? (
-              <div className="todos-row__chip-menu" role="menu">
-                {TODO_STATUS_OPTIONS.map((s) => (
-                  <button
-                    key={s.value}
-                    type="button"
-                    role="menuitem"
-                    className={`todos-row__chip-menu-item${item.status === s.value ? ' is-active' : ''}`}
-                    onClick={() => {
-                      onPatch(item.id, { status: s.value });
-                      setOpenChip(null);
-                    }}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          {todoHasBody(item) ? (
-            <button
-              type="button"
-              className="todos-row__desc-chip"
-              aria-expanded={titleExpanded}
-              title={titleExpanded ? 'Hide the description' : 'Show the description'}
-              onClick={toggleTitleExpanded}
-            >
-              <span aria-hidden>≡</span>
-              Description
-            </button>
-          ) : null}
-
-          <div className="todos-row__entity-links">
-            <EntityLinkPills
-              items={linkedNotes}
-              ariaLabel="Linked notes"
-              onOpen={(noteId) => onOpenLinkedNote?.(noteId)}
-              onAdd={onLinkNote ? () => setLinkPickerOpen(true) : undefined}
-              onRemove={onUnlinkNote ? (noteId) => onUnlinkNote(noteId, item.id) : undefined}
-              addLabel="Link note"
-              hideWhenEmpty={!onLinkNote}
-            />
-          </div>
-
-          <div className="todos-row__toolbar">
-            {aiEnabled ? (
-              <>
-                <button
-                  type="button"
-                  className="todos-row__ai-btn"
-                  title="Ask AI for recommendations"
-                  onClick={() => onAskAI(item)}
-                >
-                  <IcSparkles size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="todos-row__icon-btn"
-                  title="Break this task into steps"
-                  aria-label="Break down this task"
-                  onClick={() => onBreakDown(item)}
-                >
-                  <IcListTodo size={15} />
-                </button>
-              </>
-            ) : null}
-            {menu ? <TodoRowMenu item={item} actions={menu} isSubtask={level === 'sub' || !!parentTag} hasSubtasks={subtaskCount > 0} /> : null}
-            <button
-              type="button"
-              className="todos-row__icon-btn"
-              title={isArchived ? 'Restore to active list' : 'Archive task'}
-              aria-label={isArchived ? 'Unarchive task' : 'Archive task'}
-              onClick={() => onPatch(item.id, { archived: isArchived ? false : true })}
-            >
-              <IcArchive size={16} />
-            </button>
-            <button
-              type="button"
-              className={`todos-row__icon-btn${confirmDelete ? ' todos-row__icon-btn--confirm' : ''}`}
-              title={confirmDelete ? 'Click again to confirm delete' : 'Delete'}
-              aria-label={confirmDelete ? 'Click again to confirm delete' : 'Delete'}
-              onClick={handleDeleteClick}
-              onBlur={() => setConfirmDelete(false)}
-            >
-              {confirmDelete ? (
-                <span className="todos-row__icon-btn-label">Sure?</span>
-              ) : (
-                <IcTrash size={16} />
-              )}
-            </button>
-          </div>
-        </div>
-        ) : null}
         {footer}
       </div>
       {onLinkNote && linkPickerOpen ? (
@@ -796,24 +715,11 @@ export const TodoTaskRow = memo(function TodoTaskRow({
   );
 });
 
+/** The titles of the page in the order they stand, for ↑ and ↓. */
+const allTitles = () => Array.from(document.querySelectorAll<HTMLElement>('.todos-row__title'));
+
 const EMPTY_TITLES: ReadonlyMap<string, string> = new Map();
 
-/**
- * The fields a Save writes: only those the user changed against the task as it was when editing began. A body changed
- * meanwhile somewhere else is not put back by a Save that only touched the title.
- */
-export function todoEditPatch(base: TodoItem, draftTitle: string, draftBody: RichTextBodyFields): TodoRowPatch {
-  const patch: TodoRowPatch = {};
-  const title = draftTitle.trim() || base.title;
-  if (title !== base.title) patch.title = title;
-  const nextBody = todoBodyPatchFromFields(draftBody);
-  const bodyChanged =
-    (nextBody.body ?? '') !== (base.body ?? '') ||
-    (nextBody.bodyFormat ?? undefined) !== (base.bodyFormat ?? undefined) ||
-    plainTextFromBodyFields(base) !== plainTextFromBodyFields(nextBody);
-  if (bodyChanged) Object.assign(patch, nextBody);
-  return patch;
-}
 const NO_OPTIONS: readonly EntityLinkPickerOption[] = [];
 
 /** Mounted only while the picker is open, so the option list is built for one row at a time. */

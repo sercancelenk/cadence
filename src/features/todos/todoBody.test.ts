@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  emptyInlineAddDraft,
   itemToBodyFields,
   legacyBodyPlainText,
   schedulePatchToTodoPatch,
@@ -184,15 +183,7 @@ describe('todoBodyPatchFromFields', () => {
       bodyFormat: 'prosemirror' as const,
       bodyPlainText: undefined,
     };
-    expect(todoBodyPatchFromFields(fields)).toEqual(fields);
-  });
-});
-
-describe('emptyInlineAddDraft', () => {
-  it('returns empty title and body', () => {
-    expect(emptyInlineAddDraft()).toEqual({
-      title: '',
-      body: { body: '', bodyFormat: undefined, bodyPlainText: undefined },
-    });
+    // '' clears the plain text of the body before it; undefined would keep it.
+    expect(todoBodyPatchFromFields(fields)).toEqual({ ...fields, bodyPlainText: '' });
   });
 });

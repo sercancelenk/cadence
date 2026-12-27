@@ -62,16 +62,11 @@ export function todoBodyPatchFromFields(
   }
   return {
     body: fields.body,
-    bodyFormat: fields.bodyFormat,
-    bodyPlainText: fields.bodyPlainText,
+    bodyFormat: fields.bodyFormat ?? CLEAR_FORMAT,
+    // The store reads undefined as "keep": the text of the body before this one would stay beside an image.
+    bodyPlainText: fields.bodyPlainText ?? '',
   };
 }
 
-export type InlineAddDraft = {
-  title: string;
-  body: RichTextBodyFields;
-};
-
-export function emptyInlineAddDraft(): InlineAddDraft {
-  return { title: '', body: { body: '', bodyFormat: undefined, bodyPlainText: undefined } };
-}
+/** `updateTodoItem` clears a field with '' and keeps it with undefined; the type names only the stored formats. */
+const CLEAR_FORMAT = '' as NonNullable<RichTextBodyFields['bodyFormat']>;

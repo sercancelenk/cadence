@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TodoGroup, TodoItem } from '../../model';
 import { isTodoEditorBusy } from '../../lib/todoEditorBusy';
-import { TodoTaskRow, todoDropPlacement, todoEditPatch, type TodoTaskRowProps } from './TodoTaskRow';
+import { TodoTaskRow, todoDropPlacement, type TodoTaskRowProps } from './TodoTaskRow';
 
 // The real editor is heavy; a textarea stands in for it.
 vi.mock('../../components/ui/RichTextEditor', () => ({
@@ -38,7 +39,6 @@ const item = (over: Partial<TodoItem> = {}): TodoItem => ({
 const noop = () => {};
 const props = (over: Partial<TodoTaskRowProps> = {}): TodoTaskRowProps => ({
   item: item(),
-  group,
   groups: [group],
   compact: false,
   aiEnabled: false,
@@ -70,7 +70,8 @@ describe('existing bug: "No priority" clears the priority', () => {
     const onPatch = vi.fn();
     render(ui(props({ onPatch })));
     fireEvent.click(screen.getByTitle(/Priority: high/));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'No priority' }));
+    expect(document.activeElement?.textContent).toBe('High');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'No priority' }));
     expect(onPatch).toHaveBeenCalledWith('t1', { priority: '' });
   });
 });
@@ -88,14 +89,6 @@ describe('existing bug: Save writes only what was changed since editing began', 
     expect(onPatch).toHaveBeenCalledTimes(1);
     expect(onPatch).toHaveBeenCalledWith('t1', { title: 'Write the release notes' });
     expect(isTodoEditorBusy('t1')).toBe(false);
-  });
-
-  it('todoEditPatch compares with the task as it was when editing began', () => {
-    const base = item();
-    expect(todoEditPatch(base, 'Write release notes', { body: 'first body', bodyFormat: 'markdown', bodyPlainText: 'first body' })).toEqual({});
-    expect(
-      todoEditPatch(base, ' Write release notes ', { body: 'new body', bodyFormat: 'markdown', bodyPlainText: 'new body' }),
-    ).toMatchObject({ body: 'new body' });
   });
 
   it('Cancel ends the busy mark too', () => {
@@ -121,12 +114,12 @@ describe('a parent row', () => {
     expect(screen.getByText(/^Next:/)).toBeTruthy();
   });
 
-  it('a plain top-level row keeps an empty arrow slot; a sub-task row has none', () => {
+  it('only a parent has an arrow, and it takes no room: the circle comes first in every row', () => {
     const { container, rerender } = render(ui(props()));
-    expect(container.querySelector('.todos-row__arrow')).not.toBeNull();
     expect(container.querySelector('.todos-row__arrow-btn')).toBeNull();
-    rerender(ui(props({ level: 'sub' })));
-    expect(container.querySelector('.todos-row__arrow')).toBeNull();
+    expect(container.querySelector('.todos-row')!.firstElementChild!.className).toContain('todos-row__check');
+    rerender(ui(props({ level: 'sub', progress, onToggleGroup: noop })));
+    expect(container.querySelector('.todos-row__arrow-btn')).toBeNull();
     expect(container.querySelector('.todos-row--sub')).not.toBeNull();
   });
 
@@ -171,31 +164,219 @@ describe('each task keeps its own description', () => {
   });
 });
 
+const groups = [group, { ...group, id: 'g2', name: 'Home' }];
+const menuTexts = () => screen.getAllByRole('menuitem').map((m) => m.textContent);
+const openMore = () => fireEvent.click(screen.getByRole('button', { name: 'More actions for Write release notes' }));
+
 describe('the row menu', () => {
   it('offers sub-task actions by kind and works from the keyboard', () => {
     const onMoveUnder = vi.fn();
-    const onMakeSeparate = vi.fn();
-    const { rerender } = render(ui(props({ menu: { onMoveUnder, onMakeSeparate, onAddSubtask: noop, onAddExisting: noop } })));
-    fireEvent.click(screen.getByRole('button', { name: 'More actions for Write release notes' }));
-    const items = screen.getAllByRole('menuitem').map((m) => m.textContent);
-    expect(items).toEqual(['Add sub-task', 'Add existing tasks…', 'Move under…']);
-    expect(document.activeElement?.textContent).toBe('Add sub-task');
-    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    const menu = { onMoveUnder, onMakeSeparate: noop, onAddSubtask: noop, onAddExisting: noop };
+    const { rerender } = render(ui(props({ menu })));
+    openMore();
+    expect(menuTexts()).toEqual(expect.arrayContaining(['Add sub-taskA', 'Move under…', 'Add existing tasks…', 'Archive']));
+    expect(menuTexts()).not.toContain('Make it a separate task');
+    expect(document.activeElement?.textContent).toBe('EditE');
+    fireEvent.keyDown(document.activeElement!, { key: 'm' });
+    expect(document.activeElement?.textContent).toBe('Mon 9am');
+    fireEvent.keyDown(document.activeElement!, { key: 'm' });
     expect(document.activeElement?.textContent).toBe('Move under…');
     fireEvent.click(document.activeElement!);
     expect(onMoveUnder).toHaveBeenCalledWith('t1');
+    expect(screen.queryByRole('menu')).toBeNull();
 
-    rerender(ui(props({ level: 'sub', menu: { onMoveUnder, onMakeSeparate, onAddSubtask: noop } })));
-    fireEvent.click(screen.getByRole('button', { name: 'More actions for Write release notes' }));
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Move under…', 'Make it a separate task']);
-    fireEvent.keyDown(screen.getAllByRole('menuitem')[0]!, { key: 'Escape' });
+    rerender(ui(props({ level: 'sub', item: item({ parentId: 'p' }), menu, groups })));
+    openMore();
+    expect(menuTexts()).toEqual(expect.arrayContaining(['Move under…', 'Make it a separate task']));
+    // A sub-task stays in its parent's list.
+    expect(menuTexts()).not.toContain('Add existing tasks…');
+    expect(screen.queryByRole('menuitem', { name: /Move to list/ })).toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('a parent cannot be moved under another task', () => {
     render(ui(props({ subtaskCount: 2, progress: { done: 0, total: 2, open: 2 }, menu: { onMoveUnder: noop, onAddSubtask: noop } })));
+    openMore();
+    expect(menuTexts()).not.toContain('Move under…');
+  });
+
+  it('a line of chips is one stop for ↑ and ↓, and ← → move inside it', () => {
+    const onPatch = vi.fn();
+    render(ui(props({ onPatch })));
+    openMore();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    // The line of priorities is entered at the one that is set.
+    expect(document.activeElement?.textContent).toBe('High');
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    fireEvent.click(document.activeElement!);
+    expect(onPatch).toHaveBeenCalledWith('t1', { priority: 'normal' });
+  });
+
+  it('moves the task to another list', () => {
+    const onPatch = vi.fn();
+    render(ui(props({ onPatch, groups })));
+    openMore();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Move to list/ }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Home' }));
+    expect(onPatch).toHaveBeenCalledWith('t1', { groupId: 'g2' });
+  });
+
+  it('delete in the menu asks a second time too', () => {
+    const onRemove = vi.fn();
+    render(ui(props({ onRemove })));
+    openMore();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(onRemove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Press again to delete' }));
+    expect(onRemove).toHaveBeenCalledWith('t1');
+  });
+
+  it('every action of the row is in the menu as well, for the widths and screens where its button is hidden', () => {
+    render(ui(props({ aiEnabled: true, groups, menu: { onAddSubtask: noop, onMoveUnder: noop, onAddExisting: noop }, onLinkNote: noop })));
+    openMore();
+    const texts = menuTexts();
+    for (const name of ['Edit', 'Pick…', 'Add sub-task', 'Link a note…', 'Move to list', 'Ask AI', 'Break into steps', 'Archive', 'Delete']) {
+      expect(texts.some((t) => t?.startsWith(name)), name).toBe(true);
+    }
+    // Each button and its line go by a matching pair of width classes (todoLevels.test.ts holds what the pairs do).
+    const pair = { wide: 'medium', medium: 'narrow', edit: 'touch' } as const;
+    for (const [action, line] of [
+      ['edit', 'Edit'],
+      ['priority', 'Priority'],
+      ['status', 'Status'],
+      ['subtask', 'Add sub-task'],
+      ['note', 'Link a note…'],
+      ['delete', 'Delete'],
+    ] as const) {
+      const button = document.querySelector(`[data-row-action="${action}"]`)!;
+      const width = /todos-row__action-(wide|medium|edit)/.exec(button.closest('[class*="todos-row__action-"]')!.className)![1] as keyof typeof pair;
+      const found = Array.from(document.querySelectorAll('.todos-row__menu [class*="todos-only-"]')).find((el) => el.textContent?.startsWith(line));
+      expect(found?.className, action).toContain(`todos-only-${pair[width]}`);
+    }
+    expect(screen.getByRole('group', { name: 'Status' }).querySelectorAll('[role="menuitemradio"]')).toHaveLength(4);
+    expect(screen.getByRole('group', { name: 'Priority' }).querySelectorAll('[role="menuitemradio"]')).toHaveLength(4);
+  });
+});
+
+describe('keys on the title', () => {
+  const title = () => screen.getByText('Write release notes');
+  const press = (key: string, init: object = {}) => fireEvent.keyDown(document.activeElement!, { key, ...init });
+
+  it('E and F2 open the editor, P and S their menus, A adds a sub-task, L links a note', () => {
+    const onAddSubtask = vi.fn();
+    render(ui(props({ menu: { onAddSubtask }, onLinkNote: noop, noteOptions: [] })));
+    title().focus();
+    press('p');
+    expect(screen.getByRole('menu', { name: 'Priority' })).toBeTruthy();
+    press('Escape');
+    expect(document.activeElement).toBe(title());
+    press('s');
+    expect(screen.getByRole('menu', { name: 'Status' })).toBeTruthy();
+    press('Escape');
+    press('a');
+    expect(onAddSubtask).toHaveBeenCalledWith('t1');
+    press('F2');
+    expect(screen.getByLabelText('Task title')).toBeTruthy();
+    press('Escape');
+    press('l');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('a sub-task adds beside itself, under the same parent', () => {
+    const onAddSubtask = vi.fn();
+    render(ui(props({ level: 'sub', item: item({ parentId: 'p9' }), menu: { onAddSubtask } })));
+    title().focus();
+    press('a');
+    expect(onAddSubtask).toHaveBeenCalledWith('p9');
+  });
+
+  it('Delete arms the button, a second press deletes; a letter with ⌘ or during composition does nothing', () => {
+    const onRemove = vi.fn();
+    render(ui(props({ onRemove })));
+    title().focus();
+    press('e', { metaKey: true });
+    press('e', { isComposing: true });
+    expect(screen.queryByLabelText('Task title')).toBeNull();
+    press('Delete');
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Click again to confirm delete');
+    press('Delete');
+    expect(onRemove).toHaveBeenCalledWith('t1');
+  });
+
+  it('a held Delete or Backspace only arms the button, and a held E types nothing into the editor', () => {
+    for (const key of ['Delete', 'Backspace']) {
+      const onRemove = vi.fn();
+      render(ui(props({ onRemove })));
+      title().focus();
+      press(key);
+      for (let i = 0; i < 20; i += 1) press(key, { repeat: true });
+      expect(onRemove, key).not.toHaveBeenCalled();
+      // A held Enter would click the armed button again and again.
+      expect(press('Enter', { repeat: true }), key).toBe(false);
+      cleanup();
+    }
+    render(ui(props()));
+    title().focus();
+    press('e', { repeat: true });
+    expect(screen.queryByLabelText('Task title')).toBeNull();
+  });
+
+  it('an archived task has no priority or status to open', () => {
+    render(ui(props({ item: item({ archived: true }) })));
+    title().focus();
+    press('p');
+    press('s');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('focus goes to the next row when an action takes the row away', async () => {
+    const List = () => {
+      const [gone, setGone] = useState(false);
+      return (
+        <>
+          {gone ? null : <TodoTaskRow {...props({ onPatch: () => setGone(true) })} />}
+          <TodoTaskRow {...props({ item: item({ id: 't2', title: 'Call the plumber' }) })} />
+        </>
+      );
+    };
+    render(<ul><List /></ul>);
+    title().focus();
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Write release notes' }));
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Add sub-task']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText('Call the plumber')));
+  });
+
+  it('→ enters the actions, arrows move inside, Escape goes back to the title', () => {
+    render(ui(props()));
+    title().focus();
+    press('ArrowRight');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit Write release notes');
+    press('ArrowRight');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Priority: high');
+    press('End');
+    expect(document.activeElement?.className).toContain('todos-row__date-trigger');
+    press('Escape');
+    expect(document.activeElement).toBe(title());
+  });
+
+  it('the actions are one stop for Tab', () => {
+    render(ui(props({ menu: { onAddSubtask: noop }, onLinkNote: noop })));
+    const stops = within(screen.getByRole('toolbar')).getAllByRole('button').filter((b) => b.tabIndex === 0);
+    expect(stops).toHaveLength(1);
+  });
+});
+
+describe('what the second line shows', () => {
+  it('nothing for a plain task: no empty prompts', () => {
+    const { container } = render(ui(props({ item: item({ priority: undefined, body: '', bodyPlainText: '' }) })));
+    expect(container.querySelector('.todos-row__sub')).toBeNull();
+  });
+  it('an overdue date says so', () => {
+    render(ui(props({ item: item({ dueAt: '2020-01-02T10:00:00.000Z' }) })));
+    expect(screen.getByText(/^Overdue · /)).toBeTruthy();
   });
 });
 

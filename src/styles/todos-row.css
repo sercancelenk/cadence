@@ -1,0 +1,1342 @@
+/* —— A task row of To-dos, its actions and menus, its sub-tasks —— */
+
+/* Columns, from the left edge of the row's fill, which is the left edge of the list icon:
+ *   14   the one centre line: list icon (28px wide), every top-level circle, the line down to the sub-tasks
+ *   38   titles, and the list name above them
+ *   26 / 34 / 60   a sub-task's fill, circle and title
+ * The gutter before the fill holds the grip (18px), the arrow of a parent (24px) and the priority mark. */
+
+/* Do NOT put `content-visibility: auto` on `.todos-row`. The row is the
+   setDragImage source and the drop target for HTML5 reorder; Chromium's
+   layout/paint containment from that property breaks dragover hit-testing
+   and the drag ghost, so the list stops accepting drops. */
+.todos-row {
+  --row-pad: 9px;
+  /* Centre of the circle and of the title's first line. */
+  --row-mid: calc(var(--row-pad) + 10px);
+  /* Room at the end of the title's line for the actions, kept free at rest: hovering never moves or covers a word. */
+  --row-actions: 218px;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-left: var(--todos-gutter);
+  padding: var(--row-pad) 10px var(--row-pad) 4px;
+  border-radius: 10px;
+  transition: background 0.12s ease;
+}
+
+.todos-row--compact {
+  --row-pad: 5px;
+}
+
+/* The gutter is part of the row: a task dragged by its grip stays over it, and that is where it is dropped. */
+.todos-row::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 100%;
+  width: var(--todos-gutter);
+}
+
+/* Not :focus-within: a click would leave the row lit after the pointer has gone. */
+.todos-row:hover,
+.todos-row:has(:focus-visible),
+.todos-row--menu-open {
+  background: var(--surface-hover);
+}
+
+/* Priority urgent and high: a mark beside the circle, in the gutter. */
+.todos-row::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: calc(var(--row-mid) - 8px);
+  width: 3px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--todo-stripe, transparent);
+}
+
+.todos-row--prio-urgent {
+  --todo-stripe: var(--task-urgent);
+}
+
+.todos-row--prio-high {
+  --todo-stripe: var(--task-high);
+}
+
+/* A menu paints above the rows after it, and the other rows stay quiet while it is open. */
+.todos-row--menu-open {
+  z-index: 30;
+}
+
+.todos-section:has(.todos-row--menu-open) {
+  position: relative;
+  z-index: 30;
+}
+
+.todos-route:has(.todos-row--menu-open) .todos-row:not(.todos-row--menu-open):hover {
+  background: none;
+}
+
+.todos-route:has(.todos-row--menu-open) .todos-row:not(.todos-row--menu-open) :is(.todos-row__toolbar, .todos-row__handle, .todos-row__when--unset .todos-row__sched) {
+  opacity: 0;
+  /* The click that closes the menu must not press what cannot be seen. */
+  pointer-events: none;
+}
+
+/* —— Gutter: grip and arrow —— */
+.todos-row__handle {
+  position: absolute;
+  z-index: 1;
+  left: calc(-1 * var(--todos-gutter));
+  top: calc(var(--row-mid) - 13px);
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 26px;
+  color: var(--tp-muted);
+  cursor: grab;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  user-select: none;
+  -webkit-user-drag: element;
+  touch-action: none;
+}
+
+.todos-row:hover > .todos-row__handle {
+  opacity: 1;
+}
+
+.todos-row__handle:active {
+  cursor: grabbing;
+}
+
+.todos-row__arrow-btn {
+  position: absolute;
+  z-index: 1;
+  left: -28px;
+  top: calc(var(--row-mid) - 14px);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--tp-muted);
+  cursor: pointer;
+}
+
+.todos-row__arrow-btn:hover {
+  background: var(--surface-hover);
+  color: var(--tp-text);
+}
+
+.todos-row__arrow-btn svg {
+  transition: transform 0.15s ease;
+}
+
+.todos-row__arrow-btn[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+/* —— Circle: a 28px target around a 20px ring. The button stays unpositioned: the lines to the sub-tasks are drawn
+   from it against the row. —— */
+.todos-row__check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.todos-row__ring {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--todo-ring, var(--border));
+  border-radius: 50%;
+  color: var(--accent);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.todos-row__check:hover .todos-row__ring {
+  background: color-mix(in srgb, var(--todo-ring, var(--accent)) 14%, transparent);
+}
+
+.todos-row--wip .todos-row__ring {
+  padding: 3px;
+  background: linear-gradient(90deg, var(--todo-ring, var(--accent)) 50%, transparent 50%) content-box;
+}
+
+.todos-row__check--on .todos-row__ring {
+  padding: 0;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.todos-row--cancelled .todos-row__ring {
+  border-style: dashed;
+  border-color: var(--tp-muted);
+}
+
+/* —— Title, date and actions on the first line; what the task has on the second —— */
+.todos-row__mid {
+  flex: 1;
+  min-width: 0;
+}
+
+.todos-row__mid--view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.todos-row__mid--view > .todos-row__sub,
+.todos-row__mid--view > .todos-row__body-preview {
+  grid-column: 1 / -1;
+}
+
+.todos-row__title {
+  /* Two lines at rest; one click shows all of it. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  width: fit-content;
+  max-width: calc(100% - var(--row-actions) - 12px);
+  border-radius: 4px;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--tp-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.todos-row__title--expanded {
+  display: block;
+  overflow: visible;
+}
+
+.todos-row--done .todos-row__title {
+  text-decoration: line-through;
+  color: var(--tp-muted);
+}
+
+.todos-row--archived-item .todos-row__title {
+  color: color-mix(in srgb, var(--text) 78%, var(--muted));
+}
+
+.todos-row__when {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 20px;
+}
+
+.todos-row__menu-wrap,
+.todos-row__sched {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* A value of the task: the date, and everything on the second line. Looks 24px high, takes the pointer on 28. */
+.todos-row__date-trigger,
+.todos-row__value,
+.todo-progress {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  height: 24px;
+  margin: 0 -5px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--tp-muted);
+}
+
+button.todos-row__value:not(:disabled),
+button.todo-progress {
+  cursor: pointer;
+}
+
+.todos-row__date-trigger:hover,
+button.todos-row__value:hover:not(:disabled),
+button.todo-progress:hover {
+  background: var(--surface-pressed);
+  color: var(--tp-text);
+}
+
+.todos-row__value::after,
+.todo-progress::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}
+
+.todos-row__date-trigger {
+  height: 28px;
+  margin: 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.todos-row__date-trigger svg {
+  display: block;
+  color: var(--tp-schedule);
+}
+
+.todos-row__date-trigger--today {
+  color: var(--tp-text);
+}
+
+.todos-row__date-trigger--warn {
+  padding: 0 7px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  font-weight: 700;
+}
+
+.todos-row__date-trigger--warn,
+.todos-row__date-trigger--warn svg {
+  color: var(--task-urgent);
+}
+
+/* No date yet: its button stands in the date's place while the row is used. */
+.todos-row__when--unset .todos-row__sched {
+  opacity: 0;
+}
+
+.todos-row__when--unset .todos-row__date-trigger {
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+}
+
+.todos-row__when--unset .todos-row__date-trigger svg {
+  color: inherit;
+}
+
+.todos-row__meta-ic {
+  display: inline-flex;
+}
+
+.todos-row__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: 4px;
+}
+
+.todos-row__value-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.todos-row__value--urgent,
+.todos-row__value--high,
+.todos-row__value--normal,
+.todos-row__value--low,
+.todos-row__value--in_progress {
+  font-weight: 600;
+}
+
+.todos-row__value--urgent {
+  color: var(--task-urgent);
+}
+
+.todos-row__value--high,
+.todos-row__value--in_progress {
+  color: var(--task-high);
+}
+
+.todos-row__value--normal {
+  color: var(--task-normal);
+}
+
+.todos-row__value--low {
+  color: var(--task-low);
+}
+
+.todos-row__desc-chip[aria-expanded='true'] {
+  color: var(--tp-text);
+}
+
+.todos-row__desc-chip[aria-expanded='true'] svg {
+  color: var(--accent);
+}
+
+.todos-row__parent-tag {
+  max-width: min(260px, 100%);
+}
+
+.todos-row__parent-tag:not(:disabled) {
+  color: var(--accent);
+}
+
+.todo-progress {
+  gap: 7px;
+  font-weight: 700;
+  color: var(--tp-text);
+}
+
+.todo-progress__bar {
+  width: 32px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--border);
+}
+
+.todo-progress__fill {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+
+.todo-progress__next {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ok);
+}
+
+/* Linked notes read like the other values here; the button that takes a link off shows with the row's actions. */
+.todos-row .entity-link-pills,
+.todos-row .entity-link-pills__list {
+  gap: 0 12px;
+}
+
+.todos-row .entity-link-pills__item {
+  height: 24px;
+  margin: 0 -5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+}
+
+.todos-row .entity-link-pills__pill {
+  max-width: 220px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.todos-row .entity-link-pills__remove {
+  opacity: 0;
+}
+
+.todos-row:hover .entity-link-pills__remove,
+.todos-row .entity-link-pills__remove:focus-visible {
+  opacity: 1;
+}
+
+.todos-row__body-preview {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.todos-row__body-preview > *:first-child {
+  margin-top: 0;
+}
+
+.todos-row__body-preview > *:last-child {
+  margin-bottom: 0;
+}
+
+.todos-row__body-preview p {
+  margin: 4px 0;
+}
+
+.todos-row__body-preview ul,
+.todos-row__body-preview ol {
+  margin: 4px 0;
+  padding-left: 22px;
+}
+
+.todos-row__body-preview h1,
+.todos-row__body-preview h2,
+.todos-row__body-preview h3 {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+
+.todos-row__body-preview pre {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--panel) 60%, var(--bg));
+}
+
+.todos-row__body-preview code {
+  font-size: 12px;
+}
+
+/* —— Actions: on the title's line, to the left of the date, in the room the title leaves free —— */
+.todos-row__toolbar {
+  position: absolute;
+  z-index: 2;
+  top: -4px;
+  right: calc(100% + 4px);
+  display: flex;
+  align-items: center;
+  opacity: 0;
+}
+
+/* In at a glance, out at once, so moving across the rows does not flicker. */
+.todos-row:is(:hover, :has(:focus-visible), .todos-row--menu-open, .todos-row--confirming) :is(.todos-row__toolbar, .todos-row__when--unset .todos-row__sched) {
+  opacity: 1;
+  transition: opacity 0.1s ease;
+}
+
+.todos-row__sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--border);
+}
+
+.todos-row__icon-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--tp-muted);
+  cursor: pointer;
+}
+
+.todos-row__icon-btn:hover,
+.todos-row__icon-btn[aria-expanded='true'] {
+  background: var(--surface-pressed);
+  color: var(--tp-text);
+}
+
+.todos-row__icon-btn--urgent {
+  color: var(--task-urgent);
+}
+
+.todos-row__icon-btn--high {
+  color: var(--task-high);
+}
+
+.todos-row__icon-btn--normal {
+  color: var(--task-normal);
+}
+
+.todos-row__icon-btn--low {
+  color: var(--task-low);
+}
+
+.todos-row__icon-btn--delete:hover {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+/* Grows to the left over ⋯; nothing moves. */
+.todos-row__icon-btn-label {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 6px;
+  background: var(--danger-fill);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* —— Menus over the list: a surface of their own. Everything inside takes its colours from here. —— */
+.todos-row__menu,
+.todos-section__menu-panel,
+.todos-route .sched-pop {
+  --panel: var(--menu-surface);
+  --border: var(--menu-border);
+  --muted: var(--menu-muted);
+  --tp-muted: var(--menu-muted);
+  --surface-hover: var(--menu-hover);
+  --tp-hover: var(--menu-hover);
+  --accent: var(--menu-accent);
+  --danger: var(--menu-danger);
+  --task-urgent: var(--menu-danger);
+  --task-normal: var(--menu-normal);
+  background: var(--menu-surface);
+  border: 1px solid var(--menu-border);
+  box-shadow: var(--menu-shadow);
+}
+
+.todos-row__menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  box-sizing: border-box;
+  min-width: 180px;
+  max-width: min(300px, calc(100vw - 32px));
+  max-height: min(580px, calc(100vh - 24px));
+  overflow: auto;
+  padding: 4px;
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.todos-row__menu--more {
+  min-width: 210px;
+}
+
+.todos-row__menu--up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.todos-row__menu--start {
+  left: -5px;
+  right: auto;
+}
+
+.todos-row__menu--end {
+  left: auto;
+  right: 0;
+}
+
+.todos-row__menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.todos-row__menu-item svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.todos-row__menu-item:hover,
+.todos-row__menu-item:focus-visible,
+.todos-row__chip:hover,
+.todos-row__chip:focus-visible {
+  background: var(--menu-hover);
+  outline-offset: -2px;
+}
+
+.todos-row__menu-item[aria-checked='true'] {
+  background: var(--accent-soft);
+}
+
+.todos-row__menu-item[aria-checked='true']::after {
+  content: '✓';
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+.todos-row__menu-item--inner {
+  padding-left: 33px;
+}
+
+.todos-row__menu-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.todos-row__menu-key {
+  margin-left: auto;
+  padding-left: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 130px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.todos-row__menu kbd,
+.todos-row__edit-hint kbd,
+.todos-add__hint kbd {
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.todos-row__menu hr {
+  flex: none;
+  width: auto;
+  height: 0;
+  margin: 3px 2px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.todos-row__menu .todos-row__menu-item--urgent,
+.todos-row__menu .todos-row__menu-item--urgent svg {
+  color: var(--task-urgent);
+}
+
+.todos-row__menu .todos-row__menu-item--high,
+.todos-row__menu .todos-row__menu-item--high svg {
+  color: var(--task-high);
+}
+
+.todos-row__menu .todos-row__menu-item--normal,
+.todos-row__menu .todos-row__menu-item--normal svg {
+  color: var(--task-normal);
+}
+
+.todos-row__menu .todos-row__menu-item--low,
+.todos-row__menu .todos-row__menu-item--low svg {
+  color: var(--task-low);
+}
+
+.todos-row__menu-item--danger {
+  color: var(--danger);
+}
+
+.todos-row__menu .todos-row__menu-item--armed,
+.todos-row__menu .todos-row__menu-item--armed svg {
+  background: var(--danger-fill);
+  color: #fff;
+}
+
+.todos-row__status-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+
+.todos-row__status-dot--in_progress {
+  background: linear-gradient(90deg, var(--muted) 50%, transparent 50%);
+}
+
+.todos-row__status-dot--done {
+  background: var(--muted);
+}
+
+.todos-row__status-dot--cancelled {
+  border-style: dashed;
+}
+
+/* Date, priority and status in ⋯, one click each. */
+.todos-row__menu-line {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: none;
+  padding: 4px 4px 6px;
+}
+
+.todos-row__menu-label {
+  padding-left: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.todos-row__chips {
+  display: flex;
+  gap: 3px;
+}
+
+.todos-row__chip {
+  flex: 1 1 auto;
+  min-height: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.todos-row__chip[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* —— Editing in place: the circle and the title's left line stay where they were —— */
+.todos-row--editing,
+.todos-row--editing:hover {
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface-hover));
+}
+
+.todos-row__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: -4px 0 2px;
+}
+
+.todos-row__edit > * {
+  margin-left: -7px;
+}
+
+.todos-row__title-input {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--tp-divider);
+  border-radius: 6px;
+  background: var(--tp-input-bg);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--tp-text);
+}
+
+.todos-row__title-input:focus-visible,
+.todos-add__input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.todos-row__title-input[aria-invalid='true'] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.todos-row__edit-error {
+  padding-left: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.todos-row__details-loading {
+  padding: 12px;
+}
+
+.todos-row__edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.todos-row__edit-hint,
+.todos-add__hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--tp-muted);
+}
+
+.todos-row__edit-hint {
+  flex: 1;
+  padding-left: 7px;
+}
+
+/* —— Sub-tasks: one level in, each tied to the parent's circle by a line with a round corner —— */
+.todos-subtasks {
+  --todo-line: color-mix(in srgb, var(--todo-ring, var(--border)) 50%, var(--panel));
+  list-style: none;
+  margin-left: var(--todos-gutter);
+}
+
+:root[data-theme='light'] .todos-subtasks {
+  --todo-line: color-mix(in srgb, var(--todo-ring, var(--border)) 62%, var(--panel));
+}
+
+.todos-row--open {
+  --todo-line: color-mix(in srgb, var(--todo-ring, var(--border)) 50%, var(--panel));
+}
+
+:root[data-theme='light'] .todos-row--open {
+  --todo-line: color-mix(in srgb, var(--todo-ring, var(--border)) 62%, var(--panel));
+}
+
+.todos-subtasks__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.todos-row--sub {
+  --row-pad: 7px;
+  gap: 10px;
+  margin-left: 26px;
+  padding-left: 8px;
+}
+
+.todos-row--sub.todos-row--compact {
+  --row-pad: 4px;
+}
+
+.todos-row--sub::after {
+  width: calc(var(--todos-gutter) + 26px);
+}
+
+.todos-row--sub > .todos-row__handle {
+  left: calc(-1 * (var(--todos-gutter) + 26px));
+}
+
+.todos-row--sub > .todos-row__check {
+  width: 24px;
+  height: 24px;
+  margin-top: -2px;
+}
+
+.todos-row--sub .todos-row__ring {
+  width: 16px;
+  height: 16px;
+  border-width: 1.75px;
+}
+
+.todos-row--sub.todos-row--wip .todos-row__ring {
+  padding: 2.5px;
+}
+
+.todos-row--sub .todos-row__title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--tp-text) 86%, var(--tp-muted));
+}
+
+.todos-row--sub.todos-row--done .todos-row__title {
+  color: var(--tp-muted);
+}
+
+.todos-row--sub .todos-row__title-input {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+/* From the parent's circle down to the end of its row, … */
+.todos-row--open > .todos-row__check::after {
+  content: '';
+  position: absolute;
+  left: 13.25px;
+  top: calc(var(--row-mid) + 13px);
+  bottom: 0;
+  border-left: 1.5px solid var(--todo-line);
+  pointer-events: none;
+}
+
+/* … round the corner to each sub-task, … */
+.todos-row--sub > .todos-row__check::before {
+  content: '';
+  position: absolute;
+  left: -12.75px;
+  top: 0;
+  box-sizing: border-box;
+  width: 17.75px;
+  height: calc(var(--row-mid) + 0.75px);
+  border-left: 1.5px solid var(--todo-line);
+  border-bottom: 1.5px solid var(--todo-line);
+  border-bottom-left-radius: 10px;
+  pointer-events: none;
+}
+
+/* … and on to the next one. */
+.todos-row--sub:not(:last-child) > .todos-row__check::after {
+  content: '';
+  position: absolute;
+  left: -12.75px;
+  top: 0;
+  bottom: 0;
+  border-left: 1.5px solid var(--todo-line);
+  pointer-events: none;
+}
+
+.todos-subtasks__adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  padding: 0 10px 4px 35px;
+}
+
+.todos-subtasks__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tp-muted);
+  cursor: pointer;
+}
+
+.todos-subtasks__add:hover {
+  color: var(--accent);
+}
+
+.todos-subtasks__done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 4px 0 4px 26px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  font-size: 13px;
+}
+
+.todos-subtasks__link {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.todos-subtasks__link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* —— The field for a new task: a row that is not there yet —— */
+.todos-add {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: var(--todos-gutter);
+  padding: 5px 10px 5px 4px;
+}
+
+.todos-add--sub {
+  gap: 10px;
+  margin-left: 0;
+  padding: 3px 10px 6px 34px;
+}
+
+.todos-add__ring {
+  flex: none;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 1.5px dashed var(--tp-muted);
+  border-radius: 50%;
+}
+
+.todos-add--sub .todos-add__ring {
+  width: 16px;
+  height: 16px;
+}
+
+.todos-add__input {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 30px;
+  margin-left: -7px;
+  padding: 0 6px;
+  border: 1px solid var(--tp-divider);
+  border-radius: 6px;
+  background: var(--tp-input-bg);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--tp-text);
+}
+
+.todos-add--sub .todos-add__input {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+/* —— Drag, drop and "go to this task" —— */
+.todos-row--dragging {
+  opacity: 0.6;
+  outline: 1px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+.todos-row--drop-target.todos-row--drop-before {
+  box-shadow: 0 3px 0 0 var(--accent) inset;
+}
+
+.todos-row--drop-target.todos-row--drop-after {
+  box-shadow: 0 -3px 0 0 var(--accent) inset;
+}
+
+/* Dropping on the middle of a row makes the dragged task its sub-task. */
+.todos-row--drop-target.todos-row--drop-into {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--accent-soft);
+}
+
+.todos-row--focused {
+  animation: todos-row-focus-flash 1.6s ease-out;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+@keyframes todos-row-focus-flash {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent);
+  }
+  20% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+}
+
+/* —— Less room: what leaves the row stands in ⋯, and the other way round —— */
+.todos-only-medium,
+.todos-only-narrow,
+.todos-only-touch {
+  display: none;
+}
+
+.todos-route {
+  container: todos / inline-size;
+}
+
+@container todos (max-width: 799px) {
+  .todos-row {
+    --row-actions: 155px;
+  }
+
+  .todos-row__action-wide {
+    display: none;
+  }
+
+  .todos-row__menu .todos-only-medium {
+    display: flex;
+  }
+}
+
+/* A phone, or a browser window as narrow. By the window, not the list: there the calendar is a sheet at the bottom of
+   the window, which a container would catch in older browsers. */
+@media (max-width: 540px) {
+  .todos-route {
+    container: none;
+  }
+
+  .todos-row {
+    --row-actions: 56px;
+  }
+
+  .todos-row__action-wide,
+  .todos-row__action-medium,
+  .todos-row__edit-hint,
+  .todos-add__hint {
+    display: none;
+  }
+
+  .todos-row__menu :is(.todos-only-medium, .todos-only-narrow) {
+    display: flex;
+  }
+
+  .todos-row__menu--more {
+    min-width: 286px;
+  }
+
+  /* The date opens the second line; a task without one has its date in ⋯. */
+  .todos-row__mid--view {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .todos-row__mid--view > .todos-row__title {
+    grid-column: 1 / -1;
+  }
+
+  .todos-row__mid--view > .todos-row__when {
+    position: static;
+    grid-row: 2;
+    height: 24px;
+    margin: 4px 7px 0 -5px;
+  }
+
+  .todos-row__mid--view > .todos-row__when--unset {
+    display: contents;
+  }
+
+  .todos-row__when--unset .todos-row__sched {
+    display: none;
+  }
+
+  .todos-row__mid--view > .todos-row__sub {
+    grid-row: 2;
+    grid-column: 2;
+  }
+
+  .todos-row__mid--view > .todos-row__when--unset + .todos-row__sub {
+    grid-column: 1 / -1;
+  }
+
+  .todos-row__date-trigger {
+    height: 24px;
+  }
+
+  .todos-row__date-trigger--warn {
+    margin-left: 5px;
+  }
+
+  .todos-row__toolbar {
+    top: calc(var(--row-mid) - 14px);
+    right: 6px;
+  }
+
+  .todos-row .sched-pop {
+    right: auto;
+    left: 0;
+  }
+}
+
+/* No pointer that hovers: only ⋯ on the row, always there, and everything in it. Targets grow around what is drawn. */
+@media (hover: none) {
+  .todos-row {
+    --row-actions: 28px;
+  }
+
+  .todos-row__toolbar {
+    opacity: 1;
+  }
+
+  .todos-row__toolbar > :not(.todos-row__action-more),
+  .todos-row__when--unset .todos-row__sched,
+  .todos-row__edit-hint,
+  .todos-add__hint {
+    display: none;
+  }
+
+  .todos-row__menu :is(.todos-only-medium, .todos-only-narrow, .todos-only-touch) {
+    display: flex;
+  }
+
+  .todos-row__menu--more {
+    min-width: 286px;
+  }
+
+  .todos-row__menu-item {
+    min-height: 44px;
+  }
+
+  .todos-row__chip {
+    min-height: 40px;
+  }
+
+  .todos-row__action-more .todos-row__icon-btn::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+
+  .todos-row__arrow-btn::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0 -8px -4px;
+  }
+
+  .todos-row__check {
+    width: 44px;
+    height: 44px;
+    margin: -12px;
+  }
+
+  .todos-row--sub > .todos-row__check {
+    width: 40px;
+    height: 40px;
+    margin: -10px -12px;
+  }
+
+  .todos-row__value::after,
+  .todo-progress::after {
+    inset: -10px 0;
+  }
+
+  .todos-row__handle {
+    opacity: 0.6;
+  }
+
+  .todos-row .entity-link-pills__remove {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todos-row__arrow-btn svg,
+  .todos-row__toolbar,
+  .todos-row__handle {
+    transition: none;
+  }
+
+  .todos-row--focused {
+    animation: none;
+  }
+}

@@ -1,9 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { IcPlus } from '../../components/icons';
 import { isTodoOpen, type TodoItem, type TodoProgress } from '../../model';
+import { TodoAddField } from './TodoAddField';
 
 /**
- * The sub-tasks under a parent row, one level in, with a line under the parent's circle. Below them: the line that
+ * The sub-tasks under a parent row, one level in, each tied to the parent's circle by a line. Below them: the line that
  * offers to close the parent once every sub-task is done (it never closes by itself), and the add controls.
  */
 export function TodoSubtaskGroup({
@@ -14,6 +15,8 @@ export function TodoSubtaskGroup({
   folded = false,
   adding,
   onAddingChange,
+  draft,
+  onDraftChange,
   onAdd,
   onAddExisting,
   onFinishParent,
@@ -26,25 +29,26 @@ export function TodoSubtaskGroup({
   folded?: boolean;
   adding: boolean;
   onAddingChange: (open: boolean) => void;
-  onAdd?: (parentId: string, title: string) => void;
+  /** The words in the add field; kept by the list, so closing the field or folding the group does not drop them. */
+  draft: string;
+  onDraftChange: (draft: string) => void;
+  /** False when nothing was added: the words stay in the field. */
+  onAdd?: (parentId: string, title: string) => void | boolean;
   onAddExisting?: (parentId: string) => void;
   onFinishParent: () => void;
 }) {
-  const [draft, setDraft] = useState('');
-  const input = useRef<HTMLInputElement>(null);
   const allDone = !!progress && progress.total > 0 && progress.open === 0 && isTodoOpen(parent.status) && !archivedView && !folded;
   const canAdd = !archivedView && parent.archived !== true;
 
+  const root = useRef<HTMLLIElement>(null);
   const add = () => {
     const title = draft.trim();
     if (!title || !onAdd) return;
-    onAdd(parent.id, title);
-    setDraft('');
-    input.current?.focus();
+    if (onAdd(parent.id, title) !== false) onDraftChange('');
   };
 
   return (
-    <li className="todos-subtasks" data-parent-id={parent.id}>
+    <li ref={root} className="todos-subtasks" data-parent-id={parent.id}>
       <div className="todos-subtasks__body">
         {rows.length > 0 ? (
           <ul className="todos-subtasks__list" aria-label={`Sub-tasks of ${parent.title}`}>
@@ -60,50 +64,28 @@ export function TodoSubtaskGroup({
           </div>
         ) : null}
         {canAdd && adding && onAdd ? (
-          <div className="todos-subtasks__add-form">
-            <input
-              ref={input}
-              className="input todos-subtasks__input"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="Sub-task title"
-              aria-label={`New sub-task of ${parent.title}`}
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  add();
-                } else if (e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setDraft('');
-                  onAddingChange(false);
-                }
-              }}
-            />
-            <button type="button" className="btn btn--small btn--primary" onClick={add} disabled={!draft.trim()}>
-              Add
-            </button>
-            <button
-              type="button"
-              className="btn btn--small"
-              onClick={() => {
-                setDraft('');
-                onAddingChange(false);
-              }}
-            >
-              Done
-            </button>
-          </div>
+          <TodoAddField
+            level="sub"
+            value={draft}
+            onChange={onDraftChange}
+            onAdd={add}
+            onClose={() => {
+              const title = root.current?.previousElementSibling?.querySelector<HTMLElement>('.todos-row__title');
+              onAddingChange(false);
+              title?.focus({ preventScroll: true });
+            }}
+            label={`New sub-task of ${parent.title}`}
+            placeholder="Sub-task title"
+          />
         ) : canAdd && !folded && (onAdd || onAddExisting) ? (
           <div className="todos-subtasks__adds">
             {onAdd ? (
-              <button type="button" className="todos-subtasks__link" onClick={() => onAddingChange(true)}>
+              <button type="button" className="todos-subtasks__add" onClick={() => onAddingChange(true)}>
                 <IcPlus size={14} strokeWidth={2.5} /> Add sub-task
               </button>
             ) : null}
             {onAddExisting ? (
-              <button type="button" className="todos-subtasks__link" onClick={() => onAddExisting(parent.id)}>
+              <button type="button" className="todos-subtasks__add" onClick={() => onAddExisting(parent.id)}>
                 Add existing tasks…
               </button>
             ) : null}

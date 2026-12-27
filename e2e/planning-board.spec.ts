@@ -3,9 +3,10 @@ import { completeOnboarding, registerSmokeUser, route } from './helpers';
 
 async function addTodo(page: Page, title: string) {
   await page.getByRole('button', { name: /add task to/i }).first().click();
-  const addForm = page.getByRole('form', { name: 'New task' });
-  await addForm.getByPlaceholder('Task title').fill(title);
-  await addForm.getByRole('button', { name: /^add task$/i }).first().click();
+  const field = page.getByRole('textbox', { name: /^New task in/ });
+  await field.fill(title);
+  await field.press('Enter');
+  await field.press('Escape');
   await expect(page.getByText(title)).toBeVisible();
 }
 

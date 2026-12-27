@@ -354,6 +354,8 @@ type Api = {
       bodyPlainText?: string;
       sourceNoteId?: string;
       quickCaptureId?: string;
+      /** Chosen by a caller that has to name the task before it exists. */
+      id?: string;
     },
   ) => boolean;
   updateTodoItem: (
@@ -787,7 +789,7 @@ const SIGN_OUT_SEAL_TIMEOUT_MS = 15_000;
 const SIGN_OUT_SEAL_TIMEOUT_MESSAGE =
   'Saving your latest changes took too long, so you were not signed out. Try again.';
 const SIGN_OUT_SEAL_DRAFT_MESSAGE =
-  'A note could not be saved, so you were not signed out. If it is a locked note, unlock it and sign out again; otherwise copy its latest text somewhere safe, then try again.';
+  'A note or a task could not be saved, so you were not signed out. If a task is open for editing, press Save or Cancel in it. If it is a locked note, unlock it and sign out again; otherwise copy its latest text somewhere safe, then try again.';
 const SIGN_OUT_SEAL_UNSTABLE_MESSAGE =
   'Your latest changes were still being saved, so you were not signed out. Try again.';
 
