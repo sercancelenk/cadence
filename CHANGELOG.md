@@ -15,7 +15,7 @@ rather than per build number.
 ### Sub-tasks
 
 - **A task can have sub-tasks**, one level deep. They stand under their task, one step in, and the arrow before the task opens and closes them; Cadence remembers which are closed. A sub-task is a full task with its own status, date, reminder and description. The parent shows how many are done, and nothing closes by itself: when all are done, Cadence offers to finish the parent.
-- **Add them** with *Add sub-task*, bring tasks you already have with *Add existing tasks…* or *Move under a task…*, or drag a task onto the middle of another. A task from another list moves to that list. Every move has *Undo*.
+- **Add them** with *Add sub-task*, bring tasks you already have with *Add existing tasks…* or *Move under…*, or drag a task onto the middle of another. A task from another list moves to that list. Every move has *Undo*.
 - **Deleting a task that has sub-tasks always asks first.** It says how many there are and how many are still open. *Undo* brings all of them back, with their descriptions, links and files.
 - **What you do to the parent:** moving it to another list or archiving it takes its sub-tasks along; finishing it asks whether the open ones are finished too. *Clear closed* keeps a finished task whose sub-tasks are still open.
 - **In Planning** a sub-task is a card of its own that names its parent, so each one can be in a different box.
