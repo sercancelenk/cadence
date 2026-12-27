@@ -129,11 +129,11 @@ describe('editing a task', () => {
     expect(guess('kahve1923')).toEqual(guess('kahve1924'));
     expect(guess('kahve1923')).toEqual({ ok: false, error: 'not_found' });
     expect(guess('kahve')).toEqual(guess('nothere'));
-    // A phrase seen once is changed where it is seen, whether or not the hidden value has it too.
-    const twice = data(task('a', 'work', { ...rich(p(t('code abc')), p(t('password: abc123xyz'))) }));
+    // A phrase seen once, below the hidden value, is changed where it is seen, whether or not the hidden value has it too.
+    const twice = data(task('a', 'work', { ...rich(p(t('password: abc123xyz')), p(t('code abc'))) }));
     const changed = ok(edit(twice, { id: 'a', replace: { find: 'abc', with: 'def' } }));
-    expect(docOf(after(changed))).toEqual({ type: 'doc', content: [p(t('code def')), p(t('password: abc123xyz'))] });
-    const once = data(task('a', 'work', { ...rich(p(t('code abc')), p(t('password: zzz123xyz'))) }));
+    expect(docOf(after(changed))).toEqual({ type: 'doc', content: [p(t('password: abc123xyz')), p(t('code def'))] });
+    const once = data(task('a', 'work', { ...rich(p(t('password: zzz123xyz')), p(t('code abc'))) }));
     expect(edit(once, { id: 'a', replace: { find: 'abc', with: 'def' } }).ok).toBe(true);
   });
 
