@@ -52,9 +52,10 @@ import type { AiEditorTarget } from '../lib/ai/editorTarget';
 import { notesAiRequest } from '../lib/ai/entryPoints';
 import { useFeatures } from '../lib/features';
 import { useNotesUnlock } from '../lib/NotesUnlockContext';
-import { purgeNoteRevisionHistory, tryAppendNoteRevision } from '../lib/noteRevision/noteRevisionStore';
+import { tryAppendNoteRevision } from '../lib/noteRevision/noteRevisionStore';
 import { runBeforeFlushHooks } from '../lib/pendingSaveFlush';
 import { movableGroups } from '../features/notes/noteGroupForest';
+import { purgeHistoryAfterDelete } from '../features/notes/purgeHistoryAfterDelete';
 import { useFlushOnNoteSwitch } from '../features/notes/useFlushOnNoteSwitch';
 import type { DropPlacement } from '../lib/listReorder';
 import { defaultTodoGroupId } from '../lib/todoGroupPick';
@@ -94,10 +95,12 @@ export function NotesPage() {
     replaceNote,
     removeNote,
     setNotesLock,
+    deleteLockedNotesAndLock,
     update,
     flushPendingSave,
     flushIfPending,
     getLatestSnapshot,
+    isPersistBlocked,
     linkNoteTodo,
     unlinkNoteTodo,
   } = useAppDataActions();
@@ -246,6 +249,14 @@ export function NotesPage() {
     editorState.getRevisionSnapshot,
   );
 
+  const deleteNotes = useCallback(
+    (noteIds: string[]) => {
+      for (const noteId of noteIds) removeNote(noteId);
+      void purgeHistoryAfterDelete(noteIds, { flushPendingSave, isPersistBlocked, getLatestSnapshot });
+    },
+    [removeNote, flushPendingSave, isPersistBlocked, getLatestSnapshot],
+  );
+
   const lock = useNotesLock({
     data: notesWorkspace as AppData,
     selected,
@@ -255,7 +266,8 @@ export function NotesPage() {
     replaceNote,
     setNotesLock,
     update,
-    removeNote,
+    removeNote: (id) => deleteNotes([id]),
+    deleteLockedNotesAndLock,
     captureRevision: captureAfterSave,
     getLatestBodyFields: editorState.getLatestBodyFields,
     onEncryptError: (message) => toast.showError('Locked note not saved', message),
@@ -288,6 +300,12 @@ export function NotesPage() {
   const onCreate = useCallback(
     (groupId?: string) => {
       const id = addNote(groupId);
+      // `addNote` hands back an id even when the workspace refused the write. Selecting that id would leave the
+      // page waiting for a note that never comes, with every further click doing nothing.
+      if (!getLatestSnapshot().notes.some((n) => n.id === id)) {
+        toast.showWarning('Note not created', 'Saving is paused, so nothing was added. Restart or reload Cadence, then try again.');
+        return;
+      }
       setDecrypted(null);
       clearBulk();
       setListContextMenu(null);
@@ -296,7 +314,7 @@ export function NotesPage() {
       setSelectedId(id);
       if (groupId) expandGroup(groupId);
     },
-    [addNote, clearBulk, expandGroup, setDecrypted, setSelectedId],
+    [addNote, clearBulk, expandGroup, getLatestSnapshot, setDecrypted, setSelectedId, toast],
   );
 
   const createImportedNote = useCallback(
@@ -503,16 +521,13 @@ export function NotesPage() {
       } catch {
         /* best effort */
       }
-      for (const noteId of deletableIds) {
-        void purgeNoteRevisionHistory(noteId);
-        removeNote(noteId);
-      }
+      deleteNotes(deletableIds);
       if (selectedId && deletableIds.includes(selectedId)) {
         setSelectedId(null);
       }
       bulkSelection.clearBulk();
     },
-    [bulkSelection, confirm, notesWorkspace.notes, removeNote, selectedId, setSelectedId, toast],
+    [bulkSelection, confirm, deleteNotes, notesWorkspace.notes, selectedId, setSelectedId, toast],
   );
 
   const onCreateGroup = useCallback(

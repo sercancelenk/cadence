@@ -274,6 +274,103 @@ async function workspaceScenario() {
   await run.stop();
 }
 
+/**
+ * A brand-new account whose only note or task is deleted: the delete is saved, the next note opens and can be typed
+ * in, and a restart brings back exactly what was left.
+ */
+async function newUserScenario() {
+  const userData = tempDir();
+  let run = await launch(userData);
+  let { page } = run;
+  await register(page);
+  const onDisk = () => page.evaluate(() => window.cadence.loadData());
+  const saved = (what, probe) => until(what, async () => probe(await onDisk()));
+  const editor = () => page.locator('.ProseMirror[contenteditable="true"]').first();
+  const firstNote = () => page.getByRole('button', { name: 'Create your first note' });
+  const banner = () => page.locator('.save-error-banner');
+  const confirmDelete = () => page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  const write = async (text) => {
+    await editor().click();
+    await page.keyboard.type(text);
+  };
+  /** Typing alone is written every 30 seconds. */
+  const writeAndSave = async (text) => {
+    await write(text);
+    await page.keyboard.press(`${mod}+s`);
+  };
+  const emptied = async (how) => {
+    await saved(`${how}: the delete is saved`, (d) => d.notes.length === 0);
+    await firstNote().waitFor();
+    await sleep(700);
+    check((await banner().count()) === 0, `${how}: the delete of the only note is saved without a warning`);
+  };
+
+  await goto(page, '#/notes');
+  await firstNote().click();
+  await writeAndSave('First words');
+  await saved('the first note is saved', (d) => d.notes.some((n) => /First words/.test(n.title)));
+  await page.getByRole('button', { name: 'Delete note' }).click();
+  await confirmDelete();
+  await emptied('trash button');
+
+  await firstNote().click();
+  await write('Second words');
+  await page.locator('.notes-page__list-item').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await confirmDelete();
+  await emptied('right-click, straight after typing');
+
+  await newList(page, 'Work');
+  await page.getByRole('button', { name: 'Add note to Work' }).click();
+  await writeAndSave('Third words');
+  await saved('the note in a list is saved', (d) => d.notes.some((n) => n.groupId && /Third words/.test(n.title)));
+  await page.getByRole('button', { name: 'Delete note' }).click();
+  await confirmDelete();
+  await saved('last note of a list: the delete is saved', (d) => d.notes.length === 0 && d.noteGroups.some((g) => g.name === 'Work'));
+  check((await banner().count()) === 0, 'the only note of a list is deleted, the list stays');
+
+  await run.stop();
+  run = await launch(userData);
+  page = run.page;
+  await signInIfAsked(page);
+  await signedIn(page).waitFor({ timeout: 60_000 });
+  await goto(page, '#/notes');
+  await page.locator('.notes-page__group-name', { hasText: 'Work' }).waitFor();
+  check((await onDisk()).notes.length === 0 && (await page.locator('.notes-page__list-item').count()) === 0, 'the deleted note does not come back after a restart');
+  check((await page.locator('.data-integrity-banner').count()) === 0, 'and the empty workspace is not reported as missing data');
+
+  // The only task, with no note beside it.
+  await goto(page, '#/todos');
+  await page.getByRole('button', { name: /add task to/i }).first().click();
+  const field = page.getByRole('textbox', { name: /^New task in/ });
+  await field.fill('Only task');
+  await field.press('Enter');
+  await field.press('Escape');
+  await saved('the task is saved', (d) => d.todoItems.length === 1);
+  const row = page.locator('.todos-row').first();
+  await row.hover();
+  await row.getByRole('button', { name: /^delete/i }).first().click();
+  await row.getByRole('button', { name: /delete/i }).first().click();
+  await saved('the delete of the only task is saved', (d) => d.todoItems.length === 0);
+  await sleep(700);
+  check((await banner().count()) === 0, 'the only task is deleted without a warning');
+
+  await goto(page, '#/notes');
+  await page.getByRole('button', { name: 'Add note to Work' }).click();
+  await writeAndSave('Still here');
+  await saved('a new note after all that is saved', (d) => d.notes.some((n) => /Still here/.test(n.title)));
+  const problems = [...run.problems];
+  await run.stop();
+  run = await launch(userData);
+  page = run.page;
+  await signInIfAsked(page);
+  await signedIn(page).waitFor({ timeout: 60_000 });
+  const left = await onDisk();
+  check(left.notes.length === 1 && /Still here/.test(left.notes[0].title) && left.todoItems.length === 0, 'after a restart exactly the new note is there');
+  check([...problems, ...run.problems].length === 0, 'no page error', [...problems, ...run.problems].join(' | '));
+  await run.stop();
+}
+
 /** A file goes into a note, is encrypted on disk, and comes back out through Open and Save a copy. */
 async function fileScenario({ app, page }) {
   const dir = tempDir();
@@ -591,7 +688,10 @@ async function oldDataScenario() {
   }
 }
 
-for (const [name, scenario] of [['Workspace', workspaceScenario], ['Pinned notes', pinnedNotesScenario], ['Data of an older release', oldDataScenario]]) {
+const scenarios = [['New user', newUserScenario], ['Workspace', workspaceScenario], ['Pinned notes', pinnedNotesScenario], ['Data of an older release', oldDataScenario]];
+/** CADENCE_SMOKE_ONLY="New user" runs one of them. */
+const only = process.env.CADENCE_SMOKE_ONLY;
+for (const [name, scenario] of scenarios.filter(([n]) => !only || n === only)) {
   console.log(`\n${name}`);
   try {
     await scenario();

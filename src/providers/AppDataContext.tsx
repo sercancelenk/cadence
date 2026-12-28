@@ -145,7 +145,9 @@ import type {
 import type { ErdDocument } from '../lib/erd/erdModel';
 import { isUnsupportedDataVersionError, normalizeData, appDataToPersistJson, compactAppDataForPersist, shapeOfData } from '../core/model';
 import {
+  removedContentForSave,
   shouldBlockPersistOnSuspiciousShrink,
+  trackRemovedContent,
 } from '../lib/dataIntegrity';
 import { parseSaveDataResult } from '../lib/appDataSave';
 import { prepareForRemoteApply } from '../lib/syncApplyGuard';
@@ -440,6 +442,8 @@ type Api = {
   removeNote: (id: string) => void;
   /** False when the change was refused (saving is blocked). */
   setNotesLock: (lock: NotesLock | undefined) => boolean;
+  /** Forgotten Notes passphrase, confirmed by the user: deletes every locked note and removes the passphrase. */
+  deleteLockedNotesAndLock: () => void;
   patchUtilityDocument: (
     patch: Partial<Pick<UtilityDocument, 'body' | 'bodyFormat' | 'bodyPlainText'>>,
   ) => void;
@@ -744,12 +748,16 @@ async function persist(
   expectedGeneration: number,
   /** Browser backend only: the generation this tab's own hide/pagehide write published, read under the lock. */
   ownSyncGeneration?: () => number | null,
+  /** Desktop only: see `removedContentForSave`. */
+  removedContent?: string[],
 ): Promise<{ ok: true; writeGeneration?: number; superseded?: true } | { ok: false; reason: string; error?: string; writeGeneration?: number }> {
   const payload = compactAppDataForPersist(data);
   const api = window.cadence;
   if (api?.saveData) {
     try {
-      const raw = await api.saveData(payload, userId, expectedGeneration);
+      const raw = removedContent
+        ? await api.saveData(payload, userId, expectedGeneration, removedContent)
+        : await api.saveData(payload, userId, expectedGeneration);
       return parseSaveDataResult(raw);
     } catch (err) {
       return {
@@ -937,8 +945,14 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
    * `data` and never a value a state updater has yet to produce.
    */
   const latestDataRef = useRef<AppData | null>(null);
+  /**
+   * What the user deleted since the workspace was loaded or replaced (`<collection>/<id>`), see `removeByUser`. Sent
+   * with a save that holds nothing any more, so deleting the last note or task is not taken for an empty scaffold.
+   */
+  const removedContentRef = useRef(new Set<string>());
   const commitData = useCallback((next: AppData | null) => {
     latestDataRef.current = next;
+    removedContentRef.current = new Set();
     setData(next);
   }, []);
   const [ready, setReady] = useState(false);
@@ -1130,7 +1144,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const browserBackend = !window.cadence?.saveData;
       if (browserBackend) localWriteFailedRef.current = true;
       // `gen` is what this job expects; the getter is read under the lock to recognise this tab's own newer write.
-      let r = await persist(uid, payload, gen, () => ownSyncWriteGenRef.current);
+      let r = await persist(
+        uid,
+        payload,
+        gen,
+        () => ownSyncWriteGenRef.current,
+        removedContentForSave(removedContentRef.current, payload),
+      );
       // Defence in depth: a skip is only "saved" while this tab is not blocked; otherwise its edit is not stored.
       if (r.ok && 'superseded' in r && r.superseded === true && persistBlockedRef.current) {
         r = { ok: false, reason: PERSIST_BLOCKED };
@@ -1362,6 +1382,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           compactAppDataForPersist(next),
           uid,
           writeGenerationRef.current,
+          removedContentForSave(removedContentRef.current, next),
         );
         const result = parseSaveDataResult(raw);
         applyPersistOutcome(uid, next, result);
@@ -1707,6 +1728,20 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     [scheduleSave],
   );
 
+  /**
+   * `update` for the delete actions, and only for them: what these remove counts as removed by the user. An empty
+   * workspace that came about any other way (a bug in some other edit) is still refused by the main process.
+   */
+  const removeByUser = useCallback(
+    (fn: (d: AppData) => AppData): boolean =>
+      update((prev) => {
+        const next = fn(prev);
+        trackRemovedContent(removedContentRef.current, prev, next);
+        return next;
+      }),
+    [update],
+  );
+
   const replaceAll = useCallback(
     (next: AppData): boolean => {
       // Sealed for a sign-out: the incoming snapshot is not applied (a sync pull is pulled again next session).
@@ -2014,7 +2049,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       addTeam: (name) => update((x) => addTeamFn(x, name)),
       updateTeam: (teamId, patch) => update((x) => updateTeamFn(x, teamId, patch)),
       removeTeam: (teamId) =>
-        update((x) => {
+        removeByUser((x) => {
           const personIds = new Set(x.people.filter((p) => p.teamId === teamId).map((p) => p.id));
           for (const it of x.items) {
             if (personIds.has(it.personId)) cancelPendingReminderSlots(it.id);
@@ -2024,7 +2059,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       addPerson: (teamId, name, title) => update((x) => addPersonFn(x, teamId, name, title)),
       updatePerson: (id, patch) => update((x) => updatePersonFn(x, id, patch)),
       removePerson: (id) =>
-        update((x) => {
+        removeByUser((x) => {
           for (const it of x.items) {
             if (it.personId === id) cancelPendingReminderSlots(it.id);
           }
@@ -2042,7 +2077,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       toggleItemDone: (id) => update((x) => toggleItemDoneFn(x, id)),
       removeItem: (id) => {
         cancelPendingReminderSlots(id);
-        update((x) => removeItemFn(x, id));
+        removeByUser((x) => removeItemFn(x, id));
       },
       addTodoGroup: (name) => {
         const id = uuid();
@@ -2053,7 +2088,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       moveTodoGroup: (groupId, direction) => update((x) => moveTodoGroupFn(x, groupId, direction)),
       reorderTodoGroup: (groupId, beforeGroupId) =>
         update((x) => reorderTodoGroupFn(x, groupId, beforeGroupId)),
-      clearCompletedInGroup: (groupId) => update((x) => clearCompletedInGroupFn(x, groupId)),
+      clearCompletedInGroup: (groupId) => removeByUser((x) => clearCompletedInGroupFn(x, groupId)),
       markAllCompleteInGroup: (groupId) => update((x) => markAllCompleteInGroupFn(x, groupId)),
       removeTodoGroup: (groupId) => update((x) => removeTodoGroupFn(x, groupId)),
       addTodoItem: (groupId, title, extras) => update((x) => addTodoItemFn(x, groupId, title, extras)),
@@ -2067,7 +2102,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setTodoStatus: (id, status) => update((x) => setTodoStatusFn(x, id, status)),
       removeTodoItem: (id) => {
         cancelPendingReminderSlots(id);
-        update((x) => removeTodoItemFn(x, id));
+        removeByUser((x) => removeTodoItemFn(x, id));
       },
       addSubTodoItem: (parentId, title, extras) => {
         const id = uuid();
@@ -2097,7 +2132,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setTodoStatusWithSubtasks: (id, status) => update((x) => setTodoStatusWithSubtasksFn(x, id, status)),
       removeTodoItems: (ids) => {
         let removed: RemovedTodos | null = null;
-        const applied = update((x) => {
+        const applied = removeByUser((x) => {
           const result = removeTodoItemsFn(x, ids);
           removed = result.removed;
           return result.data;
@@ -2130,8 +2165,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       replaceNote: (note) => update((x) => replaceNoteFn(x, note)),
       patchNote: (id, patch, opts) =>
         update((x) => patchNoteFn(x, id, patch), opts?.typing ? 'typing' : 'structural'),
-      removeNote: (id) => update((x) => removeNoteFn(x, id)),
+      removeNote: (id) => removeByUser((x) => removeNoteFn(x, id)),
       setNotesLock: (lock) => update((x) => setNotesLockFn(x, lock)),
+      deleteLockedNotesAndLock: () =>
+        removeByUser((x) => setNotesLockFn({ ...x, notes: x.notes.filter((n) => !n.locked) }, undefined)),
       patchUtilityDocument: (patch) => update((x) => patchUtilityDocumentFn(x, patch), 'typing'),
       patchUtilityStructuredText: (patch) =>
         update((x) => patchUtilityStructuredTextFn(x, patch), 'typing'),
@@ -2239,7 +2276,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setUtilitySketchDocumentArchived: (id, archived) => update((x) => setUtilitySketchDocumentArchivedFn(x, id, archived)),
       setItemArchived: (id, archived) => update((x) => setItemArchivedFn(x, id, archived)),
     };
-  }, [data, ready, update, replaceAll, reload, importWorkspace, syncFromDisk, syncWriteGenerationFromDisk, lastSaveError, lastSavedAt, saving, hasPendingSave, dataLossSuspicion, dismissDataLossSuspicion, flushPendingSave, flushIfPending]);
+  }, [data, ready, update, removeByUser, replaceAll, reload, importWorkspace, syncFromDisk, syncWriteGenerationFromDisk, lastSaveError, lastSavedAt, saving, hasPendingSave, dataLossSuspicion, dismissDataLossSuspicion, flushPendingSave, flushIfPending]);
 
   const actionsBridgeRef = useRef(api);
   actionsBridgeRef.current = api;
@@ -2338,6 +2375,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         actionsBridgeRef.current.patchNote(id, patch, opts),
       removeNote: (id: string) => actionsBridgeRef.current.removeNote(id),
       setNotesLock: (lock: Parameters<Api['setNotesLock']>[0]) => actionsBridgeRef.current.setNotesLock(lock),
+      deleteLockedNotesAndLock: () => actionsBridgeRef.current.deleteLockedNotesAndLock(),
       patchUtilityDocument: (patch: Parameters<Api['patchUtilityDocument']>[0]) =>
         actionsBridgeRef.current.patchUtilityDocument(patch),
       patchUtilityStructuredText: (patch: Parameters<Api['patchUtilityStructuredText']>[0]) =>

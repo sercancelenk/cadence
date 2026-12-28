@@ -11,7 +11,6 @@ import {
 } from '../../lib/notesCrypto';
 import type { NotesUnlockApi } from '../../providers/NotesUnlockContext';
 import type { Note, NotesLock } from '../../model';
-import { purgeNoteRevisionHistory } from '../../lib/noteRevision/noteRevisionStore';
 import { attachmentRefsFromAnyBody } from '../../lib/richTextAttachmentIndex';
 import { backfillBodyPlainText, canonicalDocSignature } from '../../lib/richTextBody';
 import type { RichTextBodyFields } from '../../lib/richTextBody';
@@ -44,6 +43,7 @@ type UseNotesLockArgs = {
   setNotesLock: (lock: NotesLock | undefined) => void;
   update: (fn: (d: AppData) => AppData) => void;
   removeNote: (id: string) => void;
+  deleteLockedNotesAndLock: () => void;
   captureRevision?: NoteRevisionCapture;
   getLatestBodyFields?: () => ({ noteId: string } & RichTextBodyFields) | null;
   onEncryptError?: (message: string) => void;
@@ -59,6 +59,7 @@ export function useNotesLock({
   setNotesLock,
   update,
   removeNote,
+  deleteLockedNotesAndLock,
   captureRevision,
   getLatestBodyFields,
   onEncryptError,
@@ -340,7 +341,6 @@ export function useNotesLock({
       } catch {
         /* best effort — never block a delete on a flush hook */
       }
-      void purgeNoteRevisionHistory(id);
       removeNote(id);
     })();
   };
@@ -483,12 +483,7 @@ export function useNotesLock({
   });
 
   const forceReset = useCallback(() => {
-    update((d) => {
-      const nextNotes = d.notes.filter((n) => !n.locked);
-      const { notesLock: _drop, ...rest } = d;
-      return { ...(rest as typeof d), notes: nextNotes };
-    });
-    setNotesLock(undefined);
+    deleteLockedNotesAndLock();
     unlock.clear();
     setForceResetOpen(false);
     setForceResetInput('');
@@ -497,7 +492,7 @@ export function useNotesLock({
     setPendingIntent(null);
     setUnlockErr(null);
     setUnlockPw('');
-  }, [update, setNotesLock, unlock]);
+  }, [deleteLockedNotesAndLock, unlock]);
 
   const submitUnlock = () => trackUserOperation(async () => {
     setUnlockErr(null);

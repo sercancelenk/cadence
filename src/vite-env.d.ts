@@ -547,12 +547,15 @@ interface CadenceApi {
         data: unknown,
         expectedUid?: string,
         expectedGeneration?: number,
+        /** `<collection>/<id>` of what the user removed; sent only when `data` holds no notes, tasks or items. */
+        removedContent?: string[],
       ) => Promise<import('./lib/appDataSave').SaveDataResult>;
       /** Blocks until main process fsync completes (Electron quit/update path). */
       flushPendingSaveSync?: (
         data: unknown,
         expectedUid?: string,
         expectedGeneration?: number,
+        removedContent?: string[],
       ) => import('./lib/appDataSave').SaveDataResult;
       onRequestFlush?: (cb: () => void) => () => void;
       /** `saved: false`: something the user wrote is not on disk, so main asks before it quits. */

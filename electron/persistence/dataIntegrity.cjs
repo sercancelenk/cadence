@@ -22,6 +22,23 @@ function isCatastrophicEmptyOverwrite(previous, next) {
 }
 
 /**
+ * True when the user removed every note, task and team item that is on disk, one by one, in this session.
+ *
+ * `removedContent` holds `<collection>/<id>` for each entity a delete action removed since the workspace was loaded
+ * (see `trackRemovedContent` in the renderer). A single entity on disk that is not named there means the empty
+ * workspace did not come from the user's own deletes, so the empty-overwrite guard must still refuse it.
+ */
+function isEveryRemovalAccountedFor(previous, removedContent) {
+  if (!Array.isArray(removedContent)) return false;
+  const removed = new Set(removedContent);
+  return ['notes', 'todoItems', 'items'].every((key) => {
+    const onDisk = previous?.[key];
+    if (!Array.isArray(onDisk)) return true;
+    return onDisk.every((entity) => typeof entity?.id === 'string' && removed.has(`${key}/${entity.id}`));
+  });
+}
+
+/**
  * Length of every array-valued collection on the workspace, keyed by field.
  *
  * Enumerated from the object rather than from a hard-coded list on purpose:
@@ -64,6 +81,7 @@ function contentShapeShrank(previous, next) {
 module.exports = {
   materialContentCount,
   isCatastrophicEmptyOverwrite,
+  isEveryRemovalAccountedFor,
   collectionCounts,
   contentShapeShrank,
 };

@@ -117,7 +117,7 @@ const {
   isFutureDataVersion,
   isValidSnapshotPayload,
 } = require('./persistence/writeGeneration.cjs');
-const { isCatastrophicEmptyOverwrite } = require('./persistence/dataIntegrity.cjs');
+const { isCatastrophicEmptyOverwrite, isEveryRemovalAccountedFor } = require('./persistence/dataIntegrity.cjs');
 const { decidePreSaveSnapshot } = require('./persistence/snapshotPolicy.cjs');
 const { linkOrCopyFileSync } = require('./persistence/sidecarSnapshot.cjs');
 const {
@@ -3969,7 +3969,7 @@ function enqueueUserSave(userId, run) {
 }
 
 /** @returns {{ ok: false; result: object } | { ok: true; context: object }} */
-function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRenderer = true } = {}) {
+function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRenderer = true, removedContent } = {}) {
   const reject = (result) => ({ ok: false, result });
   const uid = readSessionUserId();
   if (!uid) return reject({ ok: false, reason: 'no-session' });
@@ -4054,6 +4054,9 @@ function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRende
   // workspace via normal autosave. Restore/import call commitUserData with
   // allowOverwriteUnreadable and bypass this path. Unreadable on-disk files
   // are refused by writeUserData; this guard must fail closed on exceptions.
+  // The one empty save it lets through is the user deleting their last note or
+  // task: the renderer then names everything the user removed, and that must
+  // cover all that is on disk.
   //
   // The workspace read here is reused below: it tells the snapshot policy
   // whether this save shrinks anything, and it is the rollback source if the
@@ -4079,7 +4082,11 @@ function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRende
     }
     existingWorkspace = existingResult.data ?? null;
     const existing = existingWorkspace;
-    if (existing && isCatastrophicEmptyOverwrite(existing, payload)) {
+    if (
+      existing &&
+      isCatastrophicEmptyOverwrite(existing, payload) &&
+      !isEveryRemovalAccountedFor(existing, removedContent)
+    ) {
       console.warn('[cadence] refusing data:save — catastrophic empty overwrite', {
         uid,
         previousNotes: Array.isArray(existing.notes) ? existing.notes.length : 0,
@@ -4089,7 +4096,7 @@ function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRende
         ok: false,
         reason: 'suspicious-empty-overwrite',
         error:
-          'Autosave refused: the in-memory workspace is empty but your on-disk file still has notes or tasks. Open Backups & Recovery to restore, or dismiss the integrity warning only if you intentionally cleared everything.',
+          'Autosave refused: the in-memory workspace is empty but your on-disk file still has notes or tasks. Restart Cadence to continue from that file, or open Backups & Recovery to restore an earlier copy.',
         writeGeneration: resolvedGeneration,
       };
       if (notifyRenderer && mainWindow) {
@@ -4407,16 +4414,16 @@ ipcMain.handle('data:load', () => {
   return data;
 });
 
-ipcMain.handle('data:save', (_evt, payload, expectedUid, expectedGeneration) => {
+ipcMain.handle('data:save', (_evt, payload, expectedUid, expectedGeneration, removedContent) => {
   if (!isAsyncPersistEnabled(process.env)) {
-    return executeDataSave(payload, expectedUid, expectedGeneration);
+    return executeDataSave(payload, expectedUid, expectedGeneration, { removedContent });
   }
   // The session may have gone by the time this runs; queueing per account
   // keeps two saves for the same user from staging against each other.
   const uid = readSessionUserId();
   if (!uid) return { ok: false, reason: 'no-session' };
   return enqueueUserSave(uid, () =>
-    executeDataSaveAsync(payload, expectedUid, expectedGeneration),
+    executeDataSaveAsync(payload, expectedUid, expectedGeneration, { removedContent }),
   );
 });
 
@@ -4426,8 +4433,8 @@ ipcMain.handle('data:save', (_evt, payload, expectedUid, expectedGeneration) => 
  * wait on a child process. Any batch the worker is still staging is dropped
  * rather than committed — see the epoch check in `writeUserDataAsync`.
  */
-ipcMain.on('data:flushSync', (event, { payload, expectedUid, expectedGeneration } = {}) => {
-  event.returnValue = executeDataSave(payload, expectedUid, expectedGeneration, { notifyRenderer: false });
+ipcMain.on('data:flushSync', (event, { payload, expectedUid, expectedGeneration, removedContent } = {}) => {
+  event.returnValue = executeDataSave(payload, expectedUid, expectedGeneration, { notifyRenderer: false, removedContent });
 });
 
 /**
@@ -5308,6 +5315,11 @@ ipcMain.handle('noteHistory:append', (_evt, payload = {}) => {
 ipcMain.handle('noteHistory:purge', (_evt, { noteId } = {}) => {
   const uid = readSessionUserId();
   if (!uid) return { ok: false, error: 'Not signed in.' };
+  // Erased for good, so only for a note that is gone from disk: a delete that was not saved brings the note back.
+  const stored = (committedStateIfUnchanged(uid)?.workspace ?? readUserData(uid))?.notes;
+  if (!Array.isArray(stored) || stored.some((note) => note?.id === noteId)) {
+    return { ok: false, error: 'This note is still in your workspace, so its history was kept.' };
+  }
   return purgeNoteHistory(uid, noteId);
 });
 

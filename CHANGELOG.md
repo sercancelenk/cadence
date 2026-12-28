@@ -12,6 +12,11 @@ rather than per build number.
 
 ## Unreleased
 
+### Fixed
+
+- **Deleting your only note no longer freezes Cadence.** With nothing else in the workspace, the delete was taken for lost data: saving stopped, new notes did not open, and the note was back after a restart. The same happened with the only task. The protection against an empty file replacing your data stays.
+- **A note's version history is erased only after its delete is saved**, so a note that comes back after a failed save has its history with it.
+
 ### To-dos: a calmer row
 
 - **One line for everything.** The list's icon, all circles and the line to the sub-tasks share one centre; the list's name and all titles start at the same place. Sub-tasks stand one step in, tied to their task by a line with round corners.

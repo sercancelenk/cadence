@@ -216,17 +216,17 @@ function note(id: string, title: string, updatedAt = '2026-01-15T10:00:00.000Z')
   return { id, title, updatedAt };
 }
 
-function save(payload: unknown, expectedGeneration?: number) {
+function save(payload: unknown, expectedGeneration?: number, removedContent?: unknown) {
   const handler = handlers.get('data:save');
   if (!handler) throw new Error('data:save handler was never registered');
-  return Promise.resolve(handler({}, payload, USER_ID, expectedGeneration) as SaveResult);
+  return Promise.resolve(handler({}, payload, USER_ID, expectedGeneration, removedContent) as SaveResult);
 }
 
-function flushSync(payload: unknown, expectedGeneration?: number) {
+function flushSync(payload: unknown, expectedGeneration?: number, removedContent?: unknown) {
   const handler = listeners.get('data:flushSync');
   if (!handler) throw new Error('data:flushSync handler was never registered');
   const event: { returnValue?: SaveResult } = {};
-  handler(event, { payload, expectedUid: USER_ID, expectedGeneration });
+  handler(event, { payload, expectedUid: USER_ID, expectedGeneration, removedContent });
   return event.returnValue as SaveResult;
 }
 
@@ -329,6 +329,70 @@ describe.each([
     expect(wiped.ok).toBe(false);
     expect(wiped.reason).toBe('suspicious-empty-overwrite');
     expect(load()?.notes?.map((n) => n.id)).toEqual(['n1']);
+  });
+
+  it('saves the delete of the last note, keeps an earlier copy, and goes on saving', async () => {
+    const first = await save(workspace([note('n1', 'Only one')]));
+
+    const emptied = await save(workspace([]), first.writeGeneration, ['notes/n1']);
+    expect(emptied.ok).toBe(true);
+    expect(load()?.notes).toEqual([]);
+    const copies = fs.readdirSync(path.join(userDataDir, 'backups', USER_ID), { recursive: true }).map(String);
+    const holdsNote = copies
+      .map((name) => path.join(userDataDir, 'backups', USER_ID, name))
+      .filter((file) => fs.statSync(file).isFile())
+      .some((file) => fs.readFileSync(file, 'utf8').includes('Only one'));
+    expect(holdsNote, 'a backup taken before the delete holds the note').toBe(true);
+
+    const next = await save(workspace([note('n2', 'After')]), emptied.writeGeneration);
+    expect(next.ok).toBe(true);
+    expect(load()?.notes?.map((n) => n.id)).toEqual(['n2']);
+  });
+
+  it('takes the backup before the delete even right after another one', async () => {
+    const first = await save(workspace([note('n1', 'Older'), note('n2', 'Last')]));
+    const second = await save(workspace([note('n2', 'Last')]), first.writeGeneration);
+    const backups = () => fs.readdirSync(path.join(userDataDir, 'backups', USER_ID)).filter((n) => /^data-pre-save-.*\.json$/.test(n) && !n.includes('-shard-'));
+    const before = backups().length;
+    expect(before).toBeGreaterThan(0);
+
+    expect((await save(workspace([]), second.writeGeneration, ['notes/n1', 'notes/n2'])).ok).toBe(true);
+    expect(backups().length).toBe(before + 1);
+  });
+
+  it('erases a note\'s history only once the note is gone from disk', async () => {
+    const id = 'aaaaaaaa-1111-4222-8333-444444444444';
+    const history = (channel: string, payload: unknown) => handlers.get(channel)?.({}, payload) as { ok: boolean; revisions?: unknown[] };
+    const first = await save(workspace([note(id, 'Kept')]));
+    expect(history('noteHistory:append', { noteId: id, trigger: 'manual', title: 'Kept', summary: 's', body: 'old', bodyFormat: 'markdown' }).ok).toBe(true);
+
+    expect(history('noteHistory:purge', { noteId: id }).ok).toBe(false);
+    expect(history('noteHistory:list', { noteId: id }).revisions).toHaveLength(1);
+
+    await save(workspace([]), first.writeGeneration, [`notes/${id}`]);
+    expect(history('noteHistory:purge', { noteId: id }).ok).toBe(true);
+    expect(history('noteHistory:list', { noteId: id }).revisions).toHaveLength(0);
+  });
+
+  it('refuses an empty workspace when one thing on disk was not removed by the user', async () => {
+    const first = await save({
+      ...workspace([note('n1', 'Deleted'), note('n2', 'Not deleted')]),
+      todoItems: [{ id: 't1', title: 'Not deleted either' }],
+    });
+
+    for (const removed of [['notes/n1'], ['notes/n1', 'notes/n2'], ['notes/n1', 'notes/n2', 'notes/t1'], [], 'notes/n1', null]) {
+      const wiped = await save(workspace([]), first.writeGeneration, removed);
+      expect(wiped.reason, JSON.stringify(removed)).toBe('suspicious-empty-overwrite');
+    }
+    expect(load()?.notes?.map((n) => n.id).sort()).toEqual(['n1', 'n2']);
+  });
+
+  it('the write at quit follows the same rule', async () => {
+    const first = await save(workspace([note('n1', 'Only one')]));
+
+    expect(flushSync(workspace([]), first.writeGeneration).reason).toBe('suspicious-empty-overwrite');
+    expect(flushSync(workspace([]), first.writeGeneration, ['notes/n1']).ok).toBe(true);
+    expect(load()?.notes).toEqual([]);
   });
 
   it('refuses a payload that is not a workspace at all', async () => {
