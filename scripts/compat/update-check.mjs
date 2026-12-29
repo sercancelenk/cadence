@@ -27,11 +27,15 @@ const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const semver = require('semver');
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+const published = new Set(git('tag', '-l', 'v2*').split('\n').map((t) => t.slice(1)));
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-update-')));
 
 // --- What the published apps carry in app-update.yml (read from the shipped .97 to .103 and .96 packages) ---------
 const SIGNER = 'Developer ID Application: sercan celenk (D3227FEBYX)';
 const REPO = { owner: 'sercancelenk', repo: 'cadence' };
+/** Windows copies check an update's signer unless the build is told not to (package.json, build.win). Every one published so far does. */
+const nextChecksSigner = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).build.win.verifyUpdateCodeSignature !== false;
+const checksSigner = (version) => published.has(version) || nextChecksSigner;
 const appUpdateYml = (version, os_) =>
   [
     `owner: ${REPO.owner}`,
@@ -39,7 +43,7 @@ const appUpdateYml = (version, os_) =>
     'provider: github',
     ...(semver.prerelease(version) ? ['releaseType: prerelease', 'channel: beta'] : ['releaseType: release']),
     'updaterCacheDirName: cadence-updater',
-    ...(os_ === 'win' ? ['publisherName:', `  - '${SIGNER}'`] : []),
+    ...(os_ === 'win' && checksSigner(version) ? ['publisherName:', `  - '${SIGNER}'`] : []),
     '',
   ].join('\n');
 
@@ -160,6 +164,11 @@ childProcess.execFile = (file, args, opts, done) => {
 const { ElectronHttpExecutor } = require('electron-updater/out/electronHttpExecutor.js');
 const { MacUpdater } = require('electron-updater/out/MacUpdater.js');
 const { NsisUpdater } = require('electron-updater/out/NsisUpdater.js');
+
+// checkForUpdatesAndNotify leaves a refused download's promise unhandled as well as emitting it; the app logs that one.
+process.on('unhandledRejection', (err) => {
+  if (!String(err?.code).startsWith('ERR_UPDATER_')) throw err;
+});
 
 let runs = 0;
 /** An installed app of `version`, set up as electron/main.cjs does. */
@@ -283,8 +292,12 @@ console.log('  The feed goes by the date of the tagged commit: tag the stable on
 windowsSays = 1;
 const untrusted = await once(last, 'win', [stable, ...past]);
 expect('Windows not trusting the signature', untrusted.offered === null && untrusted.error === 'ERR_UPDATER_INVALID_SIGNATURE', untrusted);
+const later = `${y + 1}.2.${run + 9}`;
+const after = await once(nexts[0], 'win', [release(later), stable, ...past]);
+expect(`${nexts[0]} on Windows -> ${later}`, nextChecksSigner ? after.error === 'ERR_UPDATER_INVALID_SIGNATURE' : gets(after, later), after);
 console.log('! Windows: the results above assume Windows answers "Valid" for the installer\'s signature. If it does not trust the');
-console.log(`  certificate ("${SIGNER}"), every installed copy refuses the download (${untrusted.error}).`);
+console.log(`  certificate ("${SIGNER}"), every copy installed so far refuses the download (${untrusted.error}).`);
+console.log(nextChecksSigner ? '  So would every copy of the next release.' : '✓ Windows copies of the next release update whatever Windows says about the signature.');
 
 server.close();
 fs.rmSync(scratch, { recursive: true, force: true });
