@@ -35,7 +35,7 @@ export type AgentWriteGrants = {
 };
 
 /** The requests that change something. Kept here because this module is always loaded; main has the same list. */
-export const AGENT_WRITES: readonly string[] = ['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'add_task_list'];
+export const AGENT_WRITES: readonly string[] = ['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list'];
 
 export const NO_WRITE: AgentWriteGrants = Object.freeze({ noteLists: [], unlistedNotes: false, taskLists: [] });
 
@@ -100,7 +100,7 @@ export type AgentScope = {
   tasks: TodoItem[];
 };
 
-export type AgentScopeData = Pick<AppData, 'notes' | 'noteGroups' | 'todoGroups' | 'todoItems'>;
+export type AgentScopeData = Pick<AppData, 'notes' | 'noteGroups' | 'todoGroups' | 'todoItems' | 'noteTodoLinks'>;
 
 /** The only way agent code gets at notes and tasks. */
 export function agentScope(data: AgentScopeData, grants: AgentGrants): AgentScope {

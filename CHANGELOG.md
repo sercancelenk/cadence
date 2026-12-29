@@ -12,6 +12,10 @@ rather than per build number.
 
 ## Unreleased
 
+### Assistants link notes to tasks
+
+- **"Make a task from this note" now keeps the two together.** An assistant you connected can link a note it can read to a task in a list it may change, for a new task or one you have. Reading a task names its linked notes, and reading a note its linked tasks, only from the lists you opened. *Undo* takes away exactly the link the assistant made; assistants cannot remove links.
+
 ### Fixed
 
 - **Deleting your only note no longer freezes Cadence.** With nothing else in the workspace, the delete was taken for lost data: saving stopped, new notes did not open, and the note was back after a restart. The same happened with the only task. The protection against an empty file replacing your data stays.
