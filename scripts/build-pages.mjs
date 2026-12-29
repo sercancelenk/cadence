@@ -10,7 +10,9 @@
  *   ├── 404.html                ← deep-link bounce + "not found" (from landing/)
  *   ├── landing.css
  *   ├── icon.svg, favicon-32.png, …   (shared brand assets)
- *   ├── screenshots/*.png       ← from docs/screenshots
+ *   ├── share.png               ← link preview picture (from landing/)
+ *   ├── fonts/                  ← the app's own font (from src/assets/fonts)
+ *   ├── screenshots/*.webp      ← from docs/screenshots
  *   └── app/                    ← the PWA bundle (built by Vite separately)
  *       ├── index.html
  *       ├── manifest.webmanifest
@@ -111,6 +113,13 @@ async function main() {
       console.log(`✓ public/${f}  → dist/${f}`);
     }
   }
+
+  //    And the app's font, so the page asks no other site for one.
+  await ensureDir(join(dist, 'fonts'));
+  for (const f of ['PlusJakartaSans-latin.woff2', 'OFL.txt']) {
+    await copyFile(join(root, 'src/assets/fonts/plus-jakarta-sans', f), join(dist, 'fonts', f));
+  }
+  console.log('✓ src/assets/fonts/  → dist/fonts/');
 
   // 3. Screenshots used by the landing's feature showcase.
   const shotsSrc = join(root, 'docs', 'screenshots');

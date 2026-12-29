@@ -1,38 +1,36 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cadence — A local-first workspace for the way you actually work</title>
-
+    <title>Cadence: notes, to-dos and planning, kept on your Mac</title>
     <meta
       name="description"
-      content="Cadence is a local-first workspace for people, tasks, notes, agenda and developer tools. AES-256-GCM encrypted in the desktop app; the web app keeps data unencrypted in your browser. Move data with portable backups — no cloud account. Optional AI through your own gateway. Free and open source."
+      content="Write things down, turn them into tasks and decide what today is for. Cadence encrypts your workspace on your own Mac. No cloud account, no telemetry. Free and open source."
     />
-    <meta name="theme-color" content="#0c0f15" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="canonical" href="https://sercancelenk.github.io/cadence/" />
 
-    <!-- Open Graph + Twitter card so a paste into Slack/iMessage/Twitter
-         renders a real preview instead of a bare URL. -->
-    <meta property="og:title" content="Cadence — local-first workspace, encrypted in the desktop app" />
+    <!-- Link previews need full addresses. The picture is made by scripts/capture-screenshots.mjs. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://sercancelenk.github.io/cadence/" />
+    <meta property="og:title" content="Cadence: notes, to-dos and planning, kept on your Mac" />
     <meta
       property="og:description"
-      content="People, tasks, notes, agenda, and ephemeral developer tools. Encrypted at rest in the desktop app. Portable backups between devices. AI when you want it."
+      content="Write things down, turn them into tasks and decide what today is for. Encrypted on your own Mac. Free and open source."
     />
-    <meta property="og:type" content="website" />
-    <meta property="og:image" content="./icon-512.png" />
+    <meta property="og:image" content="https://sercancelenk.github.io/cadence/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Cadence app with a launch plan open in Notes" />
     <meta name="twitter:card" content="summary_large_image" />
 
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-    />
+    <link rel="preload" href="./fonts/PlusJakartaSans-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./landing.css" />
 
     <!-- Legacy PWA install bridge. Existing installs were registered against
@@ -55,1039 +53,332 @@
   </head>
 
   <body>
-    <a class="skiplink" href="#features">Skip to features</a>
+    <a class="skiplink" href="#main">Skip to content</a>
 
-    <header class="topnav" aria-label="Primary">
-      <a class="topnav__brand" href="#top" aria-label="Cadence home">
-        <span class="topnav__mark" aria-hidden>
-          <img src="./icon.svg" alt="" width="32" height="32" />
-        </span>
-        <span class="topnav__name">Cadence</span>
+    <header class="top">
+      <a class="top__brand" href="./">
+        <img src="./icon.svg" alt="" width="32" height="32" />
+        <span>Cadence</span>
       </a>
-      <nav class="topnav__links">
-        <a href="#features">Features</a>
-        <a href="#tools">Tools</a>
-        <a href="#games">Games</a>
-        <a href="#ai">AI</a>
-        <a href="#backup">Backup</a>
-        <a href="#privacy">Privacy</a>
-        <a href="#download">Download</a>
-        <a
-          href="https://github.com/sercancelenk/cadence"
-          rel="noopener noreferrer"
-          target="_blank"
-          >GitHub</a
-        >
+      <nav class="top__links" aria-label="Main">
+        <a href="#features">What it does</a>
+        <a href="#privacy">Your data</a>
+        <a href="https://github.com/sercancelenk/cadence">GitHub</a>
+        <a class="top__download" href="#download">Download</a>
       </nav>
-      <a class="btn btn--primary topnav__cta" href="./app/">Open the app →</a>
     </header>
 
-    <main id="top">
-      <!-- ─── HERO ──────────────────────────────────────────────────────── -->
+    <main id="main">
       <section class="hero">
-        <div class="hero__grid">
-          <div class="hero__copy">
-            <p class="kicker">
-              <span class="kicker__dot" aria-hidden></span>
-              Local-first · macOS and the browser
-            </p>
-
-            <h1 class="display">
-              A workspace for the
-              <span class="display__accent">way you actually work.</span>
-            </h1>
-
-            <p class="lede">
-              People, tasks, notes, agenda and a built-in
-              <strong>developer toolkit</strong> — all in one calm interface.
-              <strong>Encrypted on your device</strong> with AES-256-GCM in the
-              desktop app; the web app stores your data unencrypted in that
-              browser's storage.
-              No cloud account, no SaaS we forgot to renew. Move data between
-              devices with a <strong>portable backup file</strong> when you
-              need to. Connect your own AI gateway when you want help; turn it
-              off when you don't.
-            </p>
-
-            <div class="cta-row">
-              <a class="btn btn--primary btn--lg" href="./app/">
-                Open the web app
-              </a>
-              <a
-                class="btn btn--ghost btn--lg"
-                href="https://github.com/sercancelenk/cadence/releases/latest"
-                rel="noopener noreferrer"
-                target="_blank"
-                data-download="mac"
-              >
-                Download for macOS
-                <span class="btn__hint" data-download-hint>.dmg, Apple Silicon and Intel</span>
-              </a>
-            </div>
-
-            <ul class="hero__bullets" aria-label="Highlights">
-              <li><span aria-hidden>●</span> macOS desktop · iOS / Android PWA</li>
-              <li><span aria-hidden>●</span> Portable backups to move between devices</li>
-              <li><span aria-hidden>●</span> Auto-snapshots + boot integrity checks</li>
-              <li><span aria-hidden>●</span> Teams, planning, notes + activity report</li>
-              <li><span aria-hidden>●</span> Developer tools: ERD, sketch, encode, codegen</li>
-              <li><span aria-hidden>●</span> Break-time games: 2048, Pathway, Sudoku</li>
-              <li><span aria-hidden>●</span> Free and open source</li>
-            </ul>
-          </div>
-
-          <div class="hero__visual" aria-hidden>
-            <div class="hero__mark">
-              <img src="./icon.svg" alt="" width="320" height="320" />
-            </div>
-            <div class="hero__rings"></div>
-          </div>
+        <h1>Notes, to-dos and a plan for the day, kept on your Mac.</h1>
+        <p class="hero__lede">
+          Write things down, turn them into tasks, and decide what today is for. Your workspace is encrypted on your own
+          computer. There is no cloud account to make.
+        </p>
+        <div class="actions">
+          <a class="btn btn--main" href="https://github.com/sercancelenk/cadence/releases/latest" data-download>
+            Download for Mac
+          </a>
+          <a class="btn" href="./app/">Open the web app</a>
         </div>
-      </section>
+        <p class="hero__fine">Free and open source, in English and Turkish. For macOS 12 or later, on Apple silicon and Intel.</p>
 
-      <!-- ─── PRODUCT SHOT ─────────────────────────────────────────────── -->
-      <section class="showcase" aria-label="Cadence at a glance">
-        <figure class="showcase__frame">
+        <figure class="window">
+          <picture>
+            <source srcset="./screenshots/notes-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img
+              class="window__app"
+              src="./screenshots/notes-light.webp"
+              width="2560"
+              height="1600"
+              alt="Notes in Cadence: lists on the left, and a launch plan with an attached file, checkboxes and a table"
+            />
+          </picture>
           <img
-            src="./screenshots/home.png"
-            alt="Cadence home: a flat, colour-coded sidebar on the left; today's focus, schedule and quick access on the right; Utilities, Analytics, Games, AI and search in the top bar"
-            width="2720"
-            height="2080"
+            class="window__sticky"
+            src="./screenshots/sticky.webp"
+            width="560"
+            height="440"
+            alt="The same note as a yellow sticky note on the desktop"
           />
+          <figcaption>A note, and the same note pinned to the desktop.</figcaption>
         </figure>
-        <p class="showcase__caption">
-          Home in dark mode. Nine destinations in one flat sidebar, each with its own colour; Utilities, Analytics, Games, AI and search sit in the top bar.
-        </p>
       </section>
 
-      <!-- ─── VALUE PROPS ──────────────────────────────────────────────── -->
-      <section class="valueprops" aria-labelledby="vp-h">
-        <h2 id="vp-h" class="section__title">Why Cadence is different</h2>
-        <p class="section__sub">
-          Four trade-offs that productivity tools usually skip. We pick the
-          unfashionable side on each of them.
-        </p>
-
-        <div class="card-grid">
-          <article class="card">
-            <div class="card__icon card__icon--cream" aria-hidden>
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 12a9 9 0 1 1-9-9" />
-                <polyline points="21 3 21 9 15 9" />
-              </svg>
-            </div>
-            <h3>100% local-first — no cloud account</h3>
+      <section id="features" class="part">
+        <h2>Write it down</h2>
+        <ul class="trio">
+          <li>
+            <h3>Everything in one note</h3>
+            <p>Headings, tables, checkboxes, pictures, code and diagrams. Attach a file and it stays with the note.</p>
+          </li>
+          <li>
+            <h3>Go back to an earlier version</h3>
+            <p>The Mac app keeps versions of a note while you write, so you can read an old one and bring it back.</p>
+          </li>
+          <li>
+            <h3>Lock the private ones</h3>
             <p>
-              Every keystroke is written to your machine, not to a server.
-              Atomic <code>fsync</code>'ed writes, 50 rolling auto-snapshots,
-              refuse-to-overwrite guard, enriched in-app recovery UI (per-snapshot
-              counts, <em>Reveal in Finder</em>, restore confirmation). If a
-              boot loads meaningfully less than your last save, an amber banner
-              tells you before you panic. When you want two devices to share a
-              workspace, export a <strong>portable backup file</strong> and
-              merge it in — your bytes stay between your phone and your laptop.
+              The text of a locked note is encrypted with a passphrase of its own. Its title and attached files are not. With
+              recovery on, your account password opens it too.
             </p>
-          </article>
-
-          <article class="card">
-            <div class="card__icon card__icon--amber" aria-hidden>
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-            </div>
-            <h3>Encrypted at rest in the desktop app</h3>
-            <p>
-              The desktop data file is wrapped in <strong>AES-256-GCM</strong>
-              with a key derived from your account password via
-              <code>scrypt</code>. Notes get an additional opt-in passphrase
-              lockbox. Note version history and images are sealed with the same key.
-              Portable backups are <strong>not encrypted</strong> — keep the
-              file somewhere private. The web app does not encrypt: it keeps
-              your data in that browser's storage, readable by anyone who can
-              use that browser profile. Nothing leaves your machine unless
-              you export it.
-            </p>
-          </article>
-
-          <article class="card">
-            <div class="card__icon card__icon--slate" aria-hidden>
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 2v4" />
-                <path d="m4.93 4.93 2.83 2.83" />
-                <path d="M2 12h4" />
-                <path d="M22 12h-4" />
-                <path d="m19.07 4.93-2.83 2.83" />
-                <circle cx="12" cy="14" r="6" />
-              </svg>
-            </div>
-            <h3>AI when you want it</h3>
-            <p>
-              Connect your own AI gateway: a router, a proxy or a model
-              server, on this computer or run by your company. Calls go
-              directly from your device to that address, with no Cadence
-              server in between and no telemetry. Turn AI off completely and
-              nothing else changes.
-            </p>
-          </article>
-
-          <article class="card">
-            <div class="card__icon card__icon--cream" aria-hidden>
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="16 18 22 12 16 6" />
-                <polyline points="8 6 2 12 8 18" />
-              </svg>
-            </div>
-            <h3>Open source, no upsell</h3>
-            <p>
-              The codebase is on GitHub. No accounts in the cloud, no premium
-              tier, no waitlist. If you don't like a behaviour you can fork
-              it. The desktop app auto-updates straight from GitHub Releases.
-            </p>
-          </article>
-        </div>
+          </li>
+        </ul>
       </section>
 
-      <!-- ─── FEATURES SHOWCASE ────────────────────────────────────────── -->
-      <section id="features" class="features" aria-labelledby="feat-h">
-        <h2 id="feat-h" class="section__title">Built for the daily ritual</h2>
-        <p class="section__sub">
-          Cadence isn't trying to replace your IDE, your calendar and your
-          inbox. It's the in-between space — the place you actually plan
-          and reflect.
-        </p>
-
-        <div class="feature">
-          <div class="feature__copy">
-            <div class="feature__eyebrow">Home</div>
-            <h3>Your day, teams and quick access in one glance.</h3>
-            <p>
-              The dashboard greets you with overdue counts, open to-dos and
-              today&apos;s schedule. Jump straight to Agenda, Notes or any
-              team from quick-access tiles — or press <kbd>⌘K</kbd> to search
-              titles and bodies across the workspace.
-            </p>
-            <ul class="checklist">
-              <li>Stat cards for teams, tasks and people</li>
-              <li>Continue where you left off on your last team</li>
-              <li>Search and shortcuts to recent pages in the top bar</li>
-            </ul>
-          </div>
-          <figure class="feature__media">
-            <img src="./screenshots/home.png" alt="Cadence home dashboard with stat cards, today schedule and quick access tiles" loading="lazy" />
-          </figure>
-        </div>
-
-        <div class="feature feature--reverse">
-          <div class="feature__copy">
-            <div class="feature__eyebrow">Notes</div>
-            <h3>A rich notebook with lockbox, code and diagrams.</h3>
-            <p>
-              Two-pane macOS-Notes-style view with a resizable sidebar and
-              clear folder → note hierarchy. Open a note and write: a full
-              formatting toolbar (Bold, Italic, Headings, Lists, Tables,
-              Links, Images, Dates), <kbd>⌘B</kbd> / <kbd>⌘I</kbd> shortcuts,
-              and <kbd>/</kbd> to insert a block.
-            </p>
-            <p>
-              Code blocks are syntax-highlighted by language (Notion-style
-              picker). Set the language to <strong>Mermaid</strong> for
-              live flowchart / sequence diagrams — only the source text is
-              stored, never rendered SVG. Lock individual notes with a
-              workspace passphrase (PBKDF2 → AES-256-GCM).
-            </p>
-            <ul class="checklist">
-              <li>Five sort modes + drag-reorder inside the pinned tier</li>
-              <li>Archive a note instead of deleting it; restore it from the Archive page</li>
-              <li>Syntax-highlighted code · Mermaid diagrams</li>
-              <li>Find &amp; replace in the editor · body search in ⌘K</li>
-              <li>Nested note lists with sub-lists</li>
-              <li>Open .md, .txt or .html files as notes · save a note as a file (⇧⌘S)</li>
-            </ul>
-          </div>
-          <figure class="feature__media">
-            <img src="./screenshots/notes.png" alt="Cadence notes: the note list on the left and a meeting note open in the editor with its formatting toolbar" loading="lazy" />
-          </figure>
-        </div>
-
-        <div class="feature">
-          <div class="feature__copy">
-            <div class="feature__eyebrow">Tasks</div>
-            <h3>Lists that respect priority — with room for real notes.</h3>
-            <p>
-              Group tasks into lists; lists and tasks carry a priority, and
-              every task a status (To do, WIP, Done). Drag items between
-              lists and order them within each. Every task can carry optional
-              <strong>Markdown details</strong> (same rich editor as Notes —
-              including syntax-highlighted code and Mermaid) — use <em>Add details</em> when
-              you create a task, or the 📝 toggle on any row. Set recurring
-              reminders (daily / weekly / monthly) that fire as desktop
-              notifications even when the window is in the background.
-            </p>
-            <ul class="checklist">
-              <li>Active · Archived for tasks and lists</li>
-              <li>Recurring reminders that catch up gracefully after sleep</li>
-              <li>Search matches title <em>and</em> details, not just the one-liner</li>
-              <li>Pinned groups float to the top of the sidebar</li>
-            </ul>
-          </div>
-          <figure class="feature__media">
-            <img src="./screenshots/todos.png" alt="Cadence to-dos: a list with priority badges, statuses, due dates and linked notes on each task" loading="lazy" />
-          </figure>
-        </div>
-
-        <div class="feature feature--reverse">
-          <div class="feature__copy">
-            <div class="feature__eyebrow">Agenda</div>
-            <h3>Overdue, today and the week ahead.</h3>
-            <p>
-              Every reminder, due task and personal to-do for the next seven
-              days in one list, with what is overdue on top. Mark an item
-              done where it stands, or click it to deep-link to the underlying
-              note or task. Lives offline; never asks for calendar permission.
-            </p>
-          </div>
-          <figure class="feature__media">
-            <img src="./screenshots/agenda.png" alt="Cadence agenda with overdue, today and upcoming tasks" loading="lazy" />
-          </figure>
-        </div>
-
-        <div class="feature">
-          <div class="feature__copy">
-            <div class="feature__eyebrow">Planning</div>
-            <h3>Eisenhower matrix for your personal tasks.</h3>
-            <p>
-              The <strong>Planning</strong> hub pulls tasks from your personal
-              to-do lists into a four-quadrant matrix: <em>Do first</em>,
-              <em>Schedule</em>, <em>Delegate</em>, and <em>Eliminate</em>.
-              Drag to reprioritise by urgency and importance — the matrix is
-              a view, not a duplicate copy of your tasks.
-            </p>
-            <ul class="checklist">
-              <li>Linked to your existing to-do lists</li>
-              <li>Pin up to 10 tasks as today&apos;s focus</li>
-              <li>Drag between quadrants, or let AI suggest them (optional)</li>
-              <li>100% local — no sync required to plan</li>
-            </ul>
-          </div>
-          <figure class="feature__media">
-            <img src="./screenshots/planning.png" alt="Cadence Planning hub with Eisenhower matrix quadrants" loading="lazy" />
-          </figure>
-        </div>
-
-        <div class="feature feature--reverse">
-          <div class="feature__copy">
-            <div class="feature__eyebrow">Teams</div>
-            <h3>People workspaces for Me, leader and skip-level.</h3>
-            <p>
-              Every team scaffolds three durable workspaces automatically:
-              <strong>Me</strong>, <strong>My leader</strong>, and
-              <strong>Skip-level leader</strong> — plus the roster of people
-              you add. Each person gets tasks, goals, documents, feedback,
-              a scratchpad and a 1:1 mode with schedule reminders.
-            </p>
-            <ul class="checklist">
-              <li>Deep links land on the right person with item focus</li>
-              <li>Schedule popover for due / remind / repeat</li>
-              <li>Activity report and agenda pull from the same items</li>
-            </ul>
-          </div>
-          <figure class="feature__media">
-            <img src="./screenshots/team.png" alt="A Cadence team overview: open tasks, goals and reminders on top, a card for each member with 1:1 and Workspace buttons, quick add and active goals below" loading="lazy" />
-          </figure>
-        </div>
-
-        <div class="feature">
-          <div class="feature__copy">
-            <div class="feature__eyebrow">Settings</div>
-            <h3>Security, backup and integrations — grouped clearly.</h3>
-            <p>
-              Everything about your workspace lives on your device. Settings
-              are organised into <strong>Account &amp; security</strong> (optional
-              recovery codes),
-              <strong>Data &amp; backup</strong> (one export and import backup
-              on every platform, a daily backup folder, rolling snapshots),
-              <strong>Integrations</strong> (AI and reminders) and
-              <strong>About</strong> (in-app user guide).
-            </p>
-            <ul class="checklist">
-              <li>Recovery codes for local password reset (optional)</li>
-              <li>One backup file — notes, images and history across devices</li>
-              <li>One-click backup &amp; recovery with snapshot counts</li>
-              <li>Workspace storage breakdown on desktop</li>
-              <li>Portable backup export / additive merge — no cloud account</li>
-            </ul>
-          </div>
-          <figure class="feature__media">
-            <img src="./screenshots/settings.png" alt="Cadence Settings with account security, backup and recovery codes" loading="lazy" />
-          </figure>
-        </div>
-
-        <div class="feature">
-          <div class="feature__copy">
-            <div class="feature__eyebrow">Utilities</div>
-            <h3>Scratch pad and structured-data bench.</h3>
-            <p>
-              Not everything belongs in a note or a todo.
-              <strong>Document</strong>, <strong>JSON / YAML</strong> and
-              <strong>Sketch</strong> sit in the sidebar beside your notes
-              — no separate app to open.
-            </p>
-            <p>
-              <strong>Document</strong> is a rich-text scratch pad with the
-              same editor as Notes, and it holds several
-              documents in tabs you can add, rename and close. <strong>JSON / YAML</strong>
-              is a CodeMirror bench: syntax highlighting, validation, code
-              folding, pretty-print, and a side-by-side <strong>Diff</strong>
-              mode for Before/After config reviews. JSON adds compact
-              (single-line) and stringify (escape for env vars).
-            </p>
-            <ul class="checklist">
-              <li>Document + JSON/YAML autosave to your encrypted workspace</li>
-              <li>Edit + Diff tabs; fold nested blocks from the gutter</li>
-              <li>Undo/redo; icon toolbar with hover labels</li>
-              <li>Move to Notes: turn any tab into a note in one step</li>
-              <li>Save to a file with ⇧⌘S (Document: md / txt / html)</li>
-              <li>⌘K → Document, JSON / YAML, or Tools</li>
-            </ul>
-          </div>
-          <figure class="feature__media">
-            <pre class="feature__code-sample" aria-hidden><code>{
-  "before": { "timeout": 30 },
-  "after":  { "timeout": 60 }
-}
-
-→ Diff highlights changes inline
-→ Format pretty-prints both sides</code></pre>
-          </figure>
-        </div>
-
-        <div id="tools" class="feature feature--reverse">
-          <div class="feature__copy">
-            <div class="feature__eyebrow">Tools</div>
-            <h3>A developer toolkit that never touches your notes.</h3>
-            <p>
-              Behind the <strong>Utilities</strong> button in the top bar: encode/decode, hashes,
-              text helpers, time/cron, codegen, a lite ER diagram, and an
-              Excalidraw-style sketch board. Built for the moments between
-              tickets — paste a curl, decode a JWT, sketch a box diagram —
-              then leave. Tool inputs are not saved; only what you choose to keep (Document and JSON / YAML tabs, and the diagrams you save to a Library) is stored in your encrypted workspace.
-            </p>
-            <ul class="checklist">
-              <li>Encode · Base64 / URL / JWT (display only, no verify)</li>
-              <li>Hash · MD5, SHA-1, SHA-256, SHA-512</li>
-              <li>Text · UUIDs, case convert, live regex tester</li>
-              <li>Time · Unix epoch + 5-field cron explainer</li>
-              <li>Codegen · JSON → TS / Java / Go · curl → fetch / axios / Python / Java / Spring / Go</li>
-              <li>ERD + Sketch · save named diagrams to a Library (explicit Save), or export PNG / JSON</li>
-            </ul>
-            <p class="feature__footnote">
-              Reload clears tool inputs. That is intentional — your encrypted
-              notes and todos stay out of the clipboard playground.
-            </p>
-          </div>
-          <figure class="feature__media">
-            <pre class="feature__code-sample" aria-hidden><code>curl -X POST 'https://api.example.com/v1' \
-  -H 'Content-Type: application/json' \
-  -d '{"ok":true}'
-
-→ fetch / axios / requests / RestClient / net/http
-
-JSON sample → TypeScript interfaces
-            · Java classes · Go structs
-
-ERD / Sketch → Export PNG or JSON
-            · never autosaved to workspace</code></pre>
-          </figure>
-        </div>
-
-        <div id="games" class="feature">
-          <div class="feature__copy">
-            <div class="feature__eyebrow">Games</div>
-            <h3>A few minutes away from the work.</h3>
-            <p>
-              Three small games live behind the <strong>Games</strong> button
-              in the top bar: <strong>2048</strong>, <strong>Pathway</strong>
-              (draw one path through every cell, passing the numbers in
-              order) and <strong>Sudoku</strong>. The boards are key-cap
-              keyboards you play with the keys, the mouse or touch.
-            </p>
-            <p>
-              An optional <strong>break reminder</strong> nudges you after
-              45, 60 or 90 minutes of work, with a shortcut to Games. It is
-              off until you switch it on.
-            </p>
-            <ul class="checklist">
-              <li>Sudoku in Mini, Easy, Medium and Hard · Pathway in 5×5, 6×6 and 7×7</li>
-              <li>2048 with arrow keys, WASD or swipe</li>
-              <li>Scores stay on this device, outside your workspace and backups</li>
-              <li>No account, no ads, works offline</li>
-            </ul>
-          </div>
-          <figure class="feature__media">
-            <img src="./screenshots/games-sudoku.png" alt="Cadence Sudoku: a mini grid drawn as raised key caps with a digit pad on the left" loading="lazy" />
-          </figure>
-        </div>
-      </section>
-
-      <!-- ─── AI ───────────────────────────────────────────────────────── -->
-      <section id="ai" class="ai" aria-labelledby="ai-h">
-        <div class="ai__inner">
-          <p class="kicker">
-            <span class="kicker__dot kicker__dot--amber" aria-hidden></span>
-            Your gateway · No Cadence server · Off by default
+      <section class="part part--split">
+        <div class="part__text">
+          <h2>Break it into steps</h2>
+          <p>
+            Give a task a date, a reminder and its own sub-tasks, and link the note it came from. The task shows how far
+            along it is.
           </p>
-          <h2 id="ai-h" class="section__title">
-            AI that joins the workspace, not the data pipeline.
-          </h2>
-          <p class="section__sub">
-            Cadence's AI assistant talks straight from your browser or
-            desktop to the gateway you set up. Your key is stored next to
-            your data (in the desktop app, in the same encrypted file). We can't see your
-            prompts, your replies or your usage — there is no Cadence
-            server in the loop.
-          </p>
-
-          <div class="ai-showcase">
-            <figure class="ai-shot">
-              <div class="ai-shot__media">
-                <img src="./screenshots/ai-classify.png" alt="Classify with AI on the Planning matrix: suggestions with a reason for each task" width="1280" height="960" loading="lazy" />
-              </div>
-              <figcaption>
-                <strong>Classify the matrix</strong>
-                <span>Reads each task and the notes linked to it, says why, and lets you keep only the rows you agree with.</span>
-              </figcaption>
-            </figure>
-            <figure class="ai-shot">
-              <div class="ai-shot__media">
-                <img src="./screenshots/sketch-ai.png" alt="A system diagram drawn by AI in the Sketch board, boxes connected by labelled arrows" width="2136" height="1442" loading="lazy" />
-              </div>
-              <figcaption>
-                <strong>Draw from a description</strong>
-                <span>Say what the diagram should show and get a board of boxes and arrows in seconds. Ask for changes in plain words.</span>
-              </figcaption>
-            </figure>
-            <figure class="ai-shot">
-              <div class="ai-shot__media">
-                <img src="./screenshots/ai-ask.png" alt="Ask your workspace: an answer with numbered citations to notes and tasks" width="1280" height="960" loading="lazy" />
-              </div>
-              <figcaption>
-                <strong>Ask your workspace</strong>
-                <span>Answers cite your own notes and tasks. Only short excerpts leave your computer, and locked notes are never read.</span>
-              </figcaption>
-            </figure>
-          </div>
-
-          <div class="ai-grid">
-            <article class="ai-card">
-              <h3>Extract tasks</h3>
-              <p>
-                Turn a note, a selection or a transcript into a task list.
-                Each suggestion comes with a list and a due date, you review
-                them, and nothing is added until you say so. Start it from the
-                <code>/extract</code> slash command, the ✨ menu on a
-                selection, or ⌘K.
-              </p>
-              <p class="ai-card__hint">Knows today's date and your lists</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Ask AI on a task</h3>
-              <p>
-                Stuck on a task? Choose a focus and the assistant answers with
-                the task's list, due date and priority in mind. Follow up in
-                the same conversation, then save the answer to the task.
-              </p>
-              <p class="ai-card__hint">Plan · Risks · First 15 minutes</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Visualize</h3>
-              <p>
-                Select text and turn it into a Mermaid flowchart, sequence or
-                state diagram. You see the picture first, its syntax is
-                checked before it is offered, and it is inserted as a new
-                block after your selection.
-              </p>
-              <p class="ai-card__hint">Flowchart · Sequence · State</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Challenge my idea</h3>
-              <p>
-                A critical read of a note: assumptions, risks, alternatives and
-                open questions, grounded in what you wrote. Added as a
-                separate block at the end, only when you say so.
-              </p>
-              <p class="ai-card__hint">Never rewrites your note</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Break down a task</h3>
-              <p>
-                Split a task into small steps you can edit, then keep them as a
-                checklist in the task's details or create them as separate
-                tasks in the same list.
-              </p>
-              <p class="ai-card__hint">Checklist or new tasks</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Feedback: SBI, Radical Candor, review</h3>
-              <p>
-                Restate feedback as Situation, Behavior and Impact, as Radical
-                Candor, or as a review draft, using only what you wrote. It is people data, so it only goes to a
-                connection you allowed, and ⌘Z brings your text back.
-              </p>
-              <p class="ai-card__hint">SBI · Radical Candor · Review draft</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Classify the matrix</h3>
-              <p>
-                Suggests whether unsorted tasks are important and urgent on the Planning matrix, reading each task's title, details, due date and the notes it is linked to. Every suggestion comes with a reason; you keep the rows you want, hand an urgent-but-not-important one to a teammate, and one click undoes it.
-              </p>
-              <p class="ai-card__hint">Do first · Schedule · Delegate · Eliminate</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Tidy a document, invent sample data</h3>
-              <p>
-                Turn a rough document into an outline, an RFC, a meeting summary or a table, then draw it as a Mermaid note or a Sketch board. Or generate records shaped like your sample JSON. Everything lands as something new; your original stays.
-              </p>
-              <p class="ai-card__hint">New tab, never a replacement</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Design tables, convert a sketch</h3>
-              <p>
-                Describe tables in words and tick what to add to your ER diagram, or turn a whiteboard sketch into a Mermaid diagram as a new note. Existing work is never changed.
-              </p>
-              <p class="ai-card__hint">Additive only</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Draw from a description</h3>
-              <p>
-                Say what the diagram should show and get a Mermaid note or a Sketch board with boxes and arrows, then ask for changes ("add a cache"). It is added as something new; nothing existing is touched.
-              </p>
-              <p class="ai-card__hint">Mermaid or Sketch · Follow-up changes</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Diagram from a screenshot</h3>
-              <p>
-                Pick or paste a picture and get Mermaid or an HTML mock-up as a new note. You see the picture before it is sent, and HTML is shown in a frame without scripts.
-              </p>
-              <p class="ai-card__hint">Needs an image-capable model</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Weekly digest</h3>
-              <p>
-                A retrospective, or a status update to send upward, written from the titles and counts of your week. It streams in as it is written; locked notes and people records are never read.
-              </p>
-              <p class="ai-card__hint">Retro · Upward</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Prepare a 1:1</h3>
-              <p>
-                Follow-ups, open goals, feedback to give and questions from one person's records, without sending their name. Saved as a note on the person only when you say so.
-              </p>
-              <p class="ai-card__hint">People data, gated</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Ask your workspace</h3>
-              <p>
-                Ask a question and get an answer that cites your own notes and tasks, each a link. The best matches are found on your computer and only short excerpts are sent.
-              </p>
-              <p class="ai-card__hint">Citations · Optional search by meaning</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Your own gateway</h3>
-              <p>
-                Any router, proxy or model server, including one your company
-                runs: OmniRoute, LiteLLM, Ollama and others. Enter its address,
-                a key if it needs one and the model name, and pick the API
-                format it speaks.
-              </p>
-              <p class="ai-card__hint">Formats: OpenAI Chat · OpenAI Responses · Anthropic · Gemini</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Several connections, routed</h3>
-              <p>
-                Keep more than one connection and choose which one serves
-                notes and tasks and which serves people data. A built-in
-                check tells you whether a connection returns reliable JSON.
-              </p>
-              <p class="ai-card__hint">Feature routing in Settings</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>People data stays under your control</h3>
-              <p>
-                1:1 and feedback context only goes to connections you
-                explicitly allow. A model running on this computer is allowed
-                by default; every other gateway is not.
-                Each result shows what was read and what was sent.
-              </p>
-              <p class="ai-card__hint">Allowed per connection</p>
-            </article>
-
-            <article class="ai-card">
-              <h3>Off completely</h3>
-              <p>
-                No gateway, no AI — the rest of the app works exactly the same.
-                The whole AI surface is gated behind <em>"is a connection
-                configured?"</em> so an offline workspace is the default,
-                not a degraded mode. Organizations can switch AI off, or limit
-                it to approved hosts, by policy.
-              </p>
-              <p class="ai-card__hint">No telemetry either way</p>
-            </article>
-          </div>
+          <p>Deleted the wrong one? Press <strong>Undo</strong> right after, and it is back, sub-tasks included.</p>
         </div>
+        <figure class="shot">
+          <picture>
+            <source srcset="./screenshots/todos-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img
+              src="./screenshots/todos-light.webp"
+              width="1944"
+              height="1064"
+              loading="lazy"
+              alt="A to-do list: the task Finish the new page has four sub-tasks, two of them done, with dates on the right"
+            />
+          </picture>
+        </figure>
       </section>
 
-      <!-- ─── BACKUP / DEVICE TRANSFER ──────────────────────────────── -->
-      <section id="backup" class="sync" aria-labelledby="backup-h">
-        <div class="sync__inner">
-          <p class="kicker">
-            <span class="kicker__dot kicker__dot--slate" aria-hidden></span>
-            Portable backups · Additive merge · No cloud account
+      <section class="part">
+        <div class="part__text part__text--wide">
+          <h2>Decide what today is for</h2>
+          <p>
+            Planning lays your tasks out by what is important and what is urgent. Drag them where they belong, then mark up
+            to ten as today’s focus.
           </p>
-          <h2 id="backup-h" class="section__title">
-            Move data between devices — without a sync service.
-          </h2>
-          <p class="section__sub">
-            Cadence keeps your workspace on this device. When you want the
-            same data on a phone or another laptop, export an
-            <strong>portable backup</strong>, carry it however you
-            already trust (AirDrop, Files, USB), and merge it in. No Google
-            account, no LAN pairing, no Cadence server in the middle.
-          </p>
-
-          <div class="sync-options" aria-label="Backup options at a glance">
-            <article class="sync-option">
-              <h3>One backup file</h3>
-              <p class="sync-option__lede">Everything · All platforms</p>
-              <ul class="sync-option__list">
-                <li>One <code>.zip</code> you can AirDrop or copy to USB</li>
-                <li>Notes, tasks, settings and all images</li>
-                <li>Note version history too, on the desktop app</li>
-                <li>Your AI keys are never written into an export</li>
-              </ul>
-              <p class="sync-option__hint">Best for: safety copies and device moves</p>
-            </article>
-
-            <article class="sync-option">
-              <h3>Add or replace</h3>
-              <p class="sync-option__lede">You choose, after seeing what is inside</p>
-              <ul class="sync-option__list">
-                <li>Import shows notes, tasks, images and history first</li>
-                <li><strong>Add</strong> keeps everything you have and adds what is missing</li>
-                <li><strong>Replace</strong> makes this device match the backup, after a safety copy</li>
-              </ul>
-              <p class="sync-option__hint">Nothing is deleted unless you choose Replace</p>
-            </article>
-          </div>
-
-          <div class="sync-grid">
-            <article class="sync-card">
-              <div class="sync-card__icon" aria-hidden>
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <rect x="9" y="11" width="6" height="5" rx="1" />
-                  <path d="M10 11V9a2 2 0 0 1 4 0v2" />
-                </svg>
-              </div>
-              <h3>Portable backup file</h3>
-              <p>
-                Export one backup file — your workspace, image
-                attachments and note history. The file is <strong>not encrypted</strong>, so
-                move it only by ways you already trust: AirDrop, Files, a
-                USB stick. Nothing ever touches a Cadence server.
-              </p>
-              <p class="sync-card__hint">One .zip · notes + images + history</p>
-            </article>
-
-            <article class="sync-card">
-              <div class="sync-card__icon" aria-hidden>
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 12a9 9 0 0 0-15-6.7L3 8" />
-                  <path d="M3 4v4h4" />
-                  <path d="M3 12a9 9 0 0 0 15 6.7l3-2.7" />
-                  <path d="M21 20v-4h-4" />
-                </svg>
-              </div>
-              <h3>Additive merge</h3>
-              <p>
-                Importing folds the file into the device's current
-                workspace — <em>every local item is kept</em>, and only
-                entities you don't already have are appended. Dedupes by
-                id and by content signature, so the same note made on two
-                devices won't import twice.
-              </p>
-              <p class="sync-card__hint">Lossless · dedupe by id + content</p>
-            </article>
-
-            <article class="sync-card">
-              <div class="sync-card__icon" aria-hidden>
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-              </div>
-              <h3>Never overwrites, never locks you out</h3>
-              <p>
-                A merge can't replace or delete anything you already have,
-                and it never touches local config — your profile, active
-                team and notes passphrase stay put. Re-importing the same
-                file is a no-op, so it's always safe to run again.
-              </p>
-              <p class="sync-card__hint">Idempotent · config-safe</p>
-            </article>
-
-            <article class="sync-card">
-              <div class="sync-card__icon" aria-hidden>
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M12 8v4l3 2" />
-                </svg>
-              </div>
-              <h3>50 rolling snapshots on this device</h3>
-              <p>
-                Separately from portable exports, every save keeps a local
-                snapshot (launch / pre-save / pre-restore, …). Restore from
-                <strong>Settings → Data &amp; backup</strong> with per-snapshot
-                counts — no network required.
-              </p>
-              <p class="sync-card__hint">Local only · bounded disk use</p>
-            </article>
-          </div>
         </div>
+        <figure class="shot">
+          <picture>
+            <source srcset="./screenshots/planning-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img
+              src="./screenshots/planning-light.webp"
+              width="2776"
+              height="1876"
+              loading="lazy"
+              alt="Planning: three tasks in Today focus, and boxes named Do first, Schedule, Delegate, Eliminate and Unsorted"
+            />
+          </picture>
+        </figure>
       </section>
 
-      <!-- ─── PRIVACY ──────────────────────────────────────────────────── -->
-      <section id="privacy" class="privacy" aria-labelledby="priv-h">
-        <h2 id="priv-h" class="section__title">What "local-first" actually means here</h2>
-        <p class="section__sub">
-          Some "local-first" apps mean "we sync your data through our cloud
-          and call it caching". Cadence is the stricter version.
+      <section class="part">
+        <h2>Within reach on the Mac</h2>
+        <ul class="trio">
+          <li>
+            <h3>Pin a note to the desktop</h3>
+            <p>It stays there as a small sticky note. Tick its checkboxes without opening the Cadence window.</p>
+          </li>
+          <li>
+            <h3>Write from any app</h3>
+            <p>Press <kbd>⌃⌥⌘N</kbd>, write the thought, and go on with what you were doing.</p>
+          </li>
+          <li>
+            <h3>Look at the menu bar</h3>
+            <p>Today’s focus is one click away. Reminders come while Cadence runs, also with its window closed.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section id="ai" class="part part--split part--flip">
+        <div class="part__text">
+          <h2>Let your assistant help, with the lists you open</h2>
+          <p>
+            On the Mac, connect an assistant such as Claude Code or Codex and ask for a plan from your own notes and tasks.
+            This is off until you turn it on, and it needs a PIN.
+          </p>
+          <ul class="plain">
+            <li>It reads only the lists you tick. Locked notes and people are never given.</li>
+            <li>It can add or change things only where you allow it, and it cannot delete.</li>
+            <li>You can undo what it changed for 30 days.</li>
+            <li>Values that look like passwords, keys or card numbers are hidden. Cadence cannot recognize every one, so open only what it needs.</li>
+          </ul>
+          <p class="quiet">
+            What an assistant reads goes to the company behind it. You can also use AI inside Cadence, through a gateway you
+            or your company run.
+          </p>
+        </div>
+        <figure class="shot shot--dialog">
+          <picture>
+            <source srcset="./screenshots/assistant-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img
+              src="./screenshots/assistant-light.webp"
+              width="1120"
+              height="1274"
+              loading="lazy"
+              alt="Connecting an assistant: the Spring launch lists are ticked, the Studio and Home lists stay closed"
+            />
+          </picture>
+        </figure>
+      </section>
+
+      <section id="privacy" class="part">
+        <div class="part__text part__text--wide">
+          <h2>Where your data is, exactly</h2>
+          <p>
+            Your workspace stays on the device you use. Cadence has no server that could receive it, and no telemetry. This is
+            what is encrypted, what is not, and what goes out.
+          </p>
+        </div>
+        <table class="ledger">
+          <thead>
+            <tr>
+              <th scope="col">What</th>
+              <th scope="col">How it is kept</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Notes, tasks, people, pictures, attached files and note versions in the Mac app</th>
+              <td>
+                <strong class="yes">Encrypted</strong> with AES-256-GCM, under a key made from your account password. You stay
+                signed in, so set a PIN if other people use your Mac account.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Reminders, and files you open from a note</th>
+              <td>
+                <strong class="no">Readable for a while.</strong> macOS shows a reminder’s text and may keep it in its
+                notification list. Opening an attached file makes a copy, removed when Cadence locks or quits.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Your name, email and settings in the Mac app</th>
+              <td>
+                <strong class="no">Not encrypted.</strong> They stay on the Mac. So do crash reports, which can hold pieces of
+                what was open and are never sent.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Everything in the web app</th>
+              <td>
+                <strong class="no">Not encrypted</strong>, except the text of notes you lock. It is kept in that browser, and
+                anyone who can use the browser profile can read it.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Backups you export, and the daily backup folder</th>
+              <td><strong class="no">Not encrypted.</strong> Keep them somewhere private. AI keys are left out.</td>
+            </tr>
+            <tr>
+              <th scope="row">What leaves your Mac</th>
+              <td>
+                The app asks GitHub whether there is a new version. If you set them up: the text you send to your AI gateway,
+                and what an assistant you connected reads. Nothing else.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="quiet">
+          The <a href="https://github.com/sercancelenk/cadence/blob/main/PRIVACY.md">privacy policy</a> lists every file, and the
+          <a href="https://github.com/sercancelenk/cadence">code</a> is open for you to check it.
         </p>
-
-        <div class="privacy-grid">
-          <div class="privacy-card">
-            <h3>Where your data lives</h3>
-            <p>
-              On macOS: <code>~/Library/Application Support/Cadence/</code>.
-              On Windows: <code>%APPDATA%\Cadence\</code>. On Linux:
-              <code>~/.config/cadence/</code>. Trashing the app does
-              <strong>not</strong> delete your data — the data folder lives
-              outside the application bundle.
-            </p>
-          </div>
-
-          <div class="privacy-card">
-            <h3>What survives a crash</h3>
-            <p>
-              Every save opens a sibling <code>.tmp</code>, writes, calls
-              <code>fsync</code>, then atomically renames. A power loss
-              mid-write leaves either the old file or the new file — never
-              a half-written one. Worst case: ≤ 400 ms of unflushed typing.
-            </p>
-          </div>
-
-          <div class="privacy-card">
-            <h3>Backups, by default</h3>
-            <p>
-              Every save snapshots the previous file into
-              <code>backups/&lt;userId&gt;/</code>. 50 rolling slots labelled
-              <code>launch</code> / <code>post-login</code> /
-              <code>pre-save</code> / <code>pre-pwchange</code> /
-              <code>pre-restore</code> — oldest pruned automatically so disk
-              use stays bounded. On desktop you choose how many daily backups
-              and snapshots to keep, and lowering the number shows what will
-              be deleted before anything is. <strong>Settings → Backup &amp; recovery</strong>
-              combines manual export/import with snapshot restore; each snapshot
-              shows teams / lists / tasks / notes counts and restores with a
-              clear &quot;Loaded: …&quot; confirmation.
-            </p>
-          </div>
-
-          <div class="privacy-card">
-            <h3>Archive without deleting</h3>
-            <p>
-              Notes, to-dos, documents, JSON / YAML tabs, ER diagrams,
-              sketches and team records can be archived. One
-              <strong>Archive</strong> page lists them by kind, lets you
-              read an item and puts it back where it was with
-              <strong>Restore</strong>. Archiving hides items from default
-              views (and archived notes from ⌘K search) while keeping them in
-              your encrypted workspace until you delete them. Settings shows a per-area
-              storage breakdown so you can see what archived content still
-              occupies.
-            </p>
-          </div>
-
-          <div class="privacy-card">
-            <h3>Efficient desktop storage</h3>
-            <p>
-              Large workspaces are split into monthly files on disk for
-              performance, while the base file keeps a full copy for safety
-              if you ever open an older Cadence build. You never need to
-              manage these files — the app reads and writes them automatically.
-            </p>
-          </div>
-
-          <div class="privacy-card">
-            <h3>Integrity check on boot</h3>
-            <p>
-              After each successful save, Cadence remembers how much content
-              you had. If the next launch loads a meaningfully smaller
-              workspace, an amber banner spells out the before/after counts
-              and links straight to recovery — catching "my data vanished"
-              before it becomes a support ticket.
-            </p>
-          </div>
-
-          <div class="privacy-card">
-            <h3>Refuse-to-overwrite</h3>
-            <p>
-              If the data file exists but can't be decrypted with the
-              current session key, the writer refuses. You can't accidentally
-              destroy a locked workspace with one character's worth of state
-              after a bad login.
-            </p>
-          </div>
-
-          <div class="privacy-card">
-            <h3>Device transfer via portable backup</h3>
-            <p>
-              There is no cloud sync service in Cadence. To move data between
-              devices, export a backup file (not encrypted — keep it private) from
-              <strong>Settings → Data &amp; backup</strong> and import it on the
-              other device with <strong>Add to what's here</strong>. Adding is additive and idempotent — it never
-              overwrites or deletes what you already have. See the
-              <a href="#backup">Backup section</a> above for the full story.
-            </p>
-          </div>
-
-          <div class="privacy-card">
-            <h3>No telemetry. Period.</h3>
-            <p>
-              Cadence makes zero network requests on its own. The auto-updater
-              hits GitHub Releases. The AI assistant hits the gateway address
-              you set up. Nothing else dials home.
-            </p>
-          </div>
-        </div>
       </section>
 
-      <!-- ─── DOWNLOAD ─────────────────────────────────────────────────── -->
-      <section id="download" class="download" aria-labelledby="dl-h">
-        <h2 id="dl-h" class="section__title">Get Cadence</h2>
-        <p class="section__sub">
-          Use the web app from any device, or install the signed desktop
-          build for the full encryption + auto-update story.
-        </p>
-
-        <div class="download-grid">
-          <article class="download-card download-card--featured">
-            <div class="download-card__platform">macOS</div>
-            <h3>Signed desktop build</h3>
+      <section id="backup" class="part">
+        <h2>If something goes wrong</h2>
+        <ul class="trio">
+          <li>
+            <h3>Snapshots, taken for you</h3>
+            <p>The Mac app keeps the last 50. Before you restore one, it saves what you have now.</p>
+          </li>
+          <li>
+            <h3>One file to take along</h3>
             <p>
-              Universal DMG (Apple Silicon + Intel), notarised. Encrypted
-              data file, auto-updates from GitHub Releases, PIN-lock,
-              system notifications.
+              Export everything as a single file and add it on another device. There is no sync, so devices do not update each
+              other.
             </p>
-            <a
-              class="btn btn--primary btn--lg"
-              href="https://github.com/sercancelenk/cadence/releases/latest"
-              rel="noopener noreferrer"
-              target="_blank"
-              data-download="mac"
-              >Download .dmg
+          </li>
+          <li>
+            <h3>A forgotten password</h3>
+            <p>
+              Recovery codes reset it without losing anything. Without the password, the codes, a backup or a Mac that is still
+              signed in, nobody can open your notes. That includes us.
+            </p>
+          </li>
+        </ul>
+      </section>
+
+      <section id="tools" class="part">
+        <h2 id="games">Also inside</h2>
+        <dl class="also">
+          <div>
+            <dt>Agenda</dt>
+            <dd>What is overdue, due today and coming in the next days.</dd>
+          </div>
+          <div>
+            <dt>Teams and 1:1s</dt>
+            <dd>Goals, feedback and an agenda for each person. Open points move to the next meeting.</dd>
+          </div>
+          <div>
+            <dt>Sketch and ER diagrams</dt>
+            <dd>Draw it, keep it, export it.</dd>
+          </div>
+          <div>
+            <dt>JSON and YAML</dt>
+            <dd>Check, format, convert and compare.</dd>
+          </div>
+          <div>
+            <dt>Small developer tools</dt>
+            <dd>Encode, hash, dates, cron and code from curl.</dd>
+          </div>
+          <div>
+            <dt>A break</dt>
+            <dd>2048, Sudoku and Pathway, offline.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section id="download" class="part download">
+        <div>
+          <h2>Get Cadence</h2>
+          <p>The Mac app is signed, and notarized by Apple. It updates itself from GitHub.</p>
+          <div class="actions">
+            <a class="btn btn--main" href="https://github.com/sercancelenk/cadence/releases/latest" data-download>
+              Download for Mac
             </a>
-            <p class="download-card__hint">
-              Released on GitHub. Auto-updates automatically.
-            </p>
-          </article>
-
-          <article class="download-card">
-            <div class="download-card__platform">Web · PWA</div>
-            <h3>Try in the browser</h3>
-            <p>
-              The PWA build runs anywhere modern. Add it to your iOS or
-              Android home screen and it behaves like a native app —
-              data lives in browser storage on that device.
-            </p>
-            <a class="btn btn--ghost btn--lg" href="./app/">Open the web app</a>
-            <p class="download-card__hint">
-              No account in the cloud. Data stays on the device's storage.
-              On Windows and Linux, use Cadence this way.
-            </p>
-          </article>
+          </div>
+          <p class="quiet" data-download-hint>macOS 12 or later, Apple silicon and Intel.</p>
         </div>
-      </section>
-
-      <!-- ─── FOOTER ───────────────────────────────────────────────────── -->
-      <section class="closing">
-        <h2 class="display display--small">
-          A workspace that respects your time, your data, and your evening.
-        </h2>
-        <p class="closing__sub">
-          Local-first storage · Portable backups · Developer tools · Optional AI · Free and open source.
-        </p>
-        <div class="cta-row cta-row--center">
-          <a class="btn btn--primary btn--lg" href="./app/">Open the web app →</a>
-          <a
-            class="btn btn--ghost btn--lg"
-            href="https://github.com/sercancelenk/cadence"
-            rel="noopener noreferrer"
-            target="_blank"
-            >Star on GitHub</a
-          >
+        <div>
+          <h3>On a phone or another computer</h3>
+          <p>
+            Use the web app. You can add it to the home screen of an iPhone or an Android phone, and it works offline. It keeps
+            its own data in that browser, without encryption.
+          </p>
+          <div class="actions">
+            <a class="btn" href="./app/">Open the web app</a>
+          </div>
         </div>
       </section>
     </main>
 
-    <footer class="footer">
-      <div class="footer__inner">
-        <div class="footer__brand">
-          <img src="./icon.svg" alt="" width="28" height="28" />
-          <span>Cadence</span>
-        </div>
-        <nav class="footer__links" aria-label="Footer">
-          <a href="https://github.com/sercancelenk/cadence" rel="noopener noreferrer" target="_blank">Source</a>
-          <a href="https://github.com/sercancelenk/cadence/releases" rel="noopener noreferrer" target="_blank">Releases</a>
-          <a href="./app/guide">User guide (in app)</a>
-          <a href="https://github.com/sercancelenk/cadence/blob/main/docs/USER-GUIDE.md" rel="noopener noreferrer" target="_blank">User guide (docs)</a>
-          <a href="https://github.com/sercancelenk/cadence#readme" rel="noopener noreferrer" target="_blank">README</a>
-          <a href="https://github.com/sercancelenk/cadence/issues" rel="noopener noreferrer" target="_blank">Issues</a>
-        </nav>
-        <p class="footer__meta">
-          Built with Electron, React, Vite. Encryption uses the Web Crypto
-          API on every platform. AI, if you want it, runs through your own
-          gateway. <span>Made for people who like their data on their own
-          machine — moved only when they choose, via a portable backup.</span>
-        </p>
-      </div>
+    <footer class="foot">
+      <p>Cadence is made by Sercan Çelenk, under the MIT license.</p>
+      <nav aria-label="Footer">
+        <a href="https://github.com/sercancelenk/cadence/blob/main/docs/USER-GUIDE.md">User guide</a>
+        <a href="https://github.com/sercancelenk/cadence/releases">Releases</a>
+        <a href="https://github.com/sercancelenk/cadence/blob/main/PRIVACY.md">Privacy</a>
+        <a href="https://github.com/sercancelenk/cadence/blob/main/TERMS.md">Terms</a>
+        <a href="https://github.com/sercancelenk/cadence/issues">Report a problem</a>
+      </nav>
     </footer>
 
     <script>
-      // Point the download buttons at the files of the latest release, so a click starts the download.
-      // If GitHub cannot be reached, or the release has no such file, a button keeps its link to the Releases page.
+      // Point the download buttons at the .dmg of the latest release, so a click starts the download. If GitHub cannot be
+      // reached, or the release has no such file, they keep their link to the Releases page.
       (function () {
-        var buttons = document.querySelectorAll('[data-download]');
-        if (!buttons.length || !window.fetch) return;
-
+        if (!window.fetch) return;
         var prefix = 'https://github.com/sercancelenk/cadence/releases/download/';
-
         fetch('https://api.github.com/repos/sercancelenk/cadence/releases/latest', {
           headers: { Accept: 'application/vnd.github+json' },
         })
@@ -1096,22 +387,16 @@ ERD / Sketch → Export PNG or JSON
             return res.json();
           })
           .then(function (release) {
-            var files = { mac: null };
-            (release.assets || []).forEach(function (asset) {
-              var url = asset.browser_download_url || '';
-              if (url.indexOf(prefix) !== 0) return;
-              if (/\.dmg$/i.test(asset.name)) files.mac = url;
+            var dmg = (release.assets || []).filter(function (asset) {
+              return /\.dmg$/i.test(asset.name) && String(asset.browser_download_url).indexOf(prefix) === 0;
+            })[0];
+            if (!dmg) return;
+            document.querySelectorAll('[data-download]').forEach(function (button) {
+              button.href = dmg.browser_download_url;
             });
             var version = String(release.tag_name || '').replace(/^v/, '');
-
-            buttons.forEach(function (button) {
-              var url = files[button.getAttribute('data-download')];
-              if (!url) return;
-              button.href = url;
-              button.removeAttribute('target');
-              var hint = button.querySelector('[data-download-hint]');
-              if (hint) hint.textContent = '.dmg' + (version ? ' · ' + version : '');
-            });
+            var hint = document.querySelector('[data-download-hint]');
+            if (hint && version) hint.textContent = 'Version ' + version + '. ' + hint.textContent;
           })
           .catch(function () {
             /* The buttons already point to the Releases page. */
