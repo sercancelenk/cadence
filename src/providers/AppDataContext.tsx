@@ -989,6 +989,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   // Set only by a failed LOAD (the in-memory workspace is a scaffold); a write conflict or an integrity
   // suspicion block persistence too, but there the memory holds data that was read from disk.
   const workspaceUnreadableRef = useRef(false);
+  /** The scaffold a failed load put in memory. While it is still the workspace, nobody has typed into it. */
+  const untouchedScaffoldRef = useRef<AppData | null>(null);
   // The most recent payload pending a debounced save, kept so we can flush it
   // synchronously on tab close / unmount.
   const pendingSave = useRef<AppData | null>(null);
@@ -1435,7 +1437,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     registerFlushPendingSave(
       flushPendingSave,
-      () => persistBlockedRef.current && !workspaceUnreadableRef.current,
+      () => {
+        const latest = latestDataRef.current;
+        return latest !== null && latest !== lastWrittenRef.current && latest !== untouchedScaffoldRef.current;
+      },
     );
     return () => unregisterFlushPendingSave();
   }, [flushPendingSave]);
@@ -1693,6 +1698,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       // What was read counts as written only when loading changed nothing (a migrated or normalised
       // workspace still has to be written back); a failed load holds nothing this session knows.
       lastWrittenRef.current = !loaded.loadError && loaded.asStored ? loaded.data : null;
+      untouchedScaffoldRef.current = loaded.loadError ? merged : null;
       commitData(merged);
       setReady(true);
       // Never seed-write while persist is blocked (would overwrite disk).
@@ -1831,6 +1837,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       // Keep last-known-good shape + suspicion so a failed reload cannot
       // erase the integrity marker with an empty scaffold shape.
       lastWrittenRef.current = null;
+      untouchedScaffoldRef.current = loaded.data;
       commitData(loaded.data);
       setReady(true);
       return;

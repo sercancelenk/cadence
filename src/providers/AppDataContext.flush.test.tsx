@@ -12,7 +12,7 @@ import { replacingWorkspace } from '../lib/agentAccess/hold';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeData, type AppData } from '../core/model';
-import { flushPendingSaveGlobal, isPersistBlockedError, isSavingStopped, registerBeforeFlushHook } from '../lib/pendingSaveFlush';
+import { flushPendingSaveGlobal, hasUnsavedEdits, isPersistBlockedError, registerBeforeFlushHook } from '../lib/pendingSaveFlush';
 import { STORAGE_PREFIX } from '../lib/appBranding';
 
 const account = vi.hoisted(() => ({ user: { id: 'user-1' } as { id: string } | null }));
@@ -97,7 +97,7 @@ describe('AppDataProvider flush', () => {
     off();
 
     expect(lastSaved()?.lastTeamId).toBe('typed-in-editor');
-    expect(isSavingStopped()).toBe(false);
+    expect(hasUnsavedEdits()).toBe(false);
   });
 
   it('exposes the result of update synchronously through getLatestSnapshot', async () => {
@@ -457,7 +457,7 @@ describe('AppDataProvider write gates', () => {
     // Already blocked: nothing left to save, so this flush resolves quietly.
     expect(blockedFailure).toBeUndefined();
     // Whoever would drop the page next (a language change) can still tell that saving has stopped.
-    expect(isSavingStopped()).toBe(true);
+    expect(hasUnsavedEdits()).toBe(true);
     expect(isPersistBlockedError(failure)).toBe(true);
   });
 

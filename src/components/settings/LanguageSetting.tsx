@@ -3,7 +3,7 @@ import { t, uiLanguage } from '../../lib/i18n';
 import { storeUiLanguage, UI_LANGUAGE_OPTIONS, type UiLanguage } from '../../lib/i18n/language';
 import {
   flushPendingSaveGlobal,
-  isSavingStopped,
+  hasUnsavedEdits,
   runBeforeFlushHooksReporting,
   whenUserOperationsIdle,
 } from '../../lib/pendingSaveFlush';
@@ -12,6 +12,8 @@ type SwitchState = 'idle' | 'saving' | 'saving-stopped' | 'save-failed' | 'not-s
 
 /** A page that is still here this long after a reload was asked for is holding unsaved text of its own. */
 export const RELOAD_HELD_MS = 1500;
+
+const SAVE_PASSES = 3;
 
 /** The reload did not happen: some page kept its unsaved text. */
 export const reloadHeldText = () =>
@@ -47,14 +49,19 @@ export function LanguageSetting({ reload = () => window.location.reload() }: { r
       // An image being stored or a note being encrypted lands first; a draft that cannot be saved stops the switch.
       await whenUserOperationsIdle();
       if ((await runBeforeFlushHooksReporting()).unsaved > 0) throw new Error('a draft could not be saved');
-      await flushPendingSaveGlobal();
+      // Again when something else (quick note, an assistant) changed the workspace while it was being written.
+      for (let pass = 0; pass < SAVE_PASSES; pass += 1) {
+        await flushPendingSaveGlobal();
+        if (!hasUnsavedEdits()) break;
+      }
     } catch {
       // The save banner already names the problem.
       setState('save-failed');
       return;
     }
     // While saving is stopped the flush above resolves quietly, and the page may hold edits the disk does not have.
-    if (isSavingStopped()) {
+    // From this check to the reload: no await.
+    if (hasUnsavedEdits()) {
       setState('saving-stopped');
       return;
     }
