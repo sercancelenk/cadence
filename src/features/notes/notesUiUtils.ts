@@ -36,7 +36,7 @@ export function unlockDialogBody(intent: PendingIntent | null): string {
     case 'lock':
       return t('This workspace already has a Notes passphrase. Enter it once to encrypt this note (and any other locked notes) for the rest of this session.');
     case 'unlock-selected':
-      return t('Enter your Notes passphrase to decrypt this note for the rest of this session.');
+      return t('Enter your Notes passphrase to remove the lock from this note. It stays unlocked, also after this session, until you lock it again.');
     case 'disable-locking':
       return t('Enter your Notes passphrase. We need to decrypt every locked note before removing the workspace passphrase.');
     case 'view':

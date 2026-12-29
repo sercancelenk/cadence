@@ -156,7 +156,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
             <>
               <p style={{ fontSize: 12, opacity: 0.8 }}>
                 {t(
-                  "We'll wrap this passphrase with a key derived from your account password and store the encrypted blob alongside the verifier. If you forget the Notes passphrase, you can recover by entering your account password. The strongest of the two passwords is what protects your notes at rest.",
+                  "We'll wrap this passphrase with a key derived from your account password and store the encrypted blob alongside the verifier. If you forget the Notes passphrase, you can recover by entering your account password. With recovery on, either password opens your locked notes, so they are only as well protected as the weaker of the two.",
                 )}
               </p>
               <label className="field">

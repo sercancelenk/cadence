@@ -565,9 +565,8 @@ export function isNoteArchived(note: Pick<Note, 'archived'>): boolean {
  * Optionally also carries a `recovery` envelope: the Notes passphrase
  * itself, encrypted with a key derived from the user's account password.
  * Lets a user who forgot their Notes passphrase recover by entering their
- * account password instead — without ever weakening the at-rest
- * encryption (an attacker still has to guess the strongest of the two
- * passwords).
+ * account password instead. Either password then opens the locked notes,
+ * so with recovery on they are only as well protected as the weaker one.
  */
 export interface NotesLock {
   saltB64: string;
