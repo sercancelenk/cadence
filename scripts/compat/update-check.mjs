@@ -50,8 +50,8 @@ const appUpdateYml = (version, os_) =>
 // --- Fake GitHub ---------------------------------------------------------------------------------------------------
 const sha512 = (b) => crypto.createHash('sha512').update(b).digest('base64');
 const payload = (version, kind) => Buffer.from(`${kind} of ${version} `.repeat(4000));
-/** A release as electron-builder publishes it. `lacks`: files not uploaded (yet). */
-function release(version, { lacks = [] } = {}) {
+/** A release as electron-builder publishes it. `lacks`: files not uploaded (yet). `marked`: a stable build still ticked "pre-release" on GitHub. */
+function release(version, { lacks = [], marked = false } = {}) {
   const channel = semver.prerelease(version) ? 'beta' : 'latest';
   const zip = `Cadence-${version}-universal-mac.zip`;
   const dmg = `Cadence-${version}-universal.dmg`;
@@ -70,7 +70,7 @@ function release(version, { lacks = [] } = {}) {
   files[`${channel}-mac.yml`] = Buffer.from(yml([zip, dmg]));
   files[`${channel}.yml`] = Buffer.from(yml([exe]));
   for (const f of lacks) delete files[f];
-  return { version, tag: `v${version}`, files };
+  return { version, tag: `v${version}`, files, pre: marked || !!semver.prerelease(version) };
 }
 
 let feed = []; // releases in the order GitHub's feed lists them
@@ -88,7 +88,7 @@ const server = http.createServer((req, res) => {
   }
   if (host === 'github.com' && url === `${base}/latest`) {
     // GitHub's "latest" is never a pre-release.
-    const stable = feed.map((r) => r.version).filter((v) => !semver.prerelease(v)).sort(semver.rcompare)[0];
+    const stable = feed.filter((r) => !r.pre).map((r) => r.version).sort(semver.rcompare)[0];
     return stable ? send(200, JSON.stringify({ tag_name: `v${stable}` })) : send(404, '');
   }
   const [, tag, name] = /\/releases\/download\/([^/]+)\/([^/]+)$/.exec(url) ?? [];
@@ -277,9 +277,17 @@ for (const next of nexts) {
     expect(`${lastStable} on ${os_} -> ${next}`, gets(old, next), old);
     const noStable = await once(lastStable, os_, [laterBeta, ...past]);
     expect(`${lastStable} on ${os_} is offered a beta`, noStable.offered === null && !noStable.error, noStable);
+    // A trial round: published as a pre-release first, the same files reach beta copies only, until the tick is taken away.
+    const trial = [release(next, { marked: true }), ...past];
+    const tried = await once(betas.at(-1), os_, trial);
+    expect(`trial round: ${betas.at(-1)} on ${os_} -> ${next}`, gets(tried, next), tried);
+    const spared = await once(lastStable, os_, trial);
+    expect(`trial round: ${lastStable} on ${os_} is offered ${next}`, spared.offered === null && !spared.error, spared);
     if (!failed) console.log(`✓ ${os_}: all ${betas.length} betas and ${lastStable} get ${next}, download it intact and hand it to the system; stable is never offered a beta`);
   }
 }
+
+if (!failed) console.log('✓ a stable build published with "pre-release" ticked reaches beta copies only; unticked, everyone');
 
 // Two things the release has to get right, shown rather than assumed.
 const stable = release(nexts[0]);
