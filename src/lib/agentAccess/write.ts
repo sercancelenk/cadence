@@ -158,7 +158,7 @@ function addTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReques
     data: next,
     answer: taskAnswer(next, grants, task, linkedNotes, ids.slice(1)),
     // Its links go to the archive with it, as when the user archives a task, and come back with it.
-    undo: { kind: 'added_task', id: task.id, updatedAt: task.updatedAt, ...(subtasks.length ? { subtasks } : {}) },
+    undo: { kind: 'added_task', id: task.id, updatedAt: task.updatedAt, ...(subtasks.length ? { subtasks } : {}), ...(noteIds.length ? { links: noteIds.length } : {}) },
   };
 }
 

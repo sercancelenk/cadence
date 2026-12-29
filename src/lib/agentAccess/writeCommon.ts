@@ -65,8 +65,8 @@ export type AgentStep = { from: string; to: string };
 /** How to take one change back. Kept with its line in the activity record; holds no title and no text. */
 export type AgentUndo =
   | { kind: 'added_note'; id: string; updatedAt: string }
-  /** `subtasks`: made in the same change. Older versions read only `id` and archive that one. */
-  | { kind: 'added_task'; id: string; updatedAt: string; subtasks?: { id: string; updatedAt: string }[] }
+  /** `subtasks`: made in the same change. Older versions read only `id` and archive that one. `links`: how many notes it was linked to, for the record. */
+  | { kind: 'added_task'; id: string; updatedAt: string; subtasks?: { id: string; updatedAt: string }[]; links?: number }
   | { kind: 'status'; id: string; before: StatusFields & { notified: string[] }; after: Pick<TodoItem, 'status' | 'doneAt'>; step?: AgentStep }
   | { kind: 'plan'; id: string; before: PlanFields; after: PlanFields; step?: AgentStep }
   /** A title or details that changed are kept apart (`AgentWords`), under the change's key. */

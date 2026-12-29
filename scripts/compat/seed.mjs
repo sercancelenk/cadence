@@ -253,6 +253,8 @@ export function withArchiveRecords(d) {
     utilityStructuredText: { content: '{"legacy":true}', language: 'json', updatedAt: T },
     utilityErdDocuments: extra.utilityErdDocuments,
     utilitySketchDocuments: extra.utilitySketchDocuments,
+    // As an agent, or the user, links them.
+    noteTodoLinks: [...(d.noteTodoLinks ?? []), { id: 'link-agent-0001', noteId: 'note-agent-0001', todoId: 'td-agent-0001', createdAt: T }],
     agentAccessStamp: 'compat-agent-stamp',
   };
 }

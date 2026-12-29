@@ -358,6 +358,7 @@ export function AgentAccessSettings() {
     if (r.action === 'shortened') return `${r.records} older ${r.records === 1 ? 'line was' : 'lines were'} removed because there were too many.`;
     const who = agentName(r.kind) ?? status.command.name;
     const done = ACTIONS[r.action] ?? r.action;
+    const undo = parseAgentUndo(r.undo);
     const what =
       r.outcome === 'denied'
         ? 'You said no'
@@ -365,9 +366,11 @@ export function AgentAccessSettings() {
           ? `${done}: not done`
           : r.outcome === 'started' || r.outcome === 'unconfirmed'
             ? `${done}: Cadence closed or locked before this was confirmed`
-            : done;
-    const undo = parseAgentUndo(r.undo);
-    const named = undo?.kind === 'link' ? ` · ${titleOf(undo.noteId)}` : r.action === 'read' && r.records > 1 ? ` · ${r.records - 1} linked` : '';
+            : r.action === 'link_note' && !undo
+              ? `${done}: they were linked already`
+              : done;
+    const links = undo?.kind === 'added_task' ? (undo.links ?? 0) : 0;
+    const named = undo?.kind === 'link' ? ` · ${titleOf(undo.noteId)}` : links ? ` · linked to ${links === 1 ? 'a note' : `${links} notes`}` : r.action === 'read' && r.records > 1 ? ` · ${r.records - 1} linked` : '';
     const records = r.records === 0 ? '' : ` · ${r.records === 1 || named ? titleOf(r.ids[0]!) : `${r.records} records`}${named}`;
     const hidden = r.hidden === 0 ? '' : ` · ${r.hidden} hidden ${r.hidden === 1 ? 'value' : 'values'}`;
     const times = (r.times ?? 1) > 1 ? ` · ${r.times} times` : '';

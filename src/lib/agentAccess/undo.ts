@@ -186,7 +186,7 @@ export function parseAgentUndo(raw: unknown): AgentUndo | null {
   if (u.kind === 'link') return text(u.noteId) && text(u.linkId) ? u : null;
   if (u.kind === 'added_task') {
     const subtasks = u.subtasks === undefined || (Array.isArray(u.subtasks) && u.subtasks.length <= 50 && u.subtasks.every((s) => text(s?.id) && text(s?.updatedAt)));
-    return text(u.updatedAt) && subtasks ? u : null;
+    return text(u.updatedAt) && subtasks && (u.links === undefined || Number.isInteger(u.links)) ? u : null;
   }
   if (u.kind === 'move') {
     const ok = isStep(u.step) && [u.before, u.after].every((l) => Array.isArray(l) && l.length > 0 && l.length <= 50 && l.every(isPlace));

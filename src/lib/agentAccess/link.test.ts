@@ -107,6 +107,7 @@ describe('adding a task with notes', () => {
     const o = ok(write(base(), { ...request, subtasks: ['One'], box: 'do_first' }));
     const id = (o.answer.result.task as { id: string }).id;
     expect(pairs(o.data)).toEqual([`n-${id}`, `n2-${id}`]);
+    expect(parseAgentUndo(o.undo)).toMatchObject({ kind: 'added_task', links: 2, subtasks: [{}] });
     expect(o.answer.result).toMatchObject({ linkedNoteIds: ['n', 'n2'], task: { planning: 'do_first' } });
     const again = ok(write(o.data, { ...request, subtasks: ['One'], box: 'do_first' }));
     expect(again.data).toBe(o.data);
@@ -211,6 +212,8 @@ describe('taking a link back', () => {
     if (!back.ok) throw new Error(back.error);
     expect(pairs(back.data)).toEqual([]);
     expect(back.data.todoItems[0]).toMatchObject({ title: 'Mine', sourceNoteId: 'n' });
+    // The link the user's own `sourceNoteId` stands for is there again after a restart.
+    expect(pairs(reloaded(back.data))).toEqual(['n-t']);
   });
 
   it('is not a change of the task, and a malformed line is no undo', () => {
