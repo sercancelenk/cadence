@@ -47,6 +47,7 @@ const ACTIONS: Record<string, string> = {
   plan: 'Moved a task in Planning',
   edit_task: 'Changed a task',
   move_task: 'Moved a task',
+  link_note: 'Linked a note to a task',
   add_task_list: 'Made a task list',
 };
 
@@ -357,6 +358,7 @@ export function AgentAccessSettings() {
     if (r.action === 'shortened') return `${r.records} older ${r.records === 1 ? 'line was' : 'lines were'} removed because there were too many.`;
     const who = agentName(r.kind) ?? status.command.name;
     const done = ACTIONS[r.action] ?? r.action;
+    const undo = parseAgentUndo(r.undo);
     const what =
       r.outcome === 'denied'
         ? 'You said no'
@@ -364,8 +366,12 @@ export function AgentAccessSettings() {
           ? `${done}: not done`
           : r.outcome === 'started' || r.outcome === 'unconfirmed'
             ? `${done}: Cadence closed or locked before this was confirmed`
-            : done;
-    const records = r.records === 0 ? '' : ` · ${r.records === 1 ? titleOf(r.ids[0]!) : `${r.records} records`}`;
+            : r.action === 'link_note' && !undo
+              ? `${done}: they were linked already`
+              : done;
+    const links = undo?.kind === 'added_task' ? (undo.links ?? 0) : 0;
+    const named = undo?.kind === 'link' ? ` · ${titleOf(undo.noteId)}` : links ? ` · linked to ${links === 1 ? 'a note' : `${links} notes`}` : r.action === 'read' && r.records > 1 ? ` · ${r.records - 1} linked` : '';
+    const records = r.records === 0 ? '' : ` · ${r.records === 1 || named ? titleOf(r.ids[0]!) : `${r.records} records`}${named}`;
     const hidden = r.hidden === 0 ? '' : ` · ${r.hidden} hidden ${r.hidden === 1 ? 'value' : 'values'}`;
     const times = (r.times ?? 1) > 1 ? ` · ${r.times} times` : '';
     return `${who}: ${what}${records}${hidden}${times}${r.undone ? ' · undone' : ''}`;
@@ -617,7 +623,7 @@ export function AgentAccessSettings() {
                   <li>Connecting an assistant with your PIN is the permission. It lasts until you disconnect it. Nothing is shared while Cadence is locked.</li>
                   <li>
                     Assistants can’t delete anything. In lists you let them change, they can add tasks and sub-tasks, change a title, date or priority,
-                    add to the details or change a phrase in them, and move tasks. What they add or change is listed above, with Undo, for 30 days.
+                    add to the details or change a phrase in them, move tasks, and link notes you opened to them. What they add or change is listed above, with Undo, for 30 days.
                   </li>
                 </ul>
               </div>

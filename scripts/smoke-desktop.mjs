@@ -31,7 +31,7 @@ const PIN = '4826';
 const AGENT_TOOLS = [
   'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_planning',
   'cadence_add_note', 'cadence_add_task', 'cadence_set_task_status', 'cadence_plan_task',
-  'cadence_edit_task', 'cadence_move_task', 'cadence_add_task_list',
+  'cadence_edit_task', 'cadence_move_task', 'cadence_link_note', 'cadence_add_task_list',
 ];
 
 const temp = [];

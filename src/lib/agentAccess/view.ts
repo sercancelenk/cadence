@@ -203,8 +203,25 @@ function taskRowWith(task: TodoItem, parentId: string | undefined, subtasks: rea
 
 /** Sub-tasks named in a parent's own answer; the rest are found with cadence_tasks. */
 export const AGENT_SUBTASKS_MAX = 50;
+/** Linked notes or tasks named in one answer. */
+export const AGENT_LINKS_MAX = 50;
 
-function read(scope: AgentScope, rows: TaskRows, id: string, page = 1): AgentAnswer {
+/** The other ends of a record's links, from what the agent may see. A link to anything else is not mentioned or counted. */
+function linkedTo(data: AgentScopeData, scope: AgentScope, record: { note: string } | { task: string }) {
+  const links = data.noteTodoLinks ?? [];
+  if ('task' in record) {
+    const ids = new Set(links.filter((l) => l.todoId === record.task).map((l) => l.noteId));
+    const notes = scope.notes.filter((n) => ids.has(n.id));
+    const shown = notes.slice(0, AGENT_LINKS_MAX).map((n) => ({ id: n.id, title: maskedRecord(n).title }));
+    return { ids: shown.map((n) => n.id), fields: shown.length ? { linkedNotes: shown, ...(notes.length > shown.length ? { linkedNotesMore: true } : {}) } : {} };
+  }
+  const ids = new Set(links.filter((l) => l.noteId === record.note).map((l) => l.todoId));
+  const tasks = scope.tasks.filter((t) => ids.has(t.id));
+  const shown = tasks.slice(0, AGENT_LINKS_MAX).map((t) => ({ id: t.id, title: maskedRecord(t).title, status: t.status }));
+  return { ids: shown.map((t) => t.id), fields: shown.length ? { linkedTasks: shown, ...(tasks.length > shown.length ? { linkedTasksMore: true } : {}) } : {} };
+}
+
+function read(data: AgentScopeData, scope: AgentScope, rows: TaskRows, id: string, page = 1): AgentAnswer {
   const note = scope.notes.find((n) => n.id === id);
   const task = note ? undefined : scope.tasks.find((t) => t.id === id);
   const record = note ?? task;
@@ -219,6 +236,7 @@ function read(scope: AgentScope, rows: TaskRows, id: string, page = 1): AgentAns
   }
   const subtasks = task ? rows.subtasks(task.id) : [];
   const shown = subtasks.slice(0, AGENT_SUBTASKS_MAX);
+  const linked = linkedTo(data, scope, note ? { note: id } : { task: id });
   return answer(
     {
       ...(task ? { type: 'task', ...rows.row(task) } : { type: 'note', id, title, listId: note?.groupId || null, ...madeByAgent(record) }),
@@ -228,13 +246,14 @@ function read(scope: AgentScope, rows: TaskRows, id: string, page = 1): AgentAns
             ...(subtasks.length > shown.length ? { subtaskListMore: true } : {}),
           }
         : {}),
+      ...linked.fields,
       text: body.slice(from, to),
       page,
       more: to < body.length,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     },
-    [id],
+    [id, ...linked.ids],
   );
 }
 
@@ -331,7 +350,7 @@ export function answerAgent(data: AgentScopeData, grants: AgentGrants, request: 
         ? search(scope, request.query, request.listId)
         : refusal('bad_request');
     case 'read':
-      return typeof request.id === 'string' && isPage(request.page) ? read(scope, rows, request.id, request.page) : refusal('bad_request');
+      return typeof request.id === 'string' && isPage(request.page) ? read(data, scope, rows, request.id, request.page) : refusal('bad_request');
     case 'tasks':
       return isPage(request.page) ? tasks(scope, rows, request, now) : refusal('bad_request');
     case 'today':

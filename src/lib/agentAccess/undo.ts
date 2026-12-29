@@ -1,6 +1,7 @@
 /**
  * Takes an agent's change back from the activity record. What an agent added goes to the archive, never away. Anything
- * else is put back only while it is still as the agent left it; everything else in the record stays as it is.
+ * else is put back only while it is still as the agent left it; everything else in the record stays as it is. A link an
+ * agent made between a note and a task is taken away again, and only that one.
  */
 import { patchNote, updateTodoGroup, updateTodoItem } from '../../core/actions';
 import { restoreTodoPlaces, type TodoPlace } from '../../core/actions/todoTree';
@@ -93,6 +94,12 @@ export function undoForAgent(data: AppData, undo: AgentUndo, options: AgentUndoO
     return { ok: true, data: patchNote(data, note.id, { archived: true }) };
   }
   if (undo.kind === 'added_list') return undoAddedList(data, undo.id, options.rows ?? []);
+  if (undo.kind === 'link') {
+    const links = data.noteTodoLinks ?? [];
+    const left = links.filter((l) => !(l.id === undo.linkId && l.noteId === undo.noteId && l.todoId === undo.id));
+    // Not `unlinkNoteTodo`: that takes away any link of the two, and the task's older `sourceNoteId`, which are the user's.
+    return left.length === links.length ? { ok: false, error: 'gone' } : { ok: true, data: { ...data, noteTodoLinks: left } };
+  }
   const task = data.todoItems.find((t) => t.id === undo.id);
   if (!task || task.archived) return { ok: false, error: 'gone' };
   if (undo.kind === 'added_task') return undoAddedTask(data, undo, task, { ...options, anyway, steps });
@@ -160,7 +167,7 @@ const isStep = (s: unknown): s is AgentStep => !!s && typeof s === 'object' && t
 export function agentSteps(rows: ActivityRows, id: string): AgentStep[] {
   return rows.flatMap((row) => {
     const undo = parseAgentUndo(row.undo);
-    if (!undo || undo.id !== id || undo.kind === 'added_note' || undo.kind === 'added_task' || undo.kind === 'added_list') return [];
+    if (!undo || undo.id !== id || undo.kind === 'added_note' || undo.kind === 'added_task' || undo.kind === 'added_list' || undo.kind === 'link') return [];
     return [undo.step, row.undoneStep].filter(isStep);
   });
 }
@@ -176,9 +183,10 @@ export function parseAgentUndo(raw: unknown): AgentUndo | null {
   if (!u || typeof u !== 'object' || !text(u.id)) return null;
   if (u.kind === 'added_note') return text(u.updatedAt) ? u : null;
   if (u.kind === 'added_list') return u;
+  if (u.kind === 'link') return text(u.noteId) && text(u.linkId) ? u : null;
   if (u.kind === 'added_task') {
     const subtasks = u.subtasks === undefined || (Array.isArray(u.subtasks) && u.subtasks.length <= 50 && u.subtasks.every((s) => text(s?.id) && text(s?.updatedAt)));
-    return text(u.updatedAt) && subtasks ? u : null;
+    return text(u.updatedAt) && subtasks && (u.links === undefined || Number.isInteger(u.links)) ? u : null;
   }
   if (u.kind === 'move') {
     const ok = isStep(u.step) && [u.before, u.after].every((l) => Array.isArray(l) && l.length > 0 && l.length <= 50 && l.every(isPlace));
