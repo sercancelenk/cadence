@@ -122,7 +122,7 @@ hit wins; later candidates are ignored.
   the user can edit it (and the next launch will pick up the change),
   which is the point in a self-hosted homelab scenario.
 - **Cadence build hosted by your company** — bake `policy.json` into the
-  bundle at build time (Phase 2 — see the [Roadmap](../README.md)).
+  bundle at build time (Phase 2 — see the [Roadmap](./ROADMAP.md)).
 
 ---
 

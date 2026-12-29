@@ -573,7 +573,7 @@ launch-time check has already finished, the IPC re-broadcasts the cached
 event so the freshly opened modal lands on the right state instantly.
 
 For the auto-update to actually succeed on macOS the binary **must be signed
-and notarized**. See [the README](../README.md#macos-code-signing--notarization)
+and notarized**. See [Developing Cadence](./DEVELOPMENT.md#macos-code-signing--notarization)
 for the secret setup; the CI release workflow does the rest.
 
 ---
@@ -728,7 +728,7 @@ open release/Cadence-<version>-<arch>.dmg
 
 This skips signing entirely; macOS will quarantine the result, so once you
 drag it into Applications you'll need to clear the quarantine xattr (see the
-README's troubleshooting section).
+troubleshooting section of `DATA-AND-STORAGE.md`).
 
 ---
 

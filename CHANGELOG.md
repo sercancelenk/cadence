@@ -12,6 +12,12 @@ rather than per build number.
 
 ## Unreleased
 
+### Website, README and privacy policy
+
+- **The website and the README are shorter and up to date**, with new pictures in the light and the dark theme. The page follows the system theme and loads nothing from Google any more: its font comes with it.
+- **A plain table says what is encrypted, what is not, and what leaves the computer.** The privacy policy no longer describes Google Drive sync, which was removed, and names two files it left out (account list, sign-in key). All of them, and the user guide, now say that with recovery on your account password opens locked notes too.
+- The long parts of the README moved to `docs/DATA-AND-STORAGE.md`, `docs/DEVELOPMENT.md` and `docs/ROADMAP.md`. `npm run screenshots` retakes every picture.
+
 ### Assistants link notes to tasks
 
 - **"Make a task from this note" now keeps the two together.** An assistant you connected can link a note it can read to a task in a list it may change, for a new task or one you have. Reading a task names its linked notes, and reading a note its linked tasks, only from the lists you opened. *Undo* takes away exactly the link the assistant made; assistants cannot remove links.

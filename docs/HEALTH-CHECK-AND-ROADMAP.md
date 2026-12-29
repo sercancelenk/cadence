@@ -388,19 +388,19 @@ Prioritized by **risk reduction × user impact × effort**. Each item has an ID 
 
 **Exit criteria for Phase B:** No source file >1,500 lines without explicit exception. New features don't require editing `app.css` past line 6000.
 
-### Phase C — Product depth (ongoing, aligns with README Tier 2–3)
+### Phase C — Product depth (ongoing, aligns with ROADMAP Tier 2–3)
 
 *Goal: Differentiation beyond "yet another todo app".*
 
 | ID | Item | Source | Effort |
 |---|---|---|---|
-| **C1** | Cycle / Quarter OKR scope | README 2.1 | L |
-| **C2** | 1:1 / review templates | README 2.2 | M |
-| **C3** | Person attributes (tenure, TZ, manager) | README 2.3 | M |
-| **C4** | iCal export | README 2.4 | M |
-| **C5** | Field-level sync merge (LWW per item) | README 2.5 | XL |
-| **C6** | Manual note ↔ todo linking | README post-MVP 4.7 | M |
-| **C7** | Cross-link integrity on delete | README 4.9 | S |
+| **C1** | Cycle / Quarter OKR scope | ROADMAP 2.1 | L |
+| **C2** | 1:1 / review templates | ROADMAP 2.2 | M |
+| **C3** | Person attributes (tenure, TZ, manager) | ROADMAP 2.3 | M |
+| **C4** | iCal export | ROADMAP 2.4 | M |
+| **C5** | Field-level sync merge (LWW per item) | ROADMAP 2.5 | XL |
+| **C6** | Manual note ↔ todo linking | ROADMAP 4.7 | M |
+| **C7** | Cross-link integrity on delete | ROADMAP 4.9 | S |
 | **C8** | **Utilities: JSON / YAML editor** — **Done** (Edit/Diff, folding, format/validate, JSON compact/stringify) | Product | M |
 | **C9** | **Account recovery codes** (local-first password reset) | Product | M | **Done 2.0** |
 | **C10** | **Portable ZIP backup** (cross-platform images) | Product | M | **Done 2.0** |
@@ -528,7 +528,7 @@ Use this doc as the agenda. Recommended order:
    - Smoke E2E green on every PR  
    - No file >2k lines by v0.3
 
-4. **Timeline vs README Tier 2**  
+4. **Timeline vs ROADMAP Tier 2**  
    Phase C items compete for the same weeks as Phase B refactors. Prefer stability (B) before OKRs (C)?
 
 5. **Release cadence**  
@@ -558,7 +558,7 @@ Use this doc as the agenda. Recommended order:
 | CI | `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
 | Operator docs | `README.md`, `docs/USER-GUIDE.md`, `docs/DEPLOYMENT-AND-POLICY.md`, `docs/ENTERPRISE.md`, `docs/LAN-SYNC.md` |
 | In-app guide | `src/views/UserGuidePage.tsx`, route `/guide` |
-| Import safety guide | `README.md` § "Importing a big batch of notes (or todos) safely" |
+| Import safety guide | `docs/DATA-AND-STORAGE.md` § "Importing a big batch of notes (or todos) safely" |
 
 ---
 
