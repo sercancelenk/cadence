@@ -1,3 +1,4 @@
+import { rawValueText } from '../../lib/rawValueText';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { clearableClosedTodos } from '../../core/actions';
 import { IcChevronDown, IcGrip, IcListFolder, IcPlus, IcStar } from '../../components/icons';
@@ -535,9 +536,9 @@ export function TodoListSection(props: TodoListSectionProps) {
             <span
               className={`pill todos-section__prio todos-section__prio--${g.priority}`}
               style={{ marginLeft: 8 }}
-              title={t('List priority: {priority}', { priority: g.priority })}
+              title={t('List priority: {priority}', { priority: rawValueText(g.priority) })}
             >
-              {g.priority}
+              {rawValueText(g.priority)}
             </span>
           ) : null}
           {g.archived ? <span className="pill" style={{ marginLeft: 8 }}>{t('archived')}</span> : null}

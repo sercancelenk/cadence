@@ -53,7 +53,7 @@ export const people: Readonly<Record<string, string>> = {
   'Analytics views': 'İstatistik görünümleri',
   '{n}%': '%{n}',
   "A simple overview of your tasks: how many were created and completed, who's keeping up, and where you're falling behind. All numbers are local to this device. <link>Open activity report</link> for task-level lists by period.":
-    'Görevlerinize kısa bir bakış: kaç görev oluşturulup tamamlandı, kim yetişiyor, nerede geride kalıyorsunuz. Tüm sayılar yalnızca bu cihazdaki verilerden hesaplanır. Dönemlere göre görev görev listeler için <link>Çalışma özetini açın</link>.',
+    'Görevlerinize kısa bir bakış: kaç görev oluşturulup tamamlandı, kimler işini yetiştiriyor, nerede geride kalınıyor. Tüm sayılar yalnızca bu cihazdaki verilerden hesaplanır. Dönemlere göre görev görev listeler için <link>Çalışma özetini açın</link>.',
   'Total tasks': 'Toplam görev',
   'Completion rate': 'Tamamlanma oranı',
   'Created vs completed': 'Oluşturulan ve tamamlanan',

@@ -28,7 +28,7 @@ import {
   downloadTextFile,
   parseSketchSceneJson,
 } from '../../lib/sketch/sketchExport';
-import { t } from '../../lib/i18n';
+import { t, uiLanguage } from '../../lib/i18n';
 
 /** Boards whose Library already got the Cadence parts (per editor instance, so StrictMode and re-mounts cannot repeat it). */
 const preloadedApis = new WeakSet<ExcalidrawImperativeAPI>();
@@ -369,7 +369,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
         <Excalidraw
           excalidrawAPI={onApi}
           theme={theme}
-          langCode="en"
+          langCode={uiLanguage === 'tr' ? 'tr-TR' : 'en'}
           aiEnabled={false}
           name="Cadence sketch"
           onChange={() => markDirty()}

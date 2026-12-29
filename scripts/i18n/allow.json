@@ -70,7 +70,8 @@
   "claude mcp add --scope user {} -- {}",
   "codex mcp add {} -- {}",
   "opencode mcp add {} --global -- {}",
-  "# Installed by Cadence: Settings > Integrations > Agent access"
+  "# Installed by Cadence: Settings > Integrations > Agent access",
+  "#!/bin/sh {} exec {} cli {} \"$@\""
  ],
  "electron/background/index.cjs": [
   "Cadence"
@@ -205,6 +206,9 @@
   "Items",
   "Notes"
  ],
+ "src/components/Layout.tsx": [
+  "(max-width: {}px)"
+ ],
  "src/components/breadcrumbPath.ts": [
   "Hash",
   "Pathway",
@@ -282,6 +286,8 @@
   "New item",
   "New list",
   "Untitled task",
+  "Untitled {}",
+  "Untitled 1",
   "Title is required.",
   "Missing document id."
  ],
@@ -304,6 +310,7 @@
   "Default team",
   "Genel",
   "Notes",
+  "Untitled {}",
   "Untitled",
   "Untitled ERD",
   "Untitled sketch",
@@ -353,7 +360,8 @@
  ],
  "src/features/games/pathway/PathwayPage.tsx": [
   "color-mix(in oklch, var(--games-pathway-a) {}%, var(--games-pathway-b) {}%)",
-  "Pathway"
+  "Pathway",
+  "translate({}px, {}px)"
  ],
  "src/features/games/sudoku/SudokuPage.tsx": [
   "Sudoku"
@@ -382,6 +390,9 @@
  "src/features/notes/notePreferences.ts": [
   "New note"
  ],
+ "src/features/notes/useNotesSidebarCollapse.ts": [
+  "(max-width: {}px)"
+ ],
  "src/features/people/OneOnOneHelpDialog.tsx": [
   "Tamam",
   "Done",
@@ -398,7 +409,8 @@
  ],
  "src/features/planning/PlanningMatrix.tsx": [
   "1 2 3 4 0 Enter F2",
-  "planning-card__move-menu planning-card__assign-menu"
+  "planning-card__move-menu planning-card__assign-menu",
+  "translate3d({}px, {}px, 0)"
  ],
  "src/features/todos/TodoRowActions.tsx": [
   "(hover: none)",
@@ -427,6 +439,7 @@
  ],
  "src/lib/ai.ts": [
   "Reply briefly and plainly.",
+  "<hidden, {} chars>",
   "Request cancelled.",
   "response too large",
   "Anthropic",
@@ -441,6 +454,8 @@
   "Count from 1 to 20, separated by spaces, with no other text."
  ],
  "src/lib/ai/digest.ts": [
+  "- … and {} more",
+  "Last {} days",
   "Done",
   "Created",
   "In progress",
@@ -483,7 +498,8 @@
   "read failed"
  ],
  "src/lib/ai/personContext.ts": [
-  "Last {} weeks (open tasks and goals are included whatever their age)"
+  "Last {} weeks (open tasks and goals are included whatever their age)",
+  "- … and {} more"
  ],
  "src/lib/ai/retrieve.ts": [
   "Untitled note",
@@ -494,7 +510,8 @@
   "That reply could not be used: {} Return only the corrected result in the required format."
  ],
  "src/lib/aiGatewayUrl.ts": [
-  "Authorization"
+  "Authorization",
+  "Bearer {}"
  ],
  "src/lib/aiPresets.ts": [
   "OpenAI Responses",
@@ -640,6 +657,9 @@
  "src/lib/richTextSlashCommand.ts": [
   "<span class=\"rich-slash-menu__title\"></span><span class=\"rich-slash-menu__hint\"></span>"
  ],
+ "src/lib/runtime.ts": [
+  "(max-width: {}px)"
+ ],
  "src/lib/settingsNav.ts": [
   "zaman takibi",
   "kurtarma kodu",
@@ -658,6 +678,7 @@
   "Google Drive",
   "encryption failed",
   "name='{}' and trashed=false",
+  "Bearer {}",
   "Cadence encrypted snapshot. Do not edit.",
   "--{} Content-Type: application/json; charset=UTF-8 {}",
   "--{} Content-Type: application/octet-stream",
@@ -693,7 +714,10 @@
   "every day of the month",
   "every month",
   "every day of the week",
+  "every {} minutes",
+  "every {} hours",
   "every {} days of the month",
+  "every {} months",
   "every {} days of the week",
   "at minute {}",
   "at hour {}",
@@ -701,6 +725,7 @@
   "Every day at midnight (00:00).",
   "at minute 0",
   "at hour 0",
+  "Every {} minutes.",
   "Every {} hours, on the hour.",
   "Runs {}. Note: classic Vixie cron treats day-of-month and day-of-week as OR when both are restricted.",
   "Dakika",
@@ -713,6 +738,7 @@
   "her saat başında",
   "saat başında",
   "her saatin",
+  "saat {} ile {} arasında",
   "{} dakikada bir",
   "{} saatte bir, {}",
   "{} saatte bir gelen saatlerde {}",

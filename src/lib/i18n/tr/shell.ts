@@ -227,7 +227,7 @@ export const shell: Readonly<Record<string, string>> = {
   '{n} note, {locked} locked': '{n} not, {locked} kilitli',
   '{n} notes, {locked} locked': '{n} not, {locked} kilitli',
   'Main navigation': 'Ana gezinme',
-  'Leadership workspace': 'Liderlik çalışma alanı',
+  'Leadership workspace': 'Liderlik alanı',
   // src/components/CommandPalette.tsx
   'AI': 'Yapay zekâ',
   'Navigate': 'Gezinme',

@@ -76,7 +76,7 @@ export function wrappedTexts(files = sourceFiles(), root = ROOT) {
   return { keys, bad };
 }
 
-const looksHuman = (s) => /[A-Za-z]{2}/.test(s) && (/[A-Za-z]{2,}[,.:;?!…’”)]* +[“‘(]?[A-Za-z]/.test(s) || /^[A-Z][a-z]+[a-z…?!.:]*$/.test(s.trim()));
+const looksHuman = (s) => /[A-Za-z]{2}/.test(s) && (/[A-Za-z]{2,}[,.:;?!…’”)]* +[“‘(]?[A-Za-z]/.test(s) || /^[A-Z][a-z]+[a-z…?!.:]*[ ·(),:%\d-]*$/.test(s.trim()));
 
 function inside(n, test) {
   for (let p = n.parent; p; p = p.parent) if (test(p)) return true;
@@ -126,7 +126,8 @@ export function unwrappedTexts(files = sourceFiles(), root = ROOT) {
         if (isLead(n, n.text)) add(n, n.text);
       } else if (ts.isTemplateExpression(n)) {
         const text = [n.head.text, ...n.templateSpans.map((s) => s.literal.text)].join('{}');
-        if (isLead(n, text) && !inside(n, ts.isTaggedTemplateExpression)) add(n, text);
+        // "Overdue · {}" is one word and a value: a text all the same.
+        if ((isLead(n, text) || isLead(n, text.replace(/\{\}/g, '').trim())) && !inside(n, ts.isTaggedTemplateExpression)) add(n, text);
       }
       ts.forEachChild(n, visit);
     };

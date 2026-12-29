@@ -1,3 +1,4 @@
+import { rawValueText } from '../../lib/rawValueText';
 import type { ReactNode } from 'react';
 import type { AppData } from '../../core/model';
 import { effectiveParentId } from '../../core/model/noteGroupTree';
@@ -57,8 +58,8 @@ function describe(entry: ArchiveEntry, data: AppData): { meta: [string, string][
       const subtasks = todoSubtasksBeside(data.todoItems, todo).length;
       return {
         meta: [
-          [t('Status'), todo.status],
-          [t('Priority'), todo.priority ?? '—'],
+          [t('Status'), rawValueText(todo.status)],
+          [t('Priority'), todo.priority ? rawValueText(todo.priority) : '—'],
           [t('Due'), fmtDate(todo.dueAt)],
           ...(parent ? ([[t('Sub-task of'), parent.title]] as [string, string][]) : []),
           // Restoring a parent brings back the sub-tasks archived with it.
@@ -72,7 +73,7 @@ function describe(entry: ArchiveEntry, data: AppData): { meta: [string, string][
       if (!it) return null;
       return {
         meta: [
-          [t('Type'), it.kind],
+          [t('Type'), rawValueText(it.kind)],
           [t('Updated'), fmtDate(it.updatedAt)],
         ],
         body: <ArchiveRichBody recordId={it.id} body={it.body} format={it.bodyFormat} documentKind="item" />,

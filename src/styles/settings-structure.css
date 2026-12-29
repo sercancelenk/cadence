@@ -266,7 +266,7 @@
   .preferences-shell__nav-item {
     flex: 0 0 auto;
     width: auto;
-    max-width: 11rem;
+    max-width: 14rem;
     padding: 8px 12px;
     white-space: nowrap;
   }

@@ -1,3 +1,4 @@
+import { rawValueText } from '../../lib/rawValueText';
 import { useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import {
   IcArchiveRestore,
@@ -158,7 +159,7 @@ export function TodoRowActions({
               {menuButton(
                 'priority',
                 <IcFlag size={15} />,
-                item.priority ? t('Priority: {priority}', { priority: item.priority }) : t('Priority'),
+                item.priority ? t('Priority: {priority}', { priority: rawValueText(item.priority) }) : t('Priority'),
                 t('Priority (P)'),
                 'P',
                 item.priority ? ` todos-row__icon-btn--${item.priority}` : '',

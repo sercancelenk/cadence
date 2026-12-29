@@ -582,7 +582,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
                     </span>
                     {item.dueAt ? (
                       <>
-                        <span>{overdue ? `Overdue · ${dueDateShort}` : `${dueDateShort}${dueTime ? ` · ${dueTime}` : ''}`}</span>
+                        <span>{overdue ? t('Overdue · {date}', { date: dueDateShort }) : `${dueDateShort}${dueTime ? ` · ${dueTime}` : ''}`}</span>
                         {reminderArmed ? (
                           <span className="todos-row__meta-ic" aria-hidden>
                             <IcClock size={13} />
