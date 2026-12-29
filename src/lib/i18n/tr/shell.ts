@@ -216,6 +216,7 @@ export const shell: Readonly<Record<string, string>> = {
   'User guide': 'Kullanım kılavuzu',
   'Tools': 'Geliştirici araçları',
   'My leader': 'Yöneticim',
+  'Skip-level leader': 'Üst yöneticim',
   // src/components/AppSidebar.tsx
   '{n} open todo': '{n} açık görev',
   '{n} open todos': '{n} açık görev',

@@ -140,6 +140,7 @@ export function allowList(root = ROOT) {
 }
 
 export function isAllowed(allow, lead) {
+  if (lead.text === 'use strict') return true;
   return Object.entries(allow).some(
     ([where, texts]) =>
       (lead.file === where || (where.endsWith('/') && lead.file.startsWith(where))) &&

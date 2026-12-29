@@ -1,3 +1,4 @@
+import { shownPersonName } from '../lib/people/defaultNames';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { IcArrowRight, IcCheck, IcPlus } from '../components/icons';
@@ -201,7 +202,7 @@ export function TeamDashboard() {
                   >
                     <div style={{ minWidth: 0 }}>
                       <div className="tile__name">
-                        {m.person.name}
+                        {shownPersonName(m.person.name)}
                         {m.role === 'self' ? <span className="pill" style={{ marginLeft: 6 }}>{t('You')}</span> : null}
                         {m.role === 'leader' ? <span className="pill" style={{ marginLeft: 6 }}>{t('Leader')}</span> : null}
                         {m.role === 'skipLevel' ? (
@@ -282,7 +283,7 @@ export function TeamDashboard() {
           <select className="select" value={effectivePersonId} onChange={(e) => setPersonId(e.target.value)}>
             {allInTeam.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name}
+                {shownPersonName(p.name)}
                 {isSelfPerson(p) ? t(' (you)') : ''}
                 {isLeaderPerson(p) ? t(' (leader)') : ''}
                 {isSkipLevelPerson(p) ? t(' (skip-level)') : ''}

@@ -1,3 +1,4 @@
+import { shownPersonName } from '../lib/people/defaultNames';
 import {
   FormEvent,
   lazy,
@@ -356,7 +357,7 @@ export function People() {
           <div className="tile member-tile">
             <Link className="tile__link" to={teamMe(resolvedTeamId)} title={t('Open Me workspace')}>
               <div className="tile__name">
-                {self.name}
+                {shownPersonName(self.name)}
                 <span className="pill" style={{ marginLeft: 6 }}>{t('You')}</span>
               </div>
               <div className="muted small">{self.title || t('Your personal workspace')}</div>
@@ -367,7 +368,7 @@ export function People() {
             <div className="tile member-tile">
               <Link className="tile__link" to={teamLeader(resolvedTeamId)} title={t('Open My leader workspace')}>
                 <div className="tile__name">
-                  {leader.name}
+                  {shownPersonName(leader.name)}
                   <span className="pill" style={{ marginLeft: 6 }}>{t('Leader')}</span>
                 </div>
                 <div className="muted small">{leader.title || t('Your manager')}</div>
@@ -379,7 +380,7 @@ export function People() {
             <div className="tile member-tile">
               <Link className="tile__link" to={teamSkipLevel(resolvedTeamId)} title={t('Open Skip-level leader workspace')}>
                 <div className="tile__name">
-                  {skipLevel.name}
+                  {shownPersonName(skipLevel.name)}
                   <span className="pill" style={{ marginLeft: 6 }}>{t('Skip-level')}</span>
                 </div>
                 <div className="muted small">{skipLevel.title || t('Your skip-level leader')}</div>
@@ -626,7 +627,7 @@ export function PersonWorkspace({ personId }: { personId: string }) {
             </div>
             <div style={{ minWidth: 0 }}>
               <div className="person-workspace__title-row">
-                <h1>{person.name}</h1>
+                <h1>{shownPersonName(person.name)}</h1>
                 {roleBadge ? <span className="pill">{roleBadge}</span> : null}
               </div>
               <p className="person-workspace__role">

@@ -75,7 +75,7 @@ export const people: Readonly<Record<string, string>> = {
 
   // Ekipler (teams)
   'Each team has a private "Me" workspace and individual pages for every member. Add more teams to separate different groups of work.':
-    'Her ekibin size özel bir “Me” çalışma alanı ve her üye için ayrı bir sayfası vardır. Farklı işleri birbirinden ayırmak için yeni ekipler ekleyin.',
+    'Her ekibin size özel bir “Ben” çalışma alanı ve her üye için ayrı bir sayfası vardır. Farklı işleri birbirinden ayırmak için yeni ekipler ekleyin.',
   'New team': 'Yeni ekip',
   'Team name': 'Ekip adı',
   'Create team': 'Ekip oluştur',
@@ -112,8 +112,8 @@ export const people: Readonly<Record<string, string>> = {
     'Her kişinin görevleri, hedefleri, düzenli notları ve serbest bir karalama alanı olan kendi çalışma alanı vardır.',
   'Team members': 'Ekip üyeleri',
   'Your personal "Me" space, your leader and skip-level leader, plus everyone you added. Open a card to jump into that person\'s workspace.':
-    'Size özel “Me” alanınız, yöneticiniz, üst yöneticiniz ve eklediğiniz herkes. Bir kişinin çalışma alanına geçmek için kartını açın.',
-  'Open Me workspace': '“Me” çalışma alanını aç',
+    'Size özel “Ben” alanınız, yöneticiniz, üst yöneticiniz ve eklediğiniz herkes. Bir kişinin çalışma alanına geçmek için kartını açın.',
+  'Open Me workspace': '“Ben” çalışma alanını aç',
   'Your personal workspace': 'Size özel çalışma alanı',
   'Open My leader workspace': 'Yöneticinizin çalışma alanını aç',
   'Your manager': 'Yöneticiniz',
@@ -136,11 +136,11 @@ export const people: Readonly<Record<string, string>> = {
   'Person workspace tabs': 'Çalışma alanı sekmeleri',
   Timeline: 'Zaman çizelgesi',
   'Role / title': 'Rol / unvan',
-  'Rename the Me label for this team if you like.': 'İsterseniz bu ekipteki “Me” adını değiştirebilirsiniz.',
+  'Rename the Me label for this team if you like.': 'İsterseniz bu ekipteki “Ben” adını değiştirebilirsiniz.',
   'Replace "My leader" with your manager\'s real name — entries stay on this workspace.':
-    '“My leader” yerine yöneticinizin gerçek adını yazın; kayıtlar bu çalışma alanında kalır.',
+    '“Yöneticim” yerine yöneticinizin gerçek adını yazın; kayıtlar bu çalışma alanında kalır.',
   'Replace "Skip-level leader" with their real name — entries stay on this workspace.':
-    '“Skip-level leader” yerine kişinin gerçek adını yazın; kayıtlar bu çalışma alanında kalır.',
+    '“Üst yöneticim” yerine kişinin gerçek adını yazın; kayıtlar bu çalışma alanında kalır.',
   'Tap Edit to set a display name or role.': 'Görünen ad veya rol vermek için Düzenle\'ye dokunun.',
   'No role set — tap Edit to add one.': 'Rol girilmemiş. Eklemek için Düzenle\'ye dokunun.',
   Scratchpad: 'Karalama alanı',
