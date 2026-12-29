@@ -65,7 +65,7 @@ export const notes: Readonly<Record<string, string>> = {
   'Set a Notes passphrase': 'Notlar parolası belirleyin',
   'Save passphrase': 'Parolayı kaydet',
   "This passphrase is required to lock and unlock notes. It's <b>different from your account password</b> and is <b>never stored on disk</b> — only a verifier blob is saved, used to check whether the passphrase you type later is correct.": 'Notları kilitlemek ve kilitlerini açmak için bu parola gerekir. Parola <b>hesap parolanızdan farklıdır</b> ve <b>hiçbir zaman diske kaydedilmez</b>; yalnızca sonradan girdiğiniz parolanın doğru olup olmadığını denetleyen bir doğrulama verisi saklanır.',
-  'Passphrase': 'Parola',
+  'Passphrase': 'Notlar parolası',
   'At least {n} characters — separate from your account login password.': 'En az {n} karakter; hesabınıza giriş yaptığınız paroladan ayrı olmalı.',
   'Confirm passphrase': 'Parolayı tekrar girin',
   'Enable recovery using my account password (recommended)': 'Hesap parolamla kurtarmayı aç (önerilir)',

@@ -1433,7 +1433,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const flushIfPending = useCallback(() => flushNow({ onlyIfPending: true }), [flushNow]);
 
   useEffect(() => {
-    registerFlushPendingSave(flushPendingSave);
+    registerFlushPendingSave(
+      flushPendingSave,
+      () => persistBlockedRef.current && !workspaceUnreadableRef.current,
+    );
     return () => unregisterFlushPendingSave();
   }, [flushPendingSave]);
 

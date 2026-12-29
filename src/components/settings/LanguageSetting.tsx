@@ -3,23 +3,30 @@ import { t, uiLanguage } from '../../lib/i18n';
 import { storeUiLanguage, UI_LANGUAGE_OPTIONS, type UiLanguage } from '../../lib/i18n/language';
 import {
   flushPendingSaveGlobal,
+  isSavingStopped,
   runBeforeFlushHooksReporting,
   whenUserOperationsIdle,
 } from '../../lib/pendingSaveFlush';
 
-type SwitchState = 'idle' | 'saving' | 'save-failed' | 'not-stored' | 'waiting';
+type SwitchState = 'idle' | 'saving' | 'saving-stopped' | 'save-failed' | 'not-stored' | 'waiting';
 
 /** A page that is still here this long after a reload was asked for is holding unsaved text of its own. */
-const RELOAD_HELD_MS = 1500;
+export const RELOAD_HELD_MS = 1500;
+
+/** The reload did not happen: some page kept its unsaved text. */
+export const reloadHeldText = () =>
+  t('Something you are editing is not saved yet. Save it, then reload or reopen Cadence to see the new language.');
 
 const messageFor = (state: SwitchState): string | null => {
   switch (state) {
+    case 'saving-stopped':
+      return t('Saving has stopped, and changing the language now would lose your changes since then. Export a backup first, then fix the save problem.');
     case 'save-failed':
       return t('Your latest changes could not be saved, so the language was not changed. Try again after the save problem is gone.');
     case 'not-stored':
       return t('This device did not keep the choice, so the language was not changed.');
     case 'waiting':
-      return t('Something you are editing is not saved yet. Save it, then reload or reopen Cadence to see the new language.');
+      return reloadHeldText();
     default:
       return null;
   }
@@ -44,6 +51,11 @@ export function LanguageSetting({ reload = () => window.location.reload() }: { r
     } catch {
       // The save banner already names the problem.
       setState('save-failed');
+      return;
+    }
+    // While saving is stopped the flush above resolves quietly, and the page may hold edits the disk does not have.
+    if (isSavingStopped()) {
+      setState('saving-stopped');
       return;
     }
     if (!storeUiLanguage(language)) {

@@ -43,6 +43,7 @@ export function isPersistWriteError(err: unknown): err is PersistWriteError {
 }
 
 let flushFn: (() => Promise<void>) | null = null;
+let savingStoppedFn: (() => boolean) | null = null;
 
 /**
  * Hook phases run in a fixed order so producers commit before consumers:
@@ -63,12 +64,23 @@ type FlushHook = () => FlushHookResult | Promise<FlushHookResult>;
 const editorFlushHooks = new Set<FlushHook>();
 const beforeFlushHooks = new Set<FlushHook>();
 
-export function registerFlushPendingSave(fn: () => Promise<void>): void {
+/**
+ * `savingStopped`: writes are refused while the workspace in memory was loaded fine, so what is on screen may be
+ * newer than the disk. A flush resolves quietly then; whoever goes on to drop the page must ask this first.
+ */
+export function registerFlushPendingSave(fn: () => Promise<void>, savingStopped?: () => boolean): void {
   flushFn = fn;
+  savingStoppedFn = savingStopped ?? null;
 }
 
 export function unregisterFlushPendingSave(): void {
   flushFn = null;
+  savingStoppedFn = null;
+}
+
+/** True when a reload could lose edits that exist only in memory because saving has stopped. */
+export function isSavingStopped(): boolean {
+  return savingStoppedFn?.() ?? false;
 }
 
 /** Whether a workspace is mounted. On the sign-in, sign-up and reset screens there is none. */

@@ -1,5 +1,7 @@
 /** Turkish texts: settings, backup, restore, import, PIN, passwords and recovery. Keys are the English texts. */
 export const settings: Readonly<Record<string, string>> = {
+  'Saving has stopped, and changing the language now would lose your changes since then. Export a backup first, then fix the save problem.':
+    'Kayıt durdu. Dili şimdi değiştirirseniz o andan beri yaptığınız değişiklikler kaybolur. Önce bir yedek dışa aktarın, sonra kayıt sorununu giderin.',
   'Your latest changes could not be saved, so the language was not changed. Try again after the save problem is gone.':
     'Son değişiklikleriniz kaydedilemediği için dil değiştirilmedi. Kaydetme sorunu giderildikten sonra yeniden deneyin.',
   'This device did not keep the choice, so the language was not changed.':
@@ -700,7 +702,7 @@ export const settings: Readonly<Record<string, string>> = {
     'Uygulama içi otomatik yedekler değişmez. Klasördeki dosyalar silinmez.',
   'Clear folder setting': 'Klasör ayarını kaldır',
   'Could not clear setting.': 'Ayar kaldırılamadı.',
-  'Daily backup folder cleared': 'Günlük yedek klasörü kaldırıldı',
+  'Daily backup folder cleared': 'Günlük yedek klasörü ayarı kaldırıldı',
   'Off-app daily backups are off.': 'Uygulama dışına günlük yedek alma kapalı.',
   'daily-backup::Clear': 'Kaldır',
   '<b>Heads up:</b> Cadence refused to overwrite your data file because it cannot be decrypted with the current session key. Your data is still on disk — pick a recent backup below and restore it.':

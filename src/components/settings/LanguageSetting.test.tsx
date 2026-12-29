@@ -57,6 +57,19 @@ describe('LanguageSetting', () => {
     expect(localStorage.getItem(UI_LANGUAGE_STORAGE_KEY)).toBeNull();
   });
 
+  it('changes nothing while saving is stopped, although the flush resolves quietly', async () => {
+    let stopped = true;
+    registerFlushPendingSave(flushPendingSave, () => stopped);
+    render(<LanguageSetting reload={reload} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Türkçe' }));
+    expect(await screen.findByText(/Saving has stopped/)).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+    expect(localStorage.getItem(UI_LANGUAGE_STORAGE_KEY)).toBeNull();
+    stopped = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Türkçe' }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
   it('does not reload when the device refuses to keep the choice', async () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('denied');
