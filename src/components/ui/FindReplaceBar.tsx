@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { IcChevronDown, IcChevronRight, IcSearch, IcX } from '../icons';
+import { t } from '../../lib/i18n';
 
 export interface FindReplaceBarProps {
   find: string;
@@ -60,8 +61,8 @@ export function FindReplaceBar({
 
   const matchLabel = find
     ? matchCount === 0
-      ? 'No results'
-      : `${currentIndex || 1} of ${matchCount}`
+      ? t('No results')
+      : t('{current} of {total}', { current: currentIndex || 1, total: matchCount })
     : '';
 
   const onFindKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -86,13 +87,13 @@ export function FindReplaceBar({
   };
 
   return (
-    <div className="find-bar" role="search" aria-label="Find and replace">
+    <div className="find-bar" role="search" aria-label={t('Find and replace')}>
       <button
         type="button"
         className="find-bar__toggle"
-        aria-label={replaceOpen ? 'Hide replace' : 'Show replace'}
+        aria-label={replaceOpen ? t('Hide replace') : t('Show replace')}
         aria-expanded={replaceOpen}
-        title={replaceOpen ? 'Hide replace' : 'Show replace'}
+        title={replaceOpen ? t('Hide replace') : t('Show replace')}
         onClick={onToggleReplace}
       >
         {replaceOpen ? <IcChevronDown size={14} /> : <IcChevronRight size={14} />}
@@ -107,9 +108,9 @@ export function FindReplaceBar({
             ref={findInputRef}
             className="find-bar__input"
             type="text"
-            placeholder="Find"
+            placeholder={t('Find')}
             value={find}
-            aria-label="Find"
+            aria-label={t('Find')}
             onChange={(e) => onFindChange(e.target.value)}
             onKeyDown={onFindKeyDown}
           />
@@ -120,7 +121,7 @@ export function FindReplaceBar({
             type="button"
             className={`find-bar__btn find-bar__btn--case${caseSensitive ? ' find-bar__btn--on' : ''}`}
             aria-pressed={caseSensitive}
-            title="Match case"
+            title={t('Match case')}
             onClick={onToggleCase}
           >
             Aa
@@ -128,8 +129,8 @@ export function FindReplaceBar({
           <button
             type="button"
             className="find-bar__btn"
-            title="Previous match (Shift+Enter)"
-            aria-label="Previous match"
+            title={t('Previous match (Shift+Enter)')}
+            aria-label={t('Previous match')}
             disabled={matchCount === 0}
             onClick={onPrev}
           >
@@ -138,8 +139,8 @@ export function FindReplaceBar({
           <button
             type="button"
             className="find-bar__btn"
-            title="Next match (Enter)"
-            aria-label="Next match"
+            title={t('Next match (Enter)')}
+            aria-label={t('Next match')}
             disabled={matchCount === 0}
             onClick={onNext}
           >
@@ -148,8 +149,8 @@ export function FindReplaceBar({
           <button
             type="button"
             className="find-bar__btn find-bar__btn--close"
-            title="Close (Esc)"
-            aria-label="Close find bar"
+            title={t('Close (Esc)')}
+            aria-label={t('Close find bar')}
             onClick={onClose}
           >
             <IcX size={14} />
@@ -162,9 +163,9 @@ export function FindReplaceBar({
             <input
               className="find-bar__input"
               type="text"
-              placeholder="Replace"
+              placeholder={t('Replace')}
               value={replace}
-              aria-label="Replace"
+              aria-label={t('Replace')}
               disabled={!canReplace}
               onChange={(e) => onReplaceChange(e.target.value)}
               onKeyDown={onReplaceKeyDown}
@@ -172,20 +173,20 @@ export function FindReplaceBar({
             <button
               type="button"
               className="find-bar__btn find-bar__btn--text"
-              title="Replace (Enter)"
+              title={t('Replace (Enter)')}
               disabled={!canReplace || matchCount === 0}
               onClick={onReplaceOne}
             >
-              Replace
+              {t('Replace')}
             </button>
             <button
               type="button"
               className="find-bar__btn find-bar__btn--text"
-              title="Replace all"
+              title={t('Replace all')}
               disabled={!canReplace || matchCount === 0}
               onClick={onReplaceAll}
             >
-              All
+              {t('All')}
             </button>
           </div>
         ) : null}

@@ -9,16 +9,17 @@ import {
   PATH_UTILITIES_TOOLS_TEXT,
   PATH_UTILITIES_TOOLS_TIME,
 } from '../../lib/routes';
+import { t, tc } from '../../lib/i18n';
 
 const TABS: Array<{ to: string; end?: boolean; label: string }> = [
-  { to: PATH_UTILITIES_TOOLS, end: true, label: 'Overview' },
-  { to: PATH_UTILITIES_TOOLS_ENCODE, label: 'Encode' },
-  { to: PATH_UTILITIES_TOOLS_HASH, label: 'Hash' },
-  { to: PATH_UTILITIES_TOOLS_TEXT, label: 'Text' },
-  { to: PATH_UTILITIES_TOOLS_TIME, label: 'Time' },
-  { to: PATH_UTILITIES_TOOLS_CODEGEN, label: 'Codegen' },
+  { to: PATH_UTILITIES_TOOLS, end: true, label: tc('toolsTab', 'Overview') },
+  { to: PATH_UTILITIES_TOOLS_ENCODE, label: tc('toolsTab', 'Encode') },
+  { to: PATH_UTILITIES_TOOLS_HASH, label: tc('toolsTab', 'Hash') },
+  { to: PATH_UTILITIES_TOOLS_TEXT, label: tc('toolsTab', 'Text') },
+  { to: PATH_UTILITIES_TOOLS_TIME, label: tc('toolsTab', 'Time') },
+  { to: PATH_UTILITIES_TOOLS_CODEGEN, label: tc('toolsTab', 'Codegen') },
   { to: PATH_UTILITIES_TOOLS_ERD, label: 'ERD' },
-  { to: PATH_UTILITIES_TOOLS_SKETCH, label: 'Sketch' },
+  { to: PATH_UTILITIES_TOOLS_SKETCH, label: tc('toolsTab', 'Sketch') },
 ];
 
 /**
@@ -35,26 +36,25 @@ export function UtilitiesToolsLayout() {
       {onSketch ? null : (
         <header className="utilities-doc-page__head">
           <div>
-            <h1 className="utilities-doc-page__title">Tools</h1>
+            <h1 className="utilities-doc-page__title">{tc('toolsPage', 'Tools')}</h1>
             <p className="utilities-doc-page__lead muted">
-              Developer utilities. Encode/hash/text stay ephemeral; ERD and Sketch can Save named
-              copies to your workspace.
+              {t('Developer utilities. Encode/hash/text stay ephemeral; ERD and Sketch can Save named copies to your workspace.')}
             </p>
           </div>
         </header>
       )}
 
-      <nav className="utilities-tools-tabs" aria-label="Utility tools">
-        {TABS.map((t) => (
+      <nav className="utilities-tools-tabs" aria-label={t('Utility tools')}>
+        {TABS.map((tab) => (
           <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
+            key={tab.to}
+            to={tab.to}
+            end={tab.end}
             className={({ isActive }) =>
               `utilities-tools-tabs__link${isActive ? ' utilities-tools-tabs__link--active' : ''}`
             }
           >
-            {t.label}
+            {tab.label}
           </NavLink>
         ))}
       </nav>

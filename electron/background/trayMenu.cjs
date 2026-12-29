@@ -8,6 +8,8 @@
  * Content (Today's focus) appears only when the lock gate allows it.
  */
 
+const { t } = require('../i18n/index.cjs');
+
 const TRAY_ACTIONS = Object.freeze({
   QUICK_NOTE: 'quick-note',
   NEW_TASK: 'new-task',
@@ -53,27 +55,27 @@ function buildTrayMenuTemplate(state, onAction) {
 
   if (!state.signedIn || !state.contentAllowed) {
     return [
-      { label: state.signedIn ? 'Cadence is locked' : 'Signed out', enabled: false },
-      withKeys(item('Open Cadence', TRAY_ACTIONS.OPEN_APP), keys.toggleCadence),
+      { label: state.signedIn ? t('Cadence is locked') : t('Signed out'), enabled: false },
+      withKeys(item(t('Open Cadence'), TRAY_ACTIONS.OPEN_APP), keys.toggleCadence),
       separator,
-      item('Quit Cadence', TRAY_ACTIONS.QUIT),
+      item(t('Quit Cadence'), TRAY_ACTIONS.QUIT),
     ];
   }
 
   /** @type {TrayMenuItem[]} */
   const template = [
-    withKeys(item('Quick note…', TRAY_ACTIONS.QUICK_NOTE), keys.quickNote),
-    withKeys(item('New task…', TRAY_ACTIONS.NEW_TASK), keys.newTask),
+    withKeys(item(t('Quick note…'), TRAY_ACTIONS.QUICK_NOTE), keys.quickNote),
+    withKeys(item(t('New task…'), TRAY_ACTIONS.NEW_TASK), keys.newTask),
   ];
 
   const focusItems = Array.isArray(state.focusItems) ? state.focusItems.slice(0, MAX_FOCUS_ITEMS_IN_MENU) : [];
   if (state.showFocusInMenu && focusItems.length > 0) {
-    template.push(separator, { label: "Today's focus", enabled: false });
+    template.push(separator, { label: t("Today's focus"), enabled: false });
     for (const focus of focusItems) {
-      const title = focus.title || 'Untitled task';
+      const title = focus.title || t('Untitled task');
       template.push(item(focus.done ? `✓ ${title}` : title, TRAY_ACTIONS.OPEN_FOCUS_ITEM, { itemId: focus.id }));
     }
-    template.push(item('Open Planning', TRAY_ACTIONS.OPEN_PLANNING));
+    template.push(item(t('Open Planning'), TRAY_ACTIONS.OPEN_PLANNING));
   }
 
   const stickies = state.stickies;
@@ -83,7 +85,7 @@ function buildTrayMenuTemplate(state, onAction) {
     if (stickies.pinnedCount > 0) {
       submenu.push(
         withKeys(
-          item(stickies.visible ? 'Hide all' : 'Show all', TRAY_ACTIONS.TOGGLE_STICKIES),
+          item(stickies.visible ? t('Hide all') : t('Show all'), TRAY_ACTIONS.TOGGLE_STICKIES),
           keys.toggleStickies,
         ),
       );
@@ -91,26 +93,26 @@ function buildTrayMenuTemplate(state, onAction) {
       if (titled.length > 0) {
         submenu.push(separator);
         for (const sticky of titled) {
-          submenu.push(item(sticky.title || 'Untitled note', TRAY_ACTIONS.FOCUS_STICKY, { itemId: sticky.noteId }));
+          submenu.push(item(sticky.title || t('Untitled note'), TRAY_ACTIONS.FOCUS_STICKY, { itemId: sticky.noteId }));
         }
       }
     } else {
-      submenu.push({ label: 'No notes pinned', enabled: false });
+      submenu.push({ label: t('No notes pinned'), enabled: false });
     }
-    template.push(separator, { label: 'Sticky notes', submenu });
+    template.push(separator, { label: t('Sticky notes'), submenu });
   }
 
   if (state.agentAccess?.on) {
-    const label = state.agentAccess.paused ? 'Resume agent access' : 'Pause agent access';
+    const label = state.agentAccess.paused ? t('Resume agent access') : t('Pause agent access');
     template.push(separator, item(label, TRAY_ACTIONS.TOGGLE_AGENT_ACCESS));
   }
 
   template.push(
     separator,
-    withKeys(item('Open Cadence', TRAY_ACTIONS.OPEN_APP), keys.toggleCadence),
-    item('Settings…', TRAY_ACTIONS.OPEN_SETTINGS),
+    withKeys(item(t('Open Cadence'), TRAY_ACTIONS.OPEN_APP), keys.toggleCadence),
+    item(t('Settings…'), TRAY_ACTIONS.OPEN_SETTINGS),
     separator,
-    item('Quit Cadence', TRAY_ACTIONS.QUIT),
+    item(t('Quit Cadence'), TRAY_ACTIONS.QUIT),
   );
   return template;
 }
@@ -122,9 +124,9 @@ function buildTrayMenuTemplate(state, onAction) {
  */
 function buildLinuxTrayMenuTemplate(onAction) {
   return [
-    { label: 'Show Cadence', click: () => onAction(TRAY_ACTIONS.OPEN_APP) },
+    { label: t('Show Cadence'), click: () => onAction(TRAY_ACTIONS.OPEN_APP) },
     { type: 'separator' },
-    { label: 'Quit Cadence', click: () => onAction(TRAY_ACTIONS.QUIT) },
+    { label: t('Quit Cadence'), click: () => onAction(TRAY_ACTIONS.QUIT) },
   ];
 }
 

@@ -4,6 +4,7 @@ import { useToast } from '../../components/ui/Toast';
 import { useFeatures } from '../../lib/features';
 import { agentAccessAvailable } from './AgentAccessSettings';
 import { askToConnect } from './connectRequest';
+import { t, tc } from '../../lib/i18n';
 
 /** The user is in a text field that holds something. Notes are saved as they are typed; a new list's name is not. */
 function typing(): boolean {
@@ -23,7 +24,7 @@ export function useConnectLink() {
       window.cadence?.agentAccess?.onConnectAsked?.((agent) => {
         if (!allowed || !agentAccessAvailable()) return;
         if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
-          toast.showInfo('An assistant asked to connect', 'Close the open window first, then ask it again.');
+          toast.showInfo(t('An assistant asked to connect'), t('Close the open window first, then ask it again.'));
           return;
         }
         const open = () => {
@@ -31,7 +32,7 @@ export function useConnectLink() {
           navigate('/settings#agent-access');
         };
         // Leaving a page can drop what is typed there and not saved yet, so then the user decides.
-        if (typing()) toast.show({ kind: 'info', title: 'An assistant asked to connect', durationMs: 20_000, action: { label: 'Open', onClick: open } });
+        if (typing()) toast.show({ kind: 'info', title: t('An assistant asked to connect'), durationMs: 20_000, action: { label: tc('action', 'Open'), onClick: open } });
         else open();
       }),
     [allowed, navigate, toast],

@@ -1,6 +1,7 @@
 import { useCopy } from '../../lib/clipboard';
 import { IcAlertTriangle, IcCheck, IcCopy } from '../icons';
 import { Tooltip } from './Tooltip';
+import { t } from '../../lib/i18n';
 
 export type CopyContentPayload = {
   text: string;
@@ -33,7 +34,7 @@ export function CopyContentButton({ hasContent, getPayload }: CopyContentButtonP
     void copy(COPY_KEY, payload.text, payload.html);
   };
 
-  const label = status === 'copied' ? 'Copied' : status === 'failed' ? 'Copy failed' : 'Copy content';
+  const label = status === 'copied' ? t('Copied') : status === 'failed' ? t('Copy failed') : t('Copy content');
 
   return (
     <div className="copy-content">
@@ -41,7 +42,7 @@ export function CopyContentButton({ hasContent, getPayload }: CopyContentButtonP
         <button
           type="button"
           className={`copy-content__btn${status !== 'idle' ? ` copy-content__btn--${status}` : ''}`}
-          aria-label="Copy content"
+          aria-label={t('Copy content')}
           onMouseDown={(e) => e.preventDefault()}
           onClick={onClick}
         >
@@ -55,7 +56,7 @@ export function CopyContentButton({ hasContent, getPayload }: CopyContentButtonP
         </button>
       </Tooltip>
       <span className="sr-only" role="status">
-        {status === 'copied' ? 'Copied' : status === 'failed' ? 'Copy failed' : ''}
+        {status === 'copied' ? t('Copied') : status === 'failed' ? t('Copy failed') : ''}
       </span>
     </div>
   );

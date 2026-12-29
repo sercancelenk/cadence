@@ -6,6 +6,7 @@ import type { UnfinishedImport } from '../vite-env';
 import { useConfirm } from './ui/ConfirmProvider';
 import { useToast } from './ui/Toast';
 import { IcAlertTriangle } from './icons';
+import { t } from '../lib/i18n';
 
 /**
  * Desktop only. An import or restore that was cut off (Cadence was closed, the computer lost power) has the notes in but
@@ -47,26 +48,26 @@ function Offer({ current, done, later }: { current: UnfinishedImport; done: () =
       let r = await trackUserOperation(() => call({ id: current.id }));
       if (!r.ok && r.reason === 'file') {
         const choose = await confirm({
-          title: `Where is ${current.name}?`,
-          description: `${r.error ?? ''} Choose the same backup, or a copy of it. Your notes and tasks stay as they are.`.trim(),
-          confirmLabel: 'Choose…',
+          title: t('Where is {name}?', { name: current.name }),
+          description: `${r.error ?? ''} ${t('Choose the same backup, or a copy of it. Your notes and tasks stay as they are.')}`.trim(),
+          confirmLabel: t('Choose…'),
         });
         if (!choose) return;
         r = await call({ id: current.id, choose: true });
       }
       if (r.canceled) return;
       if (!r.ok) {
-        toast.showError(restore ? 'The restore was not finished' : 'The import was not finished', r.error);
+        toast.showError(restore ? t('The restore was not finished') : t('The import was not finished'), r.error);
         return;
       }
       done();
       const { detail, incomplete } = describeRestoreOutcome(r, restore ? 'restore' : 'import');
-      if (incomplete) toast.showWarning('Finished, but incomplete', detail);
-      else toast.showSuccess(restore ? 'Restore finished' : 'Import finished', detail);
+      if (incomplete) toast.showWarning(t('Finished, but incomplete'), detail);
+      else toast.showSuccess(restore ? t('Restore finished') : t('Import finished'), detail);
       // Images that were missing a moment ago are looked for again.
       await syncFromDisk();
     } catch (err) {
-      toast.showError('That did not work', err instanceof Error ? err.message : undefined);
+      toast.showError(t('That did not work'), err instanceof Error ? err.message : undefined);
     } finally {
       setBusy(false);
     }
@@ -74,9 +75,9 @@ function Offer({ current, done, later }: { current: UnfinishedImport; done: () =
 
   const forget = async () => {
     const sure = await confirm({
-      title: 'Leave it as it is?',
-      description: 'Cadence stops offering to finish it. What is missing stays missing; the backup itself is not changed.',
-      confirmLabel: 'Leave it',
+      title: t('Leave it as it is?'),
+      description: t('Cadence stops offering to finish it. What is missing stays missing; the backup itself is not changed.'),
+      confirmLabel: t('Leave it'),
     });
     if (!sure) return;
     const r = await window.cadence?.backupImportForget?.({ id: current.id });
@@ -89,20 +90,28 @@ function Offer({ current, done, later }: { current: UnfinishedImport; done: () =
         <IcAlertTriangle size={16} />
       </span>
       <div className="data-integrity-banner__text">
-        <strong>{restore ? 'Restoring a snapshot was cut off.' : `Importing ${current.name} was cut off.`}</strong>{' '}
+        <strong>
+          {restore ? t('Restoring a snapshot was cut off.') : t('Importing {name} was cut off.', { name: current.name })}
+        </strong>{' '}
         <span className="data-integrity-banner__detail">
-          Your notes and tasks are in. Some images, files or older versions may still be missing.
+          {t('Your notes and tasks are in. Some images, files or older versions may still be missing.')}
         </span>
       </div>
       <div className="data-integrity-banner__actions">
         <button type="button" className="data-integrity-banner__btn data-integrity-banner__btn--primary" disabled={busy} onClick={() => void finish()}>
-          {busy ? 'Finishing…' : restore ? 'Finish the restore' : 'Finish the import'}
+          {busy ? t('Finishing…') : restore ? t('Finish the restore') : t('Finish the import')}
         </button>
-        <button type="button" className="data-integrity-banner__btn" disabled={busy} title="Ask again the next time Cadence opens" onClick={later}>
-          Later
+        <button
+          type="button"
+          className="data-integrity-banner__btn"
+          disabled={busy}
+          title={t('Ask again the next time Cadence opens')}
+          onClick={later}
+        >
+          {t('Later')}
         </button>
         <button type="button" className="data-integrity-banner__btn" disabled={busy} onClick={() => void forget()}>
-          Leave it
+          {t('Leave it')}
         </button>
       </div>
     </div>

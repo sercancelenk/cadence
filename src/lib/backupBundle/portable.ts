@@ -20,6 +20,7 @@ import {
   type ParsedBackupBundle,
 } from './types';
 import { zipStorePack, zipStoreUnpack } from './zipStore';
+import { t, tn } from '../i18n';
 
 /** Guard against loading huge archives into renderer memory. */
 const MAX_PORTABLE_ZIP_BYTES = 250 * 1024 * 1024;
@@ -164,7 +165,7 @@ async function readPortableBackupFile(file: File): Promise<ReadPortable | ReadFa
     try {
       raw = JSON.parse(await file.text());
     } catch {
-      return { ok: false, error: 'File is not valid JSON.' };
+      return { ok: false, error: t('File is not valid JSON.') };
     }
     const parsed = parseRemoteSnapshot(raw);
     if (parsed.kind !== 'ok') {
@@ -174,13 +175,16 @@ async function readPortableBackupFile(file: File): Promise<ReadPortable | ReadFa
   }
 
   if (!name.endsWith('.zip')) {
-    return { ok: false, error: 'Choose a .zip backup or a .json workspace file.' };
+    return { ok: false, error: t('Choose a .zip backup or a .json workspace file.') };
   }
 
   if (file.size > MAX_PORTABLE_ZIP_BYTES) {
     return {
       ok: false,
-      error: `Backup is too large (${Math.round(file.size / (1024 * 1024))} MB). Maximum is ${MAX_PORTABLE_ZIP_BYTES / (1024 * 1024)} MB.`,
+      error: t('Backup is too large ({size} MB). Maximum is {max} MB.', {
+        size: Math.round(file.size / (1024 * 1024)),
+        max: MAX_PORTABLE_ZIP_BYTES / (1024 * 1024),
+      }),
     };
   }
 
@@ -191,7 +195,7 @@ async function readPortableBackupFile(file: File): Promise<ReadPortable | ReadFa
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Could not read ZIP archive.',
+      error: err instanceof Error ? err.message : t('Could not read ZIP archive.'),
     };
   }
 
@@ -201,7 +205,7 @@ async function readPortableBackupFile(file: File): Promise<ReadPortable | ReadFa
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'ZIP does not contain a valid Cadence backup.',
+      error: err instanceof Error ? err.message : t('ZIP does not contain a valid Cadence backup.'),
     };
   }
 
@@ -218,7 +222,11 @@ async function readPortableBackupFile(file: File): Promise<ReadPortable | ReadFa
     if (encryptedCount > 0) {
       return {
         ok: false,
-        error: `This backup contains ${encryptedCount} encrypted ${encryptedCount === 1 ? 'image or file' : 'images or files'}. Import it in the Cadence desktop app.`,
+        error: tn(
+          encryptedCount,
+          'This backup contains {n} encrypted image or file. Import it in the Cadence desktop app.',
+          'This backup contains {n} encrypted images or files. Import it in the Cadence desktop app.',
+        ),
       };
     }
   }

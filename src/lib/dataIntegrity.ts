@@ -37,7 +37,8 @@ export function isSuspiciousShrink(current: DataShape, previous: DataShape): boo
  * Main-process / renderer gate: refuse silently overwriting a populated
  * workspace with an empty scaffold (0 notes + 0 todos + 0 team items).
  * Threshold is prev >= 1 so 1–2 item workspaces are protected too.
- * Legitimate "delete everything" / restore / import bypass this.
+ * Restore and import bypass this; deleting the last note or task passes by naming what was removed
+ * (`trackRemovedContent`).
  */
 export function isCatastrophicEmptyOverwrite(
   previous: { notes?: readonly unknown[]; todoItems?: readonly unknown[]; items?: readonly unknown[] } | null | undefined,
@@ -46,6 +47,37 @@ export function isCatastrophicEmptyOverwrite(
   const prev = materialContentCount(previous);
   const cur = materialContentCount(next);
   return prev >= 1 && cur === 0;
+}
+
+type Identified = { id?: string };
+type MaterialContent = {
+  notes?: readonly Identified[];
+  todoItems?: readonly Identified[];
+  items?: readonly Identified[];
+};
+
+/**
+ * Remember what an edit removed, as `<collection>/<id>`.
+ *
+ * The empty-overwrite guard in the main process cannot tell "the user deleted their last note" from "an empty
+ * scaffold is about to replace the file" by looking at the empty workspace alone. This is the difference: only
+ * delete actions on the loaded workspace add to `removed`, so a scaffold has nothing to show for what is on disk.
+ */
+export function trackRemovedContent(removed: Set<string>, previous: MaterialContent, next: MaterialContent): void {
+  for (const key of ['notes', 'todoItems', 'items'] as const) {
+    const before = previous[key] ?? [];
+    const after = next[key] ?? [];
+    if (before === after || after.length >= before.length) continue;
+    const kept = new Set(after.map((entity) => entity.id));
+    for (const { id } of before) {
+      if (id && !kept.has(id)) removed.add(`${key}/${id}`);
+    }
+  }
+}
+
+/** What to send along with a save: only an empty workspace needs to account for what is gone. */
+export function removedContentForSave(removed: ReadonlySet<string>, payload: MaterialContent): string[] | undefined {
+  return materialContentCount(payload) === 0 && removed.size > 0 ? [...removed] : undefined;
 }
 
 /** True when boot should refuse autosave until the user restores or dismisses. */

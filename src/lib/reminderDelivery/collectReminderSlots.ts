@@ -1,4 +1,5 @@
 import type { AppData } from '../../core/model';
+import { t } from '../i18n';
 import { isReminderSlotNotified, reminderNotifyKey } from '../reminderNotify';
 import { teamPersonWorkspacePath, withItemFocus } from '../teamPaths';
 import type { ReminderSlot } from './types';
@@ -11,26 +12,26 @@ function isTodoOpen(status: string | undefined): boolean {
 export function collectFutureReminderSlots(appData: AppData, nowMs = Date.now()): ReminderSlot[] {
   const notified = appData.notifiedReminderIds;
   const peopleById = new Map(appData.people.map((p) => [p.id, p]));
-  const teamsById = new Map(appData.teams.map((t) => [t.id, t]));
+  const teamsById = new Map(appData.teams.map((team) => [team.id, team]));
   const todoGroupsById = new Map(appData.todoGroups.map((g) => [g.id, g]));
   const out: ReminderSlot[] = [];
 
-  for (const t of appData.todoItems) {
-    if (t.archived === true || !t.remindAt || !isTodoOpen(t.status)) continue;
-    const ts = Date.parse(t.remindAt);
+  for (const todo of appData.todoItems) {
+    if (todo.archived === true || !todo.remindAt || !isTodoOpen(todo.status)) continue;
+    const ts = Date.parse(todo.remindAt);
     if (Number.isNaN(ts) || ts <= nowMs) continue;
-    if (isReminderSlotNotified(notified, t.id, t.remindAt)) continue;
-    const group = todoGroupsById.get(t.groupId);
-    const label = group?.name || 'Todo';
+    if (isReminderSlotNotified(notified, todo.id, todo.remindAt)) continue;
+    const group = todoGroupsById.get(todo.groupId);
+    const label = group?.name || t('Todo');
     out.push({
-      slotKey: reminderNotifyKey(t.id, t.remindAt),
-      itemId: t.id,
+      slotKey: reminderNotifyKey(todo.id, todo.remindAt),
+      itemId: todo.id,
       source: 'todo',
-      remindAt: t.remindAt,
-      title: 'Todo reminder',
-      body: `${label}: ${t.title?.trim() || '(untitled)'}`,
-      repeat: t.remindRepeat,
-      deepLinkPath: `/todos?focus=${encodeURIComponent(t.id)}`,
+      remindAt: todo.remindAt,
+      title: t('Todo reminder'),
+      body: `${label}: ${todo.title?.trim() || t('(untitled)')}`,
+      repeat: todo.remindRepeat,
+      deepLinkPath: `/todos?focus=${encodeURIComponent(todo.id)}`,
     });
   }
 
@@ -41,8 +42,8 @@ export function collectFutureReminderSlots(appData: AppData, nowMs = Date.now())
     if (isReminderSlotNotified(notified, it.id, it.remindAt)) continue;
     const person = peopleById.get(it.personId);
     const team = person ? teamsById.get(person.teamId) : undefined;
-    const label = [team?.name, person?.name].filter(Boolean).join(' · ') || 'Item';
-    const kindTitle = it.kind === 'task' ? 'Task reminder' : 'Reminder';
+    const label = [team?.name, person?.name].filter(Boolean).join(' · ') || t('Item');
+    const kindTitle = it.kind === 'task' ? t('Task reminder') : t('Reminder');
     const deepLinkPath =
       person && person.teamId
         ? withItemFocus(teamPersonWorkspacePath(person.teamId, person), it.id)
@@ -53,7 +54,7 @@ export function collectFutureReminderSlots(appData: AppData, nowMs = Date.now())
       source: 'team-item',
       remindAt: it.remindAt,
       title: kindTitle,
-      body: `${label}: ${it.title?.trim() || '(untitled)'}`,
+      body: `${label}: ${it.title?.trim() || t('(untitled)')}`,
       repeat: it.remindRepeat,
       deepLinkPath,
     });

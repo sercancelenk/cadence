@@ -1,3 +1,4 @@
+import { t, tc } from '../../lib/i18n';
 import { TODO_STATUS_OPTIONS, isTodoItemArchived, isTodoOpen, type TodoStatus, type TodoItem } from '../../model';
 
 const LS_TODO_SECTIONS = 'cadence.todos.sectionsOpen.v1';
@@ -58,13 +59,13 @@ export type SortMode =
   | 'completed';
 
 export const SORT_OPTIONS: { value: SortMode; label: string }[] = [
-  { value: 'manual', label: 'Manual order' },
-  { value: 'priority', label: 'By priority' },
-  { value: 'due', label: 'By due date' },
-  { value: 'status', label: 'By status' },
-  { value: 'created', label: 'By created date (newest)' },
-  { value: 'updated', label: 'By updated date (newest)' },
-  { value: 'completed', label: 'By completed date (newest)' },
+  { value: 'manual', label: t('Manual order') },
+  { value: 'priority', label: t('By priority') },
+  { value: 'due', label: t('By due date') },
+  { value: 'status', label: t('By status') },
+  { value: 'created', label: t('By created date (newest)') },
+  { value: 'updated', label: t('By updated date (newest)') },
+  { value: 'completed', label: t('By completed date (newest)') },
 ];
 
 export const ALLOWED_SORT_MODES: SortMode[] = SORT_OPTIONS.map((o) => o.value);
@@ -74,8 +75,8 @@ export type StatusFilter = 'all' | 'open' | TodoStatus;
 export type TodoItemViewMode = 'active' | 'archived';
 
 export const TODO_ITEM_VIEW_OPTIONS: { value: TodoItemViewMode; label: string }[] = [
-  { value: 'active', label: 'Active' },
-  { value: 'archived', label: 'Archived' },
+  { value: 'active', label: t('Active') },
+  { value: 'archived', label: tc('filter', 'Archived') },
 ];
 
 export function filterTodoItemsForView(items: TodoItem[], mode: TodoItemViewMode): TodoItem[] {
@@ -85,8 +86,8 @@ export function filterTodoItemsForView(items: TodoItem[], mode: TodoItemViewMode
 }
 
 export const STATUS_FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: 'all', label: 'All statuses' },
-  { value: 'open', label: 'Open (todo + WIP)' },
+  { value: 'all', label: t('All statuses') },
+  { value: 'open', label: t('Open (todo + WIP)') },
   ...TODO_STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
 ];
 

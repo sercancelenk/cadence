@@ -1,11 +1,13 @@
 /** 1:1 Mode agenda templates + way-of-working copy. UI-only — no AppData schema. */
 
+import { uiLanguage } from '../i18n/language';
 import { extractPlainText, parseRichDoc, type RichTextDoc } from '../richText';
 
 export type OneOnOneLang = 'en' | 'tr';
 
 export const ONE_ON_ONE_LANG_STORAGE_KEY = 'cadence.oneOnOne.lang';
 
+/** The stored 1:1 choice; with none stored, the interface language. */
 export function readOneOnOneLang(): OneOnOneLang {
   try {
     const v = localStorage.getItem(ONE_ON_ONE_LANG_STORAGE_KEY);
@@ -13,7 +15,7 @@ export function readOneOnOneLang(): OneOnOneLang {
   } catch {
     /* private mode / SSR */
   }
-  return 'en';
+  return uiLanguage;
 }
 
 export function writeOneOnOneLang(lang: OneOnOneLang): void {
@@ -66,14 +68,14 @@ const WAY_OF_WORKING: Record<OneOnOneLang, OneOnOneWayOfWorking> = {
   tr: {
     heading: '1:1 çalışma çerçevesi',
     intro:
-      '1:1, iki kişi arasında düzenli bir çalışma görüşmesidir. Status toplantısı değildir. Bu gündemi ortak bir doküman gibi kullanın — her iki taraf da toplantıdan önce madde ekleyebilir.',
+      '1:1, iki kişi arasında düzenli bir çalışma görüşmesidir. Durum toplantısı değildir. Bu gündemi ortak bir doküman gibi kullanın — her iki taraf da toplantıdan önce madde ekleyebilir.',
     rules: [
       {
         title: 'Konuşmayı dengeli tutun',
         body: 'Hemen çözüm önermek yerine soru sorun. Karşılıklı bir alışveriş hedefleyin; bir taraf görüş isterken konuşma süresinin çoğunu ona bırakın.',
       },
       {
-        title: 'Status’u burada tutmayın',
+        title: 'Durum takibini başka yerde yapın',
         body: 'Ticket ilerlemesi ve teslim tarihleri daily ve board’a aittir. Bu süreyi öncelikler, gelişim ve başka yerde konuşulması zor sürtünmeler için kullanın.',
       },
       {
@@ -82,7 +84,7 @@ const WAY_OF_WORKING: Record<OneOnOneLang, OneOnOneWayOfWorking> = {
       },
       {
         title: 'Açık konuşun',
-        body: 'Engeller, fikir ayrılıkları ve trade-off’lar tartışılabilir olmalı. Yalnızca “güvenli” konular kalırsa 1:1 değeri düşer.',
+        body: 'Engeller, fikir ayrılıkları ve trade-off’lar tartışılabilir olmalı. Yalnızca “güvenli” konular kalırsa 1:1’in değeri düşer.',
       },
       {
         title: 'Sahipli aksiyonlarla kapatın',

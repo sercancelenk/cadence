@@ -4,6 +4,7 @@ import {
   type StructuredSemanticDiff,
   type StructuredSemanticDiffFilter,
 } from './structuredTextSemanticDiff';
+import { t } from './i18n';
 
 export const SUMMARY_VIRTUAL_ROW_THRESHOLD = 80;
 export const SUMMARY_VIRTUAL_ROW_HEIGHT = 54;
@@ -61,8 +62,8 @@ export function buildSemanticSummarySections(
   if (showRenamed && diff.renamed.length > 0) {
     sections.push({
       id: 'renamed',
-      title: 'Possible renames',
-      hint: `Same value under a different field name on ${leftLabel} vs ${rightLabel}`,
+      title: t('Possible renames'),
+      hint: t('Same value under a different field name on {left} vs {right}', { left: leftLabel, right: rightLabel }),
       tone: 'rename',
       rows: diff.renamed.map((item) => ({
         path: item.fromPath,
@@ -80,8 +81,8 @@ export function buildSemanticSummarySections(
   if (showAdded && diff.added.length > 0) {
     sections.push({
       id: 'added',
-      title: `Only on ${rightLabel}`,
-      hint: `Field exists on ${rightLabel} but not on ${leftLabel}`,
+      title: t('Only on {side}', { side: rightLabel }),
+      hint: t('Field exists on {side} but not on {other}', { side: rightLabel, other: leftLabel }),
       tone: 'add',
       rows: diff.added.map((item) => ({
         path: item.path,
@@ -96,8 +97,8 @@ export function buildSemanticSummarySections(
   if (showRemoved && diff.removed.length > 0) {
     sections.push({
       id: 'removed',
-      title: `Only on ${leftLabel}`,
-      hint: `Field exists on ${leftLabel} but not on ${rightLabel}`,
+      title: t('Only on {side}', { side: leftLabel }),
+      hint: t('Field exists on {side} but not on {other}', { side: leftLabel, other: rightLabel }),
       tone: 'remove',
       rows: diff.removed.map((item) => ({
         path: item.path,
@@ -112,8 +113,8 @@ export function buildSemanticSummarySections(
   if (showChanged && diff.changed.length > 0) {
     sections.push({
       id: 'changed',
-      title: 'Value changes',
-      hint: `Same field path, different value on ${leftLabel} vs ${rightLabel}`,
+      title: t('Value changes'),
+      hint: t('Same field path, different value on {left} vs {right}', { left: leftLabel, right: rightLabel }),
       tone: 'change',
       rows: diff.changed.map((item) => ({
         path: item.path,
@@ -128,8 +129,8 @@ export function buildSemanticSummarySections(
   if (showReordered && diff.reordered.length > 0) {
     sections.push({
       id: 'reordered',
-      title: 'List order changes',
-      hint: `Same items in the list, different order on ${leftLabel} vs ${rightLabel}`,
+      title: t('List order changes'),
+      hint: t('Same items in the list, different order on {left} vs {right}', { left: leftLabel, right: rightLabel }),
       tone: 'order',
       rows: diff.reordered.map((item) => ({
         path: item.path,

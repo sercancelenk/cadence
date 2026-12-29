@@ -1,11 +1,12 @@
 import type { JSONContent } from '@tiptap/core';
 import type { ChallengeOut } from './prompts/challenge';
+import { t } from '../i18n';
 
 const SECTIONS: Array<{ key: keyof ChallengeOut; label: string }> = [
-  { key: 'assumptions', label: 'Assumptions' },
-  { key: 'risks', label: 'Risks' },
-  { key: 'alternatives', label: 'Alternatives' },
-  { key: 'questions', label: 'Open questions' },
+  { key: 'assumptions', label: t('Assumptions') },
+  { key: 'risks', label: t('Risks') },
+  { key: 'alternatives', label: t('Alternatives') },
+  { key: 'questions', label: t('Open questions') },
 ];
 
 /** The same result as plain text (for the clipboard): a label and a `- ` list per non-empty section. */
@@ -36,5 +37,5 @@ export function challengeToBlocks(out: ChallengeOut): JSONContent[] {
     );
   }
   if (blocks.length === 0) return [];
-  return [{ type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Challenge my idea' }] }, ...blocks];
+  return [{ type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: t('Challenge my idea') }] }, ...blocks];
 }

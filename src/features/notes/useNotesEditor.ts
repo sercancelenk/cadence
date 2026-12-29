@@ -23,6 +23,7 @@ import {
 } from '../../lib/pendingSaveFlush';
 import type { SaveKind } from '../../lib/saveTiming';
 import { deriveStoredTitleFromPlainText } from './noteDisplay';
+import { t } from '../../lib/i18n';
 
 /**
  * How many previously selected notes stay eligible to receive a late flush.
@@ -130,8 +131,9 @@ export function useNotesEditor(
   const onEncryptErrorRef = useRef(onEncryptError);
   onEncryptErrorRef.current = onEncryptError;
 
-  const ENCRYPT_FAIL_MESSAGE =
-    'Could not encrypt this locked note — your latest changes are NOT saved. Copy them elsewhere and try again.';
+  const ENCRYPT_FAIL_MESSAGE = t(
+    'Could not encrypt this locked note — your latest changes are NOT saved. Copy them elsewhere and try again.',
+  );
 
   /**
    * Encrypt the pending locked-note body into the workspace. Returns `DRAFT_UNSAVED` when a body is

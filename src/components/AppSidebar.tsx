@@ -10,6 +10,7 @@ import { NavToggleButton } from './NavToggleButton';
 import { AppSidebarFooter } from './AppSidebarFooter';
 import { visibleDestinations, type SidebarDestination, type SidebarTone } from './sidebarDestinations';
 import { useSidebarItems } from './useSidebarItems';
+import { t, tn } from '../lib/i18n';
 
 const linkCls = ({ isActive }: { isActive: boolean }) => `app-sidebar__link${isActive ? ' app-sidebar__link--active' : ''}`;
 
@@ -101,7 +102,7 @@ export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav, all
   const todoSummary = useMemo(() => {
     const archivedGroups = sidebarData.todoGroups.filter((g) => g.archived).length;
     const openTodos = sidebarData.todoItems.filter(
-      (t) => t.status !== 'done' && t.status !== 'cancelled' && t.archived !== true,
+      (todo) => todo.status !== 'done' && todo.status !== 'cancelled' && todo.archived !== true,
     ).length;
     const allArchived = sidebarData.todoGroups.length > 0 && archivedGroups === sidebarData.todoGroups.length;
     return { openTodos, allArchived, archivedGroups };
@@ -119,10 +120,21 @@ export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav, all
   }, [sidebarData.notes, sidebarData.noteGroups]);
 
   /** The count badge of the rows that carry one; its accessible text keeps the detail the tooltip no longer shows. */
-  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-  const todoLabel = todoSummary.allArchived
-    ? `${plural(todoSummary.openTodos, 'open todo')} hidden in ${plural(todoSummary.archivedGroups, 'archived list')}`
-    : plural(todoSummary.openTodos, 'open todo');
+  const todoLabel = !todoSummary.allArchived
+    ? tn(todoSummary.openTodos, '{n} open todo', '{n} open todos')
+    : todoSummary.archivedGroups === 1
+      ? tn(
+          todoSummary.openTodos,
+          '{n} open todo hidden in {lists} archived list',
+          '{n} open todos hidden in {lists} archived list',
+          { lists: todoSummary.archivedGroups },
+        )
+      : tn(
+          todoSummary.openTodos,
+          '{n} open todo hidden in {lists} archived lists',
+          '{n} open todos hidden in {lists} archived lists',
+          { lists: todoSummary.archivedGroups },
+        );
   const extrasFor = (id: SidebarDestination['id']): { badge?: ReactNode } => {
     if (id === 'todos') {
       return {
@@ -144,7 +156,13 @@ export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav, all
           notesSummary.total > 0 ? (
             <span
               className="app-sidebar__badge"
-              aria-label={`${plural(notesSummary.total, 'note')}${notesSummary.locked > 0 ? `, ${notesSummary.locked} locked` : ''}`}
+              aria-label={
+                notesSummary.locked > 0
+                  ? tn(notesSummary.total, '{n} note, {locked} locked', '{n} notes, {locked} locked', {
+                      locked: notesSummary.locked,
+                    })
+                  : tn(notesSummary.total, '{n} note', '{n} notes')
+              }
             >
               {notesSummary.total}
             </span>
@@ -155,7 +173,7 @@ export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav, all
   };
 
   return (
-    <aside className="app-sidebar" aria-label="Main navigation">
+    <aside className="app-sidebar" aria-label={t('Main navigation')}>
       <div className="app-sidebar__brand">
         {/* First in the DOM so it is the first tab stop, and the same node in both states so focus survives the
             switch; CSS puts it at the right end of the row (expanded) or above the logo (rail). */}
@@ -164,12 +182,12 @@ export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav, all
         {!collapsed ? (
           <div className="app-sidebar__brand-text">
             <span className="app-sidebar__title">Cadence</span>
-            <span className="app-sidebar__subtitle">Leadership workspace</span>
+            <span className="app-sidebar__subtitle">{t('Leadership workspace')}</span>
           </div>
         ) : null}
       </div>
 
-      <nav className="app-sidebar__nav" aria-label="Workspace">
+      <nav className="app-sidebar__nav" aria-label={t('Workspace')}>
         {/* A short flat list of the places used every day (the user picks which, Settings → Sidebar). Utilities,
             Analytics, Games and AI are buttons in the top bar; Profile, Archive and Settings live in the footer. */}
         {destinations.map((dest) => (
@@ -178,11 +196,11 @@ export const AppSidebar = memo(function AppSidebar({ collapsed, onToggleNav, all
             {dest.id === 'teams' && teamId && team ? (
               <div className="app-sidebar__team">
                 {!collapsed ? <div className="app-sidebar__team-name">{team.name}</div> : null}
-                <NavItem to={teamBase(teamId)} end label="Overview" icon={<IcLayoutGrid size={18} />} tone="blue" collapsed={collapsed} />
-                <NavItem to={teamMe(teamId)} label="Me" icon={<IcUser size={18} />} tone="teal" collapsed={collapsed} />
-                <NavItem to={teamLeader(teamId)} label="My leader" icon={<IcTarget size={18} />} tone="orange" collapsed={collapsed} />
-                <NavItem to={teamSkipLevel(teamId)} label="Skip-level" icon={<IcChartBar size={18} />} tone="pink" collapsed={collapsed} />
-                <NavItem to={teamPeopleRoute(teamId)} label="Members" icon={<IcUsers size={18} />} tone="green" collapsed={collapsed} />
+                <NavItem to={teamBase(teamId)} end label={t('Overview')} icon={<IcLayoutGrid size={18} />} tone="blue" collapsed={collapsed} />
+                <NavItem to={teamMe(teamId)} label={t('Me')} icon={<IcUser size={18} />} tone="teal" collapsed={collapsed} />
+                <NavItem to={teamLeader(teamId)} label={t('My leader')} icon={<IcTarget size={18} />} tone="orange" collapsed={collapsed} />
+                <NavItem to={teamSkipLevel(teamId)} label={t('Skip-level')} icon={<IcChartBar size={18} />} tone="pink" collapsed={collapsed} />
+                <NavItem to={teamPeopleRoute(teamId)} label={t('Members')} icon={<IcUsers size={18} />} tone="green" collapsed={collapsed} />
               </div>
             ) : null}
           </div>

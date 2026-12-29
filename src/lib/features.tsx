@@ -38,6 +38,7 @@ import {
   type ReactNode,
 } from 'react';
 import { HOSTED_PROVIDERS_SHIPPED, setHostedProvidersAllowed } from './ai/hostedProviders';
+import { t } from './i18n';
 
 // ───────────────────────────────────────────────────────────────────────────
 // Types
@@ -140,22 +141,24 @@ export const PRESETS: Record<PresetName, Features> = {
  */
 export const PRESET_LABELS: Record<PresetName, { title: string; description: string }> = {
   personal: {
-    title: 'Personal',
-    description:
+    title: t('Personal'),
+    description: t(
       'Use AI assistance and export backups. Your workspace stays on this device — move data between devices with portable backup files.',
+    ),
   },
   'work-standard': {
-    title: 'Work — Standard',
-    description: `Keep company data on this device. ${
-      HOSTED_PROVIDERS_SHIPPED
-        ? 'AI Assistant and backup export stay available.'
-        : 'AI Assistant works only through your own or your company’s gateway. Backup export stays available.'
-    } Best for most company laptops.`,
+    title: t('Work — Standard'),
+    description: HOSTED_PROVIDERS_SHIPPED
+      ? t('Keep company data on this device. AI Assistant and backup export stay available. Best for most company laptops.')
+      : t(
+          'Keep company data on this device. AI Assistant works only through your own or your company’s gateway. Backup export stays available. Best for most company laptops.',
+        ),
   },
   'work-strict': {
-    title: 'Work — Strict',
-    description:
+    title: t('Work — Strict'),
+    description: t(
       'Lock down all data-out paths: AI is off, your company’s gateway included, and so are exports. App updates still work so security patches arrive. Best for regulated industries.',
+    ),
   },
 };
 

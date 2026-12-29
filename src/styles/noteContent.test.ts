@@ -34,3 +34,12 @@ describe('note list tile', () => {
     for (const tone of LIST_TONES) expect(components, tone).toContain(`[data-tone='${tone}']`);
   });
 });
+
+describe('checkboxes in written text', () => {
+  it('are never drawn as settings switches (a 1:1 agenda and a task description sit inside a card)', () => {
+    const polish = readFileSync('src/styles/polish.css', 'utf8');
+    const switches = polish.match(/^\.(card|settings-page) input\[type='checkbox'\].*$/gm) ?? [];
+    expect(switches).toHaveLength(8);
+    for (const rule of switches) expect(rule).toContain(":not(:where(.tiptap *, .md-prose *))");
+  });
+});

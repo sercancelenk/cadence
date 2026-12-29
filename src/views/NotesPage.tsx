@@ -52,9 +52,10 @@ import type { AiEditorTarget } from '../lib/ai/editorTarget';
 import { notesAiRequest } from '../lib/ai/entryPoints';
 import { useFeatures } from '../lib/features';
 import { useNotesUnlock } from '../lib/NotesUnlockContext';
-import { purgeNoteRevisionHistory, tryAppendNoteRevision } from '../lib/noteRevision/noteRevisionStore';
+import { tryAppendNoteRevision } from '../lib/noteRevision/noteRevisionStore';
 import { runBeforeFlushHooks } from '../lib/pendingSaveFlush';
 import { movableGroups } from '../features/notes/noteGroupForest';
+import { purgeHistoryAfterDelete } from '../features/notes/purgeHistoryAfterDelete';
 import { useFlushOnNoteSwitch } from '../features/notes/useFlushOnNoteSwitch';
 import type { DropPlacement } from '../lib/listReorder';
 import { defaultTodoGroupId } from '../lib/todoGroupPick';
@@ -63,6 +64,7 @@ import { isNoteEffectivelyArchived } from '../model';
 import { PATH_ARCHIVE } from '../lib/routes';
 import { stickyPinFailureMessage, useStickyPinAction, type StickyPinAction } from '../features/stickies/useStickyPinAction';
 import type { NotesStickyAction } from '../features/notes/NotesDetailHeader';
+import { t, tn } from '../lib/i18n';
 
 const AITaskExtractorDialog = lazy(() =>
   import('../components/AITaskExtractorDialog').then((m) => ({ default: m.AITaskExtractorDialog })),
@@ -94,10 +96,12 @@ export function NotesPage() {
     replaceNote,
     removeNote,
     setNotesLock,
+    deleteLockedNotesAndLock,
     update,
     flushPendingSave,
     flushIfPending,
     getLatestSnapshot,
+    isPersistBlocked,
     linkNoteTodo,
     unlinkNoteTodo,
   } = useAppDataActions();
@@ -203,7 +207,7 @@ export function NotesPage() {
     unlock,
     captureRevisionViaRef,
     createNoteEditIntentRef,
-    (message) => toast.showError('Locked note not saved', message),
+    (message) => toast.showError(t('Locked note not saved'), message),
   );
   const revisionCapture = useNoteRevisionCapture(selected, editorState.getRevisionSnapshot);
   revisionCaptureRef.current = revisionCapture;
@@ -246,6 +250,14 @@ export function NotesPage() {
     editorState.getRevisionSnapshot,
   );
 
+  const deleteNotes = useCallback(
+    (noteIds: string[]) => {
+      for (const noteId of noteIds) removeNote(noteId);
+      void purgeHistoryAfterDelete(noteIds, { flushPendingSave, isPersistBlocked, getLatestSnapshot });
+    },
+    [removeNote, flushPendingSave, isPersistBlocked, getLatestSnapshot],
+  );
+
   const lock = useNotesLock({
     data: notesWorkspace as AppData,
     selected,
@@ -255,10 +267,11 @@ export function NotesPage() {
     replaceNote,
     setNotesLock,
     update,
-    removeNote,
+    removeNote: (id) => deleteNotes([id]),
+    deleteLockedNotesAndLock,
     captureRevision: captureAfterSave,
     getLatestBodyFields: editorState.getLatestBodyFields,
-    onEncryptError: (message) => toast.showError('Locked note not saved', message),
+    onEncryptError: (message) => toast.showError(t('Locked note not saved'), message),
   });
 
   const {
@@ -288,6 +301,15 @@ export function NotesPage() {
   const onCreate = useCallback(
     (groupId?: string) => {
       const id = addNote(groupId);
+      // `addNote` hands back an id even when the workspace refused the write. Selecting that id would leave the
+      // page waiting for a note that never comes, with every further click doing nothing.
+      if (!getLatestSnapshot().notes.some((n) => n.id === id)) {
+        toast.showWarning(
+          t('Note not created'),
+          t('Saving is paused, so nothing was added. Restart or reload Cadence, then try again.'),
+        );
+        return;
+      }
       setDecrypted(null);
       clearBulk();
       setListContextMenu(null);
@@ -296,7 +318,7 @@ export function NotesPage() {
       setSelectedId(id);
       if (groupId) expandGroup(groupId);
     },
-    [addNote, clearBulk, expandGroup, setDecrypted, setSelectedId],
+    [addNote, clearBulk, expandGroup, getLatestSnapshot, setDecrypted, setSelectedId, toast],
   );
 
   const createImportedNote = useCallback(
@@ -408,8 +430,8 @@ export function NotesPage() {
       const groupId = defaultTodoGroupId(notesWorkspace.todoGroups);
       if (!groupId) {
         toast.showWarning(
-          'No to-do list',
-          'Create a list first, then create a task from the note.',
+          t('No to-do list'),
+          t('Create a list first, then create a task from the note.'),
         );
         return;
       }
@@ -417,10 +439,10 @@ export function NotesPage() {
         appendTodoItem(data, groupId, title, { sourceNoteId: selectedNoteId }),
       );
       if (!applied) {
-        toast.showWarning('Could not create task', 'Saving is temporarily blocked.');
+        toast.showWarning(t('Could not create task'), t('Saving is temporarily blocked.'));
         return;
       }
-      toast.showSuccess('Task created', title);
+      toast.showSuccess(t('Task created'), title);
     },
     [notesWorkspace.todoGroups, selectedNoteId, toast, update],
   );
@@ -489,30 +511,27 @@ export function NotesPage() {
       const lockedIds = noteIds.filter((id) => notesWorkspace.notes.find((n) => n.id === id)?.locked);
       if (lockedIds.length > 0) {
         toast.showInfo(
-          lockedIds.length === 1 ? 'Note is locked' : `${lockedIds.length} notes are locked`,
-          'Remove the lock before deleting locked notes.',
+          tn(lockedIds.length, 'Note is locked', '{n} notes are locked'),
+          t('Remove the lock before deleting locked notes.'),
         );
         return;
       }
       const deletableIds = noteIds;
-      const title = deletableIds.length === 1 ? 'Delete this note?' : `Delete ${deletableIds.length} notes?`;
-      const description = "This can't be undone.";
-      if (!(await confirm({ title, description, confirmLabel: 'Delete', danger: true }))) return;
+      const title = tn(deletableIds.length, 'Delete this note?', 'Delete {n} notes?');
+      const description = t("This can't be undone.");
+      if (!(await confirm({ title, description, confirmLabel: t('Delete'), danger: true }))) return;
       try {
         await runBeforeFlushHooks();
       } catch {
         /* best effort */
       }
-      for (const noteId of deletableIds) {
-        void purgeNoteRevisionHistory(noteId);
-        removeNote(noteId);
-      }
+      deleteNotes(deletableIds);
       if (selectedId && deletableIds.includes(selectedId)) {
         setSelectedId(null);
       }
       bulkSelection.clearBulk();
     },
-    [bulkSelection, confirm, notesWorkspace.notes, removeNote, selectedId, setSelectedId, toast],
+    [bulkSelection, confirm, deleteNotes, notesWorkspace.notes, selectedId, setSelectedId, toast],
   );
 
   const onCreateGroup = useCallback(
@@ -527,12 +546,12 @@ export function NotesPage() {
   const onSetGroupArchived = useCallback(
     (groupId: string, archived: boolean) => {
       updateNoteGroup(groupId, { archived });
-      const name = notesWorkspace.noteGroups.find((g) => g.id === groupId)?.name ?? 'List';
+      const name = notesWorkspace.noteGroups.find((g) => g.id === groupId)?.name ?? t('List');
       toast.showSuccess(
-        archived ? `“${name}” archived` : `“${name}” restored`,
+        archived ? t('“{name}” archived', { name }) : t('“{name}” restored', { name }),
         archived
-          ? 'Its sub-lists and notes moved to Archive with it. Restore them from the Archive page.'
-          : 'Everything is back where it was.',
+          ? t('Its sub-lists and notes moved to Archive with it. Restore them from the Archive page.')
+          : t('Everything is back where it was.'),
       );
     },
     [notesWorkspace.noteGroups, toast, updateNoteGroup],
@@ -604,7 +623,7 @@ export function NotesPage() {
           onSelect: () => {
             void action.run().then((outcome) => {
               const message = stickyPinFailureMessage(outcome);
-              if (message) toast.showError('Sticky note not changed', message);
+              if (message) toast.showError(t('Sticky note not changed'), message);
             });
           },
         }
@@ -666,8 +685,8 @@ export function NotesPage() {
           className="notes-page__resize-handle"
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize notes sidebar"
-          title="Resize notes sidebar"
+          aria-label={t('Resize notes sidebar')}
+          title={t('Resize notes sidebar')}
           onPointerDown={beginSidebarResize}
           onPointerMove={onSidebarResizeMove}
           onPointerUp={endSidebarResize}
@@ -682,14 +701,14 @@ export function NotesPage() {
               <button
                 type="button"
                 className="notes-page__show-list-btn"
-                title="Show notes list"
+                title={t('Show notes list')}
                 onClick={expandSidebar}
               >
-                Show notes list
+                {t('Show notes list')}
               </button>
             ) : null}
             <p className="muted">
-              Select a note on the left, or create a new one.
+              {t('Select a note on the left, or create a new one.')}
             </p>
           </div>
         ) : (

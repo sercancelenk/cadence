@@ -19,6 +19,7 @@
 
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+const { t } = require('../i18n/index.cjs');
 
 const SAFE_VERSION = 1;
 const QUICK_MS = 15_000;
@@ -159,7 +160,7 @@ function createCodeSafe(deps) {
     const r = await run(deps.helperPath(), 'seal', { secret, context: contextFor(uid, id) }, QUICK_MS);
     if (r.ok !== true) return { ok: false, reason: String(r.reason || 'failed') };
     const record = { v: SAFE_VERSION, envelopeId: id, key: r.key, epk: r.epk, box: r.box, keptAt: new Date().toISOString() };
-    const back = await unseal(uid, record, 'keep your Cadence recovery codes on this Mac');
+    const back = await unseal(uid, record, t('keep your Cadence recovery codes on this Mac'));
     if (!back.ok) return back;
     return back.codes.join('\n') === text ? { ok: true, record } : { ok: false, reason: 'failed' };
   }

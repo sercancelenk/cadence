@@ -8,8 +8,9 @@ import { isSignOutSealError } from '../lib/pendingSaveFlush';
 import { logoutInProgress, useAccount } from '../AccountContext';
 import { useSession } from '../AuthContext';
 import { useAppDataActions, useAppDataSelector } from '../AppDataContext';
+import { t } from '../lib/i18n';
 
-const DEFAULT_PROFILE = { displayName: 'Me', avatarDataUrl: undefined as string | undefined };
+const DEFAULT_PROFILE = { displayName: t('Me'), avatarDataUrl: undefined as string | undefined };
 
 /**
  * Avatar button and account menu in the sidebar footer. The menu opens upward, closes on Escape, on a
@@ -81,11 +82,11 @@ export function AccountMenu() {
     } catch (err) {
       console.error('[cadence] sign out did not complete', err);
       toast.showError(
-        'Not signed out',
+        t('Not signed out'),
         // The sign-out seal says what to do (a note that could not be saved, a save that took too long).
         isSignOutSealError(err)
           ? err.message
-          : 'Your latest changes could not be saved, so you are still signed in. Fix the save problem or try again.',
+          : t('Your latest changes could not be saved, so you are still signed in. Fix the save problem or try again.'),
       );
       return;
     }
@@ -105,8 +106,8 @@ export function AccountMenu() {
         type="button"
         ref={triggerRef}
         className="account-menu__trigger"
-        aria-label="Account menu"
-        title={`Account menu · ${profile.displayName}`}
+        aria-label={t('Account menu')}
+        title={t('Account menu · {name}', { name: profile.displayName })}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         // A disclosure panel, not an ARIA menu: opt in to "no tooltip while expanded" so the bubble never sits over it.
@@ -125,11 +126,11 @@ export function AccountMenu() {
           {user?.email ? <div className="muted small profile-menu__email">{user.email}</div> : null}
           <NavLink to="/profile" className="profile-menu__link" onClick={close}>
             <IcUser size={16} />
-            Profile
+            {t('Profile')}
           </NavLink>
           <button type="button" className="profile-menu__link profile-menu__link--danger" onClick={signOut}>
             <IcLogOut size={16} />
-            Sign out
+            {t('Sign out')}
           </button>
           {pinEnabled ? (
             <button
@@ -141,7 +142,7 @@ export function AccountMenu() {
               }}
             >
               <IcLock size={16} />
-              Lock session (PIN)
+              {t('Lock session (PIN)')}
             </button>
           ) : null}
           {/* Last section: which app profile and build this is. Plain links, so they sit in the tab order. */}
@@ -149,7 +150,7 @@ export function AccountMenu() {
             <Link
               to={`${PATH_SETTINGS}#app-profile`}
               className={`account-menu__meta-profile${appProfile.managed ? ' account-menu__meta-profile--managed' : ''}`}
-              title="Change app profile in Settings"
+              title={t('Change app profile in Settings')}
               onClick={close}
             >
               {appProfile.label}

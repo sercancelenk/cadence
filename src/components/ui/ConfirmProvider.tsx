@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { AppModal, AppModalActions } from './AppModal';
+import { t } from '../../lib/i18n';
 
 export type ConfirmOptions = {
   title: string;
@@ -148,7 +149,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       if (request?.kind !== 'prompt') return;
       const trimmed = promptValue.trim();
       if (!trimmed) {
-        setPromptError(request.requiredMessage ?? 'A value is required.');
+        setPromptError(request.requiredMessage ?? t('A value is required.'));
         inputRef.current?.focus();
         return;
       }
@@ -173,8 +174,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             <AppModalActions
               onCancel={dismissConfirm}
               onConfirm={acceptConfirm}
-              cancelLabel={request.cancelLabel ?? 'Cancel'}
-              confirmLabel={request.confirmLabel ?? 'Confirm'}
+              cancelLabel={request.cancelLabel ?? t('Cancel')}
+              confirmLabel={request.confirmLabel ?? t('Confirm')}
               confirmVariant={request.danger ? 'danger' : 'primary'}
             />
           }
@@ -191,8 +192,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             <AppModalActions
               onCancel={dismissPrompt}
               onConfirm={() => submitPrompt()}
-              cancelLabel={request.cancelLabel ?? 'Cancel'}
-              confirmLabel={request.confirmLabel ?? 'Save'}
+              cancelLabel={request.cancelLabel ?? t('Cancel')}
+              confirmLabel={request.confirmLabel ?? t('Save')}
               confirmDisabled={!promptValue.trim()}
             />
           }
@@ -204,7 +205,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             onKeyDown={(e) => e.stopPropagation()}
           >
             <label className="field">
-              <span className="sr-only">Name</span>
+              <span className="sr-only">{t('Name')}</span>
               <input
                 ref={inputRef}
                 className="input"

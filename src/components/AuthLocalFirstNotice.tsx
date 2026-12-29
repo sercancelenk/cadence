@@ -1,6 +1,10 @@
+import type { ReactNode } from 'react';
 import { isElectronApp } from '../lib/runtime';
+import { t, tx } from '../lib/i18n';
 
 type Variant = 'login' | 'register' | 'recover';
+
+const strong = { b: (c: ReactNode) => <strong>{c}</strong> };
 
 /** Shared copy for sign-in / sign-up — sets expectations for a local-first app. */
 export function AuthLocalFirstNotice({ variant }: { variant: Variant }) {
@@ -9,37 +13,39 @@ export function AuthLocalFirstNotice({ variant }: { variant: Variant }) {
 
 function DesktopNotice({ variant }: { variant: Variant }) {
   return (
-    <div className="auth-notice" role="note" aria-label="How Cadence accounts work">
-      <p className="auth-notice__title">Local-first on this device</p>
+    <div className="auth-notice" role="note" aria-label={t('How Cadence accounts work')}>
+      <p className="auth-notice__title">{t('Local-first on this device')}</p>
       <ul className="auth-notice__list small">
-        <li>
-          Your workspace is stored <strong>on this computer or browser</strong>, not on our servers.
-        </li>
-        <li>
-          Email is only a <strong>local sign-in label</strong>. We do not verify it and we never send
-          mail.
-        </li>
+        <li>{tx('Your workspace is stored <b>on this computer or browser</b>, not on our servers.', strong)}</li>
+        <li>{tx('Email is only a <b>local sign-in label</b>. We do not verify it and we never send mail.', strong)}</li>
         {variant === 'register' ? (
           <>
             <li>
-              Your password <strong>encrypts your data</strong> on desktop. Recovery codes are created
-              automatically — you will save them in the setup walkthrough right after sign-up.
+              {tx(
+                'Your password <b>encrypts your data</b> on desktop. Recovery codes are created automatically — you will save them in the setup walkthrough right after sign-up.',
+                strong,
+              )}
             </li>
             <li>
-              If you lose the password and the recovery codes and have no backup, your data{' '}
-              <strong>cannot be restored</strong> — nobody, including us, can open it. Export a backup now and
-              then (backups are readable files, so keep them private).
+              {tx(
+                'If you lose the password and the recovery codes and have no backup, your data <b>cannot be restored</b> — nobody, including us, can open it. Export a backup now and then (backups are readable files, so keep them private).',
+                strong,
+              )}
             </li>
           </>
         ) : variant === 'recover' ? (
           <li>
-            Recovery works only on <strong>this device</strong> where you saved recovery codes, and it needs{' '}
-            <strong>all 8</strong> of them. No cloud service is involved — same model as a browser wallet.
+            {tx(
+              'Recovery works only on <b>this device</b> where you saved recovery codes, and it needs <b>all 8</b> of them. No cloud service is involved — same model as a browser wallet.',
+              strong,
+            )}
           </li>
         ) : (
           <li>
-            Forgot your password? Use your <strong>recovery codes</strong> (if you saved them) or a{' '}
-            <strong>backup export</strong> from Settings. With neither, your data cannot be opened.
+            {tx(
+              'Forgot your password? Use your <b>recovery codes</b> (if you saved them) or a <b>backup export</b> from Settings. With neither, your data cannot be opened.',
+              strong,
+            )}
           </li>
         )}
       </ul>
@@ -53,42 +59,50 @@ function DesktopNotice({ variant }: { variant: Variant }) {
  */
 function WebNotice({ variant }: { variant: Variant }) {
   return (
-    <div className="auth-notice" role="note" aria-label="How Cadence accounts work">
-      <p className="auth-notice__title">Stored in this browser</p>
+    <div className="auth-notice" role="note" aria-label={t('How Cadence accounts work')}>
+      <p className="auth-notice__title">{t('Stored in this browser')}</p>
       <ul className="auth-notice__list small">
         <li>
-          Your workspace is stored <strong>in this browser</strong>, not on our servers. It is{' '}
-          <strong>not encrypted</strong> here: anyone who can use this browser profile can read it.
+          {tx(
+            'Your workspace is stored <b>in this browser</b>, not on our servers. It is <b>not encrypted</b> here: anyone who can use this browser profile can read it.',
+            strong,
+          )}
         </li>
         <li>
-          Clearing this site&apos;s data in the browser <strong>removes your workspace</strong>. Export a backup
-          regularly from Settings → Data &amp; backup (backups are readable files, so keep them private).
+          {tx(
+            "Clearing this site's data in the browser <b>removes your workspace</b>. Export a backup regularly from Settings → Data & backup (backups are readable files, so keep them private).",
+            strong,
+          )}
         </li>
-        <li>
-          Email is only a <strong>local sign-in label</strong>. We do not verify it and we never send
-          mail.
-        </li>
+        <li>{tx('Email is only a <b>local sign-in label</b>. We do not verify it and we never send mail.', strong)}</li>
         {variant === 'register' ? (
           <>
             <li>
-              The desktop app <strong>encrypts your workspace</strong> with your password; this browser
-              version does not. Recovery codes are created automatically — you will save them in the setup
-              walkthrough right after sign-up.
+              {tx(
+                'The desktop app <b>encrypts your workspace</b> with your password; this browser version does not. Recovery codes are created automatically — you will save them in the setup walkthrough right after sign-up.',
+                strong,
+              )}
             </li>
             <li>
-              If you lose the password and the recovery codes and have no backup, your workspace{' '}
-              <strong>cannot be restored</strong> in Cadence.
+              {tx(
+                'If you lose the password and the recovery codes and have no backup, your workspace <b>cannot be restored</b> in Cadence.',
+                strong,
+              )}
             </li>
           </>
         ) : variant === 'recover' ? (
           <li>
-            Recovery works only in <strong>this browser</strong> where you created the account, and it needs{' '}
-            <strong>all 8</strong> recovery codes. No cloud service is involved.
+            {tx(
+              'Recovery works only in <b>this browser</b> where you created the account, and it needs <b>all 8</b> recovery codes. No cloud service is involved.',
+              strong,
+            )}
           </li>
         ) : (
           <li>
-            Forgot your password? Use your <strong>recovery codes</strong> (if you saved them) or a{' '}
-            <strong>backup export</strong>. With neither, you cannot sign in to this workspace again.
+            {tx(
+              'Forgot your password? Use your <b>recovery codes</b> (if you saved them) or a <b>backup export</b>. With neither, you cannot sign in to this workspace again.',
+              strong,
+            )}
           </li>
         )}
       </ul>

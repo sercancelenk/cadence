@@ -1,3 +1,4 @@
+import { t } from './i18n';
 /**
  * Input block for a running sign-out. From the moment the sign-out guards said yes until the sign-out
  * ends or fails, no user input may reach the app: an edit typed after the workspace was sealed would be
@@ -30,7 +31,7 @@ export function blockInputForSignOut(): void {
   const status = document.createElement('div');
   status.className = STATUS_CLASS;
   status.setAttribute('role', 'status');
-  status.textContent = 'Signing out…';
+  status.textContent = t('Signing out…');
   document.body.appendChild(status);
   statusEl = status;
 }

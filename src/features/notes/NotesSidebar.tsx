@@ -20,6 +20,7 @@ import { useLocalDay } from './useLocalDay';
 import type { NoteDrop } from './useNotesSidebarDnD';
 import { describeGroupDeletion, type GroupForest } from './noteGroupForest';
 import { SORT_OPTIONS, type NoteSortMode } from './notePreferences';
+import { t, tc } from '../../lib/i18n';
 
 export type NotesSidebarProps = {
   groups: NoteGroup[];
@@ -115,31 +116,31 @@ export const NotesSidebar = memo(function NotesSidebar({
   if (onOpenFile) {
     moreItems.push({
       id: 'open-file',
-      label: 'Open file',
-      title: 'Open a .md, .txt or .html file as a new note',
+      label: t('Open file'),
+      title: t('Open a .md, .txt or .html file as a new note'),
       onSelect: onOpenFile,
     });
   }
   moreItems.push({
     id: 'archived-notes',
-    label: 'Archived notes',
-    title: 'Browse and restore archived notes and lists in the Archive',
+    label: t('Archived notes'),
+    title: t('Browse and restore archived notes and lists in the Archive'),
     onSelect: onOpenArchive,
   });
   if (hasLock) {
     moreItems.push({
       id: 'recovery',
-      label: hasRecovery ? 'Renew recovery' : 'Add recovery',
+      label: hasRecovery ? t('Renew recovery') : t('Add recovery'),
       title: hasRecovery
-        ? 'Tie recovery to your current account password (for example after a backup from another account)'
-        : 'Allow recovery using your account password',
+        ? t('Tie recovery to your current account password (for example after a backup from another account)')
+        : t('Allow recovery using your account password'),
       separatorBefore: true,
       onSelect: onOpenAddRecovery,
     });
     moreItems.push({
       id: 'remove-passphrase',
-      label: 'Remove notes passphrase',
-      title: 'Remove the Notes passphrase from this workspace',
+      label: t('Remove notes passphrase'),
+      title: t('Remove the Notes passphrase from this workspace'),
       danger: true,
       onSelect: onOpenDisableLocking,
     });
@@ -152,9 +153,9 @@ export const NotesSidebar = memo(function NotesSidebar({
       const group = groups.find((x) => x.id === groupId);
       if (!group) return;
       const accepted = await confirm({
-        title: `Delete “${group.name}”?`,
+        title: tc('notes list', 'Delete “{name}”?', { name: group.name }),
         description: describeGroupDeletion(groups, allNotes, groupId).message,
-        confirmLabel: 'Delete list',
+        confirmLabel: t('Delete list'),
         danger: true,
       });
       if (accepted) onRemoveGroup(groupId);
@@ -183,19 +184,19 @@ export const NotesSidebar = memo(function NotesSidebar({
           {onCollapseSidebar ? (
             <NotesIconButton
               onClick={onCollapseSidebar}
-              label="Hide notes list"
-              tooltip="Hide notes list"
+              label={t('Hide notes list')}
+              tooltip={t('Hide notes list')}
               ariaExpanded={true}
             >
               <IcChevronLeft size={18} />
             </NotesIconButton>
           ) : null}
-          <h2>Notes</h2>
+          <h2>{t('Notes')}</h2>
         </div>
         <div className="notes-page__sidebar-secondary">
           <NotesHeaderMenu
-            label="Sort notes by"
-            tooltip="Sort notes by"
+            label={t('Sort notes by')}
+            tooltip={t('Sort notes by')}
             icon={<IcArrowUpDown size={16} />}
             radio
             items={SORT_OPTIONS.map((o) => ({
@@ -207,8 +208,8 @@ export const NotesSidebar = memo(function NotesSidebar({
             onOpenChange={onMenuOpenChange}
           />
           <NotesHeaderMenu
-            label="More actions"
-            tooltip="More actions"
+            label={t('More actions')}
+            tooltip={t('More actions')}
             icon={<IcMoreHorizontal size={16} />}
             items={moreItems}
             onOpenChange={onMenuOpenChange}
@@ -216,14 +217,14 @@ export const NotesSidebar = memo(function NotesSidebar({
         </div>
         <div className="notes-page__sidebar-actions">
           <NotesHeaderMenu
-            label="New note or list"
-            tooltip="New note or list"
+            label={t('New note or list')}
+            tooltip={t('New note or list')}
             icon={<IcPlus size={16} />}
             variant="primary"
             circle
             items={[
-              { id: 'note', label: 'New note', onSelect: () => onCreateNote() },
-              { id: 'list', label: 'New list', onSelect: () => setNewListOpen(true) },
+              { id: 'note', label: t('New note'), onSelect: () => onCreateNote() },
+              { id: 'list', label: t('New list'), onSelect: () => setNewListOpen(true) },
             ]}
             onOpenChange={onMenuOpenChange}
           />
@@ -234,7 +235,7 @@ export const NotesSidebar = memo(function NotesSidebar({
         <form className="notes-page__group-form notes-page__group-form--header" onSubmit={submitNewList}>
           <input
             className="input notes-page__group-input"
-            placeholder="New list name"
+            placeholder={t('New list name')}
             value={newListName}
             autoFocus
             onChange={(e) => setNewListName(e.target.value)}
@@ -244,10 +245,10 @@ export const NotesSidebar = memo(function NotesSidebar({
                 setNewListName('');
               }
             }}
-            aria-label="New list name"
+            aria-label={t('New list name')}
           />
           <button type="submit" className="btn btn--primary btn--small" disabled={!newListName.trim()}>
-            Create
+            {t('Create')}
           </button>
           <button
             type="button"
@@ -257,16 +258,16 @@ export const NotesSidebar = memo(function NotesSidebar({
               setNewListName('');
             }}
           >
-            Cancel
+            {t('Cancel')}
           </button>
         </form>
       ) : null}
 
       {!hasContent ? (
         <div className="notes-page__empty">
-          <p>No notes yet.</p>
+          <p>{t('No notes yet.')}</p>
           <button type="button" className="btn btn--primary" onClick={() => onCreateNote()}>
-            Create your first note
+            {t('Create your first note')}
           </button>
         </div>
       ) : (

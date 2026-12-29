@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { APP_NAME } from '../lib/appBranding';
 import { isElectronApp } from '../lib/runtime';
 import { breadcrumbFromPath } from './breadcrumbPath';
+import { t } from '../lib/i18n';
 
 export const APP_TITLE: string = APP_NAME;
 
@@ -12,7 +13,7 @@ const NO_NAMES = { teams: [], people: [] };
  * title, history or bookmarks, so a team page is just "Teams".
  */
 export function pageLabelForPath(pathname: string): string {
-  if (pathname === '/teams' || pathname.startsWith('/teams/')) return 'Teams';
+  if (pathname === '/teams' || pathname.startsWith('/teams/')) return t('Teams');
   const crumbs = breadcrumbFromPath(NO_NAMES, pathname);
   const label = crumbs[crumbs.length - 1]?.label;
   return label && label !== APP_TITLE ? label : '';

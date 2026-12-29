@@ -7,6 +7,7 @@ import { IcSparkles } from '../../components/icons';
 import { hasUsableConnection } from '../../lib/ai/connections';
 import { parseErdDocument, type ErdDocument } from '../../lib/erd/erdModel';
 import { useFeatures } from '../../lib/features';
+import { t, tc } from '../../lib/i18n';
 
 const AIErdDialog = lazy(() => import('../../components/AIErdDialog').then((m) => ({ default: m.AIErdDialog })));
 
@@ -43,9 +44,9 @@ export function UtilitiesToolsErdPage() {
   const guardDirty = useCallback(async (): Promise<boolean> => {
     if (!dirtyRef.current) return true;
     return confirm({
-      title: 'Discard unsaved changes?',
-      description: 'You have unsaved edits on this ER diagram. Continue without saving?',
-      confirmLabel: 'Discard',
+      title: t('Discard unsaved changes?'),
+      description: t('You have unsaved edits on this ER diagram. Continue without saving?'),
+      confirmLabel: tc('unsavedEdits', 'Discard'),
       danger: true,
     });
   }, [confirm]);
@@ -53,10 +54,10 @@ export function UtilitiesToolsErdPage() {
   const promptTitle = useCallback(
     async (initial: string): Promise<string | null> => {
       return prompt({
-        title: 'Name for this ER diagram',
+        title: t('Name for this ER diagram'),
         initialValue: initial,
-        confirmLabel: 'Save',
-        requiredMessage: 'Title is required.',
+        confirmLabel: t('Save'),
+        requiredMessage: t('Title is required.'),
       });
     },
     [prompt],
@@ -74,14 +75,15 @@ export function UtilitiesToolsErdPage() {
     if (!(await guardDirty())) return;
     const doc = docs.find((d) => d.id === id);
     if (!doc) {
-      window.alert('Saved ERD not found.');
+      window.alert(t('Saved ERD not found.'));
       return;
     }
     const parsed = parseErdDocument(doc.document);
     if (!parsed.ok) {
       window.alert(
-        parsed.error +
-          ' This saved diagram is kept in your workspace but cannot be opened in this build.',
+        t('{error} This saved diagram is kept in your workspace but cannot be opened in this build.', {
+          error: parsed.error,
+        }),
       );
       return;
     }
@@ -102,7 +104,7 @@ export function UtilitiesToolsErdPage() {
         const existing = docs.find((d) => d.id === activeId);
         const result = upsertUtilityErdDocument({
           id: activeId,
-          title: existing?.title ?? 'Untitled ERD',
+          title: existing?.title ?? t('Untitled ERD'),
           document,
         });
         if (!result.ok) {
@@ -114,7 +116,7 @@ export function UtilitiesToolsErdPage() {
       }
       const existing = activeId ? docs.find((d) => d.id === activeId) : undefined;
       const title = await promptTitle(
-        opts.forceNew && existing ? `${existing.title} copy` : existing?.title ?? 'Untitled ERD',
+        opts.forceNew && existing ? t('{title} copy', { title: existing.title }) : existing?.title ?? t('Untitled ERD'),
       );
       if (!title) return;
       const result = upsertUtilityErdDocument({ title, document });
@@ -142,9 +144,9 @@ export function UtilitiesToolsErdPage() {
     const existing = docs.find((d) => d.id === id);
     if (!existing) return;
     const ok = await confirm({
-      title: 'Delete saved ERD?',
-      description: `"${existing.title}" will be removed from your workspace. This cannot be undone.`,
-      confirmLabel: 'Delete',
+      title: t('Delete saved ERD?'),
+      description: t('"{title}" will be removed from your workspace. This cannot be undone.', { title: existing.title }),
+      confirmLabel: t('Delete'),
       danger: true,
     });
     if (!ok) return;
@@ -160,23 +162,24 @@ export function UtilitiesToolsErdPage() {
     <div className="utilities-tools-panels">
       <section className="utilities-tools-panel utilities-tools-panel--erd">
         <header className="utilities-tools-panel__head">
-          <h2>ER diagram (lite)</h2>
+          <h2>{t('ER diagram (lite)')}</h2>
           <p className="muted small">
-            Tables and foreign keys on a canvas. Save a named copy to your workspace, or Export JSON /
-            PNG for a file. Unsaved work stays on this screen until you Save.
+            {t(
+              'Tables and foreign keys on a canvas. Save a named copy to your workspace, or Export JSON / PNG for a file. Unsaved work stays on this screen until you Save.',
+            )}
           </p>
           {aiEnabled ? (
             <button
               type="button"
               className="btn btn--ghost btn--small"
-              title="Describe tables and relations in words; you choose what to add"
+              title={t('Describe tables and relations in words; you choose what to add')}
               onClick={() => {
                 const doc = canvasRef.current?.getDocument();
                 if (doc) setAiDoc(doc);
               }}
             >
               <IcSparkles size={14} aria-hidden />
-              Design with AI
+              {t('Design with AI')}
             </button>
           ) : null}
         </header>
@@ -192,7 +195,7 @@ export function UtilitiesToolsErdPage() {
         ) : null}
         <UtilitySavedDocsPanel
           libraryId="erd"
-          kindLabel="ERDs"
+          kindLabel={tc('savedKind', 'ERDs')}
           docs={docs}
           activeId={activeId}
           dirty={dirty}

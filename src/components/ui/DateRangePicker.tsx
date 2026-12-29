@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { IcChevronLeft, IcChevronRight } from '../icons';
+import { t } from '../../lib/i18n';
 import {
   buildCalendarMonthGrid,
   calendarMonthLabel,
@@ -52,7 +53,7 @@ export function DateRangePicker({ start, end, onChange, className }: Props) {
 
   const summary =
     pendingStart != null
-      ? `${formatCalendarRangeLabel(pendingStart, pendingStart)} — pick end date`
+      ? t('{range} — pick end date', { range: formatCalendarRangeLabel(pendingStart, pendingStart) })
       : formatCalendarRangeLabel(rangeStart, rangeEnd);
 
   return (
@@ -63,8 +64,8 @@ export function DateRangePicker({ start, end, onChange, className }: Props) {
           <button
             type="button"
             className="date-range-picker__nav-btn"
-            aria-label="Previous month"
-            title="Previous month"
+            aria-label={t('Previous month')}
+            title={t('Previous month')}
             onClick={() => shiftMonth(-1)}
           >
             <IcChevronLeft size={16} />
@@ -73,8 +74,8 @@ export function DateRangePicker({ start, end, onChange, className }: Props) {
           <button
             type="button"
             className="date-range-picker__nav-btn"
-            aria-label="Next month"
-            title="Next month"
+            aria-label={t('Next month')}
+            title={t('Next month')}
             onClick={() => shiftMonth(1)}
           >
             <IcChevronRight size={16} />
@@ -90,7 +91,7 @@ export function DateRangePicker({ start, end, onChange, className }: Props) {
         ))}
       </div>
 
-      <div className="date-range-picker__grid" role="grid" aria-label="Select date range">
+      <div className="date-range-picker__grid" role="grid" aria-label={t('Select date range')}>
         {grid.map(({ date, inMonth }) => {
           const inRange =
             pendingStart == null
@@ -127,7 +128,7 @@ export function DateRangePicker({ start, end, onChange, className }: Props) {
       </div>
 
       <p className="date-range-picker__hint muted small">
-        Click a start date, then an end date. Range is inclusive.
+        {t('Click a start date, then an end date. Range is inclusive.')}
       </p>
     </div>
   );

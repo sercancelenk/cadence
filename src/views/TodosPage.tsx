@@ -33,6 +33,7 @@ import { hasUsableConnection } from '../lib/ai/connections';
 import { aiIntentFromSearch } from '../lib/ai/entryPoints';
 import { toLocalDatetimeValue } from '../lib/datetime';
 import { useFeatures } from '../lib/features';
+import { t, tn } from '../lib/i18n';
 import type { Note, TodoItem } from '../model';
 
 const AIAssistantDialog = lazy(() =>
@@ -271,19 +272,21 @@ export function TodosPage() {
       description,
       durationMs: 10_000,
       action: {
-        label: 'Undo',
+        label: t('Undo'),
         onClick: () => {
           const current = getLatestSnapshot().todoItems.find((t) => t.id === taskId);
           const restore = bodyRestorePatch(current, applied, previous);
           if (!restore.ok) {
             toast.showWarning(
-              'Not undone',
-              restore.reason === 'changed' ? 'The task was edited since, so its details were left as they are.' : 'The task no longer exists.',
+              t('Not undone'),
+              restore.reason === 'changed'
+                ? t('The task was edited since, so its details were left as they are.')
+                : t('The task no longer exists.'),
             );
             return;
           }
           if (updateTodoItem(taskId, restore.patch) === false) {
-            toast.showWarning('Not undone', 'Saving is temporarily blocked. Try again in a moment.');
+            toast.showWarning(t('Not undone'), t('Saving is temporarily blocked. Try again in a moment.'));
           }
         },
       },
@@ -443,8 +446,8 @@ export function TodosPage() {
                 const saved = updateTodoItem(aiTask.id, todoBodyPatchFromFields(applied));
                 if (saved === false) return false;
                 offerBodyUndo(
-                  'Saved to task notes',
-                  'The assistant\u2019s reply was appended to this task\u2019s details.',
+                  t('Saved to task notes'),
+                  t('The assistant\u2019s reply was appended to this task\u2019s details.'),
                   aiTask.id,
                   applied,
                   latest,
@@ -472,7 +475,13 @@ export function TodosPage() {
                 const applied = appendChecklistToBodyFields(latest, titles);
                 const saved = updateTodoItem(breakTask.id, todoBodyPatchFromFields(applied));
                 if (saved === false) return false;
-                offerBodyUndo('Checklist added', 'The steps were added to this task\u2019s details.', breakTask.id, applied, latest);
+                offerBodyUndo(
+                  t('Checklist added'),
+                  t('The steps were added to this task\u2019s details.'),
+                  breakTask.id,
+                  applied,
+                  latest,
+                );
                 return true;
               }}
               onCreateSubtasks={
@@ -493,8 +502,8 @@ export function TodosPage() {
                       }
                       setParentOpen(breakTask.id, true);
                       toast.showSuccess(
-                        `${steps.length} ${steps.length === 1 ? 'sub-task' : 'sub-tasks'} added`,
-                        `They are under “${breakTask.title}”.`,
+                        tn(steps.length, '{n} sub-task added', '{n} sub-tasks added'),
+                        t('They are under “{title}”.', { title: breakTask.title }),
                       );
                       return true;
                     }
@@ -513,8 +522,8 @@ export function TodosPage() {
                   created += 1;
                 }
                 toast.showSuccess(
-                  `${steps.length} ${steps.length === 1 ? 'task' : 'tasks'} created`,
-                  'They are in the same list as the original task.',
+                  tn(steps.length, '{n} task created', '{n} tasks created'),
+                  t('They are in the same list as the original task.'),
                 );
                 return true;
               }}

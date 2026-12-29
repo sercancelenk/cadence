@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { IcCheck } from './icons';
 import { usePersistStatus } from '../AppDataContext';
+import { t } from '../lib/i18n';
 
 export const SAVED_FLASH_MS = 5000;
 
@@ -20,7 +21,7 @@ export function SavedFlash({ savedAt }: { savedAt: number | null }) {
 
   if (!visible) return null;
   return (
-    <span className="saved-flash" role="status" aria-label="Saved" title="Saved">
+    <span className="saved-flash" role="status" aria-label={t('Saved')} title={t('Saved')}>
       <IcCheck size={16} strokeWidth={2.5} />
     </span>
   );

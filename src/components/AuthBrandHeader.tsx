@@ -1,5 +1,6 @@
 import { APP_NAME, brandIconUrl } from '../lib/appBranding';
 import { isElectronApp } from '../lib/runtime';
+import { t } from '../lib/i18n';
 
 /**
  * The site's landing page, one folder above the app base ("/cadence/app/" -> "/cadence/"). Derived
@@ -23,7 +24,7 @@ export function AuthBrandHeader() {
       <span className="auth-brand__name">{APP_NAME}</span>
       {landing ? (
         <a className="auth-brand__home" href={landing}>
-          {APP_NAME} home page
+          {t('{name} home page', { name: APP_NAME })}
         </a>
       ) : null}
     </header>

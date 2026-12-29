@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAppDataActions } from '../../AppDataContext';
 import { useToast } from '../../components/ui/Toast';
+import { t, tn } from '../../lib/i18n';
 import {
   isTodoOpen,
   subtaskRefusal,
@@ -65,7 +66,6 @@ export function useFinishSubtasksAsk() {
   return { askFinish, dialog };
 }
 
-const noun = (n: number) => (n === 1 ? 'sub-task' : 'sub-tasks');
 
 /** Everything the To-dos page does with sub-tasks, its questions and its Undo toasts. Render `dialogs`. */
 export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
@@ -87,8 +87,8 @@ export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
   const [picking, setPicking] = useState<{ kind: 'under' | 'existing'; id: string } | null>(null);
   const groupsRef = useRef(groups);
   groupsRef.current = groups;
-  const listName = useCallback((id: string) => groupsRef.current.find((g) => g.id === id)?.name ?? 'another list', []);
-  const blocked = useCallback(() => toast.showWarning('Not saved', 'Saving is temporarily blocked. Try again in a moment.'), [toast]);
+  const listName = useCallback((id: string) => groupsRef.current.find((g) => g.id === id)?.name ?? t('another list'), []);
+  const blocked = useCallback(() => toast.showWarning(t('Not saved'), t('Saving is temporarily blocked. Try again in a moment.')), [toast]);
 
   const toggle = useCallback(
     async (id: string) => {
@@ -119,9 +119,9 @@ export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
         if (going > 0 && item) {
           toast.show({
             kind: 'success',
-            title: `Archived “${item.title}” and ${going} ${noun(going)}`,
+            title: tn(going, 'Archived “{title}” and {n} sub-task', 'Archived “{title}” and {n} sub-tasks', { title: item.title }),
             durationMs: 8_000,
-            action: { label: 'Undo', onClick: () => updateTodoItem(id, { archived: false }) || blocked() },
+            action: { label: t('Undo'), onClick: () => updateTodoItem(id, { archived: false }) || blocked() },
           });
         }
         return;
@@ -171,9 +171,9 @@ export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
         toast.show({
           kind: 'success',
           // No title: the toast can still be up when the lock screen comes.
-          title: 'Task deleted',
+          title: t('Task deleted'),
           durationMs: 8_000,
-          action: { label: 'Undo', onClick: () => restoreTodoItems(removed) || blocked() },
+          action: { label: t('Undo'), onClick: () => restoreTodoItems(removed) || blocked() },
         });
       }
       else setDeleting({ item, subtasks });
@@ -195,11 +195,17 @@ export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
     const n = removed.items.length - 1;
     toast.show({
       kind: 'success',
-      title: choice === 'all' ? `Deleted “${asked.item.title}” and ${n} ${noun(n)}` : `Deleted “${asked.item.title}”`,
-      description: choice === 'all' ? undefined : `Its ${noun(asked.subtasks.length)} stay as separate tasks.`,
+      title:
+        choice === 'all'
+          ? tn(n, 'Deleted “{title}” and {n} sub-task', 'Deleted “{title}” and {n} sub-tasks', { title: asked.item.title })
+          : t('Deleted “{title}”', { title: asked.item.title }),
+      description:
+        choice === 'all'
+          ? undefined
+          : tn(asked.subtasks.length, 'Its sub-task stay as separate tasks.', 'Its sub-tasks stay as separate tasks.'),
       durationMs: 10_000,
       action: {
-        label: 'Undo',
+        label: t('Undo'),
         onClick: () => {
           if (!restoreTodoItems(removed)) blocked();
         },
@@ -213,7 +219,7 @@ export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
       const lists = new Map(before.filter((t) => ids.includes(t.id)).map((t) => [t.id, t.groupId]));
       const move = setParent(ids, parentId);
       if (!move) {
-        if (ids.length > 0) toast.showWarning('Not moved', 'The task could not be moved there.');
+        if (ids.length > 0) toast.showWarning(t('Not moved'), t('The task could not be moved there.'));
         return;
       }
       if (beforeId !== undefined && move.after.length === 1) {
@@ -224,19 +230,19 @@ export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
       const changedList = move.after.find((p) => lists.get(p.id) !== p.groupId);
       const n = move.after.length;
       const title = changedList
-        ? `Moved to ${listName(changedList.groupId)}`
+        ? t('Moved to {list}', { list: listName(changedList.groupId) })
         : parent
           ? n === 1
-            ? `Moved under “${parent.title}”`
-            : `${n} tasks moved under “${parent.title}”`
-          : 'Made a separate task';
+            ? t('Moved under “{title}”', { title: parent.title })
+            : t('{n} tasks moved under “{title}”', { n, title: parent.title })
+          : t('Made a separate task');
       toast.show({
         kind: 'success',
         title,
-        description: changedList && parent ? `Now under “${parent.title}”.` : undefined,
+        description: changedList && parent ? t('Now under “{title}”.', { title: parent.title }) : undefined,
         durationMs: 8_000,
         action: {
-          label: 'Undo',
+          label: t('Undo'),
           onClick: () => {
             if (!restoreTodoPlaces(move)) blocked();
           },

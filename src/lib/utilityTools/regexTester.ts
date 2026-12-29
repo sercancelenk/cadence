@@ -1,3 +1,4 @@
+import { displayLocale, t } from '../i18n';
 export const MAX_REGEX_PATTERN_LEN = 500;
 /** Live tester input cap — keeps catastrophic backtracking bounded on the UI thread. */
 export const MAX_REGEX_INPUT_LEN = 25_000;
@@ -8,37 +9,37 @@ export const REGEX_FLAG_OPTIONS = [
   {
     id: 'g',
     name: 'Global',
-    tip: 'Find all matches (not only the first). The tester always enables this when enumerating.',
+    tip: t('Find all matches (not only the first). The tester always enables this when enumerating.'),
   },
   {
     id: 'i',
-    name: 'Ignore case',
-    tip: 'Case-insensitive matching — Hello matches hello.',
+    name: t('Ignore case'),
+    tip: t('Case-insensitive matching — Hello matches hello.'),
   },
   {
     id: 'm',
-    name: 'Multiline',
-    tip: '^ and $ match the start/end of each line, not only the whole string.',
+    name: t('Multiline'),
+    tip: t('^ and $ match the start/end of each line, not only the whole string.'),
   },
   {
     id: 's',
     name: 'DotAll',
-    tip: 'The dot (.) also matches newline characters.',
+    tip: t('The dot (.) also matches newline characters.'),
   },
   {
     id: 'u',
     name: 'Unicode',
-    tip: 'Treat the pattern as Unicode — enables \\p{…} and proper surrogate pairs.',
+    tip: t('Treat the pattern as Unicode — enables {escape} and proper surrogate pairs.', { escape: '\\p{…}' }),
   },
   {
     id: 'y',
     name: 'Sticky',
-    tip: 'Match only from lastIndex (advanced). Rarely needed in this tester.',
+    tip: t('Match only from lastIndex (advanced). Rarely needed in this tester.'),
   },
   {
     id: 'd',
-    name: 'Indices',
-    tip: 'Expose match indices on the result (advanced / debugging).',
+    name: t('Indices'),
+    tip: t('Expose match indices on the result (advanced / debugging).'),
   },
 ] as const;
 
@@ -47,12 +48,12 @@ export type RegexFlagId = (typeof REGEX_FLAG_OPTIONS)[number]['id'];
 /** Common preset combinations for the quick dropdown. */
 export const REGEX_FLAG_PRESETS: Array<{ value: string; label: string }> = [
   { value: 'g', label: 'g — Global' },
-  { value: 'gi', label: 'gi — Global + ignore case' },
-  { value: 'gim', label: 'gim — Global + ignore case + multiline' },
+  { value: 'gi', label: t('gi — Global + ignore case') },
+  { value: 'gim', label: t('gim — Global + ignore case + multiline') },
   { value: 'gs', label: 'gs — Global + DotAll' },
-  { value: 'gis', label: 'gis — Global + ignore case + DotAll' },
-  { value: 'iu', label: 'iu — Ignore case + Unicode' },
-  { value: 'custom', label: 'Custom…' },
+  { value: 'gis', label: t('gis — Global + ignore case + DotAll') },
+  { value: 'iu', label: t('iu — Ignore case + Unicode') },
+  { value: 'custom', label: t('Custom…') },
 ];
 
 export type RegexMatchHit = { index: number; text: string; groups: string[] };
@@ -72,9 +73,9 @@ export function normalizeRegexFlags(raw: string): { ok: true; flags: string } | 
   const seen = new Set<string>();
   for (const ch of raw) {
     if (!ALLOWED_FLAGS.has(ch)) {
-      return { ok: false, error: `Unsupported flag "${ch}". Allowed: g i m s u y d.` };
+      return { ok: false, error: t('Unsupported flag "{flag}". Allowed: g i m s u y d.', { flag: ch }) };
     }
-    if (seen.has(ch)) return { ok: false, error: `Duplicate flag "${ch}".` };
+    if (seen.has(ch)) return { ok: false, error: t('Duplicate flag "{flag}".', { flag: ch }) };
     seen.add(ch);
   }
   // Always use global for enumeration; preserve user intent via returned flags string.
@@ -101,19 +102,18 @@ export function looksCatastrophicRegex(pattern: string): boolean {
  */
 export function testRegex(pattern: string, input: string, flagsRaw = ''): RegexTestResult {
   if (pattern.length > MAX_REGEX_PATTERN_LEN) {
-    return { ok: false, error: `Pattern exceeds ${MAX_REGEX_PATTERN_LEN} characters.` };
+    return { ok: false, error: t('Pattern exceeds {max} characters.', { max: MAX_REGEX_PATTERN_LEN }) };
   }
   if (input.length > MAX_REGEX_INPUT_LEN) {
     return {
       ok: false,
-      error: `Input exceeds ${MAX_REGEX_INPUT_LEN.toLocaleString()} characters (tester cap).`,
+      error: t('Input exceeds {max} characters (tester cap).', { max: MAX_REGEX_INPUT_LEN.toLocaleString(displayLocale()) }),
     };
   }
   if (looksCatastrophicRegex(pattern)) {
     return {
       ok: false,
-      error:
-        'Pattern looks like nested quantifiers that can freeze the UI (ReDoS). Simplify the expression.',
+      error: t('Pattern looks like nested quantifiers that can freeze the UI (ReDoS). Simplify the expression.'),
     };
   }
   const flags = normalizeRegexFlags(flagsRaw);
@@ -123,7 +123,7 @@ export function testRegex(pattern: string, input: string, flagsRaw = ''): RegexT
   try {
     re = new RegExp(pattern, flags.flags);
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Invalid regular expression.' };
+    return { ok: false, error: err instanceof Error ? err.message : t('Invalid regular expression.') };
   }
 
   const matches: RegexMatchHit[] = [];
@@ -136,7 +136,7 @@ export function testRegex(pattern: string, input: string, flagsRaw = ''): RegexT
     if (Date.now() - started > budgetMs) {
       return {
         ok: false,
-        error: 'Regex timed out after 250ms — simplify the pattern or shorten the input.',
+        error: t('Regex timed out after 250ms — simplify the pattern or shorten the input.'),
       };
     }
     matches.push({

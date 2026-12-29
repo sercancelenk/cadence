@@ -6,13 +6,14 @@ import { useTheme } from '../ThemeContext';
 import { AccountMenu } from './AccountMenu';
 import { SaveStatusIndicator } from './SaveStatusIndicator';
 import { IcArchive, IcMoon, IcSettings, IcSun } from './icons';
+import { t } from '../lib/i18n';
 
 type Props = { collapsed: boolean };
 
 /** Archive and Settings are icon links; Profile, the app profile label and the version live in the account menu, the first button of the row. */
 const ACCOUNT_LINKS = [
-  { to: PATH_ARCHIVE, label: 'Archive', Icon: IcArchive },
-  { to: PATH_SETTINGS, label: 'Settings', Icon: IcSettings },
+  { to: PATH_ARCHIVE, label: t('Archive'), Icon: IcArchive },
+  { to: PATH_SETTINGS, label: t('Settings'), Icon: IcSettings },
 ] as const;
 
 export function AppSidebarFooter({ collapsed }: Props) {
@@ -20,7 +21,7 @@ export function AppSidebarFooter({ collapsed }: Props) {
 
   const { theme, toggle } = useTheme();
   const { lastSaveError, saving, hasPendingSave } = usePersistStatus();
-  const themeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+  const themeLabel = theme === 'dark' ? t('Switch to light theme') : t('Switch to dark theme');
 
   const saveStatus = <SaveStatusIndicator lastSaveError={lastSaveError} saving={saving} hasPendingSave={hasPendingSave} />;
 

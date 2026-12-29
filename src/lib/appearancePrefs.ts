@@ -4,6 +4,7 @@
  * look-and-feel must not ride backup/import/sync or bump DATA_VERSION).
  */
 import { STORAGE_PREFIX } from './appBranding';
+import { t } from './i18n';
 
 export const APPEARANCE_STORAGE_KEY = `${STORAGE_PREFIX}.appearance.v1`;
 /** Legacy single-key theme from ThemeContext — migrated into the blob once. */
@@ -55,9 +56,9 @@ export const EDITOR_FONT_FAMILY_OPTIONS: readonly {
   label: string;
 }[] = [
   { value: 'default', label: 'Cadence' },
-  { value: 'system', label: 'System' },
+  { value: 'system', label: t('System') },
   { value: 'serif', label: 'Serif' },
-  { value: 'mono', label: 'Mono' },
+  { value: 'mono', label: t('Mono') },
 ];
 
 const KNOWN_APPEARANCE_KEYS = new Set([

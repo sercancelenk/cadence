@@ -3,6 +3,7 @@ import { useAppDataActions, usePersistStatus } from '../AppDataContext';
 import { isServiceWorkerUpdateReady, onServiceWorkerUpdate } from '../pwa';
 import { isElectronApp } from '../lib/runtime';
 import { IcX } from './icons';
+import { t } from '../lib/i18n';
 
 type Phase = 'idle' | 'saving' | 'save-failed';
 
@@ -48,16 +49,16 @@ export function UpdateReadyNotice({ reload = () => window.location.reload() }: {
     reload();
   };
 
-  let detail = 'Reload when it suits you.';
-  if (phase === 'saving') detail = 'Saving your changes before reloading…';
-  else if (phase === 'save-failed') detail = 'Your latest changes could not be saved. Reloading now would lose them.';
-  else if (paused) detail = 'Autosave is paused. Reloading now would lose changes made since it paused.';
-  else if (unsaved) detail = 'Your latest changes will be saved first.';
+  let detail = t('Reload when it suits you.');
+  if (phase === 'saving') detail = t('Saving your changes before reloading…');
+  else if (phase === 'save-failed') detail = t('Your latest changes could not be saved. Reloading now would lose them.');
+  else if (paused) detail = t('Autosave is paused. Reloading now would lose changes made since it paused.');
+  else if (unsaved) detail = t('Your latest changes will be saved first.');
 
   return (
     <div className="update-notice" role="status" aria-live="polite">
       <div className="update-notice__body">
-        <div className="update-notice__title">A new version of Cadence is ready.</div>
+        <div className="update-notice__title">{t('A new version of Cadence is ready.')}</div>
         <div className="update-notice__desc">{detail}</div>
       </div>
       <button
@@ -68,13 +69,13 @@ export function UpdateReadyNotice({ reload = () => window.location.reload() }: {
           void onReload();
         }}
       >
-        {mustConfirm ? 'Reload anyway' : 'Reload'}
+        {mustConfirm ? t('Reload anyway') : t('Reload')}
       </button>
       <button
         type="button"
         className="update-notice__close"
-        aria-label="Dismiss update notice"
-        title="Dismiss"
+        aria-label={t('Dismiss update notice')}
+        title={t('Dismiss')}
         onClick={() => setDismissed(true)}
       >
         <IcX size={14} />

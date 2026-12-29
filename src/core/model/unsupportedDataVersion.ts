@@ -1,3 +1,5 @@
+import { t } from '../../lib/i18n';
+
 export class UnsupportedDataVersionError extends Error {
   readonly name = 'UnsupportedDataVersionError';
   readonly fileVersion: number;
@@ -5,7 +7,10 @@ export class UnsupportedDataVersionError extends Error {
 
   constructor(fileVersion: number, appVersion: number) {
     super(
-      `This workspace file was created with data version ${fileVersion}, but this app only supports up to version ${appVersion}. Update Cadence to open it.`,
+      t(
+        'This workspace file was created with data version {fileVersion}, but this app only supports up to version {appVersion}. Update Cadence to open it.',
+        { fileVersion, appVersion },
+      ),
     );
     this.fileVersion = fileVersion;
     this.appVersion = appVersion;

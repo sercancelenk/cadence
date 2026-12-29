@@ -3,7 +3,9 @@ import {
   isCatastrophicEmptyOverwrite,
   isSuspiciousShrink,
   materialContentCount,
+  removedContentForSave,
   shouldBlockPersistOnSuspiciousShrink,
+  trackRemovedContent,
 } from './dataIntegrity';
 import type { DataShape } from '../core/model';
 
@@ -71,6 +73,24 @@ describe('dataIntegrity', () => {
     expect(
       shouldBlockPersistOnSuspiciousShrink(shape({ total: 0 }), shape({ total: 12 })),
     ).toBe(true);
+  });
+
+  it('trackRemovedContent names what an edit removed, per collection', () => {
+    const removed = new Set<string>();
+    const start = { notes: [{ id: 'a' }, { id: 'b' }], todoItems: [{ id: 'a' }], items: [{ id: 'i' }] };
+    trackRemovedContent(removed, start, { ...start, notes: [{ id: 'b' }] });
+    trackRemovedContent(removed, start, { ...start, notes: [...start.notes, { id: 'c' }] });
+    trackRemovedContent(removed, start, { ...start, notes: start.notes.map((n) => ({ ...n })) });
+    expect([...removed]).toEqual(['notes/a']);
+    trackRemovedContent(removed, { items: start.items, todoItems: start.todoItems }, {});
+    expect([...removed].sort()).toEqual(['items/i', 'notes/a', 'todoItems/a']);
+  });
+
+  it('removedContentForSave speaks only for an empty workspace', () => {
+    const removed = new Set(['notes/a']);
+    expect(removedContentForSave(removed, { notes: [{ id: 'b' }] })).toBeUndefined();
+    expect(removedContentForSave(new Set(), { notes: [] })).toBeUndefined();
+    expect(removedContentForSave(removed, { notes: [], todoItems: [], items: [] })).toEqual(['notes/a']);
   });
 
   it('isCatastrophicEmptyOverwrite when any content → empty', () => {

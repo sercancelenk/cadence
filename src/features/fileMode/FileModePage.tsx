@@ -41,6 +41,7 @@ import { RecoveredCopyDialog } from './RecoveredCopyDialog';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import { FileBackupsDialog } from './FileBackupsDialog';
 import { FileModePreview } from './FileModePreview';
+import { t, tc, tx } from '../../lib/i18n';
 
 const FileDiffView = lazy(() => import('./FileDiffView'));
 
@@ -116,7 +117,7 @@ export function FileModePage() {
   leaveEndedFile.current = () => {
     // Sign-out ended it: the shell is about to go, no notice and no navigation in the middle of that.
     if (signOutInProgress()) return;
-    toast.showInfo('This file is no longer open', 'Open it again from Finder to edit it.');
+    toast.showInfo(t('This file is no longer open'), t('Open it again from Finder to edit it.'));
     navigate(lastNonFilePage() ?? PATH_NOTES, { replace: true });
   };
 
@@ -176,13 +177,16 @@ export function FileModePage() {
     const s = getFileSession(id);
     if (!s) return;
     if (s.file.readOnly) {
-      toast.showInfo('This file is read-only', readOnlyReasonText(s.file.readOnlyReason));
+      toast.showInfo(t('This file is read-only'), readOnlyReasonText(s.file.readOnlyReason));
       return;
     }
     const outcome = await saveFileSession(id);
     if (outcome === 'error') {
       const latest = getFileSession(id);
-      toast.showError('File not saved', `${fileErrorText(latest?.error ?? 'write-failed')} Your text is still here.`);
+      toast.showError(
+        t('File not saved'),
+        t('{error} Your text is still here.', { error: fileErrorText(latest?.error ?? 'write-failed') }),
+      );
     }
   }, [id, toast]);
 
@@ -194,7 +198,7 @@ export function FileModePage() {
     // (`dataExport`, as for Notes › Open file) and reads only; the file is never touched.
     const gate = await importExternalFile(id);
     if (!gate.ok) {
-      toast.showError('Could not import note', fileErrorText(gate.error));
+      toast.showError(t('Could not import note'), fileErrorText(gate.error));
       return;
     }
     const s = getFileSession(id);
@@ -220,7 +224,7 @@ export function FileModePage() {
   }, [id, addNote, patchNote, getLatestSnapshot, navigate, toast]);
 
   const onShowInFinder = useCallback(async () => {
-    if (!(await showExternalFileInFolder(id))) toast.showError('Could not show the file in Finder');
+    if (!(await showExternalFileInFolder(id))) toast.showError(t('Could not show the file in Finder'));
   }, [id, toast]);
 
   const onSaveAs = useCallback(async () => {
@@ -230,10 +234,10 @@ export function FileModePage() {
       const res = await saveFileSessionAs(id);
       if (!res.ok || res.id === id) leavingRef.current = false;
       if (res.ok) {
-        toast.showSuccess('Saved as a new file');
+        toast.showSuccess(t('Saved as a new file'));
         if (res.id !== id && stillShowing(id)) navigate(`/file/${encodeURIComponent(res.id)}`, { replace: true });
       } else if (!res.canceled) {
-        toast.showError('File not saved', `${fileErrorText(res.error)} Your text is still here.`);
+        toast.showError(t('File not saved'), t('{error} Your text is still here.', { error: fileErrorText(res.error) }));
       }
     } finally {
       setBusyAction(false);
@@ -249,7 +253,7 @@ export function FileModePage() {
       // The page moved on to another file meanwhile: this answer is not for it.
       if (!stillShowing(id)) return;
       if (res.ok) setDiff({ disk: res.text, mine: getFileSession(id)?.text ?? s.text });
-      else toast.showError('Could not read the file on disk', fileErrorText(res.error));
+      else toast.showError(t('Could not read the file on disk'), fileErrorText(res.error));
     } finally {
       setBusyAction(false);
     }
@@ -257,10 +261,11 @@ export function FileModePage() {
 
   const onLoadDisk = useCallback(async () => {
     const ok = await confirm({
-      title: 'Load the version on disk?',
-      description:
+      title: t('Load the version on disk?'),
+      description: t(
         'Your text in the editor is replaced by the file on disk. Cadence keeps your text first: it will be in Backups (top bar) until you close this file or quit Cadence, so you can copy it or save it as a new file.',
-      confirmLabel: 'Load disk version',
+      ),
+      confirmLabel: t('Load disk version'),
       danger: true,
     });
     // The page moved on while the question was open: the file it asked about has been left.
@@ -269,9 +274,12 @@ export function FileModePage() {
     try {
       const res = await reloadFileSessionFromDisk(id);
       if (res.ok) {
-        toast.showSuccess('Disk version loaded', 'Your text is in Backups.');
+        toast.showSuccess(t('Disk version loaded'), t('Your text is in Backups.'));
       } else if (!res.canceled) {
-        toast.showError('Could not load the disk version', `${fileErrorText(res.error)} Your text is still here.`);
+        toast.showError(
+          t('Could not load the disk version'),
+          t('{error} Your text is still here.', { error: fileErrorText(res.error) }),
+        );
       }
     } finally {
       setBusyAction(false);
@@ -299,15 +307,16 @@ export function FileModePage() {
 
   const onDismissRecovery = useCallback(async () => {
     const ok = await confirm({
-      title: 'Discard the recovery copy?',
-      description:
+      title: t('Discard the recovery copy?'),
+      description: t(
         'Cadence deletes the version it kept from before the save that did not finish. The file itself is not changed.',
-      confirmLabel: 'Discard',
+      ),
+      confirmLabel: tc('fileRecovery', 'Discard'),
       danger: true,
     });
     if (!ok) return;
     const res = await dismissFileRecovery(id);
-    if (!res.ok) toast.showError('Could not discard the recovery copy', fileErrorText(res.error));
+    if (!res.ok) toast.showError(t('Could not discard the recovery copy'), fileErrorText(res.error));
   }, [confirm, id, toast]);
 
   const onClose = useCallback(() => {
@@ -331,10 +340,10 @@ export function FileModePage() {
     return (
       <div className="page file-mode file-mode--empty">
         <div className="file-mode__notice" role="alert">
-          <h1 className="file-mode__notice-title">Could not open this file</h1>
+          <h1 className="file-mode__notice-title">{t('Could not open this file')}</h1>
           <p className="muted">{fileErrorText(load.error)}</p>
           <button type="button" className="btn btn--secondary" onClick={() => navigate(PATH_NOTES)}>
-            Go to Notes
+            {t('Go to Notes')}
           </button>
         </div>
       </div>
@@ -344,7 +353,7 @@ export function FileModePage() {
     return (
       <div className="page file-mode file-mode--empty">
         <p className="muted" role="status">
-          Opening file…
+          {t('Opening file…')}
         </p>
       </div>
     );
@@ -357,8 +366,8 @@ export function FileModePage() {
   const markdown = isMarkdownFileName(file.name);
   const previewOn = markdown && showPreview;
   let status = '';
-  if (session.saving) status = 'Saving…';
-  else if (dirty) status = 'Unsaved changes';
+  if (session.saving) status = t('Saving…');
+  else if (dirty) status = t('Unsaved changes');
   else if (session.savedAt) status = savedAtLabel(session.savedAt);
 
   return (
@@ -367,13 +376,13 @@ export function FileModePage() {
         <div className="file-mode__title">
           <h1 className="file-mode__name" title={file.name}>
             {file.name}
-            {dirty ? <span className="file-mode__dirty-dot" aria-label="Unsaved changes" /> : null}
+            {dirty ? <span className="file-mode__dirty-dot" aria-label={t('Unsaved changes')} /> : null}
           </h1>
           {file.dirLabel ? <span className="file-mode__dir muted">{file.dirLabel}</span> : null}
         </div>
         <div className="file-mode__meta">
           <span className="file-mode__pill">{fileFormatLabel(file)}</span>
-          {file.readOnly ? <span className="file-mode__pill file-mode__pill--warn">Read-only</span> : null}
+          {file.readOnly ? <span className="file-mode__pill file-mode__pill--warn">{t('Read-only')}</span> : null}
           {status ? (
             <span className="file-mode__status muted" role="status">
               {status}
@@ -382,13 +391,13 @@ export function FileModePage() {
         </div>
         <div className="file-mode__actions">
           <button type="button" className="btn btn--secondary btn--small" onClick={() => void onImport()}>
-            Import as note
+            {t('Import as note')}
           </button>
           <button type="button" className="btn btn--ghost btn--small" onClick={() => void onShowInFinder()}>
-            Show in Finder
+            {t('Show in Finder')}
           </button>
           <button type="button" className="btn btn--ghost btn--small" onClick={() => setShowBackups(true)}>
-            Backups
+            {t('Backups')}
           </button>
           {markdown ? (
             <button
@@ -397,11 +406,11 @@ export function FileModePage() {
               aria-pressed={showPreview}
               onClick={() => setShowPreview((v) => !v)}
             >
-              Preview
+              {t('Preview')}
             </button>
           ) : null}
           <button type="button" className="btn btn--ghost btn--small" onClick={onClose} disabled={signingOut}>
-            Close
+            {t('Close')}
           </button>
           {!file.readOnly ? (
             <button
@@ -409,9 +418,9 @@ export function FileModePage() {
               className="btn btn--primary btn--small"
               onClick={() => void save()}
               disabled={!dirty || session.saving || signingOut}
-              title="Save (⌘S)"
+              title={t('Save (⌘S)')}
             >
-              Save
+              {t('Save')}
             </button>
           ) : null}
         </div>
@@ -426,24 +435,28 @@ export function FileModePage() {
       {file.interruptedSave || file.damagedSince ? (
         <div className="file-mode__banner file-mode__banner--danger" role="alert">
           <p className="file-mode__banner-text">
-            <strong>An earlier save of this file did not finish.</strong> The file may be damaged. The version
-            from before that save is in Backups.
             {file.damagedSince
-              ? ' A save in this session did not finish either, so these copies can’t be discarded until a save goes through.'
-              : null}
+              ? tx(
+                  '<b>An earlier save of this file did not finish.</b> The file may be damaged. The version from before that save is in Backups. A save in this session did not finish either, so these copies can’t be discarded until a save goes through.',
+                  { b: (c) => <strong>{c}</strong> },
+                )
+              : tx(
+                  '<b>An earlier save of this file did not finish.</b> The file may be damaged. The version from before that save is in Backups.',
+                  { b: (c) => <strong>{c}</strong> },
+                )}
           </p>
           <div className="file-mode__banner-actions">
             <button type="button" className="btn btn--secondary btn--small" onClick={() => setShowBackups(true)}>
-              Open Backups
+              {t('Open Backups')}
             </button>
             <button
               type="button"
               className="btn btn--ghost btn--small"
               disabled={file.damagedSince === true}
-              title={file.damagedSince ? 'Save the file first: the copies stay until a save goes through.' : undefined}
+              title={file.damagedSince ? t('Save the file first: the copies stay until a save goes through.') : undefined}
               onClick={() => void onDismissRecovery()}
             >
-              Discard recovery copy
+              {t('Discard recovery copy')}
             </button>
           </div>
         </div>
@@ -452,36 +465,40 @@ export function FileModePage() {
       {session.conflict ? (
         <div className="file-mode__banner file-mode__banner--danger" role="alert">
           <p className="file-mode__banner-text">
-            <strong>This file changed on disk.</strong> It was not saved, so the other change is safe. Your text
-            is still here.
+            {tx('<b>This file changed on disk.</b> It was not saved, so the other change is safe. Your text is still here.', {
+              b: (c) => <strong>{c}</strong>,
+            })}
           </p>
           <div className="file-mode__banner-actions">
             <button type="button" className="btn btn--secondary btn--small" disabled={acting || signingOut} onClick={() => void onSaveAs()}>
-              Save mine as a new file…
+              {t('Save mine as a new file…')}
             </button>
             <button type="button" className="btn btn--secondary btn--small" disabled={acting} onClick={() => void onShowDiff()}>
-              Show differences
+              {t('Show differences')}
             </button>
             <button type="button" className="btn btn--ghost btn--small" disabled={acting || signingOut} onClick={() => void onLoadDisk()}>
-              Load the disk version
+              {t('Load the disk version')}
             </button>
           </div>
         </div>
       ) : session.error ? (
         <div className="file-mode__banner file-mode__banner--danger" role="alert">
           <p className="file-mode__banner-text">
-            <strong>Not saved.</strong> {fileErrorText(session.error)} Your text is still here.
+            {tx('<b>Not saved.</b> {error} Your text is still here.', {
+              b: (c) => <strong>{c}</strong>,
+              error: fileErrorText(session.error),
+            })}
           </p>
           <div className="file-mode__banner-actions">
             <button type="button" className="btn btn--secondary btn--small" disabled={acting || session.saving || signingOut} onClick={() => void save()}>
-              Try again
+              {t('Try again')}
             </button>
             <button type="button" className="btn btn--secondary btn--small" disabled={acting || signingOut} onClick={() => void onSaveAs()}>
-              Save as a new file…
+              {t('Save as a new file…')}
             </button>
             {/^(write-failed-partial|write-failed-restored|verify-failed)/.test(session.error) ? (
               <button type="button" className="btn btn--ghost btn--small" onClick={() => setShowBackups(true)}>
-                Open Backups
+                {t('Open Backups')}
               </button>
             ) : null}
           </div>
@@ -491,7 +508,7 @@ export function FileModePage() {
       <div className={`file-mode__body${previewOn ? ' file-mode__body--split' : ''}`}>
         <textarea
           className="file-mode__editor"
-          aria-label={`Text of ${file.name}`}
+          aria-label={t('Text of {name}', { name: file.name })}
           value={session.text}
           // Signing out: the text stays what the user answered for; editing works again if it fails.
           // "Load the disk version" running: main keeps the text as it was then, so typing waits for it.
@@ -502,7 +519,7 @@ export function FileModePage() {
           onChange={(e) => setFileSessionText(id, e.target.value)}
         />
         {previewOn ? (
-          <div className="file-mode__preview" aria-label="Preview">
+          <div className="file-mode__preview" aria-label={t('Preview')}>
             <FileModePreview fileId={id} value={deferredText} />
           </div>
         ) : null}
@@ -510,13 +527,13 @@ export function FileModePage() {
 
       {diff ? (
         <AppModal
-          title="Differences"
-          description="Left: the file on disk now. Right: your text in the editor."
+          title={t('Differences')}
+          description={t('Left: the file on disk now. Right: your text in the editor.')}
           onClose={() => setDiff(null)}
           size="xl"
           showCloseButton
         >
-          <Suspense fallback={<p className="muted">Loading…</p>}>
+          <Suspense fallback={<p className="muted">{t('Loading…')}</p>}>
             <FileDiffView diskText={diff.disk} mineText={diff.mine} />
           </Suspense>
         </AppModal>
@@ -526,8 +543,8 @@ export function FileModePage() {
 
       {closing === 'unsaved' ? (
         <UnsavedChangesDialog
-          title={`Save changes to ${file.name}?`}
-          description="If you don’t save, your changes are lost."
+          title={t('Save changes to {name}?', { name: file.name })}
+          description={t('If you don’t save, your changes are lost.')}
           canSave={!file.readOnly}
           busy={session.saving}
           error={session.conflict ? fileErrorText('changed-on-disk') : session.error ? fileErrorText(session.error) : null}
@@ -562,9 +579,11 @@ export function FileModePage() {
         />
       ) : closing === 'recovered' ? (
         <RecoveredCopyDialog
-          title={`Delete your earlier text in ${file.name}?`}
-          description="The text you had before the disk version was loaded is in Backups. It will be deleted when this file closes."
-          deleteLabel="Delete it and close"
+          title={t('Delete your earlier text in {name}?', { name: file.name })}
+          description={t(
+            'The text you had before the disk version was loaded is in Backups. It will be deleted when this file closes.',
+          )}
+          deleteLabel={t('Delete it and close')}
           onOpenBackups={() => {
             setClosing(null);
             setShowBackups(true);

@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, type KeyboardEvent, type RefObject } from 'react';
+import { lazy, Suspense, useEffect, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { t, tx } from '../../lib/i18n';
 import { isComposingKey } from '../../lib/imeKey';
 import { richTextPayloadToBodyFields } from '../../lib/richTextBody';
 import { shortcutsEnvironment } from '../shortcuts/shortcutsState';
@@ -9,6 +10,7 @@ const RichTextEditor = lazy(() =>
 );
 
 const MOD = shortcutsEnvironment().platform === 'darwin' ? '⌘' : 'Ctrl';
+const key = (c: ReactNode) => <kbd>{c}</kbd>;
 
 /**
  * A task opened for editing in its row: the title where the title stood, the details under it. Enter in the title
@@ -66,8 +68,8 @@ export function TodoRowEditor({
         className="todos-row__title-input"
         value={edit.title}
         onChange={(e) => edit.setTitle(e.target.value)}
-        placeholder="Task title"
-        aria-label="Task title"
+        placeholder={t('Task title')}
+        aria-label={t('Task title')}
         aria-invalid={edit.titleMissing || undefined}
         aria-describedby={edit.titleMissing ? errorId : undefined}
         autoFocus={edit.field === 'title'}
@@ -79,16 +81,16 @@ export function TodoRowEditor({
       />
       {edit.titleMissing ? (
         <div className="todos-row__edit-error" id={errorId} role="alert">
-          A task needs a title
+          {t('A task needs a title')}
         </div>
       ) : null}
-      <Suspense fallback={<div className="todos-row__details-loading muted small">Loading editor…</div>}>
+      <Suspense fallback={<div className="todos-row__details-loading muted small">{t('Loading editor…')}</div>}>
         <RichTextEditor
           key={edit.session}
           value={edit.body.body}
           valueFormat={edit.body.bodyFormat ?? 'auto'}
           onChange={(payload) => edit.setBody(richTextPayloadToBodyFields(payload))}
-          placeholder="Details — paste screenshots with ⌘V, add tables, dates…"
+          placeholder={t('Details — paste screenshots with ⌘V, add tables, dates…')}
           minHeight={88}
           autoFocus={edit.field === 'body'}
           onEscape={edit.cancel}
@@ -98,13 +100,13 @@ export function TodoRowEditor({
       </Suspense>
       <div className="todos-row__edit-actions">
         <span className="todos-row__edit-hint">
-          <kbd>Enter</kbd> save · <kbd>{MOD} Enter</kbd> from details · <kbd>Esc</kbd> cancel
+          {tx('<k>Enter</k> save · <k>{mod} Enter</k> from details · <k>Esc</k> cancel', { k: key, mod: MOD })}
         </span>
         <button type="button" className="btn btn--small" onClick={edit.cancel}>
-          Cancel
+          {t('Cancel')}
         </button>
         <button type="button" className="btn btn--small btn--primary" onClick={edit.save} disabled={!edit.title.trim()}>
-          Save
+          {t('Save')}
         </button>
       </div>
     </div>

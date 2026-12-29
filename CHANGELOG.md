@@ -12,6 +12,17 @@ rather than per build number.
 
 ## Unreleased
 
+### Assistants link notes to tasks
+
+- **"Make a task from this note" now keeps the two together.** An assistant you connected can link a note it can read to a task in a list it may change, for a new task or one you have. Reading a task names its linked notes, and reading a note its linked tasks, only from the lists you opened. *Undo* takes away exactly the link the assistant made; assistants cannot remove links.
+
+### Fixed
+
+- **Deleting your only note no longer freezes Cadence.** With nothing else in the workspace, the delete was taken for lost data: saving stopped, new notes did not open, and the note was back after a restart. The same happened with the only task. The protection against an empty file replacing your data stays.
+- **A note's version history is erased only after its delete is saved**, so a note that comes back after a failed save has its history with it.
+- **Checkboxes in a 1:1 agenda, a task's description and other text inside a card look like checkboxes again**, not like white
+  circles over the words.
+
 ### To-dos: a calmer row
 
 - **One line for everything.** The list's icon, all circles and the line to the sub-tasks share one centre; the list's name and all titles start at the same place. Sub-tasks stand one step in, tied to their task by a line with round corners.
@@ -22,6 +33,11 @@ rather than per build number.
 - **Keyboard:** ↑ ↓ between tasks, E, P, S, D, A, L and Delete on the selected one.
 - **The calendar is whole in every window**, on To-dos and in a team member's workspace: its last row (*Done*) stays in sight, and it no longer opens under the sidebar.
 - **Menus stand out from the list** in both themes: the menus of a task and of a list and the calendar have a background, border and shadow of their own.
+
+### Platforms
+
+- **Downloads are for macOS only for now.** No Windows installer is published any more; on Windows and Linux Cadence runs in the
+  browser. The Windows code stays, so it can come back (docs/RELEASING.md).
 
 ### Sub-tasks
 

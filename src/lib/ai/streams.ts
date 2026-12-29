@@ -1,6 +1,7 @@
 import type { GatewayFormat } from '../../model';
 import type { AIStopReason } from '../ai';
 import type { SseEvent } from './sse';
+import { t } from '../i18n';
 
 /**
  * Reads the events of one provider's stream into text, a stop reason, and any error the
@@ -43,7 +44,7 @@ export function createStreamDecoder(
   const chat = (j: Record<string, unknown>) => {
     const err = obj(j.error);
     if (err) {
-      error = str(err.message) ?? 'The provider reported an error.';
+      error = str(err.message) ?? t('The provider reported an error.');
       saw = true;
       return;
     }
@@ -72,10 +73,10 @@ export function createStreamDecoder(
       stopReason = reason === 'max_output_tokens' ? 'length' : 'other';
     } else if (type === 'response.failed') {
       saw = true;
-      error = str(obj(obj(j.response)?.error)?.message) ?? 'The response failed.';
+      error = str(obj(obj(j.response)?.error)?.message) ?? t('The response failed.');
     } else if (type === 'error') {
       saw = true;
-      error = str(j.message) ?? str(obj(j.error)?.message) ?? 'The provider reported an error.';
+      error = str(j.message) ?? str(obj(j.error)?.message) ?? t('The provider reported an error.');
     } else if (type.startsWith('response.')) {
       saw = true;
     }
@@ -93,7 +94,7 @@ export function createStreamDecoder(
       if (sr === 'refusal') refusal = '';
       if (sr) stopReason = sr === 'max_tokens' ? 'length' : sr === 'end_turn' || sr === 'stop_sequence' ? 'stop' : 'other';
     } else if (type === 'error') {
-      error = str(obj(j.error)?.message) ?? 'The provider reported an error.';
+      error = str(obj(j.error)?.message) ?? t('The provider reported an error.');
     }
   };
 
@@ -101,7 +102,7 @@ export function createStreamDecoder(
     const block = str(obj(j.promptFeedback)?.blockReason);
     if (block) {
       saw = true;
-      error = `The request was blocked (${block}).`;
+      error = t('The request was blocked ({reason}).', { reason: block });
     }
     const cand = obj(Array.isArray(j.candidates) ? j.candidates[0] : undefined);
     if (!cand) return;

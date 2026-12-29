@@ -1,3 +1,5 @@
+import { displayLocale } from './i18n';
+
 export function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
@@ -21,7 +23,7 @@ export function formatShort(iso?: string): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+  return d.toLocaleString(displayLocale(), { dateStyle: 'short', timeStyle: 'short' });
 }
 
 /** Time only (e.g. 07:30) — used in todo meta rows. */
@@ -29,7 +31,7 @@ export function formatTimeOnly(iso?: string): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString(displayLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 /** Short date (e.g. Mar 12) — used in todo meta rows. */
@@ -37,7 +39,7 @@ export function formatDateShort(iso?: string): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return d.toLocaleDateString(displayLocale(), { day: 'numeric', month: 'short' });
 }
 
 /** Yerel takvim günü (bugün mü) */

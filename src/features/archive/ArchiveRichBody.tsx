@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { useAccount } from '../../providers/AccountContext';
 import type { RichTextBodyFormat } from '../../lib/richText';
 import type { RichTextAttachmentScope } from '../../lib/richTextAttachmentUri';
+import { t } from '../../lib/i18n';
 
 // Loaded only when an entry with a body is selected, so the editor stack stays out of the Archive chunk.
 const RichTextDocumentPane = lazy(() =>
@@ -18,9 +19,9 @@ type Props = {
 /** Read-only rendering of one selected record's body (same pane the version history uses). */
 export function ArchiveRichBody({ recordId, body, format, documentKind }: Props) {
   const { user } = useAccount();
-  if (!body.trim()) return <p className="muted small">No content.</p>;
+  if (!body.trim()) return <p className="muted small">{t('No content.')}</p>;
   return (
-    <Suspense fallback={<p className="muted small">Loading…</p>}>
+    <Suspense fallback={<p className="muted small">{t('Loading…')}</p>}>
       <RichTextDocumentPane
         editorKey={`archive-${documentKind}-${recordId}`}
         value={body}
@@ -29,7 +30,7 @@ export function ArchiveRichBody({ recordId, body, format, documentKind }: Props)
         minHeight={160}
         attachmentScope={{ documentKind, documentId: recordId }}
         attachmentUserId={user?.id ?? 'anonymous'}
-        chromeHint="Read-only preview"
+        chromeHint={t('Read-only preview')}
         noteLook={documentKind === 'note'}
       />
     </Suspense>

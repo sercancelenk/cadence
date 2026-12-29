@@ -61,6 +61,7 @@ import {
 } from './PlanningMatrix';
 import { PlanningLayoutMenu } from './PlanningBoardLayoutMenus';
 import { PlanningHowToDialog } from './PlanningHowToDialog';
+import { t, tn } from '../../lib/i18n';
 import {
   isPlanningArrowKey,
   planningBoxDragOf,
@@ -148,7 +149,7 @@ function placementStyle(rect: PlanningBoxRect): CSSProperties {
 }
 
 const describeRect = (r: PlanningBoxRect) =>
-  `column ${r.x + 1}, row ${r.y + 1}, ${r.w} columns wide, ${r.h} rows tall`;
+  t('column {column}, row {row}, {w} columns wide, {h} rows tall', { column: r.x + 1, row: r.y + 1, w: r.w, h: r.h });
 
 function quadrantOfContainerId(id: UniqueIdentifier): PlanningQuadrant | null {
   const s = String(id);
@@ -278,14 +279,16 @@ export function PlanningMatrixBoard({
     if (narrow && op) {
       boxOpRef.current = null;
       setBoxOpState(null);
-      setLayoutNote(`Cancelled. ${boxTitle(op.box)} box stays where it was: the window is too narrow to arrange boxes.`);
+      setLayoutNote(t('Cancelled. {box} box stays where it was: the window is too narrow to arrange boxes.', { box: boxTitle(op.box) }));
     }
   }, [narrow, boxTitle]);
 
   /** A box as the keyboard notes say it: where it is drawn (a folded box is header-high). */
   const describeBox = (boxes: PlanningBoxes, box: PlanningQuadrant) => {
     const r = viewOf(boxes)[box];
-    return folded.includes(box) ? `column ${r.x + 1}, row ${r.y + 1}, ${r.w} columns wide, folded` : describeRect(r);
+    return folded.includes(box)
+      ? t('column {column}, row {row}, {w} columns wide, folded', { column: r.x + 1, row: r.y + 1, w: r.w })
+      : describeRect(r);
   };
 
   /** Stores `next` (if it differs) and says what happened. */
@@ -298,7 +301,7 @@ export function PlanningMatrixBoard({
 
   const cancelKeyboard = (box: PlanningQuadrant) => {
     setBoxOp(null);
-    setLayoutNote(`Cancelled. ${boxTitle(box)} box stays where it was.`);
+    setLayoutNote(t('Cancelled. {box} box stays where it was.', { box: boxTitle(box) }));
   };
 
   // Picks the box up, or puts it down. Space/Enter on the grip, and a click with detail 0
@@ -310,9 +313,9 @@ export function PlanningMatrixBoard({
       if (commit(op.preview)) {
         // The new reading order can move the box in the DOM: focus goes back to its grip.
         focusAfterMove.current = planningBoxGripLabel(boxTitle(box));
-        setLayoutNote(`${boxTitle(box)} box placed: ${describeBox(op.preview.boxes, box)}.`);
+        setLayoutNote(t('{box} box placed: {place}.', { box: boxTitle(box), place: describeBox(op.preview.boxes, box) }));
       } else {
-        setLayoutNote(`Dropped in place. ${boxTitle(box)} box stays where it was.`);
+        setLayoutNote(t('Dropped in place. {box} box stays where it was.', { box: boxTitle(box) }));
       }
       return;
     }
@@ -320,8 +323,10 @@ export function PlanningMatrixBoard({
     const rect = layout.boxes[box];
     setBoxOp({ box, via: 'keyboard', kind: 'move', edge: null, start: layout, preview: layout, origin: rect, target: rect });
     setLayoutNote(
-      `Picked up ${boxTitle(box)} box: ${describeBox(layout.boxes, box)}. ` +
-        'Arrow keys move it, Shift and the arrow keys resize it, Space or Enter puts it down, Escape cancels.',
+      t(
+        'Picked up {box} box: {place}. Arrow keys move it, Shift and the arrow keys resize it, Space or Enter puts it down, Escape cancels.',
+        { box: boxTitle(box), place: describeBox(layout.boxes, box) },
+      ),
     );
   };
 
@@ -352,13 +357,21 @@ export function PlanningMatrixBoard({
     event.preventDefault();
     const resize = event.shiftKey;
     if (resize && folded.includes(box) && (key === 'ArrowUp' || key === 'ArrowDown')) {
-      setLayoutNote(`${boxTitle(box)} box is folded: expand it to change its height.`);
+      setLayoutNote(t('{box} box is folded: expand it to change its height.', { box: boxTitle(box) }));
       return;
     }
     const step = planningKeyboardStep(picked.start, picked.preview, box, picked.target, planningStepOfKey(key), resize, folded);
     if (!step) {
-      const limit = key === 'ArrowLeft' ? 'narrower' : key === 'ArrowRight' ? 'wider' : key === 'ArrowUp' ? 'shorter' : 'taller';
-      setLayoutNote(resize ? `${boxTitle(box)} box cannot get any ${limit}.` : `${boxTitle(box)} box cannot move further that way.`);
+      const name = boxTitle(box);
+      const limitNote =
+        key === 'ArrowLeft'
+          ? t('{box} box cannot get any narrower.', { box: name })
+          : key === 'ArrowRight'
+            ? t('{box} box cannot get any wider.', { box: name })
+            : key === 'ArrowUp'
+              ? t('{box} box cannot get any shorter.', { box: name })
+              : t('{box} box cannot get any taller.', { box: name });
+      setLayoutNote(resize ? limitNote : t('{box} box cannot move further that way.', { box: name }));
       return;
     }
     setBoxOp({ ...picked, target: step.target, preview: step.layout });
@@ -550,7 +563,7 @@ export function PlanningMatrixBoard({
     const op = boxOpRef.current;
     if (planningBoxDragOf(active) && op?.via === 'pointer') {
       setBoxOp(null);
-      setLayoutNote(`Cancelled. ${boxTitle(op.box)} box stays as it was.`);
+      setLayoutNote(t('Cancelled. {box} box stays as it was.', { box: boxTitle(op.box) }));
       return;
     }
     resetDrag();
@@ -567,9 +580,9 @@ export function PlanningMatrixBoard({
       commitLayout(
         next,
         op.kind === 'move'
-          ? `${boxTitle(op.box)} box moved: ${describeRect(r)}.`
-          : `${boxTitle(op.box)} box resized: ${describeRect(r)}.`,
-        `${boxTitle(op.box)} box stays as it was.`,
+          ? t('{box} box moved: {place}.', { box: boxTitle(op.box), place: describeRect(r) })
+          : t('{box} box resized: {place}.', { box: boxTitle(op.box), place: describeRect(r) }),
+        t('{box} box stays as it was.', { box: boxTitle(op.box) }),
       );
       return;
     }
@@ -602,11 +615,11 @@ export function PlanningMatrixBoard({
   const itemsFor = (q: PlanningQuadrant) =>
     columns[q].map((id) => itemById.get(id)).filter((x): x is TodoItem => x !== undefined);
 
-  const quadrantTitle = (q: PlanningQuadrant) => PLANNING_MOVE_TARGETS.find((t) => t.id === q)?.title ?? q;
+  const quadrantTitle = (q: PlanningQuadrant) => PLANNING_MOVE_TARGETS.find((target) => target.id === q)?.title ?? q;
 
   const unsortedToolbar =
     unsortedIds.length > 0 ? (
-      <div className="planning-unsorted__toolbar" role="toolbar" aria-label="Unsorted selection">
+      <div className="planning-unsorted__toolbar" role="toolbar" aria-label={t('Unsorted selection')}>
         <label className="planning-unsorted__select-all small">
           <input
             type="checkbox"
@@ -616,7 +629,7 @@ export function PlanningMatrixBoard({
             }}
             onChange={() => setSelectedRaw(allUnsortedSelected ? new Set() : new Set(unsortedIds))}
           />
-          <span>{selected.size > 0 ? `${selected.size} selected` : 'Select all'}</span>
+          <span>{selected.size > 0 ? t('{n} selected', { n: selected.size }) : t('Select all')}</span>
         </label>
         {selected.size > 0 ? (
           <div className="planning-unsorted__bulk">
@@ -625,7 +638,7 @@ export function PlanningMatrixBoard({
                 key={m.id}
                 type="button"
                 className="planning-unsorted__bulk-btn"
-                title={`Move selected to ${m.title} (key ${i + 1})`}
+                title={t('Move selected to {box} (key {key})', { box: m.title, key: i + 1 })}
                 onClick={() => {
                   onMoveMany(unsortedIds.filter((x) => selected.has(x)), m.id);
                   setSelectedRaw(new Set());
@@ -642,7 +655,7 @@ export function PlanningMatrixBoard({
                 setSelectedRaw(new Set());
               }}
             >
-              Remove
+              {t('Remove')}
             </button>
           </div>
         ) : null}
@@ -690,7 +703,7 @@ export function PlanningMatrixBoard({
                 aria-label={planningBoxGripLabel(meta.title)}
                 aria-describedby={BOX_DRAG_HELP_ID}
                 aria-pressed={boxOp?.via === 'keyboard' && active}
-                title="Drag the header to move this box, its edges to resize it (keyboard: Space, arrows, Shift+arrows, Space)"
+                title={t('Drag the header to move this box, its edges to resize it (keyboard: Space, arrows, Shift+arrows, Space)')}
                 data-drag-handle=""
                 onKeyDown={(e) => onGripKeyDown(box, e)}
                 onKeyUp={onGripKeyUp}
@@ -725,25 +738,28 @@ export function PlanningMatrixBoard({
         {layoutNote}
       </p>
       <p className="sr-only" id={BOX_DRAG_HELP_ID}>
-        Drag a box by its header to move it anywhere on the board, and by its right edge, bottom edge or bottom
-        right corner to resize it; the other boxes make room. With the keyboard, press Space or Enter on this
-        button to pick the box up, the arrow keys to move it one cell, Shift and the arrow keys to resize it,
-        Space or Enter to put it down, and Escape to cancel.
+        {t(
+          'Drag a box by its header to move it anywhere on the board, and by its right edge, bottom edge or bottom right corner to resize it; the other boxes make room. With the keyboard, press Space or Enter on this button to pick the box up, the arrow keys to move it one cell, Shift and the arrow keys to resize it, Space or Enter to put it down, and Escape to cancel.',
+        )}
       </p>
       <div className="planning-matrix__head">
-        <h2 className="planning-matrix__title">Eisenhower matrix</h2>
+        <h2 className="planning-matrix__title">{t('Eisenhower matrix')}</h2>
         <p className="planning-matrix__lead muted small">
-          {hubItems.length} {hubItems.length === 1 ? 'task' : 'tasks'} in Planning · drag a card to sort or move · drag a box by its header to move it, by
-          its edge to resize it · keys 1–4 on a card · today focus up to {PLANNING_FOCUS_MAX}
+          {tn(
+            hubItems.length,
+            '{n} task in Planning · drag a card to sort or move · drag a box by its header to move it, by its edge to resize it · keys 1–4 on a card · today focus up to {max}',
+            '{n} tasks in Planning · drag a card to sort or move · drag a box by its header to move it, by its edge to resize it · keys 1–4 on a card · today focus up to {max}',
+            { max: PLANNING_FOCUS_MAX },
+          )}
         </p>
         <div className="planning-matrix__actions">
           {!onClassifyWithAi && aiNeedsSetup ? (
             <Link
               to={`${PATH_SETTINGS}#ai`}
               className="btn btn--ghost planning-matrix__action planning-matrix__ai"
-              title="Connect an AI provider to sort tasks with AI"
+              title={t('Connect an AI provider to sort tasks with AI')}
             >
-              <IcSparkles size={16} /> Set up AI
+              <IcSparkles size={16} /> {t('Set up AI')}
             </Link>
           ) : null}
           {/* Stacked (narrow) boxes keep only the saved layout's reading order (top to bottom, then left to
@@ -755,9 +771,19 @@ export function PlanningMatrixBoard({
               isDefault={isDefaultPlanningBoardLayout(layout)}
               onPreset={(preset) => {
                 const title = PLANNING_LAYOUT_PRESETS.find((p) => p.id === preset)?.title ?? preset;
-                commitLayout(planningPresetLayout(preset), `Boxes arranged: ${title}.`, `The boxes are already arranged: ${title}.`);
+                commitLayout(
+                  planningPresetLayout(preset),
+                  t('Boxes arranged: {layout}.', { layout: title }),
+                  t('The boxes are already arranged: {layout}.', { layout: title }),
+                );
               }}
-              onReset={() => commitLayout(defaultPlanningBoardLayout(), 'Board layout reset to the default.', 'The board already has the default layout.')}
+              onReset={() =>
+                commitLayout(
+                  defaultPlanningBoardLayout(),
+                  t('Board layout reset to the default.'),
+                  t('The board already has the default layout.'),
+                )
+              }
             />
           )}
           {onClassifyWithAi ? (
@@ -768,13 +794,13 @@ export function PlanningMatrixBoard({
               disabled={byQuadrant.unsorted.length === 0}
               title={
                 hubItems.length === 0
-                  ? 'Add tasks to the hub first, then AI can sort them'
+                  ? t('Add tasks to the hub first, then AI can sort them')
                   : byQuadrant.unsorted.length === 0
-                    ? 'Every task is already sorted'
-                    : 'Let AI suggest importance and urgency for the unsorted tasks'
+                    ? t('Every task is already sorted')
+                    : t('Let AI suggest importance and urgency for the unsorted tasks')
               }
             >
-              <IcSparkles size={16} /> Classify with AI
+              <IcSparkles size={16} /> {t('Classify with AI')}
             </button>
           ) : null}
           {/* Shown at every width: the guide is as useful when the boxes are stacked. */}
@@ -783,9 +809,9 @@ export function PlanningMatrixBoard({
             className="btn btn--ghost planning-matrix__action planning-matrix__howto"
             onClick={() => setHowToOpen(true)}
             aria-haspopup="dialog"
-            title="How the Eisenhower matrix and this page work"
+            title={t('How the Eisenhower matrix and this page work')}
           >
-            <IcHelpCircle size={16} /> How to
+            <IcHelpCircle size={16} /> {t('How to')}
           </button>
         </div>
       </div>
@@ -810,24 +836,28 @@ export function PlanningMatrixBoard({
           announcements: {
             onDragStart: ({ active }) => {
               const boxDrag = planningBoxDragOf(active);
-              if (boxDrag) return `${boxDrag.type === 'box' ? 'Moving' : 'Resizing'} ${boxTitle(boxDrag.box)} box.`;
-              return `Picked up ${itemById.get(String(active.id))?.title ?? 'task'}.`;
+              if (boxDrag) {
+                return boxDrag.type === 'box'
+                  ? t('Moving {box} box.', { box: boxTitle(boxDrag.box) })
+                  : t('Resizing {box} box.', { box: boxTitle(boxDrag.box) });
+              }
+              return t('Picked up {title}.', { title: itemById.get(String(active.id))?.title ?? t('task') });
             },
             onDragOver: ({ active, over }) => {
               if (planningBoxDragOf(active)) return undefined;
               return over
-                ? `Over ${quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted')}.`
-                : 'Not over a quadrant.';
+                ? t('Over {box}.', { box: quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted') })
+                : t('Not over a quadrant.');
             },
             onDragEnd: ({ active, over }) => {
               // A box move or resize is announced by the board's own layout note.
               if (planningBoxDragOf(active)) return undefined;
               return over
-                ? `Dropped in ${quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted')}.`
-                : 'Drop cancelled.';
+                ? t('Dropped in {box}.', { box: quadrantTitle(findQuadrant(columnsRef.current, over.id) ?? 'unsorted') })
+                : t('Drop cancelled.');
             },
             onDragCancel: ({ active }) =>
-              planningBoxDragOf(active) ? 'Box change cancelled. Nothing moved.' : 'Drag cancelled. Nothing moved.',
+              planningBoxDragOf(active) ? t('Box change cancelled. Nothing moved.') : t('Drag cancelled. Nothing moved.'),
           },
         }}
       >
@@ -841,7 +871,7 @@ export function PlanningMatrixBoard({
           {activeItem ? (
             <PlanningTaskCard
               item={activeItem}
-              groupName={groupById.get(activeItem.groupId)?.name ?? 'List'}
+              groupName={groupById.get(activeItem.groupId)?.name ?? t('List')}
               focused={focusIds.has(activeItem.id)}
               currentQuadrant={activeOrigin ?? 'unsorted'}
               handlers={boardHandlers}

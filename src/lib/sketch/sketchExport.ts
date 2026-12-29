@@ -1,3 +1,4 @@
+import { displayLocale, t } from '../i18n';
 /** Lightweight helpers for the ephemeral Sketch (Excalidraw) utility. No AppData. */
 
 export const SKETCH_SCENE_TYPE = 'excalidraw' as const;
@@ -11,19 +12,19 @@ export type SketchParseResult = { ok: true } | { ok: false; error: string };
  */
 export function parseSketchSceneJson(raw: unknown): SketchParseResult {
   if (!raw || typeof raw !== 'object') {
-    return { ok: false, error: 'Invalid sketch file (not an object).' };
+    return { ok: false, error: t('Invalid sketch file (not an object).') };
   }
   const o = raw as Record<string, unknown>;
   if (o.type !== undefined && o.type !== SKETCH_SCENE_TYPE) {
-    return { ok: false, error: `Unsupported sketch type (expected "${SKETCH_SCENE_TYPE}").` };
+    return { ok: false, error: t('Unsupported sketch type (expected "{type}").', { type: SKETCH_SCENE_TYPE }) };
   }
   if (!Array.isArray(o.elements)) {
-    return { ok: false, error: 'Sketch file must include an elements array.' };
+    return { ok: false, error: t('Sketch file must include an elements array.') };
   }
   if (o.elements.length > MAX_SKETCH_ELEMENTS) {
     return {
       ok: false,
-      error: `Sketch has too many elements (max ${MAX_SKETCH_ELEMENTS.toLocaleString()}).`,
+      error: t('Sketch has too many elements (max {max}).', { max: MAX_SKETCH_ELEMENTS.toLocaleString(displayLocale()) }),
     };
   }
   return { ok: true };

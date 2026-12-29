@@ -253,6 +253,8 @@ export function withArchiveRecords(d) {
     utilityStructuredText: { content: '{"legacy":true}', language: 'json', updatedAt: T },
     utilityErdDocuments: extra.utilityErdDocuments,
     utilitySketchDocuments: extra.utilitySketchDocuments,
+    // As an agent, or the user, links them.
+    noteTodoLinks: [...(d.noteTodoLinks ?? []), { id: 'link-agent-0001', noteId: 'note-agent-0001', todoId: 'td-agent-0001', createdAt: T }],
     agentAccessStamp: 'compat-agent-stamp',
   };
 }
@@ -289,11 +291,19 @@ export async function seedArchive(h, uid, renderer, { allTabs }) {
     const r = await h.invoke('attachment:write', { attachmentId: id, dataBase64: bytes.toString('base64') });
     if (!r.ok) throw new Error(`attachment ${id} failed`);
   }
-  // One more the way a missing image is put back from an older version's unencrypted copy (plainImageCopies.cjs).
-  const repaired = await h.invoke('plainImageCopies:settle', { userId: uid, attachmentId: REPAIRED_ID, bytes: REPAIRED_IMAGE });
-  if (!repaired.removable) throw new Error(`image repair failed: ${repaired.reason}`);
-  const file = await h.invoke('attachedFile:write', { attachmentId: FILE_ID, bytes: FILE_BYTES });
-  if (!file.ok) throw new Error(`attached file failed: ${file.error}`);
+  // Up to v2026.12.97-beta.1 a build has neither of the next two; there both are ordinary images.
+  if (h.has('attachedFile:write')) {
+    // One more the way a missing image is put back from an older version's unencrypted copy (plainImageCopies.cjs).
+    const repaired = await h.invoke('plainImageCopies:settle', { userId: uid, attachmentId: REPAIRED_ID, bytes: REPAIRED_IMAGE });
+    if (!repaired.removable) throw new Error(`image repair failed: ${repaired.reason}`);
+    const file = await h.invoke('attachedFile:write', { attachmentId: FILE_ID, bytes: FILE_BYTES });
+    if (!file.ok) throw new Error(`attached file failed: ${file.error}`);
+  } else {
+    for (const [id, bytes] of [[REPAIRED_ID, REPAIRED_IMAGE], [FILE_ID, png(14)]]) {
+      const r = await h.invoke('attachment:write', { attachmentId: id, dataBase64: bytes.toString('base64') });
+      if (!r.ok) throw new Error(`attachment ${id} failed`);
+    }
+  }
   // Loaded here, not at the top: renderer.mjs needs esbuild, which the vitest (jsdom) import of this file must not pull in.
   const { rendererSave } = await import('./renderer.mjs');
   await rendererSave(h, renderer, uid, (d) => {

@@ -14,6 +14,8 @@
  * Legacy single-file workspaces (no `-YYYY-MM` siblings) keep working unchanged.
  */
 
+const { t } = require('../i18n/index.cjs');
+
 const SHARD_MAGIC = 'CDNC-SHARD1';
 
 const SHARDABLE_KEYS = ['notes', 'todoItems', 'items'];
@@ -385,8 +387,9 @@ function resolveBackupSetBasePath(backupPath, readDir) {
   }
   return {
     ok: false,
-    error:
+    error: t(
       'This is a monthly shard backup file, not a full workspace snapshot. Restore the matching main backup file (same timestamp, without "-shard-") instead.',
+    ),
   };
 }
 

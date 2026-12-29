@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { IcAlertTriangle, IcCheck, IcX } from '../icons';
+import { t } from '../../lib/i18n';
 
 /**
  * Lightweight, framework-free toast system mounted once at the app root.
@@ -77,9 +78,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const durationsRef = useRef<Map<string, number>>(new Map());
 
   const dismiss = useCallback((id: string) => {
-    const t = timersRef.current.get(id);
-    if (t) {
-      clearTimeout(t);
+    const timer = timersRef.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
       timersRef.current.delete(id);
     }
     durationsRef.current.delete(id);
@@ -135,7 +136,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const timers = timersRef.current;
     return () => {
-      for (const t of timers.values()) clearTimeout(t);
+      for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
     };
   }, []);
@@ -186,9 +187,9 @@ function ToastContainer({
 }) {
   // Always mounted: a live region that appears together with its first message is often not announced.
   return (
-    <div className="toast-stack" role="region" aria-label="Notifications" aria-live="polite">
-      {toasts.map((t) => (
-        <ToastItem key={t.id} toast={t} onDismiss={() => dismiss(t.id)} onPause={() => pause(t.id)} onResume={() => resume(t.id)} />
+    <div className="toast-stack" role="region" aria-label={t('Notifications')} aria-live="polite">
+      {toasts.map((item) => (
+        <ToastItem key={item.id} toast={item} onDismiss={() => dismiss(item.id)} onPause={() => pause(item.id)} onResume={() => resume(item.id)} />
       ))}
     </div>
   );
@@ -268,8 +269,8 @@ function ToastItem({
       <button
         type="button"
         className="toast__close"
-        aria-label="Dismiss notification"
-        title="Dismiss notification"
+        aria-label={t('Dismiss notification')}
+        title={t('Dismiss notification')}
         onClick={onDismiss}
       >
         <IcX size={14} />

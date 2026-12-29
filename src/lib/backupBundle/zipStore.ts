@@ -3,6 +3,8 @@
  * Enough for Cadence portable backups without pulling in a ZIP dependency.
  */
 
+import { t } from '../i18n';
+
 const SIG_LOCAL = 0x04034b50;
 const SIG_CENTRAL = 0x02014b50;
 const SIG_END = 0x06054b50;
@@ -106,7 +108,7 @@ export function zipStoreUnpack(zip: Uint8Array): Record<string, Uint8Array> {
       break;
     }
   }
-  if (eocd < 0) throw new Error('Not a valid ZIP archive.');
+  if (eocd < 0) throw new Error(t('Not a valid ZIP archive.'));
 
   const entryCount = dv.getUint16(eocd + 10, true);
   const centralOffset = dv.getUint32(eocd + 16, true);
@@ -114,7 +116,7 @@ export function zipStoreUnpack(zip: Uint8Array): Record<string, Uint8Array> {
 
   for (let e = 0; e < entryCount; e++) {
     if (ptr + 46 > len || dv.getUint32(ptr, true) !== SIG_CENTRAL) {
-      throw new Error('ZIP central directory is corrupt.');
+      throw new Error(t('ZIP central directory is corrupt.'));
     }
     const method = dv.getUint16(ptr + 10, true);
     const storedCrc = dv.getUint32(ptr + 16, true);
@@ -133,31 +135,31 @@ export function zipStoreUnpack(zip: Uint8Array): Record<string, Uint8Array> {
     // Reject duplicate entry names: a malformed/malicious archive could
     // otherwise shadow data.json (or an attachment) with a second entry.
     if (Object.prototype.hasOwnProperty.call(out, name)) {
-      throw new Error(`ZIP contains a duplicate entry for ${name}.`);
+      throw new Error(t('ZIP contains a duplicate entry for {name}.', { name }));
     }
 
     const lptr = localOffset;
     if (lptr + 30 > len || dv.getUint32(lptr, true) !== SIG_LOCAL) {
-      throw new Error(`ZIP local header missing for ${name}.`);
+      throw new Error(t('ZIP local header missing for {name}.', { name }));
     }
     if (method !== 0) {
-      throw new Error(`Unsupported ZIP compression for ${name}. Re-export as a Cadence portable backup.`);
+      throw new Error(t('Unsupported ZIP compression for {name}. Re-export as a Cadence portable backup.', { name }));
     }
     const localNameLen = dv.getUint16(lptr + 26, true);
     const localExtraLen = dv.getUint16(lptr + 28, true);
     const dataStart = lptr + 30 + localNameLen + localExtraLen;
     if (dataStart + compSize > len) {
-      throw new Error(`ZIP entry ${name} is truncated.`);
+      throw new Error(t('ZIP entry {name} is truncated.', { name }));
     }
     const comp = zip.subarray(dataStart, dataStart + compSize).slice();
     // STORED entries are not compressed, so uncompressed size must match and we
     // can verify integrity directly against the stored CRC-32. This catches
     // bit-rot / truncated archives before corrupt bytes reach the workspace.
     if (comp.length !== uncompSize) {
-      throw new Error(`ZIP entry ${name} has an inconsistent size.`);
+      throw new Error(t('ZIP entry {name} has an inconsistent size.', { name }));
     }
     if (crc32(comp) !== storedCrc) {
-      throw new Error(`ZIP entry ${name} failed its checksum (corrupt backup).`);
+      throw new Error(t('ZIP entry {name} failed its checksum (corrupt backup).', { name }));
     }
     out[name] = comp;
   }

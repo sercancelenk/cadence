@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { GroupNode } from './noteGroupForest';
+import { t, tc } from '../../lib/i18n';
 
 export type NotesGroupContextMenuProps = {
   x: number;
@@ -92,16 +93,16 @@ export function NotesGroupContextMenu({
       className="notes-context-menu"
       style={{ left: position.x, top: position.y }}
       role="menu"
-      aria-label="List actions"
+      aria-label={t('List actions')}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {item('New note', onNewNote)}
-      {canAddSubList ? item('New sub-list', onNewSubList) : null}
-      {item('Rename', onRename)}
-      {item('Archive', () => onSetArchived(true))}
+      {item(t('New note'), onNewNote)}
+      {canAddSubList ? item(t('New sub-list'), onNewSubList) : null}
+      {item(t('Rename'), onRename)}
+      {item(tc('notes', 'Archive'), () => onSetArchived(true))}
       {onMoveUp || onMoveDown ? <div className="notes-context-menu__sep" role="separator" /> : null}
-      {onMoveUp ? item('Move up', onMoveUp) : null}
-      {onMoveDown ? item('Move down', onMoveDown) : null}
+      {onMoveUp ? item(t('Move up'), onMoveUp) : null}
+      {onMoveDown ? item(t('Move down'), onMoveDown) : null}
       {moveTargets.length > 0 ? (
         <>
           <div className="notes-context-menu__sep" role="separator" />
@@ -112,19 +113,19 @@ export function NotesGroupContextMenu({
               role="menuitem"
               aria-haspopup="menu"
             >
-              Move to
+              {t('Move to')}
               <span aria-hidden>›</span>
             </button>
             <div className="notes-context-menu__submenu" role="menu">
-              {moveTargets.map((t) => (
+              {moveTargets.map((target) => (
                 <button
-                  key={t.id ?? '__top__'}
+                  key={target.id ?? '__top__'}
                   type="button"
                   className="notes-context-menu__item"
                   role="menuitem"
-                  onClick={() => run(() => onMove(t.id))}
+                  onClick={() => run(() => onMove(target.id))}
                 >
-                  {t.label}
+                  {target.label}
                 </button>
               ))}
             </div>
@@ -132,7 +133,7 @@ export function NotesGroupContextMenu({
         </>
       ) : null}
       <div className="notes-context-menu__sep" role="separator" />
-      {item('Delete', onDelete, ' notes-context-menu__item--danger')}
+      {item(t('Delete'), onDelete, ' notes-context-menu__item--danger')}
     </div>,
     document.body,
   );

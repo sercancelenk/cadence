@@ -3,6 +3,7 @@ import { AppModal } from '../ui/AppModal';
 import { Button } from '../ui/Button';
 import { IcAlertTriangle, IcCopy, IcRefresh, IcSparkles } from '../icons';
 import { AiContextChips, type AiContextChip } from './AiContextChips';
+import { t, tc } from '../../lib/i18n';
 
 export type AiResultPanelProps = {
   open: boolean;
@@ -55,31 +56,35 @@ export function AiResultPanel(props: AiResultPanelProps) {
 
   const footer = (
     <div className="ai-panel__footer">
-      <span className="ai-panel__via muted small">{connectionLabel ? `via ${connectionLabel}${modelLabel ? ` · ${modelLabel}` : ''}` : ''}</span>
+      <span className="ai-panel__via muted small">{connectionLabel
+          ? modelLabel
+            ? t('via {connection} · {model}', { connection: connectionLabel, model: modelLabel })
+            : t('via {connection}', { connection: connectionLabel })
+          : ''}</span>
       <div className="ai-panel__actions">
         {status === 'running' ? (
           <Button type="button" variant="ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </Button>
         ) : null}
         {status === 'ready' ? (
           <>
             <Button type="button" variant="ghost" onClick={props.onClose}>
-              {props.closeLabel ?? (props.onApply ? 'Discard' : 'Close')}
+              {props.closeLabel ?? (props.onApply ? tc('ai-result', 'Discard') : t('Close'))}
             </Button>
             {props.onRegenerate ? (
               <Button type="button" variant="ghost" icon={<IcRefresh size={16} />} onClick={props.onRegenerate}>
-                Regenerate
+                {t('Regenerate')}
               </Button>
             ) : null}
             {props.onCopy ? (
               <Button type="button" variant="secondary" icon={<IcCopy size={16} />} onClick={props.onCopy}>
-                Copy
+                {t('Copy')}
               </Button>
             ) : null}
             {props.onApply ? (
               <Button type="button" variant="primary" disabled={props.applyDisabled} onClick={props.onApply}>
-                {props.applyLabel ?? 'Apply'}
+                {props.applyLabel ?? t('Apply')}
               </Button>
             ) : null}
           </>
@@ -87,11 +92,11 @@ export function AiResultPanel(props: AiResultPanelProps) {
         {status === 'error' ? (
           <>
             <Button type="button" variant="ghost" onClick={props.onClose}>
-              Close
+              {t('Close')}
             </Button>
             {props.onRegenerate ? (
               <Button type="button" variant="primary" icon={<IcRefresh size={16} />} onClick={props.onRegenerate}>
-                Try again
+                {t('Try again')}
               </Button>
             ) : null}
           </>
@@ -99,7 +104,7 @@ export function AiResultPanel(props: AiResultPanelProps) {
         {status === 'blocked' ? (
           <>
             <Button type="button" variant="ghost" onClick={props.onClose}>
-              Close
+              {t('Close')}
             </Button>
             {props.blockedAction ? (
               <Button type="button" variant="primary" onClick={props.blockedAction.onClick}>
@@ -127,7 +132,7 @@ export function AiResultPanel(props: AiResultPanelProps) {
       <span ref={anchor} tabIndex={-1} className="ai-panel__sr" />
       {/* One stable live region: it says when work starts and when the result is there, never the streamed text. */}
       <span className="ai-panel__sr" role="status">
-        {status === 'running' ? 'Working…' : status === 'ready' ? 'The result is ready.' : ''}
+        {status === 'running' ? t('Working…') : status === 'ready' ? t('The result is ready.') : ''}
       </span>
       <AiContextChips chips={chips} />
       {status === 'running' ? (
@@ -150,12 +155,12 @@ export function AiResultPanel(props: AiResultPanelProps) {
             <p className="ai-turn__truncated muted small">
               <IcAlertTriangle size={12} />
               <span>
-                The reply hit the token limit and was cut off.
+                {t('The reply hit the token limit and was cut off.')}
                 {props.onContinue ? (
                   <>
                     {' '}
                     <Button type="button" variant="ghost" onClick={props.onContinue}>
-                      Continue
+                      {t('Continue')}
                     </Button>
                   </>
                 ) : null}
@@ -171,7 +176,7 @@ export function AiResultPanel(props: AiResultPanelProps) {
           </div>
           {diagnostic ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{diagnostic}</pre>
             </details>
           ) : null}

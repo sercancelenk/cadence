@@ -3,6 +3,7 @@ import { AppModal } from '../../components/ui/AppModal';
 import { useAppDataActions } from '../../providers/AppDataContext';
 import { previewForAgent } from '../../lib/agentAccess/view';
 import type { AgentGrants } from '../../lib/agentAccess/scope';
+import { t, tn } from '../../lib/i18n';
 
 export type PreviewTarget = {
   name: string;
@@ -24,33 +25,34 @@ export function AgentPreviewDialog({ target, grants, onHide, onClose }: {
   const kind = typeof target.list === 'object' && 'taskList' in target.list ? 'task' : 'note';
   const visible = rows.filter((r) => !r.hiddenFromAgents);
   const masked = visible.reduce((sum, r) => sum + r.hidden, 0);
-  const noun = (n: number) => `${n} ${n === 1 ? kind : `${kind}s`}`;
+  const noun = (n: number) => (kind === 'task' ? tn(n, '{n} task', '{n} tasks') : tn(n, '{n} note', '{n} notes'));
 
   return (
-    <AppModal title={`${target.name}, as an assistant sees it`} onClose={onClose} size="lg" showCloseButton>
+    <AppModal title={t('{list}, as an assistant sees it', { list: target.name })} onClose={onClose} size="lg" showCloseButton>
       <div className="stack agent-access">
         <p className="muted">
           {noun(visible.length)}
-          {masked > 0 ? `, ${masked} hidden ${masked === 1 ? 'value' : 'values'}` : ', nothing hidden'}. Look for passwords Cadence
-          missed. Hidden notes and tasks count once you save the lists.
+          {masked > 0 ? `, ${tn(masked, '{n} hidden value', '{n} hidden values')}` : `, ${t('nothing hidden')}`}
+          {'. '}
+          {t('Look for passwords Cadence missed. Hidden notes and tasks count once you save the lists.')}
         </p>
         {rows.slice(0, SHOWN).map((r) => (
           <details key={r.id} className="agent-access__record">
             <summary>
-              <span className={r.hiddenFromAgents ? 'muted' : undefined}>{r.title || 'Untitled'}</span>
-              {r.hidden > 0 ? <span className="muted small"> · {r.hidden} hidden</span> : null}
+              <span className={r.hiddenFromAgents ? 'muted' : undefined}>{r.title || t('Untitled')}</span>
+              {r.hidden > 0 ? <span className="muted small"> · {t('{n} hidden', { n: r.hidden })}</span> : null}
             </summary>
             <label className="row">
               <input type="checkbox" checked={r.hiddenFromAgents} onChange={(e) => onHide(kind, r.id, e.target.checked)} />
-              <span>Hide from assistants</span>
+              <span>{t('Hide from assistants')}</span>
             </label>
             <pre className="agent-access__code">
-              {r.text.slice(0, TEXT_CHARS) || 'No text.'}
+              {r.text.slice(0, TEXT_CHARS) || t('No text.')}
               {r.text.length > TEXT_CHARS ? '…' : ''}
             </pre>
           </details>
         ))}
-        {rows.length > SHOWN ? <p className="muted small">Showing the first {SHOWN}.</p> : null}
+        {rows.length > SHOWN ? <p className="muted small">{t('Showing the first {n}.', { n: SHOWN })}</p> : null}
       </div>
     </AppModal>
   );

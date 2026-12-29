@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IcArchive, IcPlus, IcX } from '../../components/icons';
+import { t } from '../../lib/i18n';
 
 export type UtilityTabStripItem = {
   id: string;
@@ -123,8 +124,8 @@ export function UtilityTabStrip(props: UtilityTabStripProps) {
                 <button
                   type="button"
                   className="structured-tab__close"
-                  aria-label={`Archive ${tab.title}`}
-                  title="Archive tab"
+                  aria-label={t('Archive {title}', { title: tab.title })}
+                  title={t('Archive tab')}
                   onClick={(e) => {
                     e.stopPropagation();
                     onArchive(tab.id);
@@ -136,8 +137,8 @@ export function UtilityTabStrip(props: UtilityTabStripProps) {
               <button
                 type="button"
                 className="structured-tab__close"
-                aria-label={`Close ${tab.title}`}
-                title="Close tab"
+                aria-label={t('Close {title}', { title: tab.title })}
+                title={t('Close tab')}
                 onClick={(e) => {
                   e.stopPropagation();
                   onClose(tab.id);
@@ -149,7 +150,7 @@ export function UtilityTabStrip(props: UtilityTabStripProps) {
           );
         })}
       </div>
-      <button type="button" className="structured-tabbar__add" aria-label="New tab" title="New tab" onClick={onAdd}>
+      <button type="button" className="structured-tabbar__add" aria-label={t('New tab')} title={t('New tab')} onClick={onAdd}>
         <IcPlus size={16} />
       </button>
     </div>

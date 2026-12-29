@@ -1,5 +1,6 @@
 import { IcAlertTriangle, IcCheck } from './icons';
 import type { PersistStatusSnapshot } from '../providers/appDataStore';
+import { t } from '../lib/i18n';
 
 export type SaveIndicatorState = 'saved' | 'saving' | 'unsaved' | 'error';
 
@@ -16,10 +17,10 @@ const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(naviga
 const SAVE_KEY = isMac ? '⌘S' : 'Ctrl+S';
 
 const LABELS: Record<SaveIndicatorState, string> = {
-  saved: 'All changes saved',
-  saving: 'Saving…',
-  unsaved: `Unsaved changes — press ${SAVE_KEY} to save now`,
-  error: 'Saving failed',
+  saved: t('All changes saved'),
+  saving: t('Saving…'),
+  unsaved: t('Unsaved changes — press {key} to save now', { key: SAVE_KEY }),
+  error: t('Saving failed'),
 };
 
 /** Icon-only autosave status: green check when on disk, amber dot while waiting, red on failure. */

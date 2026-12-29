@@ -1,4 +1,5 @@
 import { uuid } from '../uuid';
+import { t } from '../i18n';
 
 export const ERD_DOC_VERSION = 1 as const;
 
@@ -117,13 +118,13 @@ function isColumnType(v: unknown): v is ErdColumnType {
 
 /** Parse a previously exported ERD JSON document (defensive). */
 export function parseErdDocument(raw: unknown): ErdParseResult {
-  if (!raw || typeof raw !== 'object') return { ok: false, error: 'Invalid ERD file (not an object).' };
+  if (!raw || typeof raw !== 'object') return { ok: false, error: t('Invalid ERD file (not an object).') };
   const o = raw as Record<string, unknown>;
   if (o.version !== ERD_DOC_VERSION) {
-    return { ok: false, error: `Unsupported ERD version (expected ${ERD_DOC_VERSION}).` };
+    return { ok: false, error: t('Unsupported ERD version (expected {version}).', { version: ERD_DOC_VERSION }) };
   }
   if (!Array.isArray(o.tables) || !Array.isArray(o.relations)) {
-    return { ok: false, error: 'ERD file must include tables and relations arrays.' };
+    return { ok: false, error: t('ERD file must include tables and relations arrays.') };
   }
 
   const tables: ErdTable[] = [];

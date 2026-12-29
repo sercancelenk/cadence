@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 export type JwtDecodeResult =
   | {
       ok: true;
@@ -18,12 +19,21 @@ function base64UrlToBytes(segment: string): Uint8Array {
   return out;
 }
 
-function parseJsonSegment(segment: string, label: string): { ok: true; value: unknown; raw: string } | { ok: false; error: string } {
+function parseJsonSegment(
+  segment: string,
+  label: 'header' | 'payload',
+): { ok: true; value: unknown; raw: string } | { ok: false; error: string } {
   try {
     const raw = new TextDecoder('utf-8', { fatal: true }).decode(base64UrlToBytes(segment));
     return { ok: true, value: JSON.parse(raw) as unknown, raw };
   } catch {
-    return { ok: false, error: `Could not decode JWT ${label} (invalid base64url or JSON).` };
+    return {
+      ok: false,
+      error:
+        label === 'header'
+          ? t('Could not decode JWT header (invalid base64url or JSON).')
+          : t('Could not decode JWT payload (invalid base64url or JSON).'),
+    };
   }
 }
 
@@ -32,10 +42,10 @@ function parseJsonSegment(segment: string, label: string): { ok: true; value: un
  */
 export function decodeJwt(token: string): JwtDecodeResult {
   const trimmed = token.trim();
-  if (!trimmed) return { ok: false, error: 'Paste a JWT to decode.' };
+  if (!trimmed) return { ok: false, error: t('Paste a JWT to decode.') };
   const parts = trimmed.split('.');
   if (parts.length !== 3 || !parts[0] || !parts[1]) {
-    return { ok: false, error: 'A JWT must have three segments separated by dots (header.payload.signature).' };
+    return { ok: false, error: t('A JWT must have three segments separated by dots (header.payload.signature).') };
   }
   const header = parseJsonSegment(parts[0], 'header');
   if (!header.ok) return header;

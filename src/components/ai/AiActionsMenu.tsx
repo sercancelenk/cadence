@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { IcSparkles } from '../icons';
+import { t } from '../../lib/i18n';
 
 export type AiActionsMenuItem = { id: string; label: string; hint: string };
 
@@ -53,8 +54,8 @@ export function AiActionsMenu({
       <button
         type="button"
         className="rich-bubble-menu__btn"
-        title="AI actions"
-        aria-label="AI actions"
+        title={t('AI actions')}
+        aria-label={t('AI actions')}
         aria-haspopup="menu"
         aria-expanded={open}
         onMouseDown={keepSelection}
@@ -66,7 +67,7 @@ export function AiActionsMenu({
         <div
           className="ai-menu__list"
           role="menu"
-          aria-label="AI actions"
+          aria-label={t('AI actions')}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.stopPropagation();

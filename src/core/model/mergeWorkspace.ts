@@ -58,6 +58,7 @@
  * deterministic for tests.
  */
 
+import { t, tn } from '../../lib/i18n';
 import { todoTree } from './todoTree';
 import type {
   AppData,
@@ -326,33 +327,33 @@ export function mergeAppendWorkspace(local: AppData, remote: AppData): MergeAppe
 export function describeMergeSummary(summary: MergeAppendSummary): string {
   const skipped = describeSkippedLockedNotes(summary.skippedLockedNotes);
   if (summary.total === 0) {
-    return skipped ? `Nothing else to import. ${skipped}` : 'Already up to date — nothing new to import.';
+    return skipped ? t('Nothing else to import. {skipped}', { skipped }) : t('Already up to date — nothing new to import.');
   }
   const parts: string[] = [];
-  const push = (n: number, singular: string, plural: string): void => {
-    if (n > 0) parts.push(`${n} ${n === 1 ? singular : plural}`);
+  const push = (n: number, text: string): void => {
+    if (n > 0) parts.push(text);
   };
-  push(summary.notes, 'note', 'notes');
-  push(summary.todoItems, 'to-do', 'to-dos');
-  push(summary.items, 'team item', 'team items');
-  push(summary.noteTodoLinks, 'link', 'links');
-  push(summary.noteGroups + summary.todoGroups, 'list', 'lists');
-  push(summary.people, 'person', 'people');
-  push(summary.teams, 'team', 'teams');
-  const lead = `Imported ${parts.join(', ')}.`;
+  push(summary.notes, tn(summary.notes, '{n} note', '{n} notes'));
+  push(summary.todoItems, tn(summary.todoItems, '{n} to-do', '{n} to-dos'));
+  push(summary.items, tn(summary.items, '{n} team item', '{n} team items'));
+  push(summary.noteTodoLinks, tn(summary.noteTodoLinks, '{n} link', '{n} links'));
+  const lists = summary.noteGroups + summary.todoGroups;
+  push(lists, tn(lists, '{n} list', '{n} lists'));
+  push(summary.people, tn(summary.people, '{n} person', '{n} people'));
+  push(summary.teams, tn(summary.teams, '{n} team', '{n} teams'));
+  const lead = t('Imported {list}.', { list: parts.join(', ') });
   return skipped ? `${lead} ${skipped}` : lead;
 }
 
 function describeSkippedLockedNotes(n: number): string {
   if (n <= 0) return '';
   if (n === 1) {
-    return (
-      '1 locked note was not added: it uses a different Notes passphrase than this device, so it could not be opened here. ' +
-      'To bring it over, unlock it on the other device and export again, or choose Replace.'
+    return t(
+      '1 locked note was not added: it uses a different Notes passphrase than this device, so it could not be opened here. To bring it over, unlock it on the other device and export again, or choose Replace.',
     );
   }
-  return (
-    `${n} locked notes were not added: they use a different Notes passphrase than this device, so they could not be opened here. ` +
-    'To bring them over, unlock them on the other device and export again, or choose Replace.'
+  return t(
+    '{n} locked notes were not added: they use a different Notes passphrase than this device, so they could not be opened here. To bring them over, unlock them on the other device and export again, or choose Replace.',
+    { n },
   );
 }

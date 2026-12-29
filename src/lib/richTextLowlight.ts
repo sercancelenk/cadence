@@ -1,4 +1,5 @@
 import { common, createLowlight } from 'lowlight';
+import { t } from './i18n';
 
 /**
  * Shared lowlight instance for TipTap CodeBlockLowlight.
@@ -10,7 +11,7 @@ export const richTextLowlight = createLowlight(common);
 
 /** Languages offered in the code-block picker (Notion-style). */
 export const RICH_TEXT_CODE_LANGUAGES: ReadonlyArray<{ value: string; label: string }> = [
-  { value: 'plaintext', label: 'Plain text' },
+  { value: 'plaintext', label: t('Plain text') },
   { value: 'javascript', label: 'JavaScript' },
   { value: 'typescript', label: 'TypeScript' },
   { value: 'json', label: 'JSON' },

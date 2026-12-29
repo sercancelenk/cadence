@@ -20,6 +20,7 @@ import {
   type StructuredTextLanguage,
 } from '../lib/structuredText';
 import type { UtilityStructuredTab } from '../core/model';
+import { displayLocale, t } from '../lib/i18n';
 
 const AIMockDataDialog = lazy(() =>
   import('../components/AIMockDataDialog').then((m) => ({ default: m.AIMockDataDialog })),
@@ -65,7 +66,7 @@ export function UtilitiesStructuredPage() {
   // Archived tabs are not shown, edited, exported or counted: only `tabs` is used below.
   const tabs = useMemo(() => activeStructuredTabs(data), [data]);
   const activeTab =
-    tabs.find((t) => t.id === data.activeStructuredTabId) ?? tabs[0] ?? null;
+    tabs.find((tab) => tab.id === data.activeStructuredTabId) ?? tabs[0] ?? null;
 
   const toast = useToast();
   // In Diff mode the file is still the tab's edit buffer: the diff panes are scratch.
@@ -77,7 +78,7 @@ export function UtilitiesStructuredPage() {
     getFile: () => {
       const latest = getLatestSnapshot();
       const all = activeStructuredTabs(latest);
-      const tab = all.find((t) => t.id === latest.activeStructuredTabId) ?? all[0];
+      const tab = all.find((tab) => tab.id === latest.activeStructuredTabId) ?? all[0];
       return tab ? structuredTabFile(tab) : null;
     },
   });
@@ -102,7 +103,7 @@ export function UtilitiesStructuredPage() {
   const lastUpdated = useMemo(() => {
     if (!activeTab?.updatedAt) return null;
     try {
-      return new Date(activeTab.updatedAt).toLocaleString();
+      return new Date(activeTab.updatedAt).toLocaleString(displayLocale());
     } catch {
       return null;
     }
@@ -112,16 +113,16 @@ export function UtilitiesStructuredPage() {
   const handleArchiveTab = async (tab: UtilityStructuredTab) => {
     await runBeforeFlushHooks();
     if (!setStructuredTabArchived(tab.id, true)) {
-      toast.showError('Could not archive', 'Changes are not being saved right now.');
+      toast.showError(t('Could not archive'), t('Changes are not being saved right now.'));
       return;
     }
-    toast.showInfo('Archived', tab.title);
+    toast.showInfo(t('Archived'), tab.title);
   };
 
   if (!activeTab) {
     return (
       <div className="page page--wide page--tool utilities-structured-page">
-        <p className="muted">Preparing editor…</p>
+        <p className="muted">{t('Preparing editor…')}</p>
       </div>
     );
   }
@@ -178,10 +179,10 @@ export function UtilitiesStructuredPage() {
 
   const confirmLoss = (action: string, description: string) =>
     confirm({
-      title: `${action}?`,
-      description: `${description} If you cancel, your text and its language stay as they are.`,
-      confirmLabel: `${action} anyway`,
-      cancelLabel: 'Cancel',
+      title: t('{action}?', { action }),
+      description: t('{description} If you cancel, your text and its language stay as they are.', { description }),
+      confirmLabel: t('{action} anyway', { action }),
+      cancelLabel: t('Cancel'),
       danger: true,
     });
 
@@ -206,10 +207,10 @@ export function UtilitiesStructuredPage() {
   const handleCloseTab = async (tab: UtilityStructuredTab) => {
     if (tabHasContent(tab)) {
       const ok = await confirm({
-        title: `Close “${tab.title}”?`,
-        description: 'This tab and its content will be discarded. This cannot be undone.',
-        confirmLabel: 'Close tab',
-        cancelLabel: 'Keep',
+        title: t('Close “{title}”?', { title: tab.title }),
+        description: t('This tab and its content will be discarded. This cannot be undone.'),
+        confirmLabel: t('Close tab'),
+        cancelLabel: t('Keep'),
         danger: true,
       });
       if (!ok) return;
@@ -226,40 +227,41 @@ export function UtilitiesStructuredPage() {
             <button
               type="button"
               className="icon-btn utilities-doc-page__help-btn"
-              aria-label="How to use JSON / YAML editor"
-              title="How to use this editor"
+              aria-label={t('How to use JSON / YAML editor')}
+              title={t('How to use this editor')}
               onClick={() => setHelpOpen(true)}
             >
               <IcHelpCircle size={18} />
             </button>
           </div>
           <p className="utilities-doc-page__lead muted">
-            Edit, convert, and diff structured data across multiple tabs. Every tab is auto-saved to
-            your workspace — not a note or todo.
+            {t(
+              'Edit, convert, and diff structured data across multiple tabs. Every tab is auto-saved to your workspace — not a note or todo.',
+            )}
           </p>
         </div>
         <div className="utilities-doc-page__actions">
           {lastUpdated ? (
-            <p className="utilities-doc-page__meta muted small">Last updated {lastUpdated}</p>
+            <p className="utilities-doc-page__meta muted small">{t('Last updated {time}', { time: lastUpdated })}</p>
           ) : null}
           <button
             type="button"
             className="btn btn--ghost btn--small"
-            title="Turn this tab into a note and remove it from Tools"
+            title={t('Turn this tab into a note and remove it from Tools')}
             onClick={() => move.request(activeId)}
           >
             <IcFileText size={14} aria-hidden />
-            Move to Notes
+            {t('Move to Notes')}
           </button>
           {aiEnabled && language === 'json' && tabHasContent(activeTab) ? (
             <button
               type="button"
               className="btn btn--ghost btn--small"
-              title="Generate more records shaped like this JSON, as a new tab"
+              title={t('Generate more records shaped like this JSON, as a new tab')}
               onClick={() => setMockOpen(true)}
             >
               <IcSparkles size={14} aria-hidden />
-              Mock data with AI
+              {t('Mock data with AI')}
             </button>
           ) : null}
         </div>
@@ -290,16 +292,16 @@ export function UtilitiesStructuredPage() {
           ),
         }))}
         activeId={activeId}
-        ariaLabel="JSON / YAML documents"
+        ariaLabel={t('JSON / YAML documents')}
         onSelect={setActiveStructuredTab}
         onAdd={() => addStructuredTab()}
         onClose={(id) => {
-          const tab = tabs.find((t) => t.id === id);
+          const tab = tabs.find((item) => item.id === id);
           if (tab) void handleCloseTab(tab);
         }}
         onRename={renameStructuredTab}
         onArchive={(id) => {
-          const tab = tabs.find((t) => t.id === id);
+          const tab = tabs.find((item) => item.id === id);
           if (tab) void handleArchiveTab(tab);
         }}
       />
@@ -308,28 +310,28 @@ export function UtilitiesStructuredPage() {
         className={`structured-text-workspace${mode === 'diff' ? ' structured-text-workspace--diff' : ''}`}
       >
         <div className="rich-doc-pane__chrome structured-text-workspace__chrome">
-          <div className="rich-doc-pane__mode" role="tablist" aria-label="Structured text mode">
+          <div className="rich-doc-pane__mode" role="tablist" aria-label={t('Structured text mode')}>
             <button
               type="button"
               className={`rich-doc-pane__mode-tab${mode === 'edit' ? ' rich-doc-pane__mode-tab--active' : ''}`}
               role="tab"
               aria-selected={mode === 'edit'}
-              title="Edit"
+              title={t('Edit')}
               onClick={() => setMode('edit')}
             >
               <IcPencil size={14} />
-              <span>Edit</span>
+              <span>{t('Edit')}</span>
             </button>
             <button
               type="button"
               className={`rich-doc-pane__mode-tab${mode === 'diff' ? ' rich-doc-pane__mode-tab--active' : ''}`}
               role="tab"
               aria-selected={mode === 'diff'}
-              title="Diff"
+              title={t('Diff')}
               onClick={openDiff}
             >
               <IcLayoutGrid size={14} />
-              <span>Diff</span>
+              <span>{t('Diff')}</span>
             </button>
           </div>
         </div>

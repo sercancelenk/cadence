@@ -5,6 +5,7 @@ import { useAppDataSelector } from '../AppDataContext';
 import { hasUsableConnection } from '../lib/ai/connections';
 import { openAiTool, type AiToolId } from '../lib/ai/launcher';
 import { useFeatures } from '../lib/features';
+import { t } from '../lib/i18n';
 import { PATH_SETTINGS, PATH_UTILITIES_TOOLS } from '../lib/routes';
 import { useMobileWeb } from '../lib/runtime';
 import { destinationForPath, visibleDestinations } from './sidebarDestinations';
@@ -14,10 +15,10 @@ type AiTool = { tool: AiToolId; label: string; icon: ReactNode };
 
 /** The AI tools that need no selection; labels are the ones the sidebar used to show. */
 const AI_TOOLS: readonly AiTool[] = [
-  { tool: 'ask-workspace', icon: <IcSearch size={16} />, label: 'Ask your workspace' },
-  { tool: 'weekly-digest', icon: <IcFileText size={16} />, label: 'Weekly digest' },
-  { tool: 'screenshot-to-diagram', icon: <IcLayoutGrid size={16} />, label: 'Diagram from a screenshot' },
-  { tool: 'draw-from-description', icon: <IcPencil size={16} />, label: 'Draw from a description' },
+  { tool: 'ask-workspace', icon: <IcSearch size={16} />, label: t('Ask your workspace') },
+  { tool: 'weekly-digest', icon: <IcFileText size={16} />, label: t('Weekly digest') },
+  { tool: 'screenshot-to-diagram', icon: <IcLayoutGrid size={16} />, label: t('Diagram from a screenshot') },
+  { tool: 'draw-from-description', icon: <IcPencil size={16} />, label: t('Draw from a description') },
 ];
 
 /**
@@ -81,8 +82,8 @@ function AiMenu({ connected }: { connected: boolean }) {
         ref={triggerRef}
         className="icon-btn topbar__shortcut topbar__ai-btn"
         data-tone="ai"
-        aria-label="AI"
-        title="AI"
+        aria-label={t('AI')}
+        title={t('AI')}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -97,7 +98,7 @@ function AiMenu({ connected }: { connected: boolean }) {
         <IcSparkles size={18} />
       </button>
       {open ? (
-        <div ref={menuRef} id={menuId} className="quick-fab__menu topbar__ai-menu" role="menu" aria-label="AI" onKeyDown={onMenuKeyDown}>
+        <div ref={menuRef} id={menuId} className="quick-fab__menu topbar__ai-menu" role="menu" aria-label={t('AI')} onKeyDown={onMenuKeyDown}>
           {connected ? (
             AI_TOOLS.map(({ tool, label, icon }) => (
               <button
@@ -127,7 +128,7 @@ function AiMenu({ connected }: { connected: boolean }) {
               <span className="quick-fab__menu-ic" aria-hidden>
                 <IcSparkles size={16} />
               </span>
-              <span>Set up AI</span>
+              <span>{t('Set up AI')}</span>
             </Link>
           )}
         </div>
@@ -163,7 +164,7 @@ export function TopBarShortcuts({ userId = '' }: { userId?: string }) {
   const isCurrent = (id: string, matches: boolean) => matches || (id === 'others' && onToolWithoutRow);
 
   return (
-    <div className="topbar__shortcuts" role="group" aria-label="Shortcuts">
+    <div className="topbar__shortcuts" role="group" aria-label={t('Shortcuts')}>
       {links.map((d) => {
         const active = isCurrent(d.id, d.matches(pathname));
         return (

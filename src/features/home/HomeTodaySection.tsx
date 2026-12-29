@@ -7,6 +7,7 @@ import {
 } from '../../lib/agendaEntries';
 import { formatShort, isPast } from '../../lib/datetime';
 import { kindLabel } from '../../lib/labels';
+import { t, tn, tx } from '../../lib/i18n';
 import { isTodoOpen } from '../../model';
 
 type Props = {
@@ -21,10 +22,10 @@ export function HomeTodaySection({ overdueCount, todayPreview, todayTotal, agend
     <section className="home-page__section home-page__today" aria-labelledby="home-today-title">
       <div className="home-page__section-head">
         <h2 id="home-today-title" className="home-page__section-title">
-          Today
+          {t('Today')}
         </h2>
         <Link className="home-page__section-link small" to={agendaHref}>
-          View Agenda
+          {t('View Agenda')}
         </Link>
       </div>
 
@@ -32,17 +33,17 @@ export function HomeTodaySection({ overdueCount, todayPreview, todayTotal, agend
         {overdueCount > 0 ? (
           <Link className="home-today-alert" to={agendaHref}>
             <span className="home-today-alert__label">
-              {overdueCount} overdue item{overdueCount === 1 ? '' : 's'}
+              {tn(overdueCount, '{n} overdue item', '{n} overdue items')}
             </span>
-            <span className="home-today-alert__action muted small">Review on Agenda</span>
+            <span className="home-today-alert__action muted small">{t('Review on Agenda')}</span>
           </Link>
         ) : null}
 
         {todayPreview.length === 0 ? (
           <p className="home-today-empty muted">
-            Nothing scheduled for today.{' '}
+            {t('Nothing scheduled for today.')}{' '}
             <Link to={agendaHref} className="home-page__inline-link">
-              Open Agenda
+              {t('Open Agenda')}
             </Link>
           </p>
         ) : (
@@ -56,10 +57,14 @@ export function HomeTodaySection({ overdueCount, todayPreview, todayTotal, agend
             </ul>
             {todayTotal > todayPreview.length ? (
               <p className="home-today-more muted small">
-                +{todayTotal - todayPreview.length} more today —{' '}
-                <Link to={agendaHref} className="home-page__inline-link">
-                  see all
-                </Link>
+                {tx('+{n} more today — <a>see all</a>', {
+                  n: todayTotal - todayPreview.length,
+                  a: (c) => (
+                    <Link to={agendaHref} className="home-page__inline-link">
+                      {c}
+                    </Link>
+                  ),
+                })}
               </p>
             ) : null}
           </>
@@ -89,7 +94,7 @@ function HomeTodayRow({ entry }: { entry: AgendaEntry }) {
           .filter(Boolean)
           .join(' · ')
       : [
-          `To-do${entry.groupName ? ` · ${entry.groupName}` : ''}`,
+          entry.groupName ? t('To-do · {list}', { list: entry.groupName }) : t('To-do'),
           agendaScheduleKindLabel(entry.scheduleKind),
           formatShort(entry.when.toISOString()),
         ].join(' · ');
@@ -100,7 +105,7 @@ function HomeTodayRow({ entry }: { entry: AgendaEntry }) {
         <span className="home-today-row__title">{title}</span>
         <span className="home-today-row__meta muted small">{meta}</span>
       </span>
-      {overdue ? <span className="home-today-row__pill">overdue</span> : null}
+      {overdue ? <span className="home-today-row__pill">{t('overdue')}</span> : null}
     </Link>
   );
 }

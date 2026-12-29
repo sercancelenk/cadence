@@ -1,6 +1,7 @@
 /** Shared month-grid helpers for schedule popover and date-range picker. */
+import { displayLocale, t } from './i18n';
 
-export const CALENDAR_WEEKDAY_LABELS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as const;
+export const CALENDAR_WEEKDAY_LABELS = [t('Mo'), t('Tu'), t('We'), t('Th'), t('Fr'), t('Sa'), t('Su')] as const;
 
 export function calendarStartOfDay(d: Date): Date {
   const x = new Date(d);
@@ -17,7 +18,7 @@ export function calendarSameDay(a: Date, b: Date): boolean {
 }
 
 export function calendarMonthLabel(d: Date): string {
-  return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  return d.toLocaleDateString(displayLocale(), { month: 'long', year: 'numeric' });
 }
 
 /** Build a 6×7 Monday-first grid for `viewMonth`. */
@@ -52,13 +53,13 @@ export function formatCalendarRangeLabel(start: Date, end: Date): string {
   const sameYear = lo.getFullYear() === hi.getFullYear();
   const sameMonth = sameYear && lo.getMonth() === hi.getMonth();
   if (calendarSameDay(lo, hi)) {
-    return lo.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    return lo.toLocaleDateString(displayLocale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   }
   if (sameMonth) {
-    return `${lo.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${hi.toLocaleDateString(undefined, { day: 'numeric', year: 'numeric' })}`;
+    return `${lo.toLocaleDateString(displayLocale(), { month: 'short', day: 'numeric' })} – ${hi.toLocaleDateString(displayLocale(), { day: 'numeric', year: 'numeric' })}`;
   }
   if (sameYear) {
-    return `${lo.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${hi.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+    return `${lo.toLocaleDateString(displayLocale(), { month: 'short', day: 'numeric' })} – ${hi.toLocaleDateString(displayLocale(), { month: 'short', day: 'numeric', year: 'numeric' })}`;
   }
-  return `${lo.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} – ${hi.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  return `${lo.toLocaleDateString(displayLocale(), { month: 'short', day: 'numeric', year: 'numeric' })} – ${hi.toLocaleDateString(displayLocale(), { month: 'short', day: 'numeric', year: 'numeric' })}`;
 }

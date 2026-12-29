@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { useFeatures } from '../../lib/features';
+import { t, tc } from '../../lib/i18n';
 import { useAccount } from '../../providers/AccountContext';
 import { INTERVAL_CHOICES, setBreakReminderEnabled, setBreakReminderInterval } from './breakReminderPrefs';
 import { useBreakReminderPrefs } from './useBreakReminder';
@@ -27,9 +28,9 @@ export function BreakReminderSetting({ framed = false, divided = false }: Props)
   const row = (
     <div className={`break-setting${divided ? ' break-setting--divided' : ''}`}>
       <div className="break-setting__text">
-        <span className="break-setting__label">Break reminder</span>
+        <span className="break-setting__label">{t('Break reminder')}</span>
         <p className="break-setting__hint muted small" id={hintId}>
-          A gentle nudge after a long stretch of work, with a shortcut to Games. Off until you switch it on. This device only.
+          {t('A gentle nudge after a long stretch of work, with a shortcut to Games. Off until you switch it on. This device only.')}
         </p>
       </div>
       <div className="break-setting__controls">
@@ -37,14 +38,14 @@ export function BreakReminderSetting({ framed = false, divided = false }: Props)
           <input
             type="checkbox"
             role="switch"
-            aria-label="Break reminder"
+            aria-label={t('Break reminder')}
             aria-describedby={hintId}
             checked={prefs.enabled}
             onChange={(e) => setBreakReminderEnabled(userId, e.target.checked)}
           />
-          <span aria-hidden>{prefs.enabled ? 'On' : 'Off'}</span>
+          <span aria-hidden>{prefs.enabled ? tc('switch', 'On') : tc('switch', 'Off')}</span>
         </label>
-        <div className="seg" role="group" aria-label="Remind me after">
+        <div className="seg" role="group" aria-label={t('Remind me after')}>
           {INTERVAL_CHOICES.map((min) => (
             <button
               key={min}
@@ -54,12 +55,12 @@ export function BreakReminderSetting({ framed = false, divided = false }: Props)
               disabled={!prefs.enabled}
               onClick={() => setBreakReminderInterval(userId, min)}
             >
-              {min} min
+              {t('{n} min', { n: min })}
             </button>
           ))}
         </div>
       </div>
     </div>
   );
-  return framed ? <section className="card break-setting__hub" aria-label="Break reminder">{row}</section> : row;
+  return framed ? <section className="card break-setting__hub" aria-label={t('Break reminder')}>{row}</section> : row;
 }

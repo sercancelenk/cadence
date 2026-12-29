@@ -34,6 +34,7 @@
  */
 
 import { normalizeData, type AppData, isUnsupportedDataVersionError } from '../model';
+import { t } from './i18n';
 
 const KNOWN_COLLECTION_KEYS = ['teams', 'people', 'items', 'todoGroups', 'todoItems', 'notes'] as const;
 
@@ -63,9 +64,12 @@ export type SnapshotParseResult =
 
 export function snapshotParseErrorMessage(result: SnapshotParseResult): string {
   if (result.kind === 'unsupported-version') {
-    return `Remote snapshot uses data version ${result.fileVersion}, which this app cannot read. Update Cadence on this device before syncing.`;
+    return t(
+      'Remote snapshot uses data version {version}, which this app cannot read. Update Cadence on this device before syncing.',
+      { version: result.fileVersion },
+    );
   }
-  return 'Remote snapshot has an unrecognisable shape — refusing to overwrite local data.';
+  return t('Remote snapshot has an unrecognisable shape — refusing to overwrite local data.');
 }
 
 export function parseRemoteSnapshot(raw: unknown): SnapshotParseResult {

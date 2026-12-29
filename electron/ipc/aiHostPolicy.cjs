@@ -15,6 +15,7 @@
  */
 
 const { requirePolicyFeature, requireDataClassPolicy } = require('./policyGuard.cjs');
+const { t } = require('../i18n/index.cjs');
 
 const MAX_ENTRIES = 100;
 
@@ -62,8 +63,9 @@ function requireAiHost(baseUrl, allowed) {
     return {
       ok: false,
       reason: 'policy-disabled',
-      error:
+      error: t(
         'Your organization has not allowed any AI hosts. Ask your administrator to check features.aiAllowedHosts in policy.json.',
+      ),
     };
   }
   let host = '';
@@ -76,7 +78,7 @@ function requireAiHost(baseUrl, allowed) {
   return {
     ok: false,
     reason: 'policy-disabled',
-    error: `Your organization only allows AI requests to: ${allowed.join(', ')}.`,
+    error: t('Your organization only allows AI requests to: {hosts}.', { hosts: allowed.join(', ') }),
   };
 }
 
@@ -127,7 +129,7 @@ function resolveAiSubFlag(explicit, aiAllowed) {
 function requireConnectionKind(kind, isFeatureAllowed) {
   if (kind === 'gateway' || isFeatureAllowed('aiHostedProviders')) return null;
   if (kind === 'hosted') return requirePolicyFeature('aiHostedProviders', isFeatureAllowed);
-  return { ok: false, reason: 'invalid-request', error: 'The request did not say which kind of AI connection it uses.' };
+  return { ok: false, reason: 'invalid-request', error: t('The request did not say which kind of AI connection it uses.') };
 }
 
 /** @param {boolean | undefined} explicit the policy.json value */

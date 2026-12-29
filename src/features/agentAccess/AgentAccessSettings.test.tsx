@@ -674,6 +674,26 @@ describe('AgentAccessSettings', () => {
       expect(api.undone).not.toHaveBeenCalled();
     });
 
+    it('names both ends of a link and takes only that link away', async () => {
+      const mine = { id: 'mine', noteId: 'other', todoId: 't1', createdAt: AT };
+      store.data = { ...store.data, noteTodoLinks: [mine, { id: 'l1', noteId: 'n1', todoId: 't1', createdAt: AT }] };
+      const link = { ...done, action: 'link_note', ids: ['t1'], key: 'k8', undo: { kind: 'link', id: 't1', noteId: 'n1', linkId: 'l1' } };
+      const [button] = await open(link, { ...done, action: 'read', ids: ['t1', 'n1'], records: 2 }, { ...done, action: 'link_note', ids: ['t1'], key: 'k9' });
+      expect(button!.closest('li')!.textContent).toContain('Linked a note to a task · Call · Broker');
+      expect(screen.getByText(/Read · Call · 1 linked/)).toBeTruthy();
+      expect(screen.getByText(/Linked a note to a task: they were linked already · Call/)).toBeTruthy();
+      fireEvent.click(button!);
+      await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k8' }));
+      expect(store.data.noteTodoLinks).toEqual([mine]);
+      expect(store.data.todoItems).toEqual([task]);
+    });
+
+    it('says that an added task was linked to notes', async () => {
+      const add = { ...done, action: 'add_task', ids: ['t1', 's1'], records: 2, key: 'k5', undo: { kind: 'added_task', id: 't1', updatedAt: AT, links: 2 } };
+      const [button] = await open(add);
+      expect(button!.closest('li')!.textContent).toContain('Added a task · Call · linked to 2 notes');
+    });
+
     it('archives a list an assistant made and closes it to assistants', async () => {
       const id = 'made';
       status = { ...status, grants: { ...EMPTY, taskLists: ['Tasks', id], write: { noteLists: [], unlistedNotes: false, taskLists: [id], createTaskLists: true, madeTaskLists: [id] } } };

@@ -13,6 +13,7 @@ import {
   isFileAttachmentId,
   type FileAttachment,
 } from './richTextFileAttachment';
+import { t } from './i18n';
 
 export type StoredRichTextImage = {
   attachmentId: string;
@@ -78,7 +79,7 @@ async function idbPut(userId: string, attachmentId: string, blob: Blob): Promise
 
 /** Shown when the browser refuses to store an image; nothing is added to the note in that case. */
 export const IMAGE_NOT_SAVED_IN_BROWSER =
-  'This image could not be saved in this browser, so it was not added. Private browsing or full browser storage can block images.';
+  t('This image could not be saved in this browser, so it was not added. Private browsing or full browser storage can block images.');
 
 /** The browser's storage refused the image (IndexedDB open or write failed). */
 export class AttachmentNotSavedError extends Error {
@@ -131,7 +132,7 @@ async function storeViaElectron(
     dataBase64,
     mimeType,
   });
-  if (!r?.ok) throw new Error(r?.error ?? 'Could not save image attachment.');
+  if (!r?.ok) throw new Error(r?.error ?? t('Could not save image attachment.'));
 }
 
 /**
@@ -173,9 +174,9 @@ export async function storeRichTextImage(
 
 /** Shown when the browser refuses to store a file; nothing is added to the note in that case. */
 export const FILE_NOT_SAVED_IN_BROWSER =
-  'This file could not be saved in this browser, so it was not added. Private browsing or full browser storage can block files.';
+  t('This file could not be saved in this browser, so it was not added. Private browsing or full browser storage can block files.');
 
-const FILE_NOT_HERE = 'This file is not on this device. A full backup from the device it was added on brings it back.';
+const FILE_NOT_HERE = t('This file is not on this device. A full backup from the device it was added on brings it back.');
 
 /** Our own sealed data format; inside an attachment it could not be told apart from the seal around it. */
 function looksSealed(bytes: Uint8Array): boolean {
@@ -193,10 +194,10 @@ function looksSealed(bytes: Uint8Array): boolean {
 /** Stores the bytes as they are. On the desktop only the encrypted store gets them: IndexedDB is not encrypted. */
 async function putFile(userId: string, attachmentId: string, blob: Blob): Promise<void> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  if (looksSealed(bytes)) throw new Error('This is an encrypted Cadence data file. It cannot be attached to a note.');
+  if (looksSealed(bytes)) throw new Error(t('This is an encrypted Cadence data file. It cannot be attached to a note.'));
   if (hasElectronAttachments()) {
     const r = await window.cadence!.attachedFileWrite?.({ attachmentId, bytes });
-    if (!r?.ok) throw new Error(r?.error ?? 'The file could not be saved on this device, so it was not added.');
+    if (!r?.ok) throw new Error(r?.error ?? t('The file could not be saved on this device, so it was not added.'));
     return;
   }
   try {
@@ -212,8 +213,8 @@ export async function storeRichTextFile(
   scope: RichTextAttachmentScope,
   userId: string,
 ): Promise<{ attachmentId: string }> {
-  if (file.size > FILE_MAX_BYTES) throw new Error(`“${file.name}” is larger than 25 MB, so it was not added.`);
-  if (file.size === 0) throw new Error(`“${file.name}” is empty, so it was not added.`);
+  if (file.size > FILE_MAX_BYTES) throw new Error(t('“{name}” is larger than 25 MB, so it was not added.', { name: file.name }));
+  if (file.size === 0) throw new Error(t('“{name}” is empty, so it was not added.', { name: file.name }));
   const attachmentId = createFileAttachmentId(scope);
   await putFile(userId, attachmentId, file);
   return { attachmentId };
@@ -231,8 +232,8 @@ export async function fileStatus(file: FileAttachment): Promise<{ onDevice: bool
 /** Opens a read-only copy in the program the computer uses for it. Resolves with what to tell the user. */
 export async function openFileAttachment(file: FileAttachment): Promise<string> {
   const r = await window.cadence?.attachedFileOpen?.({ attachmentId: file.id, name: file.name }).catch(() => null);
-  if (r?.ok) return 'Opened a read-only copy. Changes made there are not saved in the note.';
-  return r?.error ?? 'The file could not be opened. Save a copy instead.';
+  if (r?.ok) return t('Opened a read-only copy. Changes made there are not saved in the note.');
+  return r?.error ?? t('The file could not be opened. Save a copy instead.');
 }
 
 /** Saves a copy where the user chooses. Resolves with what to tell the user, or null when they cancelled. */
@@ -240,7 +241,7 @@ export async function saveFileAttachment(file: FileAttachment): Promise<string |
   if (hasElectronAttachments()) {
     const r = await window.cadence!.attachedFileSave?.({ attachmentId: file.id, name: file.name }).catch(() => null);
     if (r?.canceled) return null;
-    return r?.ok ? `Saved a copy to ${r.path}.` : (r?.error ?? 'The file could not be saved.');
+    return r?.ok ? t('Saved a copy to {path}.', { path: String(r.path) }) : (r?.error ?? t('The file could not be saved.'));
   }
   const blob = await loadAttachmentBlob(file.id, '');
   if (!blob) return FILE_NOT_HERE;
@@ -390,7 +391,7 @@ function dataUrlToBlob(dataUrl: string): Blob {
   const [header, b64] = dataUrl.split(',');
   if (!b64) throw new Error('Invalid data URL.');
   if (b64.length > MAX_DATA_URL_BASE64_LENGTH) {
-    throw new Error('Pasted image is too large.');
+    throw new Error(t('Pasted image is too large.'));
   }
   const mime = header?.match(/data:([^;]+)/)?.[1] ?? 'image/png';
   const bin = atob(b64);

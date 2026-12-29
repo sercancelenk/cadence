@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppData } from '../../AppDataContext';
 import { useToast } from '../../components/ui/Toast';
 import { MoveToNoteDialog } from './MoveToNoteDialog';
+import { t } from '../../lib/i18n';
 
 /**
  * "Move to Notes" for a tab on either Tools page: opens the destination picker,
@@ -24,8 +25,8 @@ export function useMoveTabToNote(kind: 'document' | 'structured'): {
   const request = (tabId: string) => {
     const tab =
       kind === 'document'
-        ? data.utilityDocumentTabs?.find((t) => t.id === tabId)
-        : data.utilityStructuredTabs?.find((t) => t.id === tabId);
+        ? data.utilityDocumentTabs?.find((tab) => tab.id === tabId)
+        : data.utilityStructuredTabs?.find((tab) => tab.id === tabId);
     if (tab) setPending({ id: tab.id, title: tab.title });
   };
 
@@ -43,11 +44,11 @@ export function useMoveTabToNote(kind: 'document' | 'structured'): {
         // A second request for the same tab finds it already gone; that is not a save problem.
         const latest = getLatestSnapshot();
         const tabs = kind === 'document' ? latest.utilityDocumentTabs : latest.utilityStructuredTabs;
-        if (!tabs?.some((t) => t.id === pending.id)) toast.showInfo('Already moved', pending.title);
-        else toast.showWarning('Could not move', 'Saving is temporarily blocked.');
+        if (!tabs?.some((tab) => tab.id === pending.id)) toast.showInfo(t('Already moved'), pending.title);
+        else toast.showWarning(t('Could not move'), t('Saving is temporarily blocked.'));
         return;
       }
-      toast.showSuccess('Moved to Notes', pending.title);
+      toast.showSuccess(t('Moved to Notes'), pending.title);
       navigate(`/notes?id=${encodeURIComponent(noteId)}`);
     } finally {
       runningRef.current = false;

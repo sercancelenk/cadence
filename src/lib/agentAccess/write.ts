@@ -1,12 +1,12 @@
 /**
  * What an agent may change: add a note or a task to a list the user opened for writing, change a task there (status,
- * place in Planning, title, date, priority, details in part, its parent or list), and make a task list when the user
- * allows it. Nothing here deletes, and nothing rewrites a text the user has as a whole.
+ * place in Planning, title, date, priority, details in part, its parent or list, notes linked to it), and make a task
+ * list when the user allows it. Nothing here deletes, and nothing rewrites a text the user has as a whole.
  *
  * Pure functions over the whole workspace, so the caller can run them inside one update: what is checked is what is
  * changed. Each change says how to take it back. A record that is closed answers like one that is missing.
  */
-import { addTodoItem, createNoteWithContent, patchNote, updateTodoItem } from '../../core/actions';
+import { addTodoItem, createNoteWithContent, linkNoteTodo, patchNote, updateTodoItem } from '../../core/actions';
 import { addSubTodoItem } from '../../core/actions/todoTree';
 import { isTodoOpen, todoSubtasks, todoTree, type AppData, type TodoItem } from '../../core/model';
 import {
@@ -18,11 +18,13 @@ import {
 } from '../planningMatrix';
 import { reminderNotifyKey } from '../reminderNotify';
 import { editTask } from './edit';
+import { linkBetween, linkNote } from './link';
 import { addTaskList } from './lists';
 import { moveTask } from './move';
 import { agentScope, NO_WRITE, type AgentGrants } from './scope';
 import { AGENT_MARK, answer, quadrantOfBox, type AgentBox } from './view';
 import {
+  AGENT_NOTES_ADD_MAX,
   AGENT_UNDO_MAX_CHARS,
   AGENT_SUBTASKS_ADD_MAX,
   derivedId,
@@ -92,6 +94,7 @@ function addTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReques
   if (title === null || details === null || dueAt === null || subtitles.includes(null)) return fail('bad_request');
   if ([r.listId, r.parentId].some((v) => v !== undefined && typeof v !== 'string') || (r.listId === undefined && r.parentId === undefined)) return fail('bad_request');
   if (r.subtasks !== undefined && (subtitles.length < 1 || subtitles.length > AGENT_SUBTASKS_ADD_MAX)) return fail('bad_request');
+  if (r.noteIds !== undefined && !(Array.isArray(r.noteIds) && r.noteIds.length >= 1 && r.noteIds.length <= AGENT_NOTES_ADD_MAX && r.noteIds.every((id) => typeof id === 'string'))) return fail('bad_request');
   if ((r.priority !== undefined && !PRIORITIES.includes(r.priority)) || (r.box !== undefined && !isBox(r.box))) return fail('bad_request');
   const scope = agentScope(data, grants);
   const writable = (id: string) => grants.write?.taskLists.includes(id) === true;
@@ -112,6 +115,9 @@ function addTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReques
     if (!scope.taskLists.some((g) => g.id === r.listId)) return fail('not_found');
     if (!writable(r.listId!)) return fail('read_only');
   }
+  const noteIds = [...new Set(r.noteIds ?? [])];
+  if (!noteIds.every((id) => scope.notes.some((n) => n.id === id))) return fail('not_found');
+  const linkedNotes = noteIds.length ? { linkedNoteIds: noteIds } : {};
   const listId = parent?.groupId ?? r.listId!;
   const subtaskTitles = subtitles as string[];
   const { body, bodyFormat, bodyPlainText } = ctx.taskBody(details);
@@ -128,9 +134,10 @@ function addTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReques
       (t.body ?? '') === body &&
       t.dueAt === dueAt &&
       tree.parentOf.get(t.id) === parent?.id &&
+      noteIds.every((id) => linkBetween(data, id, t.id)) &&
       (subtaskTitles.length === 0 || visibleChildren(t.id).map((c) => c.title).join('\n') === subtaskTitles.join('\n')),
   );
-  if (before) return { ok: true, data, answer: taskAnswer(data, grants, before, { alreadyThere: true }), undo: null };
+  if (before) return { ok: true, data, answer: taskAnswer(data, grants, before, { alreadyThere: true, ...linkedNotes }), undo: null };
 
   const ids = [ctx.newId, ...subtaskTitles.map((_t, i) => derivedId(ctx.newId, i + 1))];
   if (data.todoItems.some((t) => ids.includes(t.id))) return fail('bad_request');
@@ -142,14 +149,16 @@ function addTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReques
   });
   const find = (d: AppData, id: string) => d.todoItems.find((t) => t.id === id);
   if (ids.some((id) => !find(next, id))) return fail('bad_request');
+  for (const id of noteIds) next = linkNoteTodo(next, id, ctx.newId);
   if (r.box) next = placed(next, find(next, ctx.newId)!, r.box);
   const task = find(next, ctx.newId)!;
   const subtasks = ids.slice(1).map((id) => ({ id, updatedAt: find(next, id)!.updatedAt }));
   return {
     ok: true,
     data: next,
-    answer: taskAnswer(next, grants, task, {}, ids.slice(1)),
-    undo: { kind: 'added_task', id: task.id, updatedAt: task.updatedAt, ...(subtasks.length ? { subtasks } : {}) },
+    answer: taskAnswer(next, grants, task, linkedNotes, ids.slice(1)),
+    // Its links go to the archive with it, as when the user archives a task, and come back with it.
+    undo: { kind: 'added_task', id: task.id, updatedAt: task.updatedAt, ...(subtasks.length ? { subtasks } : {}), ...(noteIds.length ? { links: noteIds.length } : {}) },
   };
 }
 
@@ -204,6 +213,8 @@ function change(data: AppData, grants: AgentGrants, request: AgentWriteRequest, 
       return editTask(data, grants, request, ctx);
     case 'move_task':
       return moveTask(data, grants, request);
+    case 'link_note':
+      return linkNote(data, grants, request);
     case 'add_task_list':
       return addTaskList(data, grants, request, ctx);
     default:

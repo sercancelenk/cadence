@@ -6,6 +6,7 @@ import {
   type BackupManifest,
   type ParsedBackupBundle,
 } from './types';
+import { t } from '../i18n';
 
 const ATTACHMENT_ID_RE = /^[a-zA-Z0-9_-]{8,128}$/;
 
@@ -77,17 +78,19 @@ export function parseBundleEntries(files: Record<string, Uint8Array>): ParsedBac
     const hasNestedData = Object.keys(normalized).some((p) => p.endsWith(`/${BACKUP_DATA_FILE}`));
     if (hasNestedData) {
       throw new Error(
-        'Backup ZIP has multiple folders — export again or zip only the inner backup folder (must contain data.json at the top level).',
+        t(
+          'Backup ZIP has multiple folders — export again or zip only the inner backup folder (must contain data.json at the top level).',
+        ),
       );
     }
-    throw new Error('Backup is missing data.json.');
+    throw new Error(t('Backup is missing data.json.'));
   }
 
   let workspaceRaw: unknown;
   try {
     workspaceRaw = JSON.parse(new TextDecoder().decode(dataBytes));
   } catch {
-    throw new Error('data.json is not valid JSON.');
+    throw new Error(t('data.json is not valid JSON.'));
   }
   workspaceRaw = workspaceCandidate(workspaceRaw);
 

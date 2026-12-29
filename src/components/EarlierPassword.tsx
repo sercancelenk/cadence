@@ -8,6 +8,7 @@ import { AppModal } from './ui/AppModal';
 import { Button } from './ui/Button';
 import { CollapsibleCard } from './ui/CollapsibleCard';
 import { useToast } from './ui/Toast';
+import { t, tn, tx } from '../lib/i18n';
 
 /**
  * Desktop only, and only for someone who went back to 2026.10.82 to 2026.10.84, changed the password there and came back:
@@ -45,10 +46,15 @@ function putOff(userId: string): boolean {
   }
 }
 
-const some = (n: number, one: string) => (n === 0 ? null : `${n} ${one}${n === 1 ? '' : 's'}`);
 export function countWords({ images, files, versions }: Counts): string {
-  const parts = [some(images, 'image'), some(files, 'attached file'), some(versions, 'earlier note version')].filter(Boolean);
-  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? 'Nothing');
+  const parts = [
+    images === 0 ? null : tn(images, '{n} image', '{n} images'),
+    files === 0 ? null : tn(files, '{n} attached file', '{n} attached files'),
+    versions === 0 ? null : tn(versions, '{n} earlier note version', '{n} earlier note versions'),
+  ].filter(Boolean);
+  return parts.length > 1
+    ? t('{list} and {last}', { list: parts.slice(0, -1).join(', '), last: parts.at(-1) ?? '' })
+    : (parts[0] ?? t('Nothing'));
 }
 
 function useClosed(delay: number, wanted = true): Closed | null {
@@ -93,25 +99,27 @@ export function EarlierPasswordBanner() {
           <IcLock size={16} />
         </span>
         <div className="data-integrity-banner__text">
-          <strong>Your earlier password is needed for {countWords(closed)}.</strong>{' '}
+          <strong>{t('Your earlier password is needed for {what}.', { what: countWords(closed) })}</strong>{' '}
           <span className="data-integrity-banner__detail">
-            It is still on this computer. This happens when the password is changed while going back to an older version of Cadence.
+            {t(
+              'It is still on this computer. This happens when the password is changed while going back to an older version of Cadence.',
+            )}
           </span>
         </div>
         <div className="data-integrity-banner__actions">
           <button type="button" className="data-integrity-banner__btn data-integrity-banner__btn--primary" onClick={() => setAsking(true)}>
-            Open them
+            {t('Open them')}
           </button>
           <button
             type="button"
             className="data-integrity-banner__btn"
-            title="You also find this in Settings, under Account"
+            title={t('You also find this in Settings, under Account')}
             onClick={() => {
               putOffNow(userId);
               setPutOffs((n) => n + 1);
             }}
           >
-            Later
+            {t('Later')}
           </button>
         </div>
       </div>
@@ -126,13 +134,15 @@ export function EarlierPasswordCard() {
   const [asking, setAsking] = useState(false);
   if (!closed) return null;
   return (
-    <CollapsibleCard id="earlier-password" title="Earlier password needed" badge="Action needed" defaultOpen>
+    <CollapsibleCard id="earlier-password" title={t('Earlier password needed')} badge={t('Action needed')} defaultOpen>
       <p className="muted">
-        Closed under an earlier password: {countWords(closed)}. This happens when the password is changed while going back to an older
-        version of Cadence. It stays on this computer until you open it.
+        {t(
+          'Closed under an earlier password: {what}. This happens when the password is changed while going back to an older version of Cadence. It stays on this computer until you open it.',
+          { what: countWords(closed) },
+        )}
       </p>
       <Button type="button" variant="secondary" icon={<IcLock size={17} />} onClick={() => setAsking(true)}>
-        Open them
+        {t('Open them')}
       </Button>
       {asking ? <EarlierPasswordDialog closed={closed} onClose={() => setAsking(false)} /> : null}
     </CollapsibleCard>
@@ -162,7 +172,7 @@ function EarlierPasswordDialog({ closed, onClose }: { closed: Closed; onClose: (
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (withCodes && normalizeRecoveryCodes(codes).length !== RECOVERY_CODE_COUNT) {
-      setErr('Each recovery code field must be filled in.');
+      setErr(t('Each recovery code field must be filled in.'));
       return;
     }
     setErr('');
@@ -170,22 +180,30 @@ function EarlierPasswordDialog({ closed, onClose }: { closed: Closed; onClose: (
     const r = await window.cadence!.accountOpenWithEarlierPassword!(withCodes ? { codes } : { password }).catch(() => null);
     setBusy(false);
     if (!r?.ok || !r.opened) {
-      setErr(r?.error ?? 'That did not work. Nothing was lost; please try again.');
+      setErr(r?.error ?? t('That did not work. Nothing was lost; please try again.'));
       return;
     }
     const left = r.left ?? { images: 0, files: 0, versions: 0 };
     const opened = r.opened.images + r.opened.files + r.opened.versions > 0;
-    if (opened) toast.showSuccess(`Opened: ${countWords(r.opened)}`, 'They use your current password from now on. Open a note again to see its images.');
+    if (opened) {
+      toast.showSuccess(
+        t('Opened: {what}', { what: countWords(r.opened) }),
+        t('They use your current password from now on. Open a note again to see its images.'),
+      );
+    }
     window.dispatchEvent(new Event(CHANGED));
     if (r.failed) {
-      setErr('Some could not be saved on this computer. Nothing was lost; Cadence tries them again at the next start.');
+      setErr(t('Some could not be saved on this computer. Nothing was lost; Cadence tries them again at the next start.'));
     } else if (left.images + left.files + left.versions > 0 && r.more) {
       setPassword('');
       setCodes(Array(RECOVERY_CODE_COUNT).fill(''));
-      setErr(`Still closed, under yet another password: ${countWords(left)}. If you know that one, enter it here.`);
+      setErr(t('Still closed, under yet another password: {what}. If you know that one, enter it here.', { what: countWords(left) }));
     } else {
       if (left.images + left.files + left.versions > 0) {
-        toast.showError(`Could not be opened: ${countWords(left)}`, 'Cadence has no other earlier password to try for them. They stay on this computer, and a backup may still have them.');
+        toast.showError(
+          t('Could not be opened: {what}', { what: countWords(left) }),
+          t('Cadence has no other earlier password to try for them. They stay on this computer, and a backup may still have them.'),
+        );
       }
       onClose();
     }
@@ -195,16 +213,21 @@ function EarlierPasswordDialog({ closed, onClose }: { closed: Closed; onClose: (
     <AppModal
       onClose={close}
       closeOnBackdrop={false}
-      title={withCodes ? 'Open with your earlier recovery codes' : 'Open with your earlier password'}
+      title={withCodes ? t('Open with your earlier recovery codes') : t('Open with your earlier password')}
       icon={<IcLock size={18} />}
       size="md"
       layout="flex"
       panelClassName="earlier-password-dialog"
       description={
-        <>
-          For {countWords(closed)}. Enter the {withCodes ? 'recovery codes' : 'password'} you had <strong>before</strong> you changed or reset it in the
-          older version. Your current password stays as it is.
-        </>
+        withCodes
+          ? tx(
+              'For {what}. Enter the recovery codes you had <b>before</b> you changed or reset it in the older version. Your current password stays as it is.',
+              { what: countWords(closed), b: (c) => <strong>{c}</strong> },
+            )
+          : tx(
+              'For {what}. Enter the password you had <b>before</b> you changed or reset it in the older version. Your current password stays as it is.',
+              { what: countWords(closed), b: (c) => <strong>{c}</strong> },
+            )
       }
       footer={
         <>
@@ -214,10 +237,10 @@ function EarlierPasswordDialog({ closed, onClose }: { closed: Closed; onClose: (
           </p>
           <div className="app-modal__actions">
             <button type="button" className="app-modal__btn-cancel" onClick={close} disabled={busy}>
-              Not now
+              {t('Not now')}
             </button>
             <button type="submit" form={formId} className="app-modal__btn-confirm" disabled={busy || (!withCodes && !password)}>
-              {busy ? 'Opening…' : 'Open them'}
+              {busy ? t('Opening…') : t('Open them')}
             </button>
           </div>
         </>
@@ -228,7 +251,7 @@ function EarlierPasswordDialog({ closed, onClose }: { closed: Closed; onClose: (
           <RecoveryCodesFields codes={codes} onChange={setCodes} />
         ) : (
           <label className="field">
-            <span>Earlier password</span>
+            <span>{t('Earlier password')}</span>
             <input
               className="input"
               type="password"
@@ -251,10 +274,12 @@ function EarlierPasswordDialog({ closed, onClose }: { closed: Closed; onClose: (
               setErr('');
             }}
           >
-            {withCodes ? 'Use the earlier password instead' : 'I only have the recovery codes from then'}
+            {withCodes ? t('Use the earlier password instead') : t('I only have the recovery codes from then')}
           </button>
         ) : null}
-        <p className="muted small">If you know neither, choose Not now. Nothing is deleted, and your notes and tasks are not affected.</p>
+        <p className="muted small">
+          {t('If you know neither, choose Not now. Nothing is deleted, and your notes and tasks are not affected.')}
+        </p>
       </form>
     </AppModal>
   );

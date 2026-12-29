@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { IcPlus } from '../../components/icons';
+import { t } from '../../lib/i18n';
 import { isTodoOpen, type TodoItem, type TodoProgress } from '../../model';
 import { TodoAddField } from './TodoAddField';
 
@@ -51,15 +52,15 @@ export function TodoSubtaskGroup({
     <li ref={root} className="todos-subtasks" data-parent-id={parent.id}>
       <div className="todos-subtasks__body">
         {rows.length > 0 ? (
-          <ul className="todos-subtasks__list" aria-label={`Sub-tasks of ${parent.title}`}>
+          <ul className="todos-subtasks__list" aria-label={t('Sub-tasks of {title}', { title: parent.title })}>
             {rows}
           </ul>
         ) : null}
         {allDone ? (
           <div className="todos-subtasks__done" role="status">
-            <span>{progress.total === 1 ? 'The sub-task is done.' : `All ${progress.total} sub-tasks are done.`}</span>
+            <span>{progress.total === 1 ? t('The sub-task is done.') : t('All {n} sub-tasks are done.', { n: progress.total })}</span>
             <button type="button" className="todos-subtasks__link" onClick={onFinishParent}>
-              Mark this task done
+              {t('Mark this task done')}
             </button>
           </div>
         ) : null}
@@ -74,19 +75,19 @@ export function TodoSubtaskGroup({
               onAddingChange(false);
               title?.focus({ preventScroll: true });
             }}
-            label={`New sub-task of ${parent.title}`}
-            placeholder="Sub-task title"
+            label={t('New sub-task of {title}', { title: parent.title })}
+            placeholder={t('Sub-task title')}
           />
         ) : canAdd && !folded && (onAdd || onAddExisting) ? (
           <div className="todos-subtasks__adds">
             {onAdd ? (
               <button type="button" className="todos-subtasks__add" onClick={() => onAddingChange(true)}>
-                <IcPlus size={14} strokeWidth={2.5} /> Add sub-task
+                <IcPlus size={14} strokeWidth={2.5} /> {t('Add sub-task')}
               </button>
             ) : null}
             {onAddExisting ? (
               <button type="button" className="todos-subtasks__add" onClick={() => onAddExisting(parent.id)}>
-                Add existing tasks…
+                {t('Add existing tasks…')}
               </button>
             ) : null}
           </div>

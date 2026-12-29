@@ -8,6 +8,7 @@ import type { RichTextPayload } from '../../lib/richText';
 import type { RichTextBodyFormat } from '../../lib/richText';
 import type { RichTextDoc } from '../../lib/richText';
 import type { RichTextAttachmentScope } from '../../lib/richTextAttachmentUri';
+import { t } from '../../lib/i18n';
 
 export type RichTextDocumentPaneProps = {
   editorKey?: string;
@@ -50,7 +51,7 @@ export function RichTextDocumentPane({
   valueFormat = 'auto',
   onChange,
   editable = true,
-  placeholder = 'Write here…',
+  placeholder = t('Write here…'),
   minHeight = 360,
   attachmentScope,
   attachmentUserId,
@@ -98,7 +99,7 @@ export function RichTextDocumentPane({
     <div className={`rich-doc-pane${noteLook ? ' rich-doc-pane--note' : ''}${className ? ` ${className}` : ''}`}>
       <div className="rich-doc-pane__chrome">
         {chromeHint ? (
-          <div className="rich-doc-pane__status" aria-label={editable ? 'Editor' : 'Read-only'}>
+          <div className="rich-doc-pane__status" aria-label={editable ? t('Editor') : t('Read-only')}>
             <span className="rich-doc-pane__hint muted small">{chromeHint}</span>
           </div>
         ) : null}

@@ -13,6 +13,7 @@ import {
 } from '../lib/agendaEntries';
 import { formatShort, isPast } from '../lib/datetime';
 import { kindLabel } from '../lib/labels';
+import { t, tc } from '../lib/i18n';
 import { isTodoOpen } from '../model';
 
 /**
@@ -34,8 +35,8 @@ export function AgendaPage() {
   return (
     <div className="page">
       <header className="page-head">
-        <h1>Agenda</h1>
-        <p className="muted">Reminders, due tasks and personal to-dos for the next seven days.</p>
+        <h1>{t('Agenda')}</h1>
+        <p className="muted">{t('Reminders, due tasks and personal to-dos for the next seven days.')}</p>
         <div className="row" style={{ marginTop: 8 }}>
           <label className="row" style={{ gap: 6 }}>
             <input
@@ -43,7 +44,7 @@ export function AgendaPage() {
               checked={showCompleted}
               onChange={(e) => setShowCompleted(e.target.checked)}
             />
-            <span className="small">Include completed</span>
+            <span className="small">{t('Include completed')}</span>
           </label>
         </div>
       </header>
@@ -51,7 +52,7 @@ export function AgendaPage() {
       {overdue.length > 0 ? (
         <section className="card">
           <h2 className="card__title">
-            Overdue <span className="pill pill--danger">{overdue.length}</span>
+            {t('Overdue')} <span className="pill pill--danger">{overdue.length}</span>
           </h2>
           <EntryList entries={overdue} onToggleItem={toggleItemDone} onToggleTodo={toggleTodoItem} />
         </section>
@@ -65,7 +66,7 @@ export function AgendaPage() {
           </h2>
           {d.entries.length === 0 ? (
             d.isToday ? (
-              <p className="muted">Nothing scheduled for today.</p>
+              <p className="muted">{t('Nothing scheduled for today.')}</p>
             ) : null
           ) : (
             <EntryList entries={d.entries} onToggleItem={toggleItemDone} onToggleTodo={toggleTodoItem} />
@@ -96,8 +97,8 @@ function EntryList({
               <div className="row row--between">
                 <div>
                   <div className="list__title">
-                    {item.title || '(untitled)'} {item.done ? <span className="pill pill--ok">done</span> : null}
-                    {overdue ? <span className="pill pill--danger">overdue</span> : null}
+                    {item.title || t('(untitled)')} {item.done ? <span className="pill pill--ok">{t('done')}</span> : null}
+                    {overdue ? <span className="pill pill--danger">{t('overdue')}</span> : null}
                   </div>
                   <div className="muted small">
                     {kindLabel(item.kind)}
@@ -109,7 +110,7 @@ function EntryList({
                 <div className="row">
                   {teamId ? (
                     <Link className="btn btn--ghost btn--sm" to={agendaEntryHref(e)}>
-                      Open
+                      {tc('action', 'Open')}
                     </Link>
                   ) : null}
                   {item.kind === 'task' || item.kind === 'goal' ? (
@@ -120,7 +121,7 @@ function EntryList({
                       icon={item.done ? <IcUndo size={16} /> : <IcCheck size={16} />}
                       onClick={() => onToggleItem(item.id)}
                     >
-                      {item.done ? 'Reopen' : 'Done'}
+                      {item.done ? t('Reopen') : tc('markDone', 'Done')}
                     </Button>
                   ) : null}
                 </div>
@@ -136,13 +137,13 @@ function EntryList({
             <div className="row row--between">
               <div>
                 <div className="list__title">
-                  {todo.title || '(untitled)'}{' '}
-                  {todo.status === 'done' ? <span className="pill pill--ok">done</span> : null}
-                  {todo.status === 'in_progress' ? <span className="pill pill--info">in progress</span> : null}
-                  {overdue ? <span className="pill pill--danger">overdue</span> : null}
+                  {todo.title || t('(untitled)')}{' '}
+                  {todo.status === 'done' ? <span className="pill pill--ok">{t('done')}</span> : null}
+                  {todo.status === 'in_progress' ? <span className="pill pill--info">{t('in progress')}</span> : null}
+                  {overdue ? <span className="pill pill--danger">{t('overdue')}</span> : null}
                 </div>
                 <div className="muted small">
-                  To-do {groupName ? `· ${groupName}` : ''} · {agendaScheduleKindLabel(e.scheduleKind)} ·{' '}
+                  {t('To-do')} {groupName ? `· ${groupName}` : ''} · {agendaScheduleKindLabel(e.scheduleKind)} ·{' '}
                   {formatShort(e.when.toISOString())}
                 </div>
               </div>
@@ -154,7 +155,7 @@ function EntryList({
                   icon={open ? <IcCheck size={16} /> : <IcUndo size={16} />}
                   onClick={() => onToggleTodo(todo.id)}
                 >
-                  {open ? 'Done' : 'Reopen'}
+                  {open ? tc('markDone', 'Done') : t('Reopen')}
                 </Button>
               </div>
             </div>

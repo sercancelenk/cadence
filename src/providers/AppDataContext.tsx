@@ -145,7 +145,9 @@ import type {
 import type { ErdDocument } from '../lib/erd/erdModel';
 import { isUnsupportedDataVersionError, normalizeData, appDataToPersistJson, compactAppDataForPersist, shapeOfData } from '../core/model';
 import {
+  removedContentForSave,
   shouldBlockPersistOnSuspiciousShrink,
+  trackRemovedContent,
 } from '../lib/dataIntegrity';
 import { parseSaveDataResult } from '../lib/appDataSave';
 import { prepareForRemoteApply } from '../lib/syncApplyGuard';
@@ -158,6 +160,7 @@ import {
   type PersistError,
   type PersistStatusStore,
 } from './appDataStore';
+import { t } from '../lib/i18n';
 
 export type { DataLossSuspicion, PersistError } from './appDataStore';
 
@@ -440,6 +443,8 @@ type Api = {
   removeNote: (id: string) => void;
   /** False when the change was refused (saving is blocked). */
   setNotesLock: (lock: NotesLock | undefined) => boolean;
+  /** Forgotten Notes passphrase, confirmed by the user: deletes every locked note and removes the passphrase. */
+  deleteLockedNotesAndLock: () => void;
   patchUtilityDocument: (
     patch: Partial<Pick<UtilityDocument, 'body' | 'bodyFormat' | 'bodyPlainText'>>,
   ) => void;
@@ -624,16 +629,16 @@ function writeLocalGeneration(userId: string, gen: number) {
 }
 
 /** Banner copy when another tab saved first; the way out keeps this tab's version (export works while blocked). */
-export const WEB_WRITE_CONFLICT_DETAIL =
-  'Another tab changed this workspace, so this tab stopped saving to keep both versions. ' +
-  'To keep what is in this tab, export a backup first, then reload the page.';
+export const WEB_WRITE_CONFLICT_DETAIL = t(
+  'Another tab changed this workspace, so this tab stopped saving to keep both versions. To keep what is in this tab, export a backup first, then reload the page.',
+);
 
 /** Distinct save-error reason for a full browser storage (decision: never show the raw DOMException). */
 export const STORAGE_FULL_REASON = 'storage-full';
 
-export const STORAGE_FULL_DETAIL =
-  "This browser's storage for Cadence is full. Your latest changes are not saved here yet. " +
-  'Export a backup now, then free space.';
+export const STORAGE_FULL_DETAIL = t(
+  "This browser's storage for Cadence is full. Your latest changes are not saved here yet. Export a backup now, then free space.",
+);
 
 function isQuotaExceededError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
@@ -657,7 +662,8 @@ function localWriteFailure(err: unknown, fallback: string): LocalWriteFailure {
   return {
     ok: false,
     reason: 'localstorage-error',
-    error: err instanceof Error && err.message ? `Could not save to this browser: ${err.message}` : fallback,
+    error:
+      err instanceof Error && err.message ? t('Could not save to this browser: {message}', { message: err.message }) : fallback,
   };
 }
 
@@ -690,7 +696,7 @@ function writeWorkspaceToLocalStorage(
   try {
     localStorage.setItem(storageKeyForUser(userId), appDataToPersistJson(data));
   } catch (err) {
-    return localWriteFailure(err, 'Could not save your latest changes to this browser.');
+    return localWriteFailure(err, t('Could not save your latest changes to this browser.'));
   }
   // Without a lock (pagehide, engines without Web Locks) another tab may have published between the read above
   // and the data write. Publishing `stored + 1` then would move the generation backwards and hide our write from
@@ -744,18 +750,22 @@ async function persist(
   expectedGeneration: number,
   /** Browser backend only: the generation this tab's own hide/pagehide write published, read under the lock. */
   ownSyncGeneration?: () => number | null,
+  /** Desktop only: see `removedContentForSave`. */
+  removedContent?: string[],
 ): Promise<{ ok: true; writeGeneration?: number; superseded?: true } | { ok: false; reason: string; error?: string; writeGeneration?: number }> {
   const payload = compactAppDataForPersist(data);
   const api = window.cadence;
   if (api?.saveData) {
     try {
-      const raw = await api.saveData(payload, userId, expectedGeneration);
+      const raw = removedContent
+        ? await api.saveData(payload, userId, expectedGeneration, removedContent)
+        : await api.saveData(payload, userId, expectedGeneration);
       return parseSaveDataResult(raw);
     } catch (err) {
       return {
         ok: false,
         reason: 'ipc-error',
-        error: err instanceof Error ? err.message : 'IPC saveData call failed.',
+        error: err instanceof Error ? err.message : t('IPC saveData call failed.'),
       };
     }
   }
@@ -786,12 +796,15 @@ const PERSIST_BLOCKED = 'persist-blocked';
 const SIGN_OUT_SEAL_MAX_PASSES = 5;
 /** The whole seal (all passes and waits) must finish within this, or the sign-out fails and the app is usable again. */
 const SIGN_OUT_SEAL_TIMEOUT_MS = 15_000;
-const SIGN_OUT_SEAL_TIMEOUT_MESSAGE =
-  'Saving your latest changes took too long, so you were not signed out. Try again.';
-const SIGN_OUT_SEAL_DRAFT_MESSAGE =
-  'A note or a task could not be saved, so you were not signed out. If a task is open for editing, press Save or Cancel in it. If it is a locked note, unlock it and sign out again; otherwise copy its latest text somewhere safe, then try again.';
-const SIGN_OUT_SEAL_UNSTABLE_MESSAGE =
-  'Your latest changes were still being saved, so you were not signed out. Try again.';
+const SIGN_OUT_SEAL_TIMEOUT_MESSAGE = t(
+  'Saving your latest changes took too long, so you were not signed out. Try again.',
+);
+const SIGN_OUT_SEAL_DRAFT_MESSAGE = t(
+  'A note or a task could not be saved, so you were not signed out. If a task is open for editing, press Save or Cancel in it. If it is a locked note, unlock it and sign out again; otherwise copy its latest text somewhere safe, then try again.',
+);
+const SIGN_OUT_SEAL_UNSTABLE_MESSAGE = t(
+  'Your latest changes were still being saved, so you were not signed out. Try again.',
+);
 
 function logBackgroundFlushFailure(err: unknown): void {
   // A blocked workspace already shows its banner; do not repeat it on every blur.
@@ -843,7 +856,7 @@ async function loadInitial(userId: string): Promise<LoadInitialResult> {
             writeGeneration,
             loadError: {
               reason: 'parse',
-              error: err instanceof Error ? err.message : 'Could not parse workspace data.',
+              error: err instanceof Error ? err.message : t('Could not parse workspace data.'),
             },
           };
         }
@@ -853,7 +866,7 @@ async function loadInitial(userId: string): Promise<LoadInitialResult> {
         writeGeneration,
         loadError: {
           reason: r.reason ?? 'load-failed',
-          error: r.error ?? 'Could not load your workspace from disk.',
+          error: r.error ?? t('Could not load your workspace from disk.'),
         },
       };
     } catch (err) {
@@ -862,7 +875,7 @@ async function loadInitial(userId: string): Promise<LoadInitialResult> {
         writeGeneration: 0,
         loadError: {
           reason: 'io',
-          error: err instanceof Error ? err.message : 'Could not load workspace from disk.',
+          error: err instanceof Error ? err.message : t('Could not load workspace from disk.'),
         },
       };
     }
@@ -884,7 +897,7 @@ async function loadInitial(userId: string): Promise<LoadInitialResult> {
         writeGeneration: 0,
         loadError: {
           reason: 'parse',
-          error: err instanceof Error ? err.message : 'Could not parse workspace data.',
+          error: err instanceof Error ? err.message : t('Could not parse workspace data.'),
         },
       };
     }
@@ -907,7 +920,7 @@ async function loadInitial(userId: string): Promise<LoadInitialResult> {
         writeGeneration: 0,
         loadError: {
           reason: 'parse',
-          error: err instanceof Error ? err.message : 'Workspace file is corrupt or unreadable.',
+          error: err instanceof Error ? err.message : t('Workspace file is corrupt or unreadable.'),
         },
       };
     }
@@ -917,7 +930,7 @@ async function loadInitial(userId: string): Promise<LoadInitialResult> {
       writeGeneration: 0,
       loadError: {
         reason: 'io',
-        error: err instanceof Error ? err.message : 'Could not read browser storage.',
+        error: err instanceof Error ? err.message : t('Could not read browser storage.'),
       },
     };
   }
@@ -937,8 +950,14 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
    * `data` and never a value a state updater has yet to produce.
    */
   const latestDataRef = useRef<AppData | null>(null);
+  /**
+   * What the user deleted since the workspace was loaded or replaced (`<collection>/<id>`), see `removeByUser`. Sent
+   * with a save that holds nothing any more, so deleting the last note or task is not taken for an empty scaffold.
+   */
+  const removedContentRef = useRef(new Set<string>());
   const commitData = useCallback((next: AppData | null) => {
     latestDataRef.current = next;
+    removedContentRef.current = new Set();
     setData(next);
   }, []);
   const [ready, setReady] = useState(false);
@@ -970,6 +989,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   // Set only by a failed LOAD (the in-memory workspace is a scaffold); a write conflict or an integrity
   // suspicion block persistence too, but there the memory holds data that was read from disk.
   const workspaceUnreadableRef = useRef(false);
+  /** The scaffold a failed load put in memory. While it is still the workspace, nobody has typed into it. */
+  const untouchedScaffoldRef = useRef<AppData | null>(null);
   // The most recent payload pending a debounced save, kept so we can flush it
   // synchronously on tab close / unmount.
   const pendingSave = useRef<AppData | null>(null);
@@ -1051,7 +1072,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           reason: 'write-conflict',
           error:
             evt?.error ??
-            'Another device or tab updated your workspace. Reload from disk to continue editing.',
+            t('Another device or tab updated your workspace. Reload from disk to continue editing.'),
           at: Date.now(),
         });
         return;
@@ -1063,14 +1084,14 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         persistBlockedRef.current = true;
         setLastSaveError({
           reason: evt.reason,
-          error: evt?.error ?? 'Autosave refused to overwrite your on-disk workspace.',
+          error: evt?.error ?? t('Autosave refused to overwrite your on-disk workspace.'),
           at: Date.now(),
         });
         return;
       }
       setLastSaveError({
         reason: evt?.reason ?? 'main-process',
-        error: evt?.error ?? 'Main process reported a save error.',
+        error: evt?.error ?? t('Main process reported a save error.'),
         at: Date.now(),
       });
     });
@@ -1130,7 +1151,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const browserBackend = !window.cadence?.saveData;
       if (browserBackend) localWriteFailedRef.current = true;
       // `gen` is what this job expects; the getter is read under the lock to recognise this tab's own newer write.
-      let r = await persist(uid, payload, gen, () => ownSyncWriteGenRef.current);
+      let r = await persist(
+        uid,
+        payload,
+        gen,
+        () => ownSyncWriteGenRef.current,
+        removedContentForSave(removedContentRef.current, payload),
+      );
       // Defence in depth: a skip is only "saved" while this tab is not blocked; otherwise its edit is not stored.
       if (r.ok && 'superseded' in r && r.superseded === true && persistBlockedRef.current) {
         r = { ok: false, reason: PERSIST_BLOCKED };
@@ -1159,7 +1186,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             error:
               r.reason === 'write-conflict'
                 ? (r.error ??
-                  'Another device or tab updated your workspace. Reload from disk to continue editing.')
+                  t('Another device or tab updated your workspace. Reload from disk to continue editing.'))
                 : r.error,
             at: Date.now(),
           });
@@ -1184,7 +1211,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         r = {
           ok: false,
           reason: 'persist-exception',
-          error: err instanceof Error ? err.message : 'Unexpected error while saving.',
+          error: err instanceof Error ? err.message : t('Unexpected error while saving.'),
         };
       }
       if (r.ok && r.cancelled) {
@@ -1219,7 +1246,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             error:
               r.reason === 'write-conflict'
                 ? (r.error ??
-                  'Another device or tab updated your workspace. Reload from disk to continue editing.')
+                  t('Another device or tab updated your workspace. Reload from disk to continue editing.'))
                 : r.error,
             at: Date.now(),
           });
@@ -1253,7 +1280,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           error:
             r.reason === 'write-conflict'
               ? (r.error ??
-                'Another device or tab updated your workspace. Reload from disk to continue editing.')
+                t('Another device or tab updated your workspace. Reload from disk to continue editing.'))
               : r.error,
           at: Date.now(),
         });
@@ -1362,6 +1389,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           compactAppDataForPersist(next),
           uid,
           writeGenerationRef.current,
+          removedContentForSave(removedContentRef.current, next),
         );
         const result = parseSaveDataResult(raw);
         applyPersistOutcome(uid, next, result);
@@ -1371,7 +1399,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           pendingSave.current ??= next;
           pendingSaveUid.current ??= uid;
           setHasPendingSave(true);
-          throw new PersistWriteError(result.error ?? `Your latest changes could not be saved (${result.reason}).`);
+          throw new PersistWriteError(
+            result.error ?? t('Your latest changes could not be saved ({reason}).', { reason: result.reason }),
+          );
         }
       } finally {
         setSaving(false);
@@ -1389,13 +1419,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     if (!result.ok) {
       if (persistBlockedRef.current) throw new PersistBlockedError();
       if (shouldSurfacePersistError(result.reason)) {
-        throw new PersistWriteError(result.error ?? `Your latest changes could not be saved (${result.reason}).`);
+        throw new PersistWriteError(
+            result.error ?? t('Your latest changes could not be saved ({reason}).', { reason: result.reason }),
+          );
       }
     } else if (result.cancelled) {
       // Our own job was dropped before it started (a blocked flush or a workspace replace cancelled the queue):
       // nothing was written, so this flush did not land what it was asked to.
       if (persistBlockedRef.current) throw new PersistBlockedError();
-      throw new Error('Your latest changes were not saved because the workspace was replaced first.');
+      throw new Error(t('Your latest changes were not saved because the workspace was replaced first.'));
     }
   }, [runPersist, applyPersistOutcome, shouldSurfacePersistError]);
 
@@ -1403,7 +1435,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const flushIfPending = useCallback(() => flushNow({ onlyIfPending: true }), [flushNow]);
 
   useEffect(() => {
-    registerFlushPendingSave(flushPendingSave);
+    registerFlushPendingSave(
+      flushPendingSave,
+      () => {
+        const latest = latestDataRef.current;
+        return latest !== null && latest !== lastWrittenRef.current && latest !== untouchedScaffoldRef.current;
+      },
+    );
     return () => unregisterFlushPendingSave();
   }, [flushPendingSave]);
 
@@ -1660,6 +1698,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       // What was read counts as written only when loading changed nothing (a migrated or normalised
       // workspace still has to be written back); a failed load holds nothing this session knows.
       lastWrittenRef.current = !loaded.loadError && loaded.asStored ? loaded.data : null;
+      untouchedScaffoldRef.current = loaded.loadError ? merged : null;
       commitData(merged);
       setReady(true);
       // Never seed-write while persist is blocked (would overwrite disk).
@@ -1705,6 +1744,20 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       return true;
     },
     [scheduleSave],
+  );
+
+  /**
+   * `update` for the delete actions, and only for them: what these remove counts as removed by the user. An empty
+   * workspace that came about any other way (a bug in some other edit) is still refused by the main process.
+   */
+  const removeByUser = useCallback(
+    (fn: (d: AppData) => AppData): boolean =>
+      update((prev) => {
+        const next = fn(prev);
+        trackRemovedContent(removedContentRef.current, prev, next);
+        return next;
+      }),
+    [update],
   );
 
   const replaceAll = useCallback(
@@ -1784,6 +1837,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       // Keep last-known-good shape + suspicion so a failed reload cannot
       // erase the integrity marker with an empty scaffold shape.
       lastWrittenRef.current = null;
+      untouchedScaffoldRef.current = loaded.data;
       commitData(loaded.data);
       setReady(true);
       return;
@@ -1846,8 +1900,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     > => {
       const normalized = normalizeData(next);
       const uid = userIdRef.current;
-      if (!uid) return { ok: false, error: 'Not signed in.' };
-      if (sealedRef.current) return { ok: false, error: 'Signing out. Nothing was imported.' };
+      if (!uid) return { ok: false, error: t('Not signed in.') };
+      if (sealedRef.current) return { ok: false, error: t('Signing out. Nothing was imported.') };
 
       await prepareForRemoteApply();
       try {
@@ -1858,7 +1912,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         if (!isPersistBlockedError(err)) {
           return {
             ok: false,
-            error: err instanceof Error ? err.message : 'Your latest changes could not be saved, so nothing was imported.',
+            error:
+              err instanceof Error ? err.message : t('Your latest changes could not be saved, so nothing was imported.'),
           };
         }
       }
@@ -1873,7 +1928,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           if (!r?.ok) {
             return {
               ok: false,
-              error: r?.error ?? r?.reason ?? 'Import failed.',
+              error: r?.error ?? r?.reason ?? t('Import failed.'),
             };
           }
           if (typeof r.writeGeneration === 'number') {
@@ -1885,7 +1940,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         } catch (err) {
           return {
             ok: false,
-            error: err instanceof Error ? err.message : 'Import failed.',
+            error: err instanceof Error ? err.message : t('Import failed.'),
           };
         }
       } else {
@@ -2014,7 +2069,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       addTeam: (name) => update((x) => addTeamFn(x, name)),
       updateTeam: (teamId, patch) => update((x) => updateTeamFn(x, teamId, patch)),
       removeTeam: (teamId) =>
-        update((x) => {
+        removeByUser((x) => {
           const personIds = new Set(x.people.filter((p) => p.teamId === teamId).map((p) => p.id));
           for (const it of x.items) {
             if (personIds.has(it.personId)) cancelPendingReminderSlots(it.id);
@@ -2024,7 +2079,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       addPerson: (teamId, name, title) => update((x) => addPersonFn(x, teamId, name, title)),
       updatePerson: (id, patch) => update((x) => updatePersonFn(x, id, patch)),
       removePerson: (id) =>
-        update((x) => {
+        removeByUser((x) => {
           for (const it of x.items) {
             if (it.personId === id) cancelPendingReminderSlots(it.id);
           }
@@ -2042,7 +2097,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       toggleItemDone: (id) => update((x) => toggleItemDoneFn(x, id)),
       removeItem: (id) => {
         cancelPendingReminderSlots(id);
-        update((x) => removeItemFn(x, id));
+        removeByUser((x) => removeItemFn(x, id));
       },
       addTodoGroup: (name) => {
         const id = uuid();
@@ -2053,7 +2108,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       moveTodoGroup: (groupId, direction) => update((x) => moveTodoGroupFn(x, groupId, direction)),
       reorderTodoGroup: (groupId, beforeGroupId) =>
         update((x) => reorderTodoGroupFn(x, groupId, beforeGroupId)),
-      clearCompletedInGroup: (groupId) => update((x) => clearCompletedInGroupFn(x, groupId)),
+      clearCompletedInGroup: (groupId) => removeByUser((x) => clearCompletedInGroupFn(x, groupId)),
       markAllCompleteInGroup: (groupId) => update((x) => markAllCompleteInGroupFn(x, groupId)),
       removeTodoGroup: (groupId) => update((x) => removeTodoGroupFn(x, groupId)),
       addTodoItem: (groupId, title, extras) => update((x) => addTodoItemFn(x, groupId, title, extras)),
@@ -2067,7 +2122,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setTodoStatus: (id, status) => update((x) => setTodoStatusFn(x, id, status)),
       removeTodoItem: (id) => {
         cancelPendingReminderSlots(id);
-        update((x) => removeTodoItemFn(x, id));
+        removeByUser((x) => removeTodoItemFn(x, id));
       },
       addSubTodoItem: (parentId, title, extras) => {
         const id = uuid();
@@ -2097,7 +2152,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setTodoStatusWithSubtasks: (id, status) => update((x) => setTodoStatusWithSubtasksFn(x, id, status)),
       removeTodoItems: (ids) => {
         let removed: RemovedTodos | null = null;
-        const applied = update((x) => {
+        const applied = removeByUser((x) => {
           const result = removeTodoItemsFn(x, ids);
           removed = result.removed;
           return result.data;
@@ -2130,8 +2185,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       replaceNote: (note) => update((x) => replaceNoteFn(x, note)),
       patchNote: (id, patch, opts) =>
         update((x) => patchNoteFn(x, id, patch), opts?.typing ? 'typing' : 'structural'),
-      removeNote: (id) => update((x) => removeNoteFn(x, id)),
+      removeNote: (id) => removeByUser((x) => removeNoteFn(x, id)),
       setNotesLock: (lock) => update((x) => setNotesLockFn(x, lock)),
+      deleteLockedNotesAndLock: () =>
+        removeByUser((x) => setNotesLockFn({ ...x, notes: x.notes.filter((n) => !n.locked) }, undefined)),
       patchUtilityDocument: (patch) => update((x) => patchUtilityDocumentFn(x, patch), 'typing'),
       patchUtilityStructuredText: (patch) =>
         update((x) => patchUtilityStructuredTextFn(x, patch), 'typing'),
@@ -2194,9 +2251,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         const id = input.id?.trim() || uuid();
         const payload = { id, title: input.title, document: input.document };
         const current = snapshotStoreRef.current.getSnapshot();
-        if (!current) return { ok: false, error: 'Workspace is not ready.' };
+        if (!current) return { ok: false, error: t('Workspace is not ready.') };
         if (persistBlockedRef.current) {
-          return { ok: false, error: 'Save is blocked — resolve the workspace issue first.' };
+          return { ok: false, error: t('Save is blocked — resolve the workspace issue first.') };
         }
         const preview = upsertUtilityErdDocumentFn(current, payload);
         if (!preview.ok) return { ok: false, error: preview.error };
@@ -2205,7 +2262,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           return r.ok ? r.data : x;
         });
         if (!applied) {
-          return { ok: false, error: 'Save is blocked — resolve the workspace issue first.' };
+          return { ok: false, error: t('Save is blocked — resolve the workspace issue first.') };
         }
         return { ok: true, id };
       },
@@ -2215,9 +2272,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         const id = input.id?.trim() || uuid();
         const payload = { id, title: input.title, sceneJson: input.sceneJson };
         const current = snapshotStoreRef.current.getSnapshot();
-        if (!current) return { ok: false, error: 'Workspace is not ready.' };
+        if (!current) return { ok: false, error: t('Workspace is not ready.') };
         if (persistBlockedRef.current) {
-          return { ok: false, error: 'Save is blocked — resolve the workspace issue first.' };
+          return { ok: false, error: t('Save is blocked — resolve the workspace issue first.') };
         }
         const preview = upsertUtilitySketchDocumentFn(current, payload);
         if (!preview.ok) return { ok: false, error: preview.error };
@@ -2226,7 +2283,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           return r.ok ? r.data : x;
         });
         if (!applied) {
-          return { ok: false, error: 'Save is blocked — resolve the workspace issue first.' };
+          return { ok: false, error: t('Save is blocked — resolve the workspace issue first.') };
         }
         return { ok: true, id };
       },
@@ -2239,7 +2296,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setUtilitySketchDocumentArchived: (id, archived) => update((x) => setUtilitySketchDocumentArchivedFn(x, id, archived)),
       setItemArchived: (id, archived) => update((x) => setItemArchivedFn(x, id, archived)),
     };
-  }, [data, ready, update, replaceAll, reload, importWorkspace, syncFromDisk, syncWriteGenerationFromDisk, lastSaveError, lastSavedAt, saving, hasPendingSave, dataLossSuspicion, dismissDataLossSuspicion, flushPendingSave, flushIfPending]);
+  }, [data, ready, update, removeByUser, replaceAll, reload, importWorkspace, syncFromDisk, syncWriteGenerationFromDisk, lastSaveError, lastSavedAt, saving, hasPendingSave, dataLossSuspicion, dismissDataLossSuspicion, flushPendingSave, flushIfPending]);
 
   const actionsBridgeRef = useRef(api);
   actionsBridgeRef.current = api;
@@ -2338,6 +2395,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         actionsBridgeRef.current.patchNote(id, patch, opts),
       removeNote: (id: string) => actionsBridgeRef.current.removeNote(id),
       setNotesLock: (lock: Parameters<Api['setNotesLock']>[0]) => actionsBridgeRef.current.setNotesLock(lock),
+      deleteLockedNotesAndLock: () => actionsBridgeRef.current.deleteLockedNotesAndLock(),
       patchUtilityDocument: (patch: Parameters<Api['patchUtilityDocument']>[0]) =>
         actionsBridgeRef.current.patchUtilityDocument(patch),
       patchUtilityStructuredText: (patch: Parameters<Api['patchUtilityStructuredText']>[0]) =>
@@ -2601,9 +2659,9 @@ export function useReminderWatcher() {
         if (!it) continue;
         const person = peopleById.get(it.personId);
         const team = person ? teamsById.get(person.teamId) : undefined;
-        const label = [team?.name, person?.name].filter(Boolean).join(' · ') || 'Item';
-        const title = it.kind === 'task' ? 'Task reminder' : 'Reminder';
-        const ok = await fireReminderNotification(title, `${label}: ${it.title || '(untitled)'}`);
+        const label = [team?.name, person?.name].filter(Boolean).join(' · ') || t('Item');
+        const title = it.kind === 'task' ? t('Task reminder') : t('Reminder');
+        const ok = await fireReminderNotification(title, `${label}: ${it.title || t('(untitled)')}`);
         if (!ok) continue;
         firedItemIds.add(id);
         if (it.remindRepeat && it.remindAt) {
@@ -2613,15 +2671,15 @@ export function useReminderWatcher() {
       }
 
       for (const id of dueTodoIds) {
-        const t = d.todoItems.find((x) => x.id === id);
-        if (!t) continue;
-        const group = todoGroupsById.get(t.groupId);
-        const label = group?.name || 'Todo';
-        const ok = await fireReminderNotification('Todo reminder', `${label}: ${t.title || '(untitled)'}`);
+        const todo = d.todoItems.find((x) => x.id === id);
+        if (!todo) continue;
+        const group = todoGroupsById.get(todo.groupId);
+        const label = group?.name || t('Todo');
+        const ok = await fireReminderNotification(t('Todo reminder'), `${label}: ${todo.title || t('(untitled)')}`);
         if (!ok) continue;
         firedTodoIds.add(id);
-        if (t.remindRepeat && t.remindAt) {
-          const next = advanceReminder(t.remindAt, t.remindRepeat);
+        if (todo.remindRepeat && todo.remindAt) {
+          const next = advanceReminder(todo.remindAt, todo.remindRepeat);
           if (next) recurringTodoAdvances[id] = next;
         }
       }

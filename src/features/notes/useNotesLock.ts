@@ -11,7 +11,6 @@ import {
 } from '../../lib/notesCrypto';
 import type { NotesUnlockApi } from '../../providers/NotesUnlockContext';
 import type { Note, NotesLock } from '../../model';
-import { purgeNoteRevisionHistory } from '../../lib/noteRevision/noteRevisionStore';
 import { attachmentRefsFromAnyBody } from '../../lib/richTextAttachmentIndex';
 import { backfillBodyPlainText, canonicalDocSignature } from '../../lib/richTextBody';
 import type { RichTextBodyFields } from '../../lib/richTextBody';
@@ -21,7 +20,7 @@ import { prepareForRemoteApply } from '../../lib/syncApplyGuard';
 import { notesRecoveryRenewalStep } from '../../lib/notesRecovery';
 import { runBeforeFlushHooks, trackUserOperation } from '../../lib/pendingSaveFlush';
 import { patchNoteLockState } from '../../core/actions';
-import { PLACEHOLDER_TITLE } from './notePreferences';
+import { t } from '../../lib/i18n';
 
 /**
  * Notes lock / passphrase flows for the Notes page.
@@ -44,6 +43,7 @@ type UseNotesLockArgs = {
   setNotesLock: (lock: NotesLock | undefined) => void;
   update: (fn: (d: AppData) => AppData) => void;
   removeNote: (id: string) => void;
+  deleteLockedNotesAndLock: () => void;
   captureRevision?: NoteRevisionCapture;
   getLatestBodyFields?: () => ({ noteId: string } & RichTextBodyFields) | null;
   onEncryptError?: (message: string) => void;
@@ -59,6 +59,7 @@ export function useNotesLock({
   setNotesLock,
   update,
   removeNote,
+  deleteLockedNotesAndLock,
   captureRevision,
   getLatestBodyFields,
   onEncryptError,
@@ -101,7 +102,7 @@ export function useNotesLock({
             try {
               const body = await decryptBodyWithMaster(key, targetNote.cipher);
               if (body === null) {
-                setUnlockErr('That passphrase does not unlock this note.');
+                setUnlockErr(t('That passphrase does not unlock this note.'));
                 setUnlockOpen(true);
                 setPendingIntent('view');
                 return;
@@ -164,7 +165,7 @@ export function useNotesLock({
               // silently (the button would otherwise appear to do nothing).
               console.error('[cadence] locked-note encrypt failed during lock', err);
               onEncryptError?.(
-                'Could not lock this note — encryption failed. Your note is still unlocked and unchanged; try again.',
+                t('Could not lock this note — encryption failed. Your note is still unlocked and unchanged; try again.'),
               );
               return;
             }
@@ -202,7 +203,7 @@ export function useNotesLock({
           try {
             const body = await decryptBodyWithMaster(key, targetNote.cipher);
             if (body === null) {
-              setUnlockErr('That passphrase does not unlock this note.');
+              setUnlockErr(t('That passphrase does not unlock this note.'));
               setUnlockOpen(true);
               setPendingIntent('unlock-selected');
               return;
@@ -244,9 +245,10 @@ export function useNotesLock({
               const body = await decryptBodyWithMaster(key, n.cipher!);
               if (body === null) {
                 setDisableErr(
-                  `Could not decrypt "${n.title || PLACEHOLDER_TITLE}" with the current passphrase. ` +
-                    `If this is a leftover from an earlier broken attempt, delete that note (the Delete button works even when locked) ` +
-                    `and try "Remove lock" again.`,
+                  t(
+                    'Could not decrypt "{title}" with the current passphrase. If this is a leftover from an earlier broken attempt, delete that note (the Delete button works even when locked) and try "Remove lock" again.',
+                    { title: n.title || t('New note') },
+                  ),
                 );
                 return;
               }
@@ -340,7 +342,6 @@ export function useNotesLock({
       } catch {
         /* best effort — never block a delete on a flush hook */
       }
-      void purgeNoteRevisionHistory(id);
       removeNote(id);
     })();
   };
@@ -350,17 +351,17 @@ export function useNotesLock({
     const a = setupPw1;
     const b = setupPw2;
     if (a.length < MIN_NOTES_PASSPHRASE_LENGTH) {
-      setSetupErr(`Choose a passphrase of at least ${MIN_NOTES_PASSPHRASE_LENGTH} characters.`);
+      setSetupErr(t('Choose a passphrase of at least {n} characters.', { n: MIN_NOTES_PASSPHRASE_LENGTH }));
       return;
     }
     if (a !== b) {
-      setSetupErr('Passphrases do not match.');
+      setSetupErr(t('Passphrases do not match.'));
       return;
     }
     const wantsRecovery = setupEnableRecovery;
     const accountPw = setupAccountPw;
     if (wantsRecovery && !accountPw) {
-      setSetupErr('Enter your account password (or untick "Enable recovery").');
+      setSetupErr(t('Enter your account password (or untick "Enable recovery").'));
       return;
     }
     setBusy(true);
@@ -369,7 +370,7 @@ export function useNotesLock({
       if (wantsRecovery) {
         const v = await account.verifyPassword(accountPw);
         if (!v.ok) {
-          setSetupErr(v.error ?? 'Could not verify account password.');
+          setSetupErr(v.error ?? t('Could not verify account password.'));
           return;
         }
         recovery = await wrapPassphraseForRecovery(a, accountPw, account.user?.id);
@@ -386,7 +387,7 @@ export function useNotesLock({
       setPendingIntent(null);
       if (intent) await performAction(intent, masterKey, selected);
     } catch (e) {
-      setSetupErr(e instanceof Error ? e.message : 'Could not set passphrase.');
+      setSetupErr(e instanceof Error ? e.message : t('Could not set passphrase.'));
     } finally {
       setBusy(false);
     }
@@ -395,7 +396,7 @@ export function useNotesLock({
   const submitRecover = () => trackUserOperation(async () => {
     setRecoverErr(null);
     if (!data.notesLock?.recovery) {
-      setRecoverErr('There is no recovery envelope on this workspace.');
+      setRecoverErr(t('There is no recovery envelope on this workspace.'));
       return;
     }
     const accountPw = recoverPw;
@@ -405,13 +406,15 @@ export function useNotesLock({
       const passphrase = await unwrapPassphraseFromRecovery(data.notesLock.recovery, accountPw);
       if (!passphrase) {
         setRecoverErr(
-          'That account password does not open this recovery. If these notes came from a backup of another account, enter that account\u2019s password; otherwise the recovery may be corrupt.',
+          t(
+            'That account password does not open this recovery. If these notes came from a backup of another account, enter that account’s password; otherwise the recovery may be corrupt.',
+          ),
         );
         return;
       }
       const key = await unlockMaster(passphrase, data.notesLock);
       if (!key) {
-        setRecoverErr('Recovery envelope decrypted but the passphrase did not unlock the notes.');
+        setRecoverErr(t('Recovery envelope decrypted but the passphrase did not unlock the notes.'));
         return;
       }
       unlock.remember(key);
@@ -453,7 +456,7 @@ export function useNotesLock({
   const submitAddRecovery = () => trackUserOperation(async () => {
     setAddRecoveryErr(null);
     if (!data.notesLock) {
-      setAddRecoveryErr('There is no Notes passphrase to recover.');
+      setAddRecoveryErr(t('There is no Notes passphrase to recover.'));
       return;
     }
     const notesPw = addRecoveryNotesPw;
@@ -463,12 +466,12 @@ export function useNotesLock({
     try {
       const key = await unlockMaster(notesPw, data.notesLock);
       if (!key) {
-        setAddRecoveryErr('That is not the current Notes passphrase.');
+        setAddRecoveryErr(t('That is not the current Notes passphrase.'));
         return;
       }
       const v = await account.verifyPassword(accountPw);
       if (!v.ok) {
-        setAddRecoveryErr(v.error ?? 'Incorrect account password.');
+        setAddRecoveryErr(v.error ?? t('Incorrect account password.'));
         return;
       }
       const recovery = await wrapPassphraseForRecovery(notesPw, accountPw, account.user?.id);
@@ -483,12 +486,7 @@ export function useNotesLock({
   });
 
   const forceReset = useCallback(() => {
-    update((d) => {
-      const nextNotes = d.notes.filter((n) => !n.locked);
-      const { notesLock: _drop, ...rest } = d;
-      return { ...(rest as typeof d), notes: nextNotes };
-    });
-    setNotesLock(undefined);
+    deleteLockedNotesAndLock();
     unlock.clear();
     setForceResetOpen(false);
     setForceResetInput('');
@@ -497,7 +495,7 @@ export function useNotesLock({
     setPendingIntent(null);
     setUnlockErr(null);
     setUnlockPw('');
-  }, [update, setNotesLock, unlock]);
+  }, [deleteLockedNotesAndLock, unlock]);
 
   const submitUnlock = () => trackUserOperation(async () => {
     setUnlockErr(null);
@@ -508,7 +506,7 @@ export function useNotesLock({
     try {
       const key = await unlockMaster(pw, data.notesLock);
       if (!key) {
-        setUnlockErr('That passphrase is not correct.');
+        setUnlockErr(t('That passphrase is not correct.'));
         return;
       }
       unlock.remember(key);

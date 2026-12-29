@@ -1,6 +1,7 @@
 import type { EntityLinkPickerOption } from '../../components/ui/EntityLinkPicker';
 import type { EntityLinkPillItem } from '../../components/ui/EntityLinkPills';
 import { truncateEntityLinkLabel } from '../../lib/noteTodoLinks';
+import { t } from '../../lib/i18n';
 import type { NoteTodoLink } from '../../model';
 
 /** Pill strip for one task: a link whose note is gone is shown as an orphan, never dropped. */
@@ -13,7 +14,7 @@ export function linkedNotePills(
     const title = noteTitleById.get(link.noteId);
     return {
       id: link.noteId,
-      label: truncateEntityLinkLabel(title ?? 'Deleted note'),
+      label: truncateEntityLinkLabel(title ?? t('Deleted note')),
       orphan: title === undefined,
     };
   });
@@ -22,7 +23,7 @@ export function linkedNotePills(
 /** Every note as a picker option, sorted by label. Built once per page, shared by all rows. */
 export function noteLinkOptions(noteTitleById: ReadonlyMap<string, string>): EntityLinkPickerOption[] {
   return [...noteTitleById.entries()]
-    .map(([id, title]) => ({ id, label: title.trim() || 'Untitled note' }))
+    .map(([id, title]) => ({ id, label: title.trim() || t('Untitled note') }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 

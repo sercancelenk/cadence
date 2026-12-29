@@ -13,19 +13,22 @@
  * ever renders as blank or wrong.
  */
 
+import { tc } from './i18n';
+
+/** Month names for the version label, in the interface language. */
 const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
+  tc('month', 'January'),
+  tc('month', 'February'),
+  tc('month', 'March'),
+  tc('month', 'April'),
+  tc('month', 'May'),
+  tc('month', 'June'),
+  tc('month', 'July'),
+  tc('month', 'August'),
+  tc('month', 'September'),
+  tc('month', 'October'),
+  tc('month', 'November'),
+  tc('month', 'December'),
 ] as const;
 
 /** Smallest major we treat as a CalVer year. Guards against `1.x` semver. */

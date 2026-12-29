@@ -14,7 +14,7 @@
 #   full    — push/PR default: coverage + E2E + PWA
 #   release, pages — today the same checks as `full`: inside a called workflow `github.event_name` is the caller's
 #             event, never 'workflow_call', so the conditions below that would skip something never do
-#   desktop — manual run only: package the app and click through it on macOS and Windows
+#   desktop — manual run only: package the app and click through it on macOS
 
 name: CI
 
@@ -33,7 +33,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: 'full, or desktop: only the real app on macOS and Windows'
+        description: 'full, or desktop: only the real app on macOS'
         required: false
         type: choice
         options: [full, desktop]
@@ -249,7 +249,7 @@ jobs:
       - name: Smoke E2E
         run: npm run test:e2e
 
-  # The real app with the real keychain, on throwaway machines. Unsigned, no secrets, nothing published.
+  # The real app with the real keychain, on a throwaway machine. Unsigned, no secrets, nothing published.
   # Start it by hand: Actions > CI > Run workflow > profile "desktop".
   desktop:
     if: github.event_name == 'workflow_dispatch' && inputs.profile == 'desktop'
@@ -261,10 +261,6 @@ jobs:
             helpers: npm run build:reminder-helper && npm run build:agent-helper
             package: npx electron-builder --mac dir --arm64 --publish never -c.mac.notarize=false -c.mac.hardenedRuntime=false -c.mac.identity=-
             app: release/mac-arm64/Cadence.app/Contents/MacOS/Cadence
-          - os: windows-latest
-            helpers: npm run build:reminder-helper-win
-            package: npx electron-builder --win dir --x64 --publish never
-            app: release/win-unpacked/Cadence.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
@@ -283,10 +279,6 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
-      - uses: actions/setup-dotnet@v5
-        if: runner.os == 'Windows'
-        with:
-          dotnet-version: '8.x'
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --prefer-offline
       - name: Build

@@ -3,6 +3,7 @@ import { CopyButton } from '../../features/utilityTools/CopyButton';
 import { decodeBase64Utf8, encodeBase64Utf8 } from '../../lib/utilityTools/base64';
 import { decodeJwt } from '../../lib/utilityTools/jwtDecode';
 import { decodeUrlComponent, encodeUrlComponent } from '../../lib/utilityTools/urlCodec';
+import { t, tx } from '../../lib/i18n';
 
 export function UtilitiesToolsEncodePage() {
   const [b64In, setB64In] = useState('');
@@ -21,30 +22,30 @@ export function UtilitiesToolsEncodePage() {
         <header className="utilities-tools-panel__head">
           <h2>Base64</h2>
           <p className="muted small">
-            UTF-8 text encode / decode. Accepts standard and URL-safe Base64 (−/_).
+            {t('UTF-8 text encode / decode. Accepts standard and URL-safe Base64 (−/_).')}
           </p>
         </header>
         <label className="utilities-tools-field">
-          <span>Input</span>
+          <span>{t('Input')}</span>
           <textarea
             className="utilities-tools-textarea"
             rows={4}
             value={b64In}
             onChange={(e) => setB64In(e.target.value)}
-            placeholder="Plain text or Base64…"
+            placeholder={t('Plain text or Base64…')}
           />
         </label>
         <div className="utilities-tools-split">
           <div>
             <div className="utilities-tools-panel__actions">
-              <strong className="small">Encoded</strong>
+              <strong className="small">{t('Encoded')}</strong>
               <CopyButton text={b64Encoded} />
             </div>
             <pre className="utilities-tools-pre">{b64Encoded || '—'}</pre>
           </div>
           <div>
             <div className="utilities-tools-panel__actions">
-              <strong className="small">Decoded as UTF-8</strong>
+              <strong className="small">{t('Decoded as UTF-8')}</strong>
               <CopyButton text={b64Decoded.ok ? b64Decoded.text : ''} />
             </div>
             {b64Decoded.ok ? (
@@ -57,7 +58,7 @@ export function UtilitiesToolsEncodePage() {
           </div>
         </div>
         <label className="utilities-tools-field">
-          <span>Image → Base64 (payload only, max 2 MB)</span>
+          <span>{t('Image → Base64 (payload only, max 2 MB)')}</span>
           <input
             type="file"
             accept="image/*"
@@ -66,7 +67,7 @@ export function UtilitiesToolsEncodePage() {
               e.target.value = '';
               if (!file) return;
               if (file.size > 2 * 1024 * 1024) {
-                window.alert('Image is too large (max 2 MB).');
+                window.alert(t('Image is too large (max 2 MB).'));
                 return;
               }
               const reader = new FileReader();
@@ -76,7 +77,7 @@ export function UtilitiesToolsEncodePage() {
                 // Strip data:…;base64, so Decode works on the payload.
                 setB64In(comma >= 0 ? result.slice(comma + 1) : result);
               };
-              reader.onerror = () => window.alert('Could not read that image.');
+              reader.onerror = () => window.alert(t('Could not read that image.'));
               reader.readAsDataURL(file);
             }}
           />
@@ -85,29 +86,29 @@ export function UtilitiesToolsEncodePage() {
 
       <section className="utilities-tools-panel">
         <header className="utilities-tools-panel__head">
-          <h2>URL encode / decode</h2>
+          <h2>{t('URL encode / decode')}</h2>
         </header>
         <label className="utilities-tools-field">
-          <span>Input</span>
+          <span>{t('Input')}</span>
           <textarea
             className="utilities-tools-textarea"
             rows={3}
             value={urlIn}
             onChange={(e) => setUrlIn(e.target.value)}
-            placeholder="Query fragment or percent-encoded string…"
+            placeholder={t('Query fragment or percent-encoded string…')}
           />
         </label>
         <div className="utilities-tools-split">
           <div>
             <div className="utilities-tools-panel__actions">
-              <strong className="small">Encoded</strong>
+              <strong className="small">{t('Encoded')}</strong>
               <CopyButton text={urlEncoded} />
             </div>
             <pre className="utilities-tools-pre">{urlEncoded || '—'}</pre>
           </div>
           <div>
             <div className="utilities-tools-panel__actions">
-              <strong className="small">Decoded</strong>
+              <strong className="small">{t('Decoded')}</strong>
               <CopyButton text={urlDecoded.ok ? urlDecoded.text : ''} />
             </div>
             {urlDecoded.ok ? (
@@ -123,10 +124,12 @@ export function UtilitiesToolsEncodePage() {
 
       <section className="utilities-tools-panel">
         <header className="utilities-tools-panel__head">
-          <h2>JWT decoder</h2>
+          <h2>{t('JWT decoder')}</h2>
           <p className="muted small">
-            Display only — signature is <strong>not</strong> verified. Never paste production secrets
-            into shared screens.
+            {tx(
+              'Display only — signature is <b>not</b> verified. Never paste production secrets into shared screens.',
+              { b: (c) => <strong>{c}</strong> },
+            )}
           </p>
         </header>
         <label className="utilities-tools-field">
@@ -163,7 +166,7 @@ export function UtilitiesToolsEncodePage() {
             </div>
             <div>
               <div className="utilities-tools-panel__actions">
-                <strong className="small">Signature (raw)</strong>
+                <strong className="small">{t('Signature (raw)')}</strong>
                 <CopyButton text={jwt.signature} />
               </div>
               <pre className="utilities-tools-pre">{jwt.signature || '—'}</pre>

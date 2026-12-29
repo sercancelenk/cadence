@@ -5,6 +5,7 @@ import {
   type FeaturesSource,
   type PresetName,
 } from './features';
+import { t, tc } from './i18n';
 
 export type AppProfileLabel = {
   /** Compact label for sidebar / home meta. */
@@ -66,15 +67,15 @@ export function resolveAppProfileLabel(
   if (managed) {
     const base = basePresetTitle(source) ?? (preset !== 'custom' ? PRESET_LABELS[preset].title : null);
     return {
-      label: base ? `Managed · ${base}` : 'Managed',
-      badgeLabel: 'Managed by organization',
+      label: base ? t('Managed · {profile}', { profile: base }) : t('Managed'),
+      badgeLabel: t('Managed by organization'),
       managed: true,
       preset,
     };
   }
 
   if (preset === 'custom') {
-    return { label: 'Custom', badgeLabel: 'Custom', managed: false, preset };
+    return { label: tc('app-profile', 'Custom'), badgeLabel: tc('app-profile', 'Custom'), managed: false, preset };
   }
 
   const title = PRESET_LABELS[preset].title;

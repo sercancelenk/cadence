@@ -15,6 +15,7 @@ import {
   type ArchiveCategoryId,
 } from '../lib/archive/archiveCategories';
 import { buildArchiveIndex, type ArchiveEntry } from '../lib/archive/archiveIndex';
+import { t } from '../lib/i18n';
 
 export function ArchivePage() {
   const { data } = useAppData();
@@ -41,22 +42,24 @@ export function ArchivePage() {
     const at = entries.findIndex((e) => e === entry);
     const neighbour = entries[at + 1] ?? entries[at - 1];
     if (!restore(entry)) {
-      toast.showError('Could not restore', 'Changes are not being saved right now.');
+      toast.showError(t('Could not restore'), t('Changes are not being saved right now.'));
       return;
     }
-    toast.showSuccess(`Restored to ${entry.location}`);
+    toast.showSuccess(t('Restored to {location}', { location: entry.location }));
     if (archiveEntryKey(entry) === selectedKey) setSelectedKey(neighbour ? archiveEntryKey(neighbour) : null);
   };
 
   return (
     <div className="page archive-page">
       <header className="page-head">
-        <h1>Archive</h1>
-        <p className="muted">Everything you archived, by name. Select one to read it; restore puts it back where it was.</p>
+        <h1>{t('Archive')}</h1>
+        <p className="muted">
+          {t('Everything you archived, by name. Select one to read it; restore puts it back where it was.')}
+        </p>
       </header>
 
       {counts.all === 0 ? (
-        <p className="archive-page__empty muted">Nothing is archived.</p>
+        <p className="archive-page__empty muted">{t('Nothing is archived.')}</p>
       ) : (
         <div className="archive-page__layout">
           <ArchiveCategoryNav counts={counts} active={category} onSelect={setCategory} />
@@ -66,14 +69,14 @@ export function ArchivePage() {
               <input
                 type="search"
                 value={query}
-                placeholder="Search by title"
-                aria-label="Search archive by title"
+                placeholder={t('Search by title')}
+                aria-label={t('Search archive by title')}
                 onChange={(e) => setQuery(e.target.value)}
               />
             </label>
             {entries.length === 0 ? (
               <p className="archive-page__empty muted">
-                {query.trim() ? 'No archived items match your search.' : 'Nothing archived in this category.'}
+                {query.trim() ? t('No archived items match your search.') : t('Nothing archived in this category.')}
               </p>
             ) : (
               <ArchiveList
@@ -90,7 +93,7 @@ export function ArchivePage() {
             {selected ? (
               <ArchivePreview entry={selected} data={data} onRestore={onRestore} />
             ) : (
-              <p className="muted">Select an item to preview it.</p>
+              <p className="muted">{t('Select an item to preview it.')}</p>
             )}
           </div>
         </div>

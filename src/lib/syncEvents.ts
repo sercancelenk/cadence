@@ -17,6 +17,7 @@
  */
 
 import type { SyncBackendId, SyncPullOutcome, SyncPushOutcome } from './syncBackends/types';
+import { t } from './i18n';
 
 export type SyncEventKind = 'success' | 'error' | 'info';
 
@@ -67,54 +68,58 @@ export function describePullOutcomeForLog(
 ): { kind: SyncEventKind; text: string; code?: string } {
   switch (outcome.kind) {
     case 'ok':
-      return { kind: 'success', text: 'Pulled new snapshot from remote.' };
+      return { kind: 'success', text: t('Pulled new snapshot from remote.') };
     case 'not-modified':
-      return { kind: 'success', text: 'Remote matches local — nothing to pull.' };
+      return { kind: 'success', text: t('Remote matches local — nothing to pull.') };
     case 'no-snapshot':
-      return { kind: 'info', text: 'No snapshot on remote yet.' };
+      return { kind: 'info', text: t('No snapshot on remote yet.') };
     case 'corrupt':
       return {
         kind: 'error',
         code: 'corrupt',
-        text: 'Remote snapshot is damaged and cannot be opened. Resolve in Settings before syncing.',
+        text: t('Remote snapshot is damaged and cannot be opened. Resolve in Settings before syncing.'),
       };
     case 'auth-required':
       return {
         kind: 'error',
         code: 'auth-required',
-        text: 'Sync session expired — sign in again.',
+        text: t('Sync session expired — sign in again.'),
       };
     case 'wrong-password':
       return {
         kind: 'error',
         code: 'wrong-password',
-        text: 'Sync passphrase does not open the remote snapshot.',
+        text: t('Sync passphrase does not open the remote snapshot.'),
       };
     case 'unsupported-version':
       return {
         kind: 'error',
         code: 'unsupported-version',
-        text: 'Remote snapshot was written by a newer Cadence build. Update this device.',
+        text: t('Remote snapshot was written by a newer Cadence build. Update this device.'),
       };
     case 'mixed-content':
       return {
         kind: 'error',
         code: 'mixed-content',
-        text: 'HTTPS page cannot reach an HTTP host.',
+        text: t('HTTPS page cannot reach an HTTP host.'),
       };
     case 'timeout':
-      return { kind: 'error', code: 'timeout', text: 'Remote took too long to respond.' };
+      return { kind: 'error', code: 'timeout', text: t('Remote took too long to respond.') };
     case 'http-error':
       return {
         kind: 'error',
         code: 'http-error',
-        text: `Remote returned HTTP ${outcome.status}${outcome.message ? `: ${outcome.message}` : ''}.`,
+        text: outcome.message
+          ? t('Remote returned HTTP {status}: {message}.', { status: outcome.status, message: outcome.message })
+          : t('Remote returned HTTP {status}.', { status: outcome.status }),
       };
     case 'network-error':
       return {
         kind: 'error',
         code: 'network-error',
-        text: `Network error: ${outcome.message || 'unknown'}.`,
+        text: outcome.message
+          ? t('Network error: {message}.', { message: outcome.message })
+          : t('Network error: unknown.'),
       };
   }
 }
@@ -124,40 +129,44 @@ export function describePushOutcomeForLog(
 ): { kind: SyncEventKind; text: string; code?: string } {
   switch (outcome.kind) {
     case 'ok':
-      return { kind: 'success', text: 'Snapshot pushed to remote.' };
+      return { kind: 'success', text: t('Snapshot pushed to remote.') };
     case 'conflict':
       return {
         kind: 'error',
         code: 'conflict',
-        text: 'Remote moved on since your last pull — conflict detected.',
+        text: t('Remote moved on since your last pull — conflict detected.'),
       };
     case 'auth-required':
       return {
         kind: 'error',
         code: 'auth-required',
-        text: 'Sync session expired — sign in again.',
+        text: t('Sync session expired — sign in again.'),
       };
     case 'too-large':
-      return { kind: 'error', code: 'too-large', text: 'Snapshot is too large to upload.' };
+      return { kind: 'error', code: 'too-large', text: t('Snapshot is too large to upload.') };
     case 'mixed-content':
       return {
         kind: 'error',
         code: 'mixed-content',
-        text: 'HTTPS page cannot reach an HTTP host.',
+        text: t('HTTPS page cannot reach an HTTP host.'),
       };
     case 'timeout':
-      return { kind: 'error', code: 'timeout', text: 'Remote took too long to respond.' };
+      return { kind: 'error', code: 'timeout', text: t('Remote took too long to respond.') };
     case 'http-error':
       return {
         kind: 'error',
         code: 'http-error',
-        text: `Remote returned HTTP ${outcome.status}${outcome.message ? `: ${outcome.message}` : ''}.`,
+        text: outcome.message
+          ? t('Remote returned HTTP {status}: {message}.', { status: outcome.status, message: outcome.message })
+          : t('Remote returned HTTP {status}.', { status: outcome.status }),
       };
     case 'network-error':
       return {
         kind: 'error',
         code: 'network-error',
-        text: `Network error: ${outcome.message || 'unknown'}.`,
+        text: outcome.message
+          ? t('Network error: {message}.', { message: outcome.message })
+          : t('Network error: unknown.'),
       };
   }
 }

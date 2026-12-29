@@ -4,6 +4,7 @@ import { copyText } from '../lib/clipboard';
 import { collectActivity, describeActivity } from '../lib/ai/digest';
 import { digestTask } from '../lib/ai/prompts/digest';
 import { useAiRun } from '../lib/ai/useAiRun';
+import { t, tc, tn } from '../lib/i18n';
 import { plainTextFromBodyFields } from '../lib/richTextBody';
 import { AiResultPanel } from './ai/AiResultPanel';
 import type { AiContextChip } from './ai/AiContextChips';
@@ -22,7 +23,7 @@ type Props = {
 
 type Mode = 'retro' | 'upward';
 const MAX_NOTES = 5;
-const MODE_TITLE: Record<Mode, string> = { retro: 'Retrospective', upward: 'Status update' };
+const MODE_TITLE: Record<Mode, string> = { retro: t('Retrospective'), upward: t('Status update') };
 const dayLabel = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -68,37 +69,46 @@ export function AIDigestDialog({ open, onClose, onSave, initialMode = 'retro' }:
     if (!text || run.truncated) return;
     const id = onSave(`${MODE_TITLE[mode]} ${dayLabel(now)}`, text);
     if (id === null) {
-      run.setError({ message: 'The note could not be saved (saving is blocked right now). Nothing was changed.' });
+      run.setError({ message: t('The note could not be saved (saving is blocked right now). Nothing was changed.') });
       return;
     }
-    toast.showSuccess('Saved as a note', 'You can find it at the top of your notes.');
+    toast.showSuccess(t('Saved as a note'), t('You can find it at the top of your notes.'));
     onClose();
   };
   const copy = async () => {
     if (!text) return;
-    if (await copyText(text)) toast.showSuccess('Copied', 'The summary is on your clipboard.');
-    else toast.showWarning('Could not copy', 'Select the text above and copy it by hand.');
+    if (await copyText(text)) toast.showSuccess(t('Copied'), t('The summary is on your clipboard.'));
+    else toast.showWarning(t('Could not copy'), t('Select the text above and copy it by hand.'));
   };
 
   const c = activity.counts;
   const chips: AiContextChip[] = [
-    { label: 'Activity', detail: `${c.done} done, ${c.created} created, ${c.overdue} overdue, ${c.notes} notes edited`, sent: activityText },
-    ...(chosen.length ? [{ label: 'Note text', detail: `${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`, sent: chosen.map((n) => `${n.title}\n${n.text}`).join('\n\n') }] : []),
+    {
+      label: tc('digest', 'Activity'),
+      detail: t('{done} done, {created} created, {overdue} overdue, {notes} notes edited', {
+        done: c.done,
+        created: c.created,
+        overdue: c.overdue,
+        notes: c.notes,
+      }),
+      sent: activityText,
+    },
+    ...(chosen.length ? [{ label: t('Note text'), detail: tn(chosen.length, '{n} note', '{n} notes'), sent: chosen.map((n) => `${n.title}\n${n.text}`).join('\n\n') }] : []),
   ];
 
   return (
     <AiResultPanel
       open
-      title="Weekly digest"
+      title={t('Weekly digest')}
       connectionLabel={run.connectionLabel || undefined}
       modelLabel={run.modelLabel || undefined}
       chips={chips}
       status={run.blockedView ? 'blocked' : run.busy ? 'running' : 'ready'}
       message={run.blockedView?.message}
-      blockedAction={run.blockedView?.canOpenSettings ? { label: 'Open AI settings', onClick: () => run.openSettings(onClose) } : undefined}
+      blockedAction={run.blockedView?.canOpenSettings ? { label: t('Open AI settings'), onClick: () => run.openSettings(onClose) } : undefined}
       truncated={run.truncated}
       streamText={run.streamText}
-      applyLabel="Save as a note"
+      applyLabel={t('Save as a note')}
       onApply={text ? save : undefined}
       applyDisabled={run.truncated}
       onCopy={text ? () => void copy() : undefined}
@@ -107,37 +117,38 @@ export function AIDigestDialog({ open, onClose, onSave, initialMode = 'retro' }:
     >
       {run.fellBack && run.connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${run.connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: run.connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
-        Written from the titles and counts of your tasks and notes. People records and locked notes are never read, and
-        a note’s text is sent only if you tick it.
+        {t(
+          'Written from the titles and counts of your tasks and notes. People records and locked notes are never read, and a note’s text is sent only if you tick it.',
+        )}
       </p>
       {!text ? (
         <>
           <div className="row" style={{ gap: 16, marginBottom: 8, flexWrap: 'wrap' }}>
             <label className="field" style={{ marginTop: 0 }}>
-              <span>Period</span>
-              <select className="input" value={days} onChange={(e) => setDays(Number(e.target.value))} disabled={run.busy} aria-label="Period">
-                <option value={7}>Last 7 days</option>
-                <option value={14}>Last 14 days</option>
-                <option value={30}>Last 30 days</option>
+              <span>{t('Period')}</span>
+              <select className="input" value={days} onChange={(e) => setDays(Number(e.target.value))} disabled={run.busy} aria-label={t('Period')}>
+                <option value={7}>{t('Last 7 days')}</option>
+                <option value={14}>{t('Last 14 days')}</option>
+                <option value={30}>{t('Last 30 days')}</option>
               </select>
             </label>
             <fieldset className="field" style={{ marginTop: 0, border: 0, padding: 0 }}>
-              <legend className="muted small">Kind</legend>
+              <legend className="muted small">{t('Kind')}</legend>
               <label style={{ marginRight: 12 }}>
-                <input type="radio" name="digest-mode" checked={mode === 'retro'} onChange={() => setMode('retro')} disabled={run.busy} /> Retrospective
+                <input type="radio" name="digest-mode" checked={mode === 'retro'} onChange={() => setMode('retro')} disabled={run.busy} /> {t('Retrospective')}
               </label>
               <label>
-                <input type="radio" name="digest-mode" checked={mode === 'upward'} onChange={() => setMode('upward')} disabled={run.busy} /> Status update
+                <input type="radio" name="digest-mode" checked={mode === 'upward'} onChange={() => setMode('upward')} disabled={run.busy} /> {t('Status update')}
               </label>
             </fieldset>
           </div>
           {candidates.length > 0 ? (
             <fieldset className="field" style={{ border: 0, padding: 0 }}>
-              <legend className="muted small">{`Also include the text of a note (up to ${MAX_NOTES})`}</legend>
+              <legend className="muted small">{t('Also include the text of a note (up to {n})', { n: MAX_NOTES })}</legend>
               {candidates.map((n) => (
                 <label key={n.id} style={{ display: 'block' }}>
                   <input type="checkbox" checked={picked.has(n.id)} onChange={() => toggle(n.id)} disabled={run.busy || (!picked.has(n.id) && visiblePicked.length >= MAX_NOTES)} /> {n.title}
@@ -147,7 +158,7 @@ export function AIDigestDialog({ open, onClose, onSave, initialMode = 'retro' }:
           ) : null}
           {quiet ? (
             <p className="muted small" role="status">
-              {`Nothing to summarise: no tasks or notes changed in the last ${days} days. Try a longer period.`}
+              {t('Nothing to summarise: no tasks or notes changed in the last {n} days. Try a longer period.', { n: days })}
             </p>
           ) : null}
           <div className="row" style={{ marginTop: 10, marginBottom: 12 }}>
@@ -158,7 +169,7 @@ export function AIDigestDialog({ open, onClose, onSave, initialMode = 'retro' }:
               onClick={write}
               disabled={run.busy || quiet}
             >
-              Write summary
+              {t('Write summary')}
             </Button>
           </div>
         </>
@@ -170,7 +181,7 @@ export function AIDigestDialog({ open, onClose, onSave, initialMode = 'retro' }:
           </div>
           {run.error.diagnostic ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{run.error.diagnostic}</pre>
             </details>
           ) : null}

@@ -1,5 +1,6 @@
 import { Button } from '../../components/ui/Button';
 import { useCopy } from '../../lib/clipboard';
+import { t } from '../../lib/i18n';
 
 export type SetupStep = { label: string; text: string };
 
@@ -14,7 +15,7 @@ export function SetupSteps({ steps }: { steps: SetupStep[] }) {
           <pre className="agent-access__code">{step.text}</pre>
           <div>
             <Button type="button" variant="secondary" onClick={() => void copy(step.label, step.text)}>
-              {statusOf(step.label) === 'copied' ? 'Copied' : statusOf(step.label) === 'failed' ? 'Copy failed' : 'Copy'}
+              {statusOf(step.label) === 'copied' ? t('Copied') : statusOf(step.label) === 'failed' ? t('Copy failed') : t('Copy')}
             </Button>
           </div>
         </div>

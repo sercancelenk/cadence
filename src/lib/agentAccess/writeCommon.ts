@@ -11,6 +11,8 @@ export const AGENT_TITLE_MAX = 200;
 export const AGENT_TEXT_MAX = 20_000;
 export const AGENT_LIST_NAME_MAX = 80;
 export const AGENT_SUBTASKS_ADD_MAX = 20;
+/** Notes one new task can be linked to. */
+export const AGENT_NOTES_ADD_MAX = 20;
 /** Main keeps no longer undo (`requestRelay.cjs`), and a change without one is not made. */
 export const AGENT_UNDO_MAX_CHARS = 16_000;
 /** The same thing added again within this time is a retry whose first answer got lost. */
@@ -26,6 +28,8 @@ export type AgentWriteRequest =
       parentId?: string;
       /** Titles of sub-tasks made with it, in one change. */
       subtasks?: string[];
+      /** Notes to link it to, in the same change. */
+      noteIds?: string[];
       details?: string;
       due?: string;
       priority?: Priority;
@@ -46,6 +50,8 @@ export type AgentWriteRequest =
       replace?: { find: string; with: string };
     }
   | { tool: 'move_task'; id: string; parentId?: string | null; listId?: string }
+  /** `id`: the task's. */
+  | { tool: 'link_note'; id: string; noteId: string }
   | { tool: 'add_task_list'; name: string };
 
 type StatusFields = Pick<TodoItem, 'status' | 'doneAt' | 'remindAt' | 'remindRepeat'>;
@@ -59,13 +65,15 @@ export type AgentStep = { from: string; to: string };
 /** How to take one change back. Kept with its line in the activity record; holds no title and no text. */
 export type AgentUndo =
   | { kind: 'added_note'; id: string; updatedAt: string }
-  /** `subtasks`: made in the same change. Older versions read only `id` and archive that one. */
-  | { kind: 'added_task'; id: string; updatedAt: string; subtasks?: { id: string; updatedAt: string }[] }
+  /** `subtasks`: made in the same change. Older versions read only `id` and archive that one. `links`: how many notes it was linked to, for the record. */
+  | { kind: 'added_task'; id: string; updatedAt: string; subtasks?: { id: string; updatedAt: string }[]; links?: number }
   | { kind: 'status'; id: string; before: StatusFields & { notified: string[] }; after: Pick<TodoItem, 'status' | 'doneAt'>; step?: AgentStep }
   | { kind: 'plan'; id: string; before: PlanFields; after: PlanFields; step?: AgentStep }
   /** A title or details that changed are kept apart (`AgentWords`), under the change's key. */
   | { kind: 'edit'; id: string; fields: EditedField[]; before: EditFields; after: EditFields; step: AgentStep }
   | { kind: 'move'; id: string; before: TodoPlace[]; after: TodoPlace[]; step: AgentStep }
+  /** `linkId`: the link this change made. One the user makes later between the same two is another. */
+  | { kind: 'link'; id: string; noteId: string; linkId: string }
   | { kind: 'added_list'; id: string };
 
 /** The words a change replaced, and those it left, to take it back. Never in the activity record. */

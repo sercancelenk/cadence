@@ -3,6 +3,7 @@
  * (filter by category and title, newest archived first).
  */
 
+import { t } from '../i18n';
 import type { ArchiveEntry, ArchiveKind } from './archiveIndex';
 
 export type ArchiveCategoryId = 'all' | 'notes' | 'todos' | 'documents' | 'structured' | 'erd' | 'sketch' | 'team';
@@ -15,27 +16,27 @@ export interface ArchiveCategory {
 }
 
 export const ARCHIVE_CATEGORIES: readonly ArchiveCategory[] = [
-  { id: 'all', label: 'All', kinds: null },
-  { id: 'notes', label: 'Notes', kinds: ['note', 'noteList'] },
-  { id: 'todos', label: 'To-dos', kinds: ['todo', 'todoList'] },
-  { id: 'documents', label: 'Documents', kinds: ['document'] },
+  { id: 'all', label: t('All'), kinds: null },
+  { id: 'notes', label: t('Notes'), kinds: ['note', 'noteList'] },
+  { id: 'todos', label: t('To-dos'), kinds: ['todo', 'todoList'] },
+  { id: 'documents', label: t('Documents'), kinds: ['document'] },
   { id: 'structured', label: 'JSON / YAML', kinds: ['structured'] },
   { id: 'erd', label: 'ERD', kinds: ['erd'] },
-  { id: 'sketch', label: 'Sketch', kinds: ['sketch'] },
-  { id: 'team', label: 'Team', kinds: ['teamItem', 'team'] },
+  { id: 'sketch', label: t('Sketch'), kinds: ['sketch'] },
+  { id: 'team', label: t('Team'), kinds: ['teamItem', 'team'] },
 ];
 
 export const ARCHIVE_KIND_LABEL: Record<ArchiveKind, string> = {
-  note: 'Note',
-  noteList: 'Note list',
-  todo: 'To-do',
-  todoList: 'To-do list',
-  document: 'Document',
+  note: t('Note'),
+  noteList: t('Note list'),
+  todo: t('To-do'),
+  todoList: t('To-do list'),
+  document: t('Document'),
   structured: 'JSON / YAML',
   erd: 'ERD',
-  sketch: 'Sketch',
-  teamItem: 'Team item',
-  team: 'Team',
+  sketch: t('Sketch'),
+  teamItem: t('Team item'),
+  team: t('Team'),
 };
 
 export function archiveEntryKey(e: Pick<ArchiveEntry, 'kind' | 'id'>): string {

@@ -9,6 +9,7 @@ import {
   groupSubtreeHeight,
   isGroupEffectivelyArchived,
 } from '../../model';
+import { t, tn } from '../../lib/i18n';
 
 /**
  * What the sidebar draws for nested lists. Pure, so the rules (what is shown,
@@ -97,8 +98,6 @@ export function groupsInSidebarOrder(groups: NoteGroup[]): NoteGroup[] {
   return buildGroupForest({ groups, notes: [] }).roots.flatMap(walk);
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** What deleting a list does to its contents — shown in the confirmation. */
 export function describeGroupDeletion(
   groups: NoteGroup[],
@@ -110,12 +109,18 @@ export function describeGroupDeletion(
   const destinationId = effectiveParentId(groups, groupId);
   const destinationName = destinationId ? groups.find((g) => g.id === destinationId)?.name : undefined;
 
-  const parts: string[] = [];
-  if (noteCount > 0) parts.push(plural(noteCount, 'note', 'notes'));
-  if (subListCount > 0) parts.push(plural(subListCount, 'sub-list', 'sub-lists'));
-  if (parts.length === 0) return { noteCount, subListCount, destinationName, message: 'This list is empty.' };
+  if (noteCount === 0 && subListCount === 0) {
+    return { noteCount, subListCount, destinationName, message: t('This list is empty.') };
+  }
+  const notesPart = tn(noteCount, '{n} note', '{n} notes');
+  const listsPart = tn(subListCount, '{n} sub-list', '{n} sub-lists');
+  const what =
+    noteCount > 0 && subListCount > 0
+      ? t('{notes} and {lists}', { notes: notesPart, lists: listsPart })
+      : noteCount > 0
+        ? notesPart
+        : listsPart;
 
-  const where = destinationName ? `“${destinationName}”` : 'the top level';
   // Mirrors `removeNoteGroup`: content the list itself kept archived is archived explicitly.
   const staysArchived =
     groups.find((x) => x.id === groupId)?.archived === true &&
@@ -124,7 +129,13 @@ export function describeGroupDeletion(
     noteCount,
     subListCount,
     destinationName,
-    message: `${parts.join(' and ')} will move to ${where}${staysArchived ? ' and stay archived' : ''}. Nothing else is deleted.`,
+    message: destinationName
+      ? staysArchived
+        ? t('{what} will move to “{list}” and stay archived. Nothing else is deleted.', { what, list: destinationName })
+        : t('{what} will move to “{list}”. Nothing else is deleted.', { what, list: destinationName })
+      : staysArchived
+        ? t('{what} will move to the top level and stay archived. Nothing else is deleted.', { what })
+        : t('{what} will move to the top level. Nothing else is deleted.', { what }),
   };
 }
 
@@ -146,7 +157,7 @@ export function noteDestinations(groups: NoteGroup[]): { id: string | undefined;
       label: [...[...groupAncestors(groups, g.id)].reverse().map((a) => names.get(a) ?? a), g.name].join(' / '),
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
-  return [{ id: undefined, label: 'No list (top level)' }, ...lists];
+  return [{ id: undefined, label: t('No list (top level)') }, ...lists];
 }
 
 /** Valid "Move to…" destinations for a list; `id: undefined` is the top level. */
@@ -161,7 +172,7 @@ export function moveTargets(
   const names = new Map(groups.map((g) => [g.id, g.name]));
 
   const out: { id: string | undefined; label: string }[] = [];
-  if (target.parentId !== undefined) out.push({ id: undefined, label: 'Top level' });
+  if (target.parentId !== undefined) out.push({ id: undefined, label: t('Top level') });
   for (const g of movableGroups(groups)) {
     if (blocked.has(g.id) || g.id === target.parentId) continue;
     if (groupDepth(groups, g.id) + height > MAX_NOTE_GROUP_DEPTH) continue;

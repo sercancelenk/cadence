@@ -1,4 +1,5 @@
 import { formatAppVersion } from '../../lib/appVersionLabel';
+import { t, tx } from '../../lib/i18n';
 
 /** The body of Settings → About → Application version. A beta build says so and what its updates mean. */
 export function AppVersionDetails({ appVersion, schemaVersion }: { appVersion: string; schemaVersion: number }) {
@@ -6,17 +7,19 @@ export function AppVersionDetails({ appVersion, schemaVersion }: { appVersion: s
   return (
     <>
       <p>
-        Installed release: <strong>{v.label}</strong>
+        {tx('Installed release: <b>{label}</b>', { b: (c) => <strong>{c}</strong>, label: v.label })}
       </p>
       <p className="muted small">
-        {v.build !== null ? <>Build {v.build} · </> : null}
-        {v.raw ? <>Version {v.raw} · </> : null}
-        Data schema v{schemaVersion}
+        {v.build !== null ? <>{t('Build {build}', { build: v.build })} · </> : null}
+        {v.raw ? <>{t('Version {version}', { version: v.raw })} · </> : null}
+        {t('Data schema v{version}', { version: schemaVersion })}
       </p>
       {v.channel ? (
         <p className="small">
-          This is a <strong>{v.channel}</strong> build for testing. Updates offer you the next {v.channel} build and the next
-          stable release. Export a backup before trying new things.
+          {tx(
+            'This is a <b>{channel}</b> build for testing. Updates offer you the next {channel} build and the next stable release. Export a backup before trying new things.',
+            { b: (c) => <strong>{c}</strong>, channel: v.channel },
+          )}
         </p>
       ) : null}
     </>

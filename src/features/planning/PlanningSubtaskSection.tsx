@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { TODO_STATUS_OPTIONS, isTodoOpen, type TodoItem, type TodoStatus } from '../../model';
+import { t } from '../../lib/i18n';
 
 /**
  * The sub-tasks of the task in the edit dialog. Each change here is a change of that sub-task and is saved at once;
@@ -22,27 +23,27 @@ export function PlanningSubtaskSection({
     setDraft('');
   };
   return (
-    <section className="planning-edit__field" aria-label="Sub-tasks">
-      <span className="planning-edit__label">Sub-tasks</span>
+    <section className="planning-edit__field" aria-label={t('Sub-tasks')}>
+      <span className="planning-edit__label">{t('Sub-tasks')}</span>
       <div className="planning-subtasks">
-        {subtasks.length === 0 ? <p className="muted small">None yet.</p> : null}
-        {subtasks.map((t) => {
-          const done = t.status === 'done';
+        {subtasks.length === 0 ? <p className="muted small">{t('None yet.')}</p> : null}
+        {subtasks.map((sub) => {
+          const done = sub.status === 'done';
           return (
-            <div key={t.id} className={`planning-subtasks__row${isTodoOpen(t.status) ? '' : ' planning-subtasks__row--closed'}`}>
+            <div key={sub.id} className={`planning-subtasks__row${isTodoOpen(sub.status) ? '' : ' planning-subtasks__row--closed'}`}>
               <button
                 type="button"
                 role="checkbox"
                 aria-checked={done}
                 className="planning-subtasks__check"
-                aria-label={`${done ? 'Reopen' : 'Mark done'}: ${t.title}`}
-                onClick={() => onStatus(t.id, done ? 'todo' : 'done')}
+                aria-label={done ? t('Reopen: {title}', { title: sub.title }) : t('Mark done: {title}', { title: sub.title })}
+                onClick={() => onStatus(sub.id, done ? 'todo' : 'done')}
               />
-              <span className="planning-subtasks__title">{t.title}</span>
+              <span className="planning-subtasks__title">{sub.title}</span>
               <select
-                aria-label={`Status of ${t.title}`}
-                value={t.status}
-                onChange={(e) => onStatus(t.id, e.target.value as TodoStatus)}
+                aria-label={t('Status of {title}', { title: sub.title })}
+                value={sub.status}
+                onChange={(e) => onStatus(sub.id, e.target.value as TodoStatus)}
               >
                 {TODO_STATUS_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -58,8 +59,8 @@ export function PlanningSubtaskSection({
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Sub-task title"
-              aria-label="New sub-task title"
+              placeholder={t('Sub-task title')}
+              aria-label={t('New sub-task title')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
@@ -69,7 +70,7 @@ export function PlanningSubtaskSection({
               }}
             />
             <button type="button" className="btn btn--small" onClick={add} disabled={!draft.trim()}>
-              Add sub-task
+              {t('Add sub-task')}
             </button>
           </div>
         ) : null}

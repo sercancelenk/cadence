@@ -7,6 +7,7 @@ import { graphToSceneJson } from '../lib/ai/sketchScene';
 import { mermaidNoteFields } from '../lib/ai/sketchGraph';
 import { structureToFields, structureToText } from '../lib/ai/structureDoc';
 import { useAiRun } from '../lib/ai/useAiRun';
+import { t, tc, tn } from '../lib/i18n';
 import { validateMermaid } from '../lib/richTextMermaid';
 import type { RichTextBodyFields } from '../lib/richTextBody';
 import { AiResultPanel } from './ai/AiResultPanel';
@@ -34,10 +35,10 @@ const MAX_TEXT_CHARS = 16_000;
 const MIN_TEXT_CHARS = 20;
 
 const FORMATS: Array<{ kind: StructureKind; label: string; hint: string }> = [
-  { kind: 'outline', label: 'Outline', hint: 'A tidy title, sections and lists.' },
-  { kind: 'rfc', label: 'RFC', hint: 'Context, Proposal, Alternatives, Risks, Open questions.' },
-  { kind: 'meeting', label: 'Meeting summary', hint: 'Summary, Decisions and Action items.' },
-  { kind: 'table', label: 'Table', hint: 'One table with the columns the text suggests.' },
+  { kind: 'outline', label: t('Outline'), hint: t('A tidy title, sections and lists.') },
+  { kind: 'rfc', label: 'RFC', hint: t('Context, Proposal, Alternatives, Risks, Open questions.') },
+  { kind: 'meeting', label: t('Meeting summary'), hint: t('Summary, Decisions and Action items.') },
+  { kind: 'table', label: t('Table'), hint: t('One table with the columns the text suggests.') },
 ];
 
 /**
@@ -66,18 +67,18 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
   const out = run.value;
   const add = () => {
     if (!out || run.truncated) return;
-    const id = onApply(`Structured: ${tabTitle}`, structureToFields(out));
+    const id = onApply(t('Structured: {title}', { title: tabTitle }), structureToFields(out));
     if (id === null) {
-      run.setError({ message: 'The new tab could not be saved (saving is blocked right now). Nothing was changed.' });
+      run.setError({ message: t('The new tab could not be saved (saving is blocked right now). Nothing was changed.') });
       return;
     }
-    toast.showSuccess('Structured copy added', 'It is a new tab; your original document is unchanged.');
+    toast.showSuccess(t('Structured copy added'), t('It is a new tab; your original document is unchanged.'));
     onClose();
   };
   const copy = async () => {
     if (!out) return;
-    if (await copyText(structureToText(out))) toast.showSuccess('Copied', 'The structure is on your clipboard.');
-    else toast.showWarning('Could not copy', 'Select the text above and copy it by hand.');
+    if (await copyText(structureToText(out))) toast.showSuccess(t('Copied'), t('The structure is on your clipboard.'));
+    else toast.showWarning(t('Could not copy'), t('Select the text above and copy it by hand.'));
   };
 
   const clearDrawn = () => {
@@ -106,7 +107,7 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
       const check = await validateMermaid(result.value.source);
       if (mine !== generation.current) return;
       if (!check.ok) {
-        draw.setError({ message: 'The assistant could not make a diagram that renders. Try again.' });
+        draw.setError({ message: t('The assistant could not make a diagram that renders. Try again.') });
         return;
       }
       setDiagram(result.value.source);
@@ -116,13 +117,13 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
   };
   const addDiagram = () => {
     if (!diagram || diagramAdded || draw.truncated || !onAddNote) return;
-    const id = onAddNote(`Diagram: ${tabTitle}`, mermaidNoteFields(diagram));
+    const id = onAddNote(t('Diagram: {title}', { title: tabTitle }), mermaidNoteFields(diagram));
     if (id === null) {
-      draw.setError({ message: 'The note could not be saved (saving is blocked right now). Nothing was changed.' });
+      draw.setError({ message: t('The note could not be saved (saving is blocked right now). Nothing was changed.') });
       return;
     }
     setDiagramAdded(true);
-    toast.showSuccess('Diagram added', 'It is a new note; your document and the structured copy are unchanged.');
+    toast.showSuccess(t('Diagram added'), t('It is a new note; your document and the structured copy are unchanged.'));
   };
 
   const drawSketch = async () => {
@@ -147,19 +148,19 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
   };
   const addSketch = () => {
     if (!scene || sceneAdded || sketch.truncated || !onAddSketch) return;
-    const saved = onAddSketch(`Sketch: ${tabTitle}`, scene.json);
+    const saved = onAddSketch(t('Sketch: {title}', { title: tabTitle }), scene.json);
     if (!saved.ok) {
       sketch.setError({ message: saved.error });
       return;
     }
     setSceneAdded(true);
-    toast.showSuccess('Sketch added', 'It is a new board in Utilities → Sketch; your document and the structured copy are unchanged.');
+    toast.showSuccess(t('Sketch added'), t('It is a new board in Utilities → Sketch; your document and the structured copy are unchanged.'));
   };
 
   const chips: AiContextChip[] = [
     {
-      label: 'Document',
-      detail: `${Math.min(trimmed.length, MAX_TEXT_CHARS)} characters`,
+      label: t('Document'),
+      detail: t('{n} characters', { n: Math.min(trimmed.length, MAX_TEXT_CHARS) }),
       sent: trimmed.slice(0, MAX_TEXT_CHARS) || undefined,
     },
   ];
@@ -167,15 +168,15 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
   return (
     <AiResultPanel
       open
-      title="Structure this document"
+      title={t('Structure this document')}
       connectionLabel={run.connectionLabel || undefined}
       modelLabel={run.modelLabel || undefined}
       chips={chips}
       status={run.blockedView ? 'blocked' : run.busy ? 'running' : 'ready'}
       message={run.blockedView?.message}
-      blockedAction={run.blockedView?.canOpenSettings ? { label: 'Open AI settings', onClick: () => run.openSettings(onClose) } : undefined}
+      blockedAction={run.blockedView?.canOpenSettings ? { label: t('Open AI settings'), onClick: () => run.openSettings(onClose) } : undefined}
       truncated={run.truncated}
-      applyLabel="Add as a new tab"
+      applyLabel={t('Add as a new tab')}
       onApply={out ? add : undefined}
       applyDisabled={run.truncated}
       onCopy={out ? () => void copy() : undefined}
@@ -184,15 +185,16 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
     >
       {run.fellBack && run.connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${run.connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: run.connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
-        A copy in the format you choose, using only what the document says. Your document stays as it is; the copy
-        becomes a new tab when you press Add.
+        {t(
+          'A copy in the format you choose, using only what the document says. Your document stays as it is; the copy becomes a new tab when you press Add.',
+        )}
       </p>
       <fieldset className="field" style={{ border: 0, padding: 0 }}>
-        <legend className="muted small">Format</legend>
+        <legend className="muted small">{tc('ai-format', 'Format')}</legend>
         {FORMATS.map((f) => (
           <label key={f.kind} style={{ marginRight: 12 }} title={f.hint}>
             <input
@@ -214,7 +216,7 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
       </fieldset>
       {!out && tooShort ? (
         <p className="muted small" role="status">
-          {`Write a little more (at least ${MIN_TEXT_CHARS} characters) so there is something to structure.`}
+          {t('Write a little more (at least {n} characters) so there is something to structure.', { n: MIN_TEXT_CHARS })}
         </p>
       ) : null}
       {!out ? (
@@ -226,7 +228,7 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
             onClick={() => void run.run({ input: { text: trimmed }, options: { kind } })}
             disabled={run.busy || !trimmed || tooShort}
           >
-            Structure
+            {tc('ai-structure', 'Structure')}
           </Button>
         </div>
       ) : null}
@@ -237,7 +239,7 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
           </div>
           {run.error.diagnostic ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{run.error.diagnostic}</pre>
             </details>
           ) : null}
@@ -289,7 +291,7 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
                 onClick={() => void drawMermaid()}
                 disabled={draw.busy || checking || sketch.busy || building}
               >
-                Draw as Mermaid
+                {t('Draw as Mermaid')}
               </Button>
             ) : null}
             {onAddSketch ? (
@@ -300,7 +302,7 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
                 onClick={() => void drawSketch()}
                 disabled={draw.busy || checking || sketch.busy || building}
               >
-                Draw as Sketch
+                {t('Draw as Sketch')}
               </Button>
             ) : null}
           </div>
@@ -319,25 +321,32 @@ export function AIStructureDialog({ open, onClose, tabTitle, text, onApply, onAd
           {diagram ? (
             <>
               <pre className="ai-sketch__source">{diagram}</pre>
-              {draw.truncated ? <p className="muted small">The diagram was cut off, so it cannot be added. Try again.</p> : null}
+              {draw.truncated ? <p className="muted small">{t('The diagram was cut off, so it cannot be added. Try again.')}</p> : null}
               {diagramAdded ? (
-                <p className="muted small" role="status">Diagram added as a new note.</p>
+                <p className="muted small" role="status">
+                  {t('Diagram added as a new note.')}
+                </p>
               ) : (
                 <Button type="button" variant="primary" onClick={addDiagram} disabled={draw.truncated}>
-                  Add diagram as a new note
+                  {t('Add diagram as a new note')}
                 </Button>
               )}
             </>
           ) : null}
           {scene ? (
             <>
-              <p className="muted small">{`A sketch with ${scene.boxes} ${scene.boxes === 1 ? 'box' : 'boxes'} and ${scene.arrows} ${scene.arrows === 1 ? 'arrow' : 'arrows'} is ready.`}</p>
-              {sketch.truncated ? <p className="muted small">The sketch was cut off, so it cannot be added. Try again.</p> : null}
+              <p className="muted small">{t('A sketch with {boxes} and {arrows} is ready.', {
+                  boxes: tn(scene.boxes, '{n} box', '{n} boxes'),
+                  arrows: tn(scene.arrows, '{n} arrow', '{n} arrows'),
+                })}</p>
+              {sketch.truncated ? <p className="muted small">{t('The sketch was cut off, so it cannot be added. Try again.')}</p> : null}
               {sceneAdded ? (
-                <p className="muted small" role="status">Sketch added as a new board.</p>
+                <p className="muted small" role="status">
+                  {t('Sketch added as a new board.')}
+                </p>
               ) : (
                 <Button type="button" variant="primary" onClick={addSketch} disabled={sketch.truncated}>
-                  Add sketch as a new board
+                  {t('Add sketch as a new board')}
                 </Button>
               )}
             </>

@@ -15,6 +15,7 @@ import {
   type State2048,
 } from './engine';
 import { applyMove, tilesFromBoard, type Tile } from './tiles';
+import { displayLocale, t, tc } from '../../../lib/i18n';
 
 const SWIPE_MIN_PX = 24;
 /** How long an absorbed tile stays under its merge cell so the slide can finish. */
@@ -45,10 +46,11 @@ type View = {
 };
 
 function noticeFor(game: State2048): string {
-  const parts: string[] = [];
-  if (game.won) parts.push('You reached 2048.');
-  if (game.over) parts.push(`Game over. Final score ${game.score.toLocaleString()}.`);
-  return parts.join(' ');
+  const score = game.score.toLocaleString(displayLocale());
+  if (game.won && game.over) return t('You reached 2048. Game over. Final score {score}.', { score });
+  if (game.won) return t('You reached 2048.');
+  if (game.over) return t('Game over. Final score {score}.', { score });
+  return '';
 }
 
 function initialView(userId: string): { view: View; nextId: number } {
@@ -82,7 +84,7 @@ function TileView({ tile, ghost = false }: { tile: Tile; ghost?: boolean }) {
       style={{ '--r': tile.row, '--c': tile.col } as CSSProperties}
       role={ghost ? 'presentation' : 'img'}
       aria-hidden={ghost ? true : undefined}
-      aria-label={ghost ? undefined : `${tile.value}, row ${tile.row + 1}, column ${tile.col + 1}`}
+      aria-label={ghost ? undefined : t('{value}, row {row}, column {column}', { value: tile.value, row: tile.row + 1, column: tile.col + 1 })}
     >
       <span
         key={`${tile.id}-${tile.value}`}
@@ -202,17 +204,17 @@ function Board2048({ userId }: { userId: string }) {
   const status = (
     <GameStats>
       <div className="games-stat">
-        <span className="games-stat__label">Score</span>
-        <span className="games-stat__value">{view.game.score.toLocaleString()}</span>
+        <span className="games-stat__label">{t('Score')}</span>
+        <span className="games-stat__value">{view.game.score.toLocaleString(displayLocale())}</span>
         {view.gain > 0 ? (
           <span key={view.move} className="g2048__gain" aria-hidden>
-            +{view.gain.toLocaleString()}
+            +{view.gain.toLocaleString(displayLocale())}
           </span>
         ) : null}
       </div>
       <div className="games-stat games-stat--accent">
-        <span className="games-stat__label">Best</span>
-        <span className="games-stat__value">{view.best.toLocaleString()}</span>
+        <span className="games-stat__label">{t('Best')}</span>
+        <span className="games-stat__value">{view.best.toLocaleString(displayLocale())}</span>
       </div>
     </GameStats>
   );
@@ -228,7 +230,7 @@ function Board2048({ userId }: { userId: string }) {
       onEndGame={endGame}
       endNeedsConfirm={hasMoves}
       keyTarget={() => boardRef.current}
-      help="Arrow keys or W A S D to move. Swipe on touch. Equal tiles merge."
+      help={t('Arrow keys or W A S D to move. Swipe on touch. Equal tiles merge.')}
     >
       <div className="g2048">
         <div
@@ -236,7 +238,7 @@ function Board2048({ userId }: { userId: string }) {
           className="g2048__board"
           tabIndex={0}
           role="group"
-          aria-label="2048 board. Use the arrow keys or W, A, S, D to slide the tiles, or swipe."
+          aria-label={t('2048 board. Use the arrow keys or W, A, S, D to slide the tiles, or swipe.')}
           onKeyDown={onKeyDown}
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
@@ -261,9 +263,9 @@ function Board2048({ userId }: { userId: string }) {
           </div>
           {view.game.over ? (
             <div className="g2048__over">
-              <p className="g2048__over-title">No moves left</p>
+              <p className="g2048__over-title">{t('No moves left')}</p>
               <button type="button" className="games-btn games-btn--primary" onClick={startNewGame}>
-                Try again
+                {tc('game', 'Try again')}
               </button>
             </div>
           ) : null}

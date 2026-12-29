@@ -13,7 +13,8 @@ import {
   indentOnInput,
   syntaxHighlighting,
 } from '@codemirror/language';
-import { tags as t } from '@lezer/highlight';
+import { tags } from '@lezer/highlight';
+import { t } from './i18n';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
 import { parse as parseYaml } from 'yaml';
@@ -53,7 +54,7 @@ export function collectStructuredTextYamlDiagnostics(
     parseYaml(text, { strict: true });
     return [];
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Invalid YAML';
+    const message = err instanceof Error ? err.message : t('Invalid YAML');
     const linePos = (err as { linePos?: { line: number; col: number }[] }).linePos;
     if (linePos?.[0]) {
       try {
@@ -92,18 +93,18 @@ export function structuredTextLanguageExtensions(language: StructuredTextLanguag
 
 /** Theme-aware token colours — CSS vars switch with `:root[data-theme]`. */
 export const cadenceStructuredTextHighlightStyle = HighlightStyle.define([
-  { tag: [t.propertyName, t.labelName, t.name], color: 'var(--cm-property)' },
-  { tag: t.definition(t.propertyName), color: 'var(--cm-property)', fontWeight: '600' },
-  { tag: [t.string, t.special(t.string)], color: 'var(--cm-string)' },
-  { tag: [t.number, t.integer, t.float], color: 'var(--cm-number)' },
-  { tag: t.bool, color: 'var(--cm-bool)' },
-  { tag: [t.null, t.keyword], color: 'var(--cm-null)' },
-  { tag: t.comment, color: 'var(--cm-comment)', fontStyle: 'italic' },
-  { tag: [t.meta, t.processingInstruction], color: 'var(--cm-meta)' },
-  { tag: [t.bracket, t.brace, t.paren, t.squareBracket], color: 'var(--cm-bracket)' },
-  { tag: [t.punctuation, t.separator, t.operator, t.derefOperator], color: 'var(--cm-punctuation)' },
-  { tag: [t.className, t.typeName], color: 'var(--cm-type)' },
-  { tag: t.invalid, color: 'var(--cm-invalid)', textDecoration: 'underline wavy' },
+  { tag: [tags.propertyName, tags.labelName, tags.name], color: 'var(--cm-property)' },
+  { tag: tags.definition(tags.propertyName), color: 'var(--cm-property)', fontWeight: '600' },
+  { tag: [tags.string, tags.special(tags.string)], color: 'var(--cm-string)' },
+  { tag: [tags.number, tags.integer, tags.float], color: 'var(--cm-number)' },
+  { tag: tags.bool, color: 'var(--cm-bool)' },
+  { tag: [tags.null, tags.keyword], color: 'var(--cm-null)' },
+  { tag: tags.comment, color: 'var(--cm-comment)', fontStyle: 'italic' },
+  { tag: [tags.meta, tags.processingInstruction], color: 'var(--cm-meta)' },
+  { tag: [tags.bracket, tags.brace, tags.paren, tags.squareBracket], color: 'var(--cm-bracket)' },
+  { tag: [tags.punctuation, tags.separator, tags.operator, tags.derefOperator], color: 'var(--cm-punctuation)' },
+  { tag: [tags.className, tags.typeName], color: 'var(--cm-type)' },
+  { tag: tags.invalid, color: 'var(--cm-invalid)', textDecoration: 'underline wavy' },
 ]);
 
 const structuredTextFoldGutter = foldGutter({

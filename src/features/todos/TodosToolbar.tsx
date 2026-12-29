@@ -1,4 +1,5 @@
 import { IcSearch, IcSliders, IcSparkles, IcX } from '../../components/icons';
+import { t, tn } from '../../lib/i18n';
 import {
   SORT_OPTIONS,
   STATUS_FILTER_OPTIONS,
@@ -62,7 +63,7 @@ export function TodosToolbar({
 
   return (
     <section className="card todos-toolbar">
-      <div className="seg todos-toolbar__view-seg" role="group" aria-label="Task view">
+      <div className="seg todos-toolbar__view-seg" role="group" aria-label={t('Task view')}>
         {TODO_ITEM_VIEW_OPTIONS.map((opt) => (
           <button
             key={opt.value}
@@ -87,17 +88,17 @@ export function TodosToolbar({
           <input
             type="search"
             className="todos-toolbar__search"
-            placeholder={itemViewMode === 'archived' ? 'Search archived tasks…' : 'Search tasks…'}
+            placeholder={itemViewMode === 'archived' ? t('Search archived tasks…') : t('Search tasks…')}
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            aria-label="Search tasks"
+            aria-label={t('Search tasks')}
           />
           {search ? (
             <button
               type="button"
               className="todos-toolbar__search-clear"
-              aria-label="Clear search"
-              title="Clear search"
+              aria-label={t('Clear search')}
+              title={t('Clear search')}
               onClick={() => onSearchChange('')}
             >
               <IcX size={14} />
@@ -113,12 +114,12 @@ export function TodosToolbar({
             aria-expanded={filtersOpen}
             aria-controls="todos-toolbar-filters"
             onClick={() => onFiltersOpenChange(!filtersOpen)}
-            title={filtersOpen ? 'Hide filters' : 'Show filters'}
+            title={filtersOpen ? t('Hide filters') : t('Show filters')}
           >
             <IcSliders size={15} />
-            <span>Filters</span>
+            <span>{t('Filters')}</span>
             {activeCount > 0 ? (
-              <span className="todos-toolbar__filters-badge" aria-label={`${activeCount} active filters`}>
+              <span className="todos-toolbar__filters-badge" aria-label={tn(activeCount, '{n} active filters', '{n} active filters')}>
                 {activeCount}
               </span>
             ) : null}
@@ -128,10 +129,10 @@ export function TodosToolbar({
               type="button"
               className="btn btn--ghost todos-toolbar__ai"
               onClick={onOpenExtractor}
-              title="Paste notes and let AI extract tasks for you"
+              title={t('Paste notes and let AI extract tasks for you')}
             >
               <IcSparkles size={14} />
-              <span>Extract from notes</span>
+              <span>{t('Extract from notes')}</span>
             </button>
           ) : null}
         </div>
@@ -139,13 +140,13 @@ export function TodosToolbar({
       {filtersOpen ? (
         <div id="todos-toolbar-filters" className="todos-toolbar__filters">
           <label className="todos-toolbar__filter">
-            <span className="muted small">Sort</span>
+            <span className="muted small">{t('Sort')}</span>
             <select
               className="input"
               value={sortMode}
               onChange={(e) => onSortModeChange(e.target.value as SortMode)}
-              aria-label="Sort items by"
-              title="Sort items by"
+              aria-label={t('Sort items by')}
+              title={t('Sort items by')}
             >
               {SORT_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -155,13 +156,13 @@ export function TodosToolbar({
             </select>
           </label>
           <label className="todos-toolbar__filter">
-            <span className="muted small">Status</span>
+            <span className="muted small">{t('Status')}</span>
             <select
               className="input"
               value={statusFilter}
               onChange={(e) => onStatusFilterChange(e.target.value as StatusFilter)}
-              aria-label="Filter by status"
-              title="Filter by status"
+              aria-label={t('Filter by status')}
+              title={t('Filter by status')}
             >
               {STATUS_FILTER_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -172,7 +173,7 @@ export function TodosToolbar({
           </label>
           <label className="todos-toolbar__check">
             <input type="checkbox" checked={hideDone} onChange={(e) => onHideDoneChange(e.target.checked)} />
-            <span className="small">Hide closed</span>
+            <span className="small">{t('Hide closed')}</span>
           </label>
           {itemViewMode === 'active' ? (
             <label className="todos-toolbar__check">
@@ -181,7 +182,7 @@ export function TodosToolbar({
                 checked={showArchived}
                 onChange={(e) => onShowArchivedChange(e.target.checked)}
               />
-              <span className="small">Show archived lists</span>
+              <span className="small">{t('Show archived lists')}</span>
             </label>
           ) : null}
           {activeCount > 0 ? (
@@ -189,9 +190,9 @@ export function TodosToolbar({
               type="button"
               className="todos-toolbar__filters-reset"
               onClick={resetFilters}
-              title="Reset all filters to their defaults"
+              title={t('Reset all filters to their defaults')}
             >
-              Reset
+              {t('Reset')}
             </button>
           ) : null}
         </div>

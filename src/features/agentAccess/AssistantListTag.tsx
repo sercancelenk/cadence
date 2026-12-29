@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { AgentGrants } from '../../lib/agentAccess/scope';
+import { t } from '../../lib/i18n';
 
 /**
  * Which task lists an assistant made and may still write to, for the mark in To-dos. Read once from main and again
@@ -55,8 +56,8 @@ export function AssistantListTag({ listId }: { listId: string }) {
   const writable = useAssistantWritableLists();
   if (!writable.has(listId)) return null;
   return (
-    <span className="pill" style={{ marginLeft: 8 }} title="An assistant made this list and can add and change tasks in it. Undo is in Settings > Agent access.">
-      Assistant can write
+    <span className="pill" style={{ marginLeft: 8 }} title={t('An assistant made this list and can add and change tasks in it. Undo is in Settings > Agent access.')}>
+      {t('Assistant can write')}
     </span>
   );
 }

@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 /** Max edge length after downscale — keeps retina screenshots sharp but bounded. */
 export const SCREENSHOT_MAX_DIMENSION = 2560;
 
@@ -36,13 +38,16 @@ export async function compressImageForAttachment(
   opts?: { maxDimension?: number; maxBytes?: number; quality?: number },
 ): Promise<CompressedImage> {
   if (!(input instanceof Blob) || input.size === 0) {
-    throw new Error('Clipboard image is empty or unreadable. Try copying the screenshot again.');
+    throw new Error(t('Clipboard image is empty or unreadable. Try copying the screenshot again.'));
   }
 
   if (input.size > IMAGE_INPUT_MAX_BYTES) {
     const mb = (IMAGE_INPUT_MAX_BYTES / (1024 * 1024)).toFixed(0);
     throw new Error(
-      `Image is too large to import (${(input.size / (1024 * 1024)).toFixed(1)} MB). Maximum is ${mb} MB.`,
+      t('Image is too large to import ({size} MB). Maximum is {max} MB.', {
+        size: (input.size / (1024 * 1024)).toFixed(1),
+        max: mb,
+      }),
     );
   }
 
@@ -81,7 +86,10 @@ export async function compressImageForAttachment(
   if (blob.size > maxBytes) {
     const mb = (maxBytes / (1024 * 1024)).toFixed(1);
     throw new Error(
-      `Image is still too large after compression (${(blob.size / (1024 * 1024)).toFixed(1)} MB). Try a smaller screenshot (max ~${mb} MB).`,
+      t('Image is still too large after compression ({size} MB). Try a smaller screenshot (max ~{max} MB).', {
+        size: (blob.size / (1024 * 1024)).toFixed(1),
+        max: mb,
+      }),
     );
   }
 
@@ -95,7 +103,7 @@ async function decodeBlobViaImageElement(input: Blob): Promise<ImageBitmap> {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Could not decode pasted image.'));
+      el.onerror = () => reject(new Error(t('Could not decode pasted image.')));
       el.src = url;
     });
     return createImageBitmap(img);
@@ -116,11 +124,11 @@ function dataUrlToBlob(dataUrl: string): Blob {
 export async function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read image bytes.'));
+    reader.onerror = () => reject(new Error(t('Could not read image bytes.')));
     reader.onload = () => {
       const result = reader.result;
       if (typeof result !== 'string') {
-        reject(new Error('Could not read image bytes.'));
+        reject(new Error(t('Could not read image bytes.')));
         return;
       }
       const idx = result.indexOf(',');

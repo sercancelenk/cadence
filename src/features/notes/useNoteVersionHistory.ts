@@ -15,7 +15,11 @@ import type { NoteRevisionPayload } from '../../lib/noteRevision/types';
 import type { RichTextBodyFields } from '../../lib/richTextBody';
 import { runBeforeFlushHooks } from '../../lib/pendingSaveFlush';
 import { noteDisplayTitle } from './noteDisplay';
-import { displayNoteTitle } from './notePreferences';
+import { displayNoteTitle, PLACEHOLDER_TITLE } from './notePreferences';
+import { t } from '../../lib/i18n';
+
+/** The stored placeholder stays English; the screen shows it in the interface language. */
+const shownTitle = (title: string): string => (title === PLACEHOLDER_TITLE ? t('New note') : title);
 
 export function useNoteVersionHistory(
   note: Note | null,
@@ -58,7 +62,7 @@ export function useNoteVersionHistory(
         return list.length ? list[0].id : null;
       });
     } catch {
-      setError('Could not load version history.');
+      setError(t('Could not load version history.'));
     } finally {
       setLoading(false);
     }
@@ -87,7 +91,7 @@ export function useNoteVersionHistory(
         setPreviewRevision(null);
         setPreviewBody('');
         setPreviewLoading(false);
-        setError('Could not load this version.');
+        setError(t('Could not load this version.'));
         return;
       }
       setPreviewRevision(revision);
@@ -142,7 +146,7 @@ export function useNoteVersionHistory(
       setManualLabel('');
       await refreshList();
     } catch {
-      setError('Could not save this version.');
+      setError(t('Could not save this version.'));
     } finally {
       setBusy(false);
     }
@@ -171,7 +175,7 @@ export function useNoteVersionHistory(
         { force: true },
       );
       if (!checkpointOk) {
-        setError('Could not save a checkpoint before restore. Try again.');
+        setError(t('Could not save a checkpoint before restore. Try again.'));
         return;
       }
 
@@ -192,8 +196,8 @@ export function useNoteVersionHistory(
     } catch {
       setError(
         applied
-          ? 'The version is restored, but it could not be saved to disk yet. Press Cmd/Ctrl+S to try saving again.'
-          : 'Could not restore this version.',
+          ? t('The version is restored, but it could not be saved to disk yet. Press Cmd/Ctrl+S to try saving again.')
+          : t('Could not restore this version.'),
       );
     } finally {
       setBusy(false);
@@ -214,8 +218,8 @@ export function useNoteVersionHistory(
     previewRevision,
     previewBody,
     previewFormat,
-    previewTitle: displayNoteTitle(previewRevision?.title ?? note?.title),
-    noteTitle: note ? noteDisplayTitle(note) : displayNoteTitle(null),
+    previewTitle: shownTitle(displayNoteTitle(previewRevision?.title ?? note?.title)),
+    noteTitle: shownTitle(note ? noteDisplayTitle(note) : displayNoteTitle(null)),
     error,
     busy,
     manualLabel,

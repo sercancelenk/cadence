@@ -1,3 +1,4 @@
+import { t, tc } from '../../lib/i18n';
 import { uuid } from '../../lib/uuid';
 import { parseErdDocument, type ErdDocument } from '../../lib/erd/erdModel';
 import { UnsupportedDataVersionError } from './unsupportedDataVersion';
@@ -12,18 +13,18 @@ export type ItemKind = 'task' | 'note' | 'goal' | 'document' | 'feedback';
 export type GoalStatus = 'planned' | 'active' | 'completed' | 'cancelled';
 
 export const GOAL_STATUS_OPTIONS: { value: GoalStatus; label: string }[] = [
-  { value: 'planned', label: 'Planned' },
-  { value: 'active', label: 'In progress' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'cancelled', label: 'Cancelled' },
+  { value: 'planned', label: t('Planned') },
+  { value: 'active', label: t('In progress') },
+  { value: 'completed', label: t('Completed') },
+  { value: 'cancelled', label: t('Cancelled') },
 ];
 
 export type FeedbackKind = 'praise' | 'coaching' | 'concern';
 
 export const FEEDBACK_KIND_OPTIONS: { value: FeedbackKind; label: string; tone: string }[] = [
-  { value: 'praise', label: 'Praise', tone: 'ok' },
-  { value: 'coaching', label: 'Coaching', tone: 'info' },
-  { value: 'concern', label: 'Concern', tone: 'danger' },
+  { value: 'praise', label: t('Praise'), tone: 'ok' },
+  { value: 'coaching', label: t('Coaching'), tone: 'info' },
+  { value: 'concern', label: t('Concern'), tone: 'danger' },
 ];
 
 export type TeamStatus = 'active' | 'paused' | 'archived';
@@ -119,19 +120,19 @@ export interface Item extends ArchiveStamp {
 export type ReminderRepeat = 'daily' | 'weekly' | 'monthly';
 
 export const REMIND_REPEAT_OPTIONS: { value: '' | ReminderRepeat; label: string }[] = [
-  { value: '', label: 'One-time' },
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly', label: 'Monthly' },
+  { value: '', label: t('One-time') },
+  { value: 'daily', label: t('Daily') },
+  { value: 'weekly', label: t('Weekly') },
+  { value: 'monthly', label: t('Monthly') },
 ];
 
 export type Priority = 'low' | 'normal' | 'high' | 'urgent';
 
 export const PRIORITY_OPTIONS: { value: Priority; label: string; rank: number; tone: string }[] = [
-  { value: 'urgent', label: 'Urgent', rank: 0, tone: 'danger' },
-  { value: 'high', label: 'High', rank: 1, tone: 'warn' },
-  { value: 'normal', label: 'Normal', rank: 2, tone: 'info' },
-  { value: 'low', label: 'Low', rank: 3, tone: 'muted' },
+  { value: 'urgent', label: t('Urgent'), rank: 0, tone: 'danger' },
+  { value: 'high', label: t('High'), rank: 1, tone: 'warn' },
+  { value: 'normal', label: t('Normal'), rank: 2, tone: 'info' },
+  { value: 'low', label: t('Low'), rank: 3, tone: 'muted' },
 ];
 
 export function priorityRank(p: Priority | undefined): number {
@@ -186,10 +187,10 @@ export const TODO_STATUS_OPTIONS: {
   /** Reused by `.badge--<tone>` styling in `app.css`. */
   tone: 'info' | 'warn' | 'ok' | 'muted';
 }[] = [
-  { value: 'todo',        label: 'To do',       shortLabel: 'To do',  rank: 0, tone: 'info' },
-  { value: 'in_progress', label: 'In progress', shortLabel: 'WIP',    rank: 1, tone: 'warn' },
-  { value: 'done',        label: 'Done',        shortLabel: 'Done',   rank: 2, tone: 'ok' },
-  { value: 'cancelled',   label: 'Cancelled',   shortLabel: 'Cancel', rank: 3, tone: 'muted' },
+  { value: 'todo',        label: t('To do'),    shortLabel: t('To do'), rank: 0, tone: 'info' },
+  { value: 'in_progress', label: t('In progress'), shortLabel: tc('status', 'WIP'), rank: 1, tone: 'warn' },
+  { value: 'done',        label: t('Done'),     shortLabel: t('Done'), rank: 2, tone: 'ok' },
+  { value: 'cancelled',   label: t('Cancelled'), shortLabel: tc('status', 'Cancel'), rank: 3, tone: 'muted' },
 ];
 
 export function todoStatusRank(s: TodoStatus | undefined): number {
@@ -564,9 +565,8 @@ export function isNoteArchived(note: Pick<Note, 'archived'>): boolean {
  * Optionally also carries a `recovery` envelope: the Notes passphrase
  * itself, encrypted with a key derived from the user's account password.
  * Lets a user who forgot their Notes passphrase recover by entering their
- * account password instead — without ever weakening the at-rest
- * encryption (an attacker still has to guess the strongest of the two
- * passwords).
+ * account password instead. Either password then opens the locked notes,
+ * so with recovery on they are only as well protected as the weaker one.
  */
 export interface NotesLock {
   saltB64: string;

@@ -16,6 +16,7 @@ import { Breadcrumb } from './Breadcrumb';
 import { breadcrumbFromPath } from './breadcrumbPath';
 import { quickAccessCandidates as quickAccessCandidatesFor } from './sidebarDestinations';
 import { useQuickAccess } from './useQuickAccess';
+import { t } from '../lib/i18n';
 
 type TopBarProps = {
   navCollapsed: boolean;
@@ -54,8 +55,8 @@ export function TopBar({ navCollapsed, onToggleNav, mobile = false }: TopBarProp
    *  Electron environment, but `navigator.platform` is good enough here
    *  for a label that's purely cosmetic. */
   const searchTitle = useMemo(() => {
-    if (typeof navigator === 'undefined') return 'Search (Ctrl+K)';
-    return /mac|iphone|ipad/i.test(navigator.platform) ? 'Search (⌘K)' : 'Search (Ctrl+K)';
+    if (typeof navigator === 'undefined') return t('Search (Ctrl+K)');
+    return /mac|iphone|ipad/i.test(navigator.platform) ? t('Search (⌘K)') : t('Search (Ctrl+K)');
   }, []);
 
   const openSearch = () => window.dispatchEvent(new Event(CMD_PALETTE_OPEN_EVENT));
@@ -101,7 +102,7 @@ export function TopBar({ navCollapsed, onToggleNav, mobile = false }: TopBarProp
               openSearch();
             }
           }}
-          aria-label="Search across notes, teams, people, items and to-dos"
+          aria-label={t('Search across notes, teams, people, items and to-dos')}
           title={searchTitle}
         >
           <IcSearch size={18} />

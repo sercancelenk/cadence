@@ -1,3 +1,4 @@
+import { t } from './i18n';
 /**
  * Global hook so AccountContext (outside AppDataProvider tree edge) can flush
  * debounced saves before tearing the session down.
@@ -15,7 +16,7 @@ export class PersistBlockedError extends Error {
   constructor(message?: string) {
     super(
       message ??
-        'Your latest changes were not saved because saving is blocked. Reload from disk to continue.',
+        t('Your latest changes were not saved because saving is blocked. Reload from disk to continue.'),
     );
     this.name = 'PersistBlockedError';
   }
@@ -42,6 +43,7 @@ export function isPersistWriteError(err: unknown): err is PersistWriteError {
 }
 
 let flushFn: (() => Promise<void>) | null = null;
+let hasUnsavedEditsFn: (() => boolean) | null = null;
 
 /**
  * Hook phases run in a fixed order so producers commit before consumers:
@@ -62,12 +64,24 @@ type FlushHook = () => FlushHookResult | Promise<FlushHookResult>;
 const editorFlushHooks = new Set<FlushHook>();
 const beforeFlushHooks = new Set<FlushHook>();
 
-export function registerFlushPendingSave(fn: () => Promise<void>): void {
+/**
+ * `hasUnsavedEdits`: the workspace in memory is not what the store last confirmed. A flush can resolve although
+ * that is so (saving had stopped already, or a newer save hid a failed one); whoever goes on to drop the page
+ * must ask this first.
+ */
+export function registerFlushPendingSave(fn: () => Promise<void>, hasUnsavedEdits?: () => boolean): void {
   flushFn = fn;
+  hasUnsavedEditsFn = hasUnsavedEdits ?? null;
 }
 
 export function unregisterFlushPendingSave(): void {
   flushFn = null;
+  hasUnsavedEditsFn = null;
+}
+
+/** True when a reload could lose edits that exist only in memory. */
+export function hasUnsavedEdits(): boolean {
+  return hasUnsavedEditsFn?.() ?? false;
 }
 
 /** Whether a workspace is mounted. On the sign-in, sign-up and reset screens there is none. */

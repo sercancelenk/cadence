@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 let initializedTheme: 'dark' | 'neutral' | null = null;
 let renderSeq = 0;
 type MermaidApi = typeof import('mermaid').default;
@@ -42,7 +44,7 @@ export async function renderMermaidSvg(
 ): Promise<{ ok: true; svg: string } | { ok: false; error: string }> {
   const trimmed = source.trim();
   if (!trimmed) {
-    return { ok: false, error: 'Empty diagram' };
+    return { ok: false, error: t('Empty diagram') };
   }
   const id = `cadence-mermaid-${++renderSeq}-${Date.now()}`;
   try {
@@ -57,7 +59,7 @@ export async function renderMermaidSvg(
     if (typeof document !== 'undefined') {
       document.getElementById(`d${id}`)?.remove();
     }
-    const message = err instanceof Error ? err.message : 'Invalid Mermaid diagram';
+    const message = err instanceof Error ? err.message : t('Invalid Mermaid diagram');
     return { ok: false, error: message };
   }
 }

@@ -31,6 +31,7 @@ import {
 } from './fileSessions';
 import { RecoveredCopyDialog } from './RecoveredCopyDialog';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
+import { t } from '../../lib/i18n';
 
 export function fileModePath(id: string): string {
   return `/file/${encodeURIComponent(id)}`;
@@ -167,7 +168,10 @@ export function FileModeHost() {
       return;
     }
     // Not saved (failure or changed on disk): back to the file, where the text and the ways out are.
-    toast.showError('File not saved', `${fileErrorText(s.error ?? 'write-failed')} Your text is still here.`);
+    toast.showError(
+      t('File not saved'),
+      t('{error} Your text is still here.', { error: fileErrorText(s.error ?? 'write-failed') }),
+    );
     backToFile(id);
   };
 
@@ -176,10 +180,10 @@ export function FileModeHost() {
       {opened.length > 0 ? (
         <div className="file-mode-unsaved-notice" role="status">
           <span className="file-mode-unsaved-notice__group">
-            <span>Also opened:</span>
+            <span>{t('Also opened:')}</span>
             {opened.map((f) => (
               <Link key={f.id} className="file-mode-unsaved-notice__link" to={fileModePath(f.id)}>
-                {f.name || 'File'}
+                {f.name || t('File')}
               </Link>
             ))}
           </span>
@@ -188,8 +192,8 @@ export function FileModeHost() {
       {asking && isSessionDirty(asking) ? (
         <UnsavedChangesDialog
           key={asking.id}
-          title={`Save changes to ${asking.file.name}?`}
-          description="You left this file. If you don’t save, your changes are lost. Cancel goes back to the file."
+          title={t('Save changes to {name}?', { name: asking.file.name })}
+          description={t('You left this file. If you don’t save, your changes are lost. Cancel goes back to the file.')}
           canSave={!asking.file.readOnly}
           busy={saving || asking.saving || asking.acting}
           onSave={() => void onSave(asking.id)}
@@ -204,9 +208,11 @@ export function FileModeHost() {
       ) : asking ? (
         <RecoveredCopyDialog
           key={`recovered-${asking.id}`}
-          title={`Delete your earlier text in ${asking.file.name}?`}
-          description="The text you had before the disk version was loaded is in Backups. It will be deleted when this file closes."
-          deleteLabel="Delete it and close"
+          title={t('Delete your earlier text in {name}?', { name: asking.file.name })}
+          description={t(
+            'The text you had before the disk version was loaded is in Backups. It will be deleted when this file closes.',
+          )}
+          deleteLabel={t('Delete it and close')}
           onOpenBackups={() => {
             requestOpenBackups(asking.id);
             backToFile(asking.id);

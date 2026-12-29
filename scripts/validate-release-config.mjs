@@ -13,6 +13,8 @@ import { compareReleaseCores, isReleaseVersion } from './release-version.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const checkHelper = process.argv.includes('--check-helper');
 const checkVersion = process.argv.includes('--check-version');
+/** Off: Windows is not released (docs/RELEASING.md, "Windows is switched off"). */
+const checkWindows = process.argv.includes('--windows');
 
 /** How many times to retry the "latest release" lookup on a transient error. */
 const RELEASE_LOOKUP_RETRIES = 3;
@@ -101,22 +103,24 @@ const enterprise = readJson('electron-builder.enterprise.json');
 const expectedRepo = repoOwnerFromPackage(pkg);
 
 validateMacBlock('package.json', pkg.build?.mac);
-validateWinBlock('package.json', pkg.build?.win);
+if (checkWindows) validateWinBlock('package.json', pkg.build?.win);
 validatePublishBlock('package.json', pkg.build?.publish, expectedRepo);
 validateMacBlock('electron-builder.enterprise.json', enterprise.mac);
-validateWinBlock('electron-builder.enterprise.json', enterprise.win);
+if (checkWindows) validateWinBlock('electron-builder.enterprise.json', enterprise.win);
 validatePublishBlock('electron-builder.enterprise.json', enterprise.publish, expectedRepo);
 
-const programCs = fs.readFileSync(
-  path.join(root, 'electron/reminder/native-windows/Program.cs'),
-  'utf8',
-);
-if (programCs.includes('GetFutureScheduledToastNotificationsCollection')) {
-  fail('Program.cs uses unsupported GetFutureScheduledToastNotificationsCollection');
-} else if (!programCs.includes('GetScheduledToastNotifications()')) {
-  fail('Program.cs must list pending toasts via ToastNotifier.GetScheduledToastNotifications()');
-} else {
-  ok('Windows Program.cs toast APIs');
+if (checkWindows) {
+  const programCs = fs.readFileSync(
+    path.join(root, 'electron/reminder/native-windows/Program.cs'),
+    'utf8',
+  );
+  if (programCs.includes('GetFutureScheduledToastNotificationsCollection')) {
+    fail('Program.cs uses unsupported GetFutureScheduledToastNotificationsCollection');
+  } else if (!programCs.includes('GetScheduledToastNotifications()')) {
+    fail('Program.cs must list pending toasts via ToastNotifier.GetScheduledToastNotifications()');
+  } else {
+    ok('Windows Program.cs toast APIs');
+  }
 }
 
 const scheduler = fs.readFileSync(
@@ -155,7 +159,7 @@ if (checkHelper && process.platform === 'darwin') {
   }
 }
 
-if (checkHelper && process.platform === 'win32') {
+if (checkWindows && checkHelper && process.platform === 'win32') {
   const exe = path.join(root, 'electron/reminder/native-windows/out/cadence-notify-schedule.exe');
   if (!fs.existsSync(exe)) {
     fail('Windows helper missing — run npm run build:reminder-helper-win');

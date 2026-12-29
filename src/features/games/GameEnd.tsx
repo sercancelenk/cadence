@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { pushDismissLayer } from './dismissStack';
+import { t } from '../../lib/i18n';
 
 /**
  * The quiet "End game" pill. With something to lose, the first press swaps it for an inline
@@ -41,20 +42,20 @@ export function GameEnd({ needsConfirm, onEnd }: { needsConfirm: boolean; onEnd:
     return (
       <div ref={groupRef} className="games-end" role="group" aria-labelledby={questionId}>
         <span id={questionId} className="games-end__q">
-          End this game?
+          {t('End this game?')}
         </span>
         <button type="button" className="games-btn games-btn--danger" onClick={onEnd}>
-          End game
+          {t('End game')}
         </button>
         <button ref={keepRef} type="button" className="games-btn games-btn--ghost" onClick={cancel}>
-          Keep playing
+          {t('Keep playing')}
         </button>
       </div>
     );
   }
   return (
     <button ref={triggerRef} type="button" className="games-btn games-btn--quiet" onClick={() => (needsConfirm ? setAsking(true) : onEnd())}>
-      End game
+      {t('End game')}
     </button>
   );
 }

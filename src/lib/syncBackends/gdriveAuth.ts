@@ -65,6 +65,8 @@
  * one if they prefer that.
  */
 
+import { t } from '../i18n';
+
 const RUNTIME_CLIENT_ID_KEY = 'cadence.sync.gdrive.clientId.v1';
 
 function readRuntimeClientId(): string {
@@ -105,7 +107,7 @@ export function getClientIdSource(): ClientIdSource {
  */
 export function setRuntimeClientId(clientId: string | null): { ok: true } | { ok: false; reason: string } {
   if (typeof window === 'undefined' || !window.localStorage) {
-    return { ok: false, reason: 'No persistent storage available in this runtime.' };
+    return { ok: false, reason: t('No persistent storage available in this runtime.') };
   }
   const trimmed = (clientId ?? '').trim();
   try {
@@ -116,8 +118,9 @@ export function setRuntimeClientId(clientId: string | null): { ok: true } | { ok
     if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(trimmed)) {
       return {
         ok: false,
-        reason:
+        reason: t(
           'That does not look like a Google OAuth client ID. The expected shape is "<digits>-<hash>.apps.googleusercontent.com".',
+        ),
       };
     }
     window.localStorage.setItem(RUNTIME_CLIENT_ID_KEY, trimmed);
@@ -262,8 +265,7 @@ export async function beginAuth(): Promise<AuthResult> {
     return {
       ok: false,
       reason: 'no-client-id',
-      detail:
-        'VITE_GOOGLE_OAUTH_CLIENT_ID is not configured. See README → Cloud sync setup.',
+      detail: t('VITE_GOOGLE_OAUTH_CLIENT_ID is not configured. See README → Cloud sync setup.'),
     };
   }
   try {
@@ -305,7 +307,7 @@ async function runElectronLoopbackAuth(): Promise<AuthResult> {
     return {
       ok: false,
       reason: 'electron-unsupported',
-      detail: 'This build of Cadence is missing the Drive auth bridge — update to the latest version.',
+      detail: t('This build of Cadence is missing the Drive auth bridge — update to the latest version.'),
     };
   }
   let main: ElectronAuthMainResult;

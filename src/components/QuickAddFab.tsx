@@ -32,6 +32,7 @@ import {
   type QuickAddOpenDetail,
 } from '../lib/quickAddEvents';
 import { IcListTodo, IcPlus, IcStickyNote, IcX } from './icons';
+import { t } from '../lib/i18n';
 
 const RichTextEditor = lazy(() =>
   import('./ui/RichTextEditor').then((m) => ({ default: m.RichTextEditor })),
@@ -160,8 +161,8 @@ export function QuickAddFab() {
       <button
         type="button"
         className={`icon-btn quick-fab__btn${menuOpen ? ' quick-fab__btn--open' : ''}`}
-        aria-label={menuOpen ? 'Close quick add menu' : 'Open quick add menu'}
-        title={menuOpen ? 'Close quick add menu' : 'Quick add (task or note)'}
+        aria-label={menuOpen ? t('Close quick add menu') : t('Open quick add menu')}
+        title={menuOpen ? t('Close quick add menu') : t('Quick add (task or note)')}
         aria-expanded={menuOpen}
         aria-haspopup="menu"
         onClick={() => setMenuOpen((o) => !o)}
@@ -169,30 +170,30 @@ export function QuickAddFab() {
         <IcPlus size={20} strokeWidth={2.5} />
       </button>
       {menuOpen ? (
-        <div className="quick-fab__menu" role="menu" aria-label="Quick add">
+        <div className="quick-fab__menu" role="menu" aria-label={t('Quick add')}>
           <button
             type="button"
             role="menuitem"
             className="quick-fab__menu-item"
-            title="Add task"
+            title={t('Add task')}
             onClick={() => openMode('task')}
           >
             <span className="quick-fab__menu-ic" aria-hidden>
               <IcListTodo size={16} />
             </span>
-            <span>Add task</span>
+            <span>{t('Add task')}</span>
           </button>
           <button
             type="button"
             role="menuitem"
             className="quick-fab__menu-item"
-            title="Add note"
+            title={t('Add note')}
             onClick={() => openMode('note')}
           >
             <span className="quick-fab__menu-ic" aria-hidden>
               <IcStickyNote size={16} />
             </span>
-            <span>Add note</span>
+            <span>{t('Add note')}</span>
           </button>
         </div>
       ) : null}
@@ -342,8 +343,14 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
           <span className="quick-add-dialog__icon" aria-hidden>
             {isTask ? <IcListTodo size={18} /> : <IcStickyNote size={18} />}
           </span>
-          <h2 className="quick-add-dialog__title">{isTask ? 'New task' : 'New note'}</h2>
-          <button type="button" className="quick-add-dialog__close" aria-label="Close" title="Close" onClick={closeDialog}>
+          <h2 className="quick-add-dialog__title">{isTask ? t('New task') : t('New note')}</h2>
+          <button
+            type="button"
+            className="quick-add-dialog__close"
+            aria-label={t('Close')}
+            title={t('Close')}
+            onClick={closeDialog}
+          >
             <IcX size={18} />
           </button>
         </header>
@@ -352,27 +359,27 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
           {isTask ? (
             <>
               <label className="quick-add-dialog__field">
-                <span className="quick-add-dialog__label">Task</span>
+                <span className="quick-add-dialog__label">{t('Task')}</span>
                 <AutoResizeTextarea
                   className="textarea quick-add-dialog__textarea"
-                  placeholder="What needs to get done?"
+                  placeholder={t('What needs to get done?')}
                   value={title}
                   autoFocus
                   minRows={2}
                   maxRows={6}
-                  ariaLabel="Task title"
+                  ariaLabel={t('Task title')}
                   onChange={setTitle}
                   onSubmit={() => submit()}
                   onCancel={closeDialog}
                 />
               </label>
               <div className="quick-add-dialog__field">
-                <span className="quick-add-dialog__label">List</span>
+                <span className="quick-add-dialog__label">{t('List')}</span>
                 {creatingList ? (
                   <div className="quick-add-dialog__new-list">
                     <input
                       className="input"
-                      placeholder="New list name"
+                      placeholder={t('New list name')}
                       value={newListName}
                       autoFocus
                       onChange={(e) => setNewListName(e.target.value)}
@@ -392,7 +399,7 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
                         setNewListName('');
                       }}
                     >
-                      Use existing
+                      {t('Use existing')}
                     </button>
                   </div>
                 ) : (
@@ -410,7 +417,7 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
                   >
                     {activeGroups.length === 0 ? (
                       <option value="" disabled>
-                        No lists yet — create one
+                        {t('No lists yet — create one')}
                       </option>
                     ) : null}
                     {activeGroups.map((g) => (
@@ -418,20 +425,20 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
                         {g.name}
                       </option>
                     ))}
-                    <option value={NEW_LIST_TOKEN}>＋ New list…</option>
+                    <option value={NEW_LIST_TOKEN}>{t('＋ New list…')}</option>
                   </select>
                 )}
               </div>
               {showDetails ? (
                 // Not a <label>: a label hands clicks to its first button, the editor's toolbar.
                 <div className="quick-add-dialog__field">
-                  <span className="quick-add-dialog__label">Details</span>
-                  <Suspense fallback={<div className="quick-add-dialog__loading muted small">Loading editor…</div>}>
+                  <span className="quick-add-dialog__label">{t('Details')}</span>
+                  <Suspense fallback={<div className="quick-add-dialog__loading muted small">{t('Loading editor…')}</div>}>
                     <RichTextEditor
                       value={bodyFields.body}
                       valueFormat={bodyFields.bodyFormat ?? 'auto'}
                       onChange={(payload) => setBodyFields(richTextPayloadToBodyFields(payload))}
-                      placeholder="Optional details — paste screenshots, add tables…"
+                      placeholder={t('Optional details — paste screenshots, add tables…')}
                       minHeight={140}
                       attachmentScope={{ documentKind: 'todo', documentId: `quickadd-${groupId}` }}
                       attachmentUserId={attachmentUserId}
@@ -443,28 +450,29 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
           ) : (
             <>
               <div className="quick-add-dialog__field">
-                <Suspense fallback={<div className="quick-add-dialog__loading muted small">Loading editor…</div>}>
+                <Suspense fallback={<div className="quick-add-dialog__loading muted small">{t('Loading editor…')}</div>}>
                   {noteId ? (
                     <RichTextEditor
                       value={bodyFields.body}
                       valueFormat={bodyFields.bodyFormat ?? 'auto'}
                       onChange={(payload) => setBodyFields(richTextPayloadToBodyFields(payload))}
-                      placeholder="Write your note…"
-                      ariaLabel="Note body"
+                      placeholder={t('Write your note…')}
+                      ariaLabel={t('Note body')}
                       minHeight={180}
                       autoFocus
                       attachmentScope={{ documentKind: 'note', documentId: noteId }}
                       attachmentUserId={attachmentUserId}
                     />
                   ) : (
-                    <div className="quick-add-dialog__loading muted small">Preparing editor…</div>
+                    <div className="quick-add-dialog__loading muted small">{t('Preparing editor…')}</div>
                   )}
                 </Suspense>
               </div>
               {hasNotesLock ? (
                 <p className="quick-add-dialog__hint muted small">
-                  Notes are encrypted. This note will be added unlocked; you can lock it from the Notes page
-                  after it&apos;s created.
+                  {t(
+                    "Notes are encrypted. This note will be added unlocked; you can lock it from the Notes page after it's created.",
+                  )}
                 </p>
               ) : null}
             </>
@@ -480,17 +488,17 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
               onClick={() => setShowDetails((v) => !v)}
             >
               <IcStickyNote size={14} />
-              <span>{showDetails ? 'Hide details' : 'Add details'}</span>
+              <span>{showDetails ? t('Hide details') : t('Add details')}</span>
             </button>
           ) : (
             <span />
           )}
           <div className="app-modal__actions">
             <button type="button" className="app-modal__btn-cancel" onClick={closeDialog}>
-              Cancel
+              {t('Cancel')}
             </button>
             <button type="submit" className="app-modal__btn-confirm" disabled={!canSubmit}>
-              {isTask ? 'Add task' : 'Add note'}
+              {isTask ? t('Add task') : t('Add note')}
             </button>
           </div>
         </footer>

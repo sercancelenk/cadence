@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { formatElapsed } from './useElapsed';
+import { t } from '../../lib/i18n';
 
 type SegmentedOption<T extends string | number> = { id: T; label: string; ariaLabel?: string };
 
@@ -37,8 +38,8 @@ export function GameSegmented<T extends string | number>({
 export function GameTimer({ ms }: { ms: number }) {
   return (
     <div className="games-stat games-stat--timer">
-      Time{' '}
-      <span role="timer" aria-label="Elapsed time" className="games-stat__time">
+      {t('Time')}{' '}
+      <span role="timer" aria-label={t('Elapsed time')} className="games-stat__time">
         {formatElapsed(ms)}
       </span>
     </div>

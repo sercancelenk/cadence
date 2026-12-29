@@ -9,6 +9,7 @@ import {
   buildScheduleClearPatch,
   buildScheduleDateTimePatch,
 } from './schedulePopoverPatch';
+import { displayLocale, t, tc } from '../../lib/i18n';
 
 export type { ReminderRepeat };
 
@@ -49,13 +50,13 @@ type Props = {
   itemId?: string;
 };
 
-const WEEKDAY_LABELS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const WEEKDAY_LABELS = [t('Mo'), t('Tu'), t('We'), t('Th'), t('Fr'), t('Sa'), t('Su')];
 
 const REPEAT_OPTIONS: { value: ReminderRepeat | ''; label: string }[] = [
-  { value: '', label: "Don't repeat" },
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly', label: 'Monthly' },
+  { value: '', label: t("Don't repeat") },
+  { value: 'daily', label: t('Daily') },
+  { value: 'weekly', label: t('Weekly') },
+  { value: 'monthly', label: t('Monthly') },
 ];
 
 function pad2(n: number) {
@@ -95,7 +96,7 @@ function sameDay(a: Date, b: Date) {
 }
 
 function monthLabel(d: Date) {
-  return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  return d.toLocaleDateString(displayLocale(), { month: 'long', year: 'numeric' });
 }
 
 function isInFuture(when: Date, now: Date) {
@@ -107,7 +108,7 @@ const TIME_CHIP_OPTIONS = ['09:00', '12:00', '17:00'] as const;
 export const QUICK_PRESET_DEFS: { key: string; label: string; getDate: (now: Date) => Date }[] = [
   {
     key: 'today-5pm',
-    label: 'Today 5pm',
+    label: t('Today 5pm'),
     getDate: (now) => {
       const d = new Date(now);
       d.setHours(17, 0, 0, 0);
@@ -116,7 +117,7 @@ export const QUICK_PRESET_DEFS: { key: string; label: string; getDate: (now: Dat
   },
   {
     key: 'tomorrow-9am',
-    label: 'Tomorrow 9am',
+    label: t('Tomorrow 9am'),
     getDate: (now) => {
       const d = new Date(now);
       d.setDate(d.getDate() + 1);
@@ -126,12 +127,12 @@ export const QUICK_PRESET_DEFS: { key: string; label: string; getDate: (now: Dat
   },
   {
     key: 'in-3h',
-    label: '+3h',
+    label: t('+3h'),
     getDate: (now) => new Date(now.getTime() + 3 * 60 * 60 * 1000),
   },
   {
     key: 'next-mon',
-    label: 'Mon 9am',
+    label: t('Mon 9am'),
     getDate: (now) => {
       const d = new Date(now);
       const day = d.getDay();
@@ -228,7 +229,7 @@ export function SchedulePopover({
   remindRepeat,
   onPatch,
   onClose,
-  doneLabel = 'Done',
+  doneLabel = t('Done'),
   anchorRef,
   itemId,
 }: Props) {
@@ -268,10 +269,10 @@ export function SchedulePopover({
       if (e.key === 'Escape') onCloseRef.current();
     };
     const onDown = (e: PointerEvent) => {
-      const t = e.target as Node | null;
-      if (!rootRef.current || !t) return;
-      if (rootRef.current.contains(t)) return;
-      if (anchorRef?.current && anchorRef.current.contains(t)) return;
+      const target = e.target as Node | null;
+      if (!rootRef.current || !target) return;
+      if (rootRef.current.contains(target)) return;
+      if (anchorRef?.current && anchorRef.current.contains(target)) return;
       onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
@@ -315,9 +316,9 @@ export function SchedulePopover({
   const grid = useMemo(() => buildMonthGrid(viewMonth), [viewMonth]);
   const now = new Date();
   const visibleQuickPresets = QUICK_PRESET_DEFS.filter((p) => isInFuture(p.getDate(now), now));
-  const visibleTimeChips = TIME_CHIP_OPTIONS.filter((t) => {
+  const visibleTimeChips = TIME_CHIP_OPTIONS.filter((chip) => {
     if (!sameDay(selectedDate, today)) return true;
-    return isInFuture(new Date(isoFromDateAndTime(selectedDate, t)), now);
+    return isInFuture(new Date(isoFromDateAndTime(selectedDate, chip)), now);
   });
 
   const commitDateTime = (date: Date, hhmm: string) => {
@@ -384,15 +385,15 @@ export function SchedulePopover({
       ref={rootRef}
       className="sched-pop"
       role="dialog"
-      aria-label="Schedule"
+      aria-label={tc('dateTime', 'Schedule')}
     >
       <div className="sched-pop__header">
         <button
           type="button"
           className="sched-pop__nav"
           onClick={goPrevMonth}
-          aria-label="Previous month"
-          title="Previous month"
+          aria-label={t('Previous month')}
+          title={t('Previous month')}
         >
           <IcChevronLeft size={16} />
         </button>
@@ -401,8 +402,8 @@ export function SchedulePopover({
           type="button"
           className="sched-pop__nav"
           onClick={goNextMonth}
-          aria-label="Next month"
-          title="Next month"
+          aria-label={t('Next month')}
+          title={t('Next month')}
         >
           <IcChevronRight size={16} />
         </button>
@@ -410,8 +411,8 @@ export function SchedulePopover({
           type="button"
           className="sched-pop__close"
           onClick={onClose}
-          aria-label="Close"
-          title="Close"
+          aria-label={t('Close')}
+          title={t('Close')}
         >
           <IcX size={14} />
         </button>
@@ -443,7 +444,7 @@ export function SchedulePopover({
               type="button"
               className={cls}
               onClick={() => commitDate(date)}
-              aria-label={date.toLocaleDateString(undefined, {
+              aria-label={date.toLocaleDateString(displayLocale(), {
                 weekday: 'long',
                 month: 'long',
                 day: 'numeric',
@@ -465,18 +466,18 @@ export function SchedulePopover({
           className="sched-pop__time-input"
           value={time}
           onChange={(e) => handleTimeChange(e.target.value)}
-          aria-label="Time"
+          aria-label={tc('clock', 'Time')}
         />
         {visibleTimeChips.length > 0 ? (
-          <div className="sched-pop__time-chips" role="group" aria-label="Quick time">
-            {visibleTimeChips.map((t) => (
+          <div className="sched-pop__time-chips" role="group" aria-label={t('Quick time')}>
+            {visibleTimeChips.map((chip) => (
               <button
-                key={t}
+                key={chip}
                 type="button"
-                className={`sched-pop__chip${time === t ? ' sched-pop__chip--active' : ''}`}
-                onClick={() => handleTimeChange(t)}
+                className={`sched-pop__chip${time === chip ? ' sched-pop__chip--active' : ''}`}
+                onClick={() => handleTimeChange(chip)}
               >
-                {t}
+                {chip}
               </button>
             ))}
           </div>
@@ -484,7 +485,7 @@ export function SchedulePopover({
       </div>
 
       {visibleQuickPresets.length > 0 ? (
-        <div className="sched-pop__presets" role="group" aria-label="Quick presets">
+        <div className="sched-pop__presets" role="group" aria-label={t('Quick presets')}>
           {visibleQuickPresets.map((p) => (
             <button
               key={p.key}
@@ -506,11 +507,11 @@ export function SchedulePopover({
           aria-pressed={reminderOn}
         >
           <IcBell size={14} />
-          <span>{reminderOn ? 'Remind me' : 'Set reminder'}</span>
+          <span>{reminderOn ? t('Remind me') : t('Set reminder')}</span>
         </button>
         {reminderOn ? (
           <label className="sched-pop__repeat">
-            <span className="muted small">Repeat</span>
+            <span className="muted small">{t('Repeat')}</span>
             <select
               className="select select--compact"
               value={repeat}
@@ -529,7 +530,7 @@ export function SchedulePopover({
       <div className="sched-pop__footer">
         {dueAt || remindAt ? (
           <button type="button" className="sched-pop__clear" onClick={clearAll}>
-            Clear
+            {t('Clear')}
           </button>
         ) : (
           <span />
@@ -538,7 +539,7 @@ export function SchedulePopover({
           {dueAt ? (
             <span className="muted small">
               <IcCalendar size={12} />{' '}
-              {new Date(dueAt).toLocaleString(undefined, {
+              {new Date(dueAt).toLocaleString(displayLocale(), {
                 day: 'numeric',
                 month: 'short',
                 hour: '2-digit',
@@ -546,7 +547,7 @@ export function SchedulePopover({
               })}
             </span>
           ) : (
-            <span className="muted small">Pick a date</span>
+            <span className="muted small">{t('Pick a date')}</span>
           )}
         </div>
         <button type="button" className="btn btn--primary btn--compact" onClick={onClose}>

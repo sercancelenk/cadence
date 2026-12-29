@@ -7,6 +7,7 @@
 
 const nodeFs = require('fs');
 const path = require('path');
+const { t } = require('../i18n/index.cjs');
 
 const quote = (value) => `'${value.replace(/'/g, `'\\''`)}'`;
 
@@ -22,9 +23,9 @@ function connectSteps(c) {
     case 'claude-code':
       return {
         steps: [
-          { label: 'Run in a terminal', text: `claude mcp add --scope user ${c.name} -- ${run}` },
+          { label: t('Run in a terminal'), text: `claude mcp add --scope user ${c.name} -- ${run}` },
           {
-            label: 'Recommended: keep Claude Code out of Cadence’s own files (~/.claude/settings.json)',
+            label: t('Recommended: keep Claude Code out of Cadence’s own files (~/.claude/settings.json)'),
             // A leading double slash is Claude Code's form for an absolute path.
             text: json({ permissions: { deny: [`Read(/${c.dataDir}/**)`, `Edit(/${c.dataDir}/**)`] } }),
           },
@@ -34,18 +35,18 @@ function connectSteps(c) {
       return {
         steps: [
           {
-            label: 'Add to the end of ~/.codex/config.toml, then restart ChatGPT or Codex',
+            label: t('Add to the end of ~/.codex/config.toml, then restart ChatGPT or Codex'),
             text: `[mcp_servers.${c.name}]\ncommand = ${JSON.stringify(c.helperPath)}\nargs = ${JSON.stringify(['mcp', c.clientFile])}`,
           },
-          { label: 'Or, with the Codex command, run in a terminal', text: `codex mcp add ${c.name} -- ${run}` },
+          { label: t('Or, with the Codex command, run in a terminal'), text: `codex mcp add ${c.name} -- ${run}` },
         ],
       };
     case 'opencode':
-      return { steps: [{ label: 'Run in a terminal', text: `opencode mcp add ${c.name} --global -- ${run}` }] };
+      return { steps: [{ label: t('Run in a terminal'), text: `opencode mcp add ${c.name} --global -- ${run}` }] };
     case 'cursor':
-      return { steps: [{ label: 'Add to ~/.cursor/mcp.json', text: mcpJson }] };
+      return { steps: [{ label: t('Add to ~/.cursor/mcp.json'), text: mcpJson }] };
     default:
-      return { steps: [{ label: 'MCP server settings (stdio)', text: mcpJson }] };
+      return { steps: [{ label: t('MCP server settings (stdio)'), text: mcpJson }] };
   }
 }
 
@@ -75,7 +76,7 @@ function createCommandFile({ dir, name, fs = nodeFs }) {
 
   /** @returns {{ ok: true; path: string } | { ok: false; error: string }} */
   function install(helperPath, clientFile) {
-    if (whose() === 'other') return { ok: false, error: `Another program is already at ${file}. Nothing was changed.` };
+    if (whose() === 'other') return { ok: false, error: t('Another program is already at {path}. Nothing was changed.', { path: file }) };
     const tmp = `${file}.cadence-tmp`;
     try {
       fs.mkdirSync(dir, { recursive: true });
@@ -87,7 +88,7 @@ function createCommandFile({ dir, name, fs = nodeFs }) {
       fs.renameSync(tmp, file);
       return { ok: true, path: file };
     } catch {
-      return { ok: false, error: `Could not write ${file}.` };
+      return { ok: false, error: t('Could not write {path}.', { path: file }) };
     }
   }
 

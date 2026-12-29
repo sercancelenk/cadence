@@ -62,6 +62,7 @@ import {
 import type { ReminderSyncStatus } from '../lib/reminderDelivery/types';
 import { supportsPwaOsSchedule } from '../lib/reminderDelivery/capabilities';
 import { WebNotificationPermission } from '../components/settings/WebNotificationPermission';
+import { displayLocale, t, tc, tn, tx } from '../lib/i18n';
 
 export function RemindersSettingsSection() {
   const toast = useToast();
@@ -105,45 +106,56 @@ export function RemindersSettingsSection() {
   return (
     <>
       <p className="muted">
-        On a to-do, open the calendar control, pick a time, and leave &quot;Remind me&quot; on. Cadence{' '}
-        {isElectron ? 'schedules a desktop notification' : 'shows a browser notification'} for that slot.
+        {isElectron
+          ? t('On a to-do, open the calendar control, pick a time, and leave "Remind me" on. Cadence schedules a desktop notification for that slot.')
+          : t('On a to-do, open the calendar control, pick a time, and leave "Remind me" on. Cadence shows a browser notification for that slot.')}
       </p>
       {isElectron && status?.platform === 'darwin' ? (
         <p className="muted" style={{ marginTop: 8 }}>
           {status.osScheduling
-            ? 'Reminders are registered with macOS and can fire when Cadence is quit. Allow notifications in System Settings → Notifications → Cadence.'
-            : 'Reminders fire while Cadence is running, also with its window closed when it stays in the menu bar. After you quit Cadence they wait until you open it again. Allow notifications for Cadence in System Settings → Notifications.'}
+            ? t('Reminders are registered with macOS and can fire when Cadence is quit. Allow notifications in System Settings → Notifications → Cadence.')
+            : t(
+                'Reminders fire while Cadence is running, also with its window closed when it stays in the menu bar. After you quit Cadence they wait until you open it again. Allow notifications for Cadence in System Settings → Notifications.',
+              )}
           {status.osError ? ` (${status.osError})` : null}
         </p>
       ) : isElectron && status?.platform === 'win32' ? (
         <p className="muted" style={{ marginTop: 8 }}>
           {status.osScheduling
-            ? 'Reminders are scheduled with Windows and can fire when Cadence is quit. Allow notifications for Cadence in Windows Settings → System → Notifications.'
-            : 'Reminders run while Cadence is open. Quit-after-fire requires the packaged Windows app with the notify helper built.'}
+            ? t('Reminders are scheduled with Windows and can fire when Cadence is quit. Allow notifications for Cadence in Windows Settings → System → Notifications.')
+            : t('Reminders run while Cadence is open. Quit-after-fire requires the packaged Windows app with the notify helper built.')}
           {status.osError ? ` (${status.osError})` : null}
         </p>
       ) : isLinux ? (
         <p className="muted" style={{ marginTop: 8 }}>
-          Linux does not offer reliable OS-level scheduled notifications after Cadence quits. Reminders fire while the
-          app process is running — keep it in the system tray and launch it at login (Settings → Background &amp; menu
-          bar) so Cadence stays available in the background.
-          {status.pendingInApp > 0 ? ` (${status.pendingInApp} pending)` : null}
+          {status.pendingInApp > 0
+            ? t(
+                'Linux does not offer reliable OS-level scheduled notifications after Cadence quits. Reminders fire while the app process is running — keep it in the system tray and launch it at login (Settings → Background & menu bar) so Cadence stays available in the background. ({n} pending)',
+                { n: status.pendingInApp },
+              )
+            : t(
+                'Linux does not offer reliable OS-level scheduled notifications after Cadence quits. Reminders fire while the app process is running — keep it in the system tray and launch it at login (Settings → Background & menu bar) so Cadence stays available in the background.',
+              )}
         </p>
       ) : isElectron ? (
         <p className="muted" style={{ marginTop: 8 }}>
-          Reminders work while Cadence is running via the main-process scheduler.
+          {t('Reminders work while Cadence is running via the main-process scheduler.')}
         </p>
       ) : (
         <p className="muted" style={{ marginTop: 8 }}>
           {pwaOsSchedule
-            ? 'Reminders are scheduled in the browser and can fire when Cadence is closed (Chrome with Notification Triggers). Allow notifications when prompted.'
-            : 'In the browser, keep Cadence open for reminders to fire on time. Safari and Firefox do not support background scheduling yet.'}
+            ? t(
+                'Reminders are scheduled in the browser and can fire when Cadence is closed (Chrome with Notification Triggers). Allow notifications when prompted.',
+              )
+            : t('In the browser, keep Cadence open for reminders to fire on time. Safari and Firefox do not support background scheduling yet.')}
         </p>
       )}
       {showOsLimitWarning ? (
         <p className="muted" style={{ marginTop: 8, color: 'var(--warn, #c9a227)' }}>
-          You have {pendingTotal} scheduled reminders. macOS and Windows may stop accepting new ones around 64 — consider
-          clearing completed tasks or turning off reminders you no longer need.
+          {t(
+            'You have {n} scheduled reminders. macOS and Windows may stop accepting new ones around 64 — consider clearing completed tasks or turning off reminders you no longer need.',
+            { n: pendingTotal },
+          )}
         </p>
       ) : null}
       {isElectron ? (
@@ -154,12 +166,12 @@ export function RemindersSettingsSection() {
             onClick={() => {
               void window.cadence?.requestReminderPermission?.().then((r) => {
                 refreshStatus();
-                if (r?.granted) toast.showSuccess('Notifications enabled');
-                else if (r?.error) toast.showError('Notification permission', r.error);
+                if (r?.granted) toast.showSuccess(t('Notifications enabled'));
+                else if (r?.error) toast.showError(t('Notification permission'), r.error);
               });
             }}
           >
-            Request notification permission
+            {t('Request notification permission')}
           </Button>
         </div>
       ) : !isElectronApp() ? (
@@ -205,8 +217,8 @@ export function Settings() {
   const noteIfNotesRecoveryForeign = () => {
     if (user && notesRecoveryIsForeign(getLatestSnapshot().notesLock, user.id)) {
       toast.showInfo(
-        'Notes recovery may not open here',
-        'The backup carries a Notes recovery made for another account. Use “Renew recovery” in Notes to tie it to this account.',
+        t('Notes recovery may not open here'),
+        t('The backup carries a Notes recovery made for another account. Use “Renew recovery” in Notes to tie it to this account.'),
       );
     }
   };
@@ -273,8 +285,8 @@ export function Settings() {
     if (!window.cadence?.exportDataBundle) {
       exportJson();
       toast.showInfo(
-        'JSON exported',
-        'Full backup with images is available in the desktop app. This export contains JSON only.',
+        t('JSON exported'),
+        t('Full backup with images is available in the desktop app. This export contains JSON only.'),
       );
       return;
     }
@@ -283,27 +295,27 @@ export function Settings() {
     if (r?.canceled) return;
     if (r?.ok && r.path) {
       const missed = skippedImagesNote(r.attachmentsSkipped);
-      if (missed) toast.showWarning('Backup saved, but incomplete', backupSavedDetail(`Folder: ${r.path}. ${missed}`));
-      else toast.showSuccess('Full backup saved', backupSavedDetail(`Folder: ${r.path}`));
+      if (missed) toast.showWarning(t('Backup saved, but incomplete'), backupSavedDetail(`${t('Folder: {path}.', { path: r.path })} ${missed}`));
+      else toast.showSuccess(t('Full backup saved'), backupSavedDetail(t('Folder: {path}', { path: r.path })));
       return;
     }
-    toast.showError('Export failed', r?.error ?? 'Could not write backup folder.');
+    toast.showError(t('Export failed'), r?.error ?? t('Could not write backup folder.'));
   };
 
   const importFullBundle = async () => {
     if (importBusy) return;
     if (!window.cadence?.importDataBundle) {
       toast.showInfo(
-        'Desktop app required',
-        'Import folder backup (with images) works in the Cadence desktop app.',
+        t('Desktop app required'),
+        t('Import folder backup (with images) works in the Cadence desktop app.'),
       );
       return;
     }
     if (
       !(await confirm({
-        title: 'Import full backup folder?',
-        description: 'This replaces your workspace and attachment files on this device.',
-        confirmLabel: 'Import',
+        title: t('Import full backup folder?'),
+        description: t('This replaces your workspace and attachment files on this device.'),
+        confirmLabel: tc('backup', 'Import'),
         danger: true,
       }))
     ) {
@@ -326,7 +338,7 @@ export function Settings() {
         }
         await prepareForRemoteApply();
       } catch {
-        toast.showError('Import failed', 'Your latest changes could not be saved, so nothing was imported. Try again in a moment.');
+        toast.showError(t('Import failed'), t('Your latest changes could not be saved, so nothing was imported. Try again in a moment.'));
         return;
       }
       const keysBefore = getLatestSnapshot();
@@ -339,8 +351,10 @@ export function Settings() {
         // back would commit that scaffold over the imported data. The imported file on disk is left as it is.
         if (isWorkspaceUnreadable()) {
           toast.showWarning(
-            'Backup imported, but not opened',
-            'The imported data is saved on this device, but Cadence could not open it just now, so your AI keys were not put back. Restart Cadence; if it still does not open, restore a snapshot under Settings → Backup & recovery.',
+            t('Backup imported, but not opened'),
+            t(
+              'The imported data is saved on this device, but Cadence could not open it just now, so your AI keys were not put back. Restart Cadence; if it still does not open, restore a snapshot under Settings → Backup & recovery.',
+            ),
           );
           return;
         }
@@ -350,18 +364,21 @@ export function Settings() {
         if (JSON.stringify(withKeys.aiSettings) !== JSON.stringify(loaded.aiSettings)) {
           const kept = await importWorkspace(withKeys);
           if (!kept.ok) {
-            toast.showWarning('AI keys not restored', 'The backup was restored, but your AI keys could not be put back. Enter them again in Settings → AI Assistant.');
+            toast.showWarning(
+              t('AI keys not restored'),
+              t('The backup was restored, but your AI keys could not be put back. Enter them again in Settings → AI Assistant.'),
+            );
           }
         }
         const outcome = describeRestoreOutcome(r);
-        const detail = `${r.importedFrom ? `Restored from ${r.importedFrom}.` : 'Workspace restored.'} ${outcome.detail}`.trim();
+        const detail = `${r.importedFrom ? t('Restored from {source}.', { source: r.importedFrom }) : t('Workspace restored.')} ${outcome.detail}`.trim();
         noteIfNotesRecoveryForeign();
-        if (outcome.incomplete) toast.showWarning('Backup imported, but incomplete', detail);
-        else toast.showSuccess('Backup imported', detail);
+        if (outcome.incomplete) toast.showWarning(t('Backup imported, but incomplete'), detail);
+        else toast.showSuccess(t('Backup imported'), detail);
       });
-      else toast.showError('Import failed', r?.error ?? 'Could not read backup folder.');
+      else toast.showError(t('Import failed'), r?.error ?? t('Could not read backup folder.'));
     } catch (err) {
-      toast.showError('Import failed', err instanceof Error ? err.message : 'Could not read backup folder.');
+      toast.showError(t('Import failed'), err instanceof Error ? err.message : t('Could not read backup folder.'));
     } finally {
       setImportBusy(false);
     }
@@ -369,11 +386,15 @@ export function Settings() {
 
   return (
     <PreferencesShell
-      title="Settings"
+      title={t('Settings')}
       lead={
         isElectron
-          ? 'Preferences for this device — appearance, security, backups, and integrations. Your notes stay in your workspace file; look-and-feel stays local.'
-          : 'Preferences for this browser — appearance, account, backups, and integrations. Your workspace is stored in this browser; look-and-feel stays local.'
+          ? t(
+              'Preferences for this device — appearance, security, backups, and integrations. Your notes stay in your workspace file; look-and-feel stays local.',
+            )
+          : t(
+              'Preferences for this browser — appearance, account, backups, and integrations. Your workspace is stored in this browser; look-and-feel stays local.',
+            )
       }
       panels={[
         {
@@ -394,20 +415,21 @@ export function Settings() {
               {isElectron ? (
                 <CollapsibleCard
                   id="pin"
-                  title="PIN protection"
-                  badge={pinEnabled ? 'Enabled' : 'Disabled'}
+                  title={t('PIN protection')}
+                  badge={pinEnabled ? tc('pin', 'Enabled') : tc('pin', 'Disabled')}
                 >
                   <p className="muted">
-                    Adds a quick lock screen when Cadence starts and when you choose <em>Lock now</em>.
-                    Useful when you step away from your desk so a passer-by can&apos;t open the app and
-                    read 1:1 notes.
+                    {tx(
+                      "Adds a quick lock screen when Cadence starts and when you choose <em>Lock now</em>. Useful when you step away from your desk so a passer-by can't open the app and read 1:1 notes.",
+                      { em: (c) => <em>{c}</em> },
+                    )}
                   </p>
                   <p className="muted small">
-                    The PIN is independent of your account password. Your data file is already encrypted
-                    at rest with a key derived from the account password — the PIN is purely a UI barrier
-                    in front of the unlocked workspace.
+                    {t(
+                      'The PIN is independent of your account password. Your data file is already encrypted at rest with a key derived from the account password — the PIN is purely a UI barrier in front of the unlocked workspace.',
+                    )}
                   </p>
-                  <p className="muted small">Status: {pinEnabled ? 'Enabled' : 'Disabled'}</p>
+                  <p className="muted small">{t('Status: {status}', { status: pinEnabled ? tc('pin', 'Enabled') : tc('pin', 'Disabled') })}</p>
                   {pinEnabled ? (
                     <div className="row" style={{ marginTop: 8 }}>
                       <Button
@@ -416,10 +438,10 @@ export function Settings() {
                         icon={<IcLock size={17} />}
                         onClick={() => lockSession()}
                       >
-                        Lock now
+                        {t('Lock now')}
                       </Button>
                       <span className="muted small">
-                        Returns you to the PIN screen without quitting the app.
+                        {t('Returns you to the PIN screen without quitting the app.')}
                       </span>
                     </div>
                   ) : null}
@@ -433,8 +455,8 @@ export function Settings() {
                         const b = newPin2.trim();
                         if (a.length < 4 || a !== b) {
                           toast.showError(
-                            'Invalid PIN',
-                            'It must be at least 4 characters and both fields must match.',
+                            t('Invalid PIN'),
+                            t('It must be at least 4 characters and both fields must match.'),
                           );
                           return;
                         }
@@ -445,40 +467,40 @@ export function Settings() {
                           setNewPin2('');
                           await refreshSession();
                           toast.showSuccess(
-                            'PIN saved',
-                            'It\u2019ll appear at next launch or when you click \u201cLock now\u201d. Forgot it later? Reset from the lock screen with your account password.',
+                            t('PIN saved'),
+                            t('It’ll appear at next launch or when you click “Lock now”. Forgot it later? Reset from the lock screen with your account password.'),
                           );
                         } else {
-                          toast.showError('Could not save PIN', r?.error);
+                          toast.showError(t('Could not save PIN'), r?.error);
                         }
                       }}
                     >
                       <input
                         className="input"
                         type="password"
-                        aria-label="New PIN"
-                        placeholder="New PIN"
+                        aria-label={t('New PIN')}
+                        placeholder={t('New PIN')}
                         value={newPin}
                         onChange={(e) => setNewPin(e.target.value)}
                       />
                       <input
                         className="input"
                         type="password"
-                        aria-label="Confirm PIN"
-                        placeholder="Confirm PIN"
+                        aria-label={t('Confirm PIN')}
+                        placeholder={t('Confirm PIN')}
                         value={newPin2}
                         onChange={(e) => setNewPin2(e.target.value)}
                       />
                       <input
                         className="input"
                         type="password"
-                        aria-label="Account password (to create a PIN)"
-                        placeholder="Account password"
+                        aria-label={t('Account password (to create a PIN)')}
+                        placeholder={t('Account password')}
                         value={pinPassword}
                         onChange={(e) => setPinPassword(e.target.value)}
                       />
                       <Button type="submit" variant="primary" icon={<IcLock size={17} />}>
-                        Create PIN
+                        {t('Create PIN')}
                       </Button>
                     </form>
                   ) : (
@@ -492,24 +514,24 @@ export function Settings() {
                           setClearPin('');
                           await refreshSession();
                           toast.showSuccess(
-                            'PIN removed',
-                            'The lock screen will no longer appear at launch.',
+                            t('PIN removed'),
+                            t('The lock screen will no longer appear at launch.'),
                           );
                         } else {
-                          toast.showError(r?.lockedOut ? 'Too many attempts' : 'Incorrect PIN', r?.error);
+                          toast.showError(r?.lockedOut ? t('Too many attempts') : t('Incorrect PIN'), r?.error);
                         }
                       }}
                     >
                       <input
                         className="input"
                         type="password"
-                        aria-label="Current PIN (to remove)"
-                        placeholder="Current PIN (to remove)"
+                        aria-label={t('Current PIN (to remove)')}
+                        placeholder={t('Current PIN (to remove)')}
                         value={clearPin}
                         onChange={(e) => setClearPin(e.target.value)}
                       />
                       <Button type="submit" variant="danger" icon={<IcTrash size={17} />}>
-                        Remove PIN protection
+                        {t('Remove PIN protection')}
                       </Button>
                     </form>
                   )}
@@ -520,7 +542,7 @@ export function Settings() {
         },
         {
           id: 'data',
-          description: isElectron ? undefined : 'Export, import, and browser storage.',
+          description: isElectron ? undefined : t('Export, import, and browser storage.'),
           content: (
             <>
               <BackupsRecoverySection
@@ -529,8 +551,8 @@ export function Settings() {
                   features.dataExport
                     ? undefined
                     : managed
-                      ? 'your organization'
-                      : `the app profile (${resolveAppProfileLabel(features, managed, source).label})`
+                      ? t('your organization')
+                      : t('the app profile ({profile})', { profile: resolveAppProfileLabel(features, managed, source).label })
                 }
                 importBusy={importBusy || transfer.busy}
                 onSetImportBusy={setImportBusy}
@@ -584,12 +606,12 @@ export function Settings() {
         },
         {
           id: 'integrations',
-          description: isElectron ? undefined : 'AI assistant and browser reminders.',
+          description: isElectron ? undefined : t('AI assistant and browser reminders.'),
           content: (
             <>
               {features.ai ? <AISettingsSection /> : null}
               {features.agentAccess && agentAccessAvailable() ? <AgentAccessSettings /> : null}
-              <CollapsibleCard id="reminders" title="Reminders" defaultOpen={false}>
+              <CollapsibleCard id="reminders" title={t('Reminders')} defaultOpen={false}>
                 <RemindersSettingsSection />
               </CollapsibleCard>
             </>
@@ -600,7 +622,7 @@ export function Settings() {
           visible: backgroundPlatform !== null,
           description:
             backgroundPlatform === 'linux'
-              ? 'Tray icon, running in the background, and launching at login.'
+              ? t('Tray icon, running in the background, and launching at login.')
               : undefined,
           content: backgroundPlatform ? <BackgroundSettingsSection platform={backgroundPlatform} /> : null,
         },
@@ -610,7 +632,7 @@ export function Settings() {
         },
         {
           id: 'about',
-          description: isElectron ? undefined : 'App profile, version, privacy, and the user guide.',
+          description: isElectron ? undefined : t('App profile, version, privacy, and the user guide.'),
           content: (
             <>
               <AppProfileSection
@@ -622,7 +644,7 @@ export function Settings() {
               {isElectron ? (
                 <CollapsibleCard
                   id="version"
-                  title="Application version"
+                  title={t('Application version')}
                   defaultOpen={false}
                   badge={formatAppVersion(appVersion).label}
                 >
@@ -631,10 +653,11 @@ export function Settings() {
               ) : (
                 <WebVersionCard schemaVersion={data.version} />
               )}
-              <CollapsibleCard id="user-guide" title="User guide" defaultOpen={false}>
+              <CollapsibleCard id="user-guide" title={t('User guide')} defaultOpen={false}>
                 <p className="muted">
-                  Step-by-step help for daily use, backups, recovery codes, and moving data between devices. Nothing leaves
-                  your device unless you choose.
+                  {t(
+                    'Step-by-step help for daily use, backups, recovery codes, and moving data between devices. Nothing leaves your device unless you choose.',
+                  )}
                 </p>
                 <div className="row" style={{ marginTop: 12 }}>
                   <Button
@@ -643,7 +666,7 @@ export function Settings() {
                     icon={<IcHelpCircle size={17} />}
                     onClick={() => navigate('/guide')}
                   >
-                    Open user guide
+                    {t('Open user guide')}
                   </Button>
                 </div>
               </CollapsibleCard>
@@ -651,13 +674,13 @@ export function Settings() {
                 <>
                   <CollapsibleCard
                     id="updates"
-                    title="Auto updates (GitHub Releases)"
+                    title={t('Auto updates (GitHub Releases)')}
                     defaultOpen={false}
                   >
                     <p className="muted">
-                      When the packaged app launches, it checks GitHub Releases for a newer version.
-                      You can also check on demand below — a dialog will guide you through download
-                      and restart.
+                      {t(
+                        'When the packaged app launches, it checks GitHub Releases for a newer version. You can also check on demand below — a dialog will guide you through download and restart.',
+                      )}
                     </p>
                     <div className="row" style={{ marginTop: 12 }}>
                       <Button
@@ -666,7 +689,7 @@ export function Settings() {
                         icon={<IcRefresh size={17} />}
                         onClick={() => setUpdaterOpen(true)}
                       >
-                        Check for updates
+                        {t('Check for updates')}
                       </Button>
                     </div>
                   </CollapsibleCard>
@@ -747,7 +770,7 @@ export function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () =>
               handled = true;
               setPhase({ kind: 'dev' });
             } else {
-              failOrRetry(r.error || 'Update check failed.');
+              failOrRetry(r.error || t('Update check failed.'));
             }
           }
         } catch (err) {
@@ -822,15 +845,15 @@ export function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () =>
       // The app restarts into the new version; do not start that over edits that are not on disk.
       setInstalling(false);
       toast.showError(
-        'Update not installed',
-        'Your latest changes could not be saved, so the update was not started. Try again in a moment.',
+        t('Update not installed'),
+        t('Your latest changes could not be saved, so the update was not started. Try again in a moment.'),
       );
       return;
     }
     const r = await window.cadence?.installUpdate?.();
     if (!r?.ok) {
       setInstalling(false);
-      toast.showError('Could not install the update', r?.error);
+      toast.showError(t('Could not install the update'), r?.error);
     }
   };
 
@@ -839,8 +862,8 @@ export function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () =>
       <AppModalActions
         onCancel={onClose}
         onConfirm={() => void installNow()}
-        cancelLabel="Later"
-        confirmLabel={installing ? 'Installing…' : 'Install & restart'}
+        cancelLabel={t('Later')}
+        confirmLabel={installing ? t('Installing…') : t('Install & restart')}
         confirmDisabled={installing}
         cancelDisabled={installing}
         busy={installing}
@@ -849,22 +872,22 @@ export function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () =>
       <AppModalActions
         onCancel={onClose}
         onConfirm={() => restartRef.current?.()}
-        cancelLabel="Close"
-        confirmLabel="Try again"
+        cancelLabel={t('Close')}
+        confirmLabel={t('Try again')}
       />
     ) : phase.kind === 'not-available' ||
       phase.kind === 'dev' ||
       phase.kind === 'unsupported' ? (
       <div className="app-modal__actions">
         <button type="button" className="app-modal__btn-confirm" onClick={onClose}>
-          OK
+          {t('OK')}
         </button>
       </div>
     ) : undefined;
 
   return (
     <AppModal
-      title="App update"
+      title={t('App update')}
       onClose={onClose}
       size="sm"
       className="updater-backdrop"
@@ -873,17 +896,23 @@ export function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () =>
       {phase.kind === 'checking' && (
         <p className="muted">
           {phase.attempt
-            ? `Connection hiccup — retrying… (attempt ${phase.attempt + 1} of ${UPDATE_CHECK_MAX_ATTEMPTS})`
-            : 'Checking GitHub Releases for a newer version…'}
+            ? t('Connection hiccup — retrying… (attempt {n} of {max})', {
+                n: phase.attempt + 1,
+                max: UPDATE_CHECK_MAX_ATTEMPTS,
+              })
+            : t('Checking GitHub Releases for a newer version…')}
         </p>
       )}
 
       {phase.kind === 'available' && (
         <>
           <p>
-            A newer version
-            {phase.version ? <> (<strong>{formatAppVersion(phase.version).label}</strong>)</> : ''} is
-            available. Downloading now…
+            {phase.version
+              ? tx('A newer version (<b>{version}</b>) is available. Downloading now…', {
+                  b: (c) => <strong>{c}</strong>,
+                  version: formatAppVersion(phase.version).label,
+                })
+              : t('A newer version is available. Downloading now…')}
           </p>
           <div className="progress" style={{ width: '100%' }}>
             <div className="progress__bar" style={{ width: '6%' }} />
@@ -893,12 +922,12 @@ export function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () =>
 
       {phase.kind === 'downloading' && (
         <>
-          <p>Downloading the update…</p>
+          <p>{t('Downloading the update…')}</p>
           <div className="progress" style={{ width: '100%' }}>
             <div className="progress__bar" style={{ width: `${Math.max(2, Math.round(phase.percent))}%` }} />
           </div>
           <p className="muted small" style={{ marginTop: 8 }}>
-            {Math.round(phase.percent)}%
+            {tc('update-progress', '{n}%', { n: Math.round(phase.percent) })}
             {phase.total > 0
               ? ` · ${(phase.transferred / 1024 / 1024).toFixed(1)} / ${(phase.total / 1024 / 1024).toFixed(1)} MB`
               : ''}
@@ -909,44 +938,53 @@ export function UpdaterDialog({ open, onClose }: { open: boolean; onClose: () =>
       {phase.kind === 'downloaded' && (
         <>
           <p>
-            Update{phase.version ? <> <strong>{formatAppVersion(phase.version).label}</strong></> : ''} is
-            ready to install.
+            {phase.version
+              ? tx('Update <b>{version}</b> is ready to install.', {
+                  b: (c) => <strong>{c}</strong>,
+                  version: formatAppVersion(phase.version).label,
+                })
+              : t('Update is ready to install.')}
           </p>
           <p className="muted small">
-            The app will quit, swap in the new version, and relaunch automatically.
+            {t('The app will quit, swap in the new version, and relaunch automatically.')}
           </p>
         </>
       )}
 
       {phase.kind === 'not-available' && (
         <p>
-          You're on the latest version
-          {phase.version ? <> (<strong>{formatAppVersion(phase.version).label}</strong>)</> : ''}.
+          {phase.version
+            ? tx("You're on the latest version (<b>{version}</b>).", {
+                b: (c) => <strong>{c}</strong>,
+                version: formatAppVersion(phase.version).label,
+              })
+            : t("You're on the latest version.")}
         </p>
       )}
 
       {phase.kind === 'dev' && (
         <>
-          <p>Update checks are disabled in development mode.</p>
+          <p>{t('Update checks are disabled in development mode.')}</p>
           <p className="muted small">
-            Run a packaged build to receive auto-updates from GitHub Releases.
+            {t('Run a packaged build to receive auto-updates from GitHub Releases.')}
           </p>
         </>
       )}
 
-      {phase.kind === 'unsupported' && <p>Auto-updates are only available in the packaged desktop app.</p>}
+      {phase.kind === 'unsupported' && <p>{t('Auto-updates are only available in the packaged desktop app.')}</p>}
 
       {phase.kind === 'error' && (
         <>
-          <p>We couldn't reach the update server.</p>
+          <p>{t("We couldn't reach the update server.")}</p>
           <p className="muted small">
-            Please check your internet connection and try again. Your app keeps working normally in
-            the meantime, and it will check again automatically the next time you open it.
+            {t(
+              'Please check your internet connection and try again. Your app keeps working normally in the meantime, and it will check again automatically the next time you open it.',
+            )}
           </p>
           {phase.message ? (
             <details style={{ marginTop: 8 }}>
               <summary className="muted small" style={{ cursor: 'pointer' }}>
-                Technical details
+                {t('Technical details')}
               </summary>
               <pre
                 className="pre"
@@ -986,15 +1024,22 @@ export function AISettingsSection() {
       id="ai"
       title={
         <>
-          <IcSparkles size={17} /> AI Assistant
+          <IcSparkles size={17} /> {t('AI Assistant')}
         </>
       }
       defaultOpen={false}
-      badge={resolved.ok ? 'Connected' : resolved.reason === 'provider-off' ? 'Turned off' : 'Not connected'}
+      badge={
+        resolved.ok
+          ? tc('ai', 'Connected')
+          : resolved.reason === 'provider-off'
+            ? tc('ai', 'Turned off')
+            : tc('ai', 'Not connected')
+      }
     >
       <p className="muted">
-        {hostedAllowed ? 'Connect an AI provider or your own AI gateway' : 'Connect your own AI gateway'} and AI buttons
-        appear on your notes and tasks. Nothing is sent until you press one.
+        {hostedAllowed
+          ? t('Connect an AI provider or your own AI gateway and AI buttons appear on your notes and tasks. Nothing is sent until you press one.')
+          : t('Connect your own AI gateway and AI buttons appear on your notes and tasks. Nothing is sent until you press one.')}
       </p>
       <HostedProvidersOff />
       <ConnectionForm
@@ -1044,13 +1089,15 @@ export function AISettingsSection() {
         onProbed={(meta) => updateAISettings({ defaultMeta: meta })}
       />
       {extrasFull ? (
-        <p className="small">You have the most connections Cadence keeps ({MAX_AI_CONNECTIONS}). Remove one to add your gateway.</p>
+        <p className="small">
+          {t('You have the most connections Cadence keeps ({max}). Remove one to add your gateway.', { max: MAX_AI_CONNECTIONS })}
+        </p>
       ) : null}
       <AiConnectionsSettings />
       <p className="muted small">
         {isDesktop
-          ? 'Your key is stored encrypted on this device.'
-          : 'Your key is stored in this browser, not encrypted. Use one with a low spending limit.'}
+          ? t('Your key is stored encrypted on this device.')
+          : t('Your key is stored in this browser, not encrypted. Use one with a low spending limit.')}
       </p>
     </CollapsibleCard>
   );
@@ -1129,7 +1176,7 @@ export function BackupsRecoverySection({
       });
       await refreshMirror();
     } catch (err) {
-      setMsg({ kind: 'error', text: err instanceof Error ? err.message : 'Could not load snapshots.' });
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : t('Could not load snapshots.') });
     } finally {
       setBusy(false);
     }
@@ -1159,10 +1206,9 @@ export function BackupsRecoverySection({
     if (busy || importBusy) return;
     if (
       !(await confirm({
-        title: `Restore from "${label}"?`,
-        description:
-          'Your current data will be snapshotted first so you can undo this.',
-        confirmLabel: 'Restore',
+        title: t('Restore from "{name}"?', { name: label }),
+        description: t('Your current data will be snapshotted first so you can undo this.'),
+        confirmLabel: tc('backup', 'Restore'),
         danger: true,
       }))
     ) {
@@ -1187,10 +1233,12 @@ export function BackupsRecoverySection({
       || null;
     const c = targetSnapshot?.counts;
     const restoredShapeText = c
-      ? `${c.teams ?? 0} team${(c.teams ?? 0) === 1 ? '' : 's'}, ` +
-        `${c.todoItems ?? 0} task${(c.todoItems ?? 0) === 1 ? '' : 's'}, ` +
-        `${c.notes ?? 0} note${(c.notes ?? 0) === 1 ? '' : 's'}` +
-        (c.todoGroupsArchived ? ` (${c.todoGroupsArchived} archived list${c.todoGroupsArchived === 1 ? '' : 's'})` : '')
+      ? `${tn(c.teams ?? 0, '{n} team', '{n} teams')}, ` +
+        `${tn(c.todoItems ?? 0, '{n} task', '{n} tasks')}, ` +
+        `${tn(c.notes ?? 0, '{n} note', '{n} notes')}` +
+        (c.todoGroupsArchived
+          ? ` ${tn(c.todoGroupsArchived, '({n} archived list)', '({n} archived lists)')}`
+          : '')
       : '';
     try {
       try {
@@ -1203,7 +1251,7 @@ export function BackupsRecoverySection({
         await prepareForRemoteApply();
       } catch {
         // Restoring replaces the workspace and drops edits that never reached disk.
-        setMsg({ kind: 'error', text: 'Your latest changes could not be saved, so nothing was restored. Try again in a moment.' });
+        setMsg({ kind: 'error', text: t('Your latest changes could not be saved, so nothing was restored. Try again in a moment.') });
         return;
       }
       const r = await window.cadence!.dataRestoreFromSource!({ filePath });
@@ -1215,14 +1263,16 @@ export function BackupsRecoverySection({
         // doesn't see "error" + "success" stacked, which was the source
         // of the "uyarı çıktı ama data yüklemiş" confusion.
         setSaveError(null);
-        const headline = `Restored from ${r.restoredFrom ?? label}.`;
+        const headline = t('Restored from {source}.', { source: r.restoredFrom ?? label });
         const outcome = describeRestoreOutcome(r);
-        const loaded = restoredShapeText ? `${headline} Loaded: ${restoredShapeText}.` : `${headline} Reloading…`;
+        const loaded = restoredShapeText
+          ? `${headline} ${t('Loaded: {summary}.', { summary: restoredShapeText })}`
+          : `${headline} ${t('Reloading…')}`;
         setMsg({ kind: outcome.incomplete ? 'error' : 'ok', text: `${loaded} ${outcome.detail}`.trim() });
         await reload({ afterExternalReplace: true });
         await refresh();
       } else {
-        setMsg({ kind: 'error', text: r.error || 'Restore failed.' });
+        setMsg({ kind: 'error', text: r.error || t('Restore failed.') });
       }
     } catch (err) {
       setMsg({ kind: 'error', text: String(err) });
@@ -1239,9 +1289,9 @@ export function BackupsRecoverySection({
   const totalSnapshots = sources?.backups.length ?? 0;
   const liveCounts = sources?.live?.counts;
   const liveSummary = liveCounts
-    ? `${liveCounts.teams ?? 0} team${(liveCounts.teams ?? 0) === 1 ? '' : 's'}, ` +
-      `${liveCounts.todoItems ?? 0} task${(liveCounts.todoItems ?? 0) === 1 ? '' : 's'}, ` +
-      `${liveCounts.notes ?? 0} note${(liveCounts.notes ?? 0) === 1 ? '' : 's'}`
+    ? `${tn(liveCounts.teams ?? 0, '{n} team', '{n} teams')}, ` +
+      `${tn(liveCounts.todoItems ?? 0, '{n} task', '{n} tasks')}, ` +
+      `${tn(liveCounts.notes ?? 0, '{n} note', '{n} notes')}`
     : null;
   const hasLegacy =
     !!sources?.legacy && (sources.legacy.bytes ?? 0) > 0;
@@ -1249,13 +1299,9 @@ export function BackupsRecoverySection({
   return (
     <CollapsibleCard
       id="backups"
-      title="Backup & recovery"
+      title={t('Backup & recovery')}
       defaultOpen={false}
-      badge={
-        isElectron && sources
-          ? `${totalSnapshots} snapshot${totalSnapshots === 1 ? '' : 's'}`
-          : undefined
-      }
+      badge={isElectron && sources ? tn(totalSnapshots, '{n} snapshot', '{n} snapshots') : undefined}
     >
       {canExport ? (
         <>
@@ -1263,15 +1309,15 @@ export function BackupsRecoverySection({
             <span className="backup-platform__badge">{backupPlatformLabel(platform)}</span>
             <p className="muted small backup-platform__lead">
               {isElectron ? (
-                <>
-                  One file with <strong>everything</strong>: notes, tasks, teams, settings, all images and files, and note version
-                  history. Use it as a safety copy, to move to a new computer, or to bring your data into another account.
-                </>
+                tx(
+                  'One file with <b>everything</b>: notes, tasks, teams, settings, all images and files, and note version history. Use it as a safety copy, to move to a new computer, or to bring your data into another account.',
+                  { b: (c) => <strong>{c}</strong> },
+                )
               ) : (
-                <>
-                  One file with your <strong>notes, tasks, settings, images and files</strong>. Use it as a safety copy or to move
-                  to another device.
-                </>
+                tx(
+                  'One file with your <b>notes, tasks, settings, images and files</b>. Use it as a safety copy or to move to another device.',
+                  { b: (c) => <strong>{c}</strong> },
+                )
               )}
             </p>
             {isElectron ? null : webStatus}
@@ -1280,54 +1326,62 @@ export function BackupsRecoverySection({
                 type="button"
                 variant="primary"
                 icon={<IcDownload size={17} />}
-                title="Save everything into one .zip file"
+                title={t('Save everything into one .zip file')}
                 onClick={onExportBackup}
                 disabled={importBusy}
               >
-                {platform === 'mobile' ? 'Download backup' : 'Export backup'}
+                {platform === 'mobile' ? t('Download backup') : t('Export backup')}
               </Button>
               <Button
                 type="button"
                 variant="secondary"
                 icon={<IcUpload size={17} />}
-                title="Choose a backup file, then decide to add it or replace what is here"
+                title={t('Choose a backup file, then decide to add it or replace what is here')}
                 onClick={onImportBackup}
                 disabled={importBusy}
               >
-                Import backup
+                {t('Import backup')}
               </Button>
               {fileInput}
             </div>
             <p className="muted small">
-              Importing shows what is inside first, then asks whether to <strong>add</strong> it to what is here or{' '}
-              <strong>replace</strong> what is here.
+              {tx(
+                'Importing shows what is inside first, then asks whether to <b>add</b> it to what is here or <b>replace</b> what is here.',
+                { b: (c) => <strong>{c}</strong> },
+              )}
             </p>
-            <p className="muted small">{BACKUP_NOT_ENCRYPTED_NOTE} AI API keys are never included; importing keeps the keys this device already has.</p>
+            <p className="muted small">
+              {BACKUP_NOT_ENCRYPTED_NOTE} {t('AI API keys are never included; importing keeps the keys this device already has.')}
+            </p>
             <details className="backup-platform__advanced">
-              <summary className="small">Advanced</summary>
+              <summary className="small">{t('Advanced')}</summary>
               {isElectron ? (
                 <>
                   <p className="muted small">
-                    A <strong>folder</strong> backup holds the same things as separate files. Use it for very large libraries
-                    that do not fit in one .zip, or to import a folder made by an older version.
+                    {tx(
+                      'A <b>folder</b> backup holds the same things as separate files. Use it for very large libraries that do not fit in one .zip, or to import a folder made by an older version.',
+                      { b: (c) => <strong>{c}</strong> },
+                    )}
                   </p>
                   <div className="backup-platform__actions">
                     <Button type="button" variant="secondary" icon={<IcDownload size={17} />} onClick={onExportFolder} disabled={importBusy}>
-                      Export as a folder
+                      {t('Export as a folder')}
                     </Button>
                     <Button type="button" variant="secondary" icon={<IcUpload size={17} />} onClick={onImportFolder} disabled={importBusy}>
-                      Import a backup folder
+                      {t('Import a backup folder')}
                     </Button>
                   </div>
                 </>
               ) : null}
               <p className="muted small">
-                <strong>Text-only JSON</strong> has notes and tasks but no images and no version history. Useful for a quick
-                copy or debugging.
+                {tx(
+                  '<b>Text-only JSON</b> has notes and tasks but no images and no version history. Useful for a quick copy or debugging.',
+                  { b: (c) => <strong>{c}</strong> },
+                )}
               </p>
               <div className="backup-platform__actions">
                 <Button type="button" variant="secondary" icon={<IcDownload size={17} />} onClick={onExportJson}>
-                  Export JSON
+                  {t('Export JSON')}
                 </Button>
               </div>
             </details>
@@ -1335,49 +1389,53 @@ export function BackupsRecoverySection({
         </>
       ) : (
         <p className="muted small">
-          Export and Import are turned off by {exportOffBy ?? 'the app profile'}.
+          {t('Export and Import are turned off by {who}.', { who: exportOffBy ?? t('the app profile') })}
         </p>
       )}
 
       {isElectron ? (
         <>
           <p className="muted small" style={{ marginBottom: 12 }}>
-            Cadence saves automatic snapshots at launch, sign-in, and before each save — workspace text, images, and
-            note history. Restoring puts that full set back; your current state is snapshotted first so you can undo.
+            {t(
+              'Cadence saves automatic snapshots at launch, sign-in, and before each save — workspace text, images, and note history. Restoring puts that full set back; your current state is snapshotted first so you can undo.',
+            )}
             {liveSummary ? (
               <>
                 {' '}
-                <strong>Current workspace:</strong> {liveSummary}.
+                {tx('<b>Current workspace:</b> {summary}.', { b: (c) => <strong>{c}</strong>, summary: liveSummary })}
               </>
             ) : null}
           </p>
 
           {supportsDailyMirror && canExport ? (
             <div className="backup-daily-mirror">
-              <h3 className="backup-daily-mirror__title">Daily full backup folder</h3>
+              <h3 className="backup-daily-mirror__title">{t('Daily full backup folder')}</h3>
               <p className="muted small backup-daily-mirror__lead">
-                Optional. In-app snapshots keep working as before. If you choose a folder, Cadence also writes one{' '}
-                <strong>full export</strong> there per day (data, images, note history) — so a copy survives even if
-                the app is removed. Files are <strong>readable on disk</strong> (same as Export full backup) — pick a
-                private folder. Older daily folders are pruned automatically (see below). Restore with{' '}
-                <strong>Import backup folder</strong>.
+                {tx(
+                  'Optional. In-app snapshots keep working as before. If you choose a folder, Cadence also writes one <b>full export</b> there per day (data, images, note history) — so a copy survives even if the app is removed. Files are <b>readable on disk</b> (same as Export full backup) — pick a private folder. Older daily folders are pruned automatically (see below). Restore with <b>Import backup folder</b>.',
+                  { b: (c) => <strong>{c}</strong> },
+                )}
               </p>
               {mirrorPrefs?.mirrorDir ? (
                 <p className="small backup-daily-mirror__path" title={mirrorPrefs.mirrorDir}>
-                  <strong>Folder:</strong> {mirrorPrefs.mirrorDir}
+                  {tx('<b>Folder:</b> {path}', { b: (c) => <strong>{c}</strong>, path: mirrorPrefs.mirrorDir })}
                 </p>
               ) : (
-                <p className="muted small">No folder selected — daily off-app backup is off.</p>
+                <p className="muted small">{t('No folder selected — daily off-app backup is off.')}</p>
               )}
               {mirrorPrefs?.lastOkAt ? (
                 <p className="muted small">
-                  Last daily backup: {formatRelativeTime(mirrorPrefs.lastOkAt)}
-                  {mirrorPrefs.lastDailyDate ? ` (${mirrorPrefs.lastDailyDate})` : ''}.
+                  {mirrorPrefs.lastDailyDate
+                    ? t('Last daily backup: {when} ({date}).', {
+                        when: formatRelativeTime(mirrorPrefs.lastOkAt),
+                        date: mirrorPrefs.lastDailyDate,
+                      })
+                    : t('Last daily backup: {when}.', { when: formatRelativeTime(mirrorPrefs.lastOkAt) })}
                 </p>
               ) : null}
               {mirrorPrefs?.lastError ? (
                 <p className="small backup-daily-mirror__error" role="alert">
-                  Last attempt failed: {mirrorPrefs.lastError}
+                  {t('Last attempt failed: {error}', { error: mirrorPrefs.lastError })}
                 </p>
               ) : null}
               <div className="backup-platform__actions">
@@ -1391,17 +1449,17 @@ export function BackupsRecoverySection({
                       const r = await window.cadence!.backupMirrorChooseDir!();
                       if (r.canceled) return;
                       if (!r.ok) {
-                        toast.showError('Daily backup', r.error || 'Could not set folder.');
+                        toast.showError(t('Daily backup'), r.error || t('Could not set folder.'));
                         return;
                       }
                       if (r.prefs) setMirrorPrefs(r.prefs);
-                                      toast.showSuccess('Daily backup folder set', 'The first full backup is starting now; after that one runs per day.');
+                                      toast.showSuccess(t('Daily backup folder set'), t('The first full backup is starting now; after that one runs per day.'));
                     } finally {
                       setBusy(false);
                     }
                   }}
                 >
-                  {mirrorPrefs?.mirrorDir ? 'Change folder' : 'Choose folder'}
+                  {mirrorPrefs?.mirrorDir ? t('Change folder') : t('Choose folder')}
                 </Button>
                 {mirrorPrefs?.mirrorDir ? (
                   <>
@@ -1419,22 +1477,22 @@ export function BackupsRecoverySection({
                           try {
                             await flushPendingSave();
                           } catch {
-                            toast.showError('Daily backup', 'Your latest changes could not be saved, so no backup was written.');
+                            toast.showError(t('Daily backup'), t('Your latest changes could not be saved, so no backup was written.'));
                             return;
                           }
                           const r = await window.cadence!.backupMirrorRunNow!(data);
                           if (r.prefs) setMirrorPrefs(r.prefs);
                           if (!r.ok) {
-                            toast.showError('Daily backup', r.error || 'Backup failed.');
+                            toast.showError(t('Daily backup'), r.error || t('Backup failed.'));
                             return;
                           }
-                          toast.showSuccess('Daily backup written', r.path || 'Folder updated.');
+                          toast.showSuccess(t('Daily backup written'), r.path || t('Folder updated.'));
                         } finally {
                           setBusy(false);
                         }
                       }}
                     >
-                      Backup now
+                      {t('Backup now')}
                     </Button>
                     <Button
                       type="button"
@@ -1443,10 +1501,9 @@ export function BackupsRecoverySection({
                       onClick={async () => {
                         if (
                           !(await confirm({
-                            title: 'Stop daily folder backups?',
-                            description:
-                              'In-app automatic snapshots are unchanged. Existing files in the folder are not deleted.',
-                            confirmLabel: 'Clear folder setting',
+                            title: t('Stop daily folder backups?'),
+                            description: t('In-app automatic snapshots are unchanged. Existing files in the folder are not deleted.'),
+                            confirmLabel: t('Clear folder setting'),
                           }))
                         ) {
                           return;
@@ -1455,17 +1512,17 @@ export function BackupsRecoverySection({
                         try {
                           const r = await window.cadence!.backupMirrorClearDir!();
                           if (!r.ok) {
-                            toast.showError('Daily backup', r.error || 'Could not clear setting.');
+                            toast.showError(t('Daily backup'), r.error || t('Could not clear setting.'));
                             return;
                           }
                           if (r.prefs) setMirrorPrefs(r.prefs);
-                          toast.showSuccess('Daily backup folder cleared', 'Off-app daily backups are off.');
+                          toast.showSuccess(t('Daily backup folder cleared'), t('Off-app daily backups are off.'));
                         } finally {
                           setBusy(false);
                         }
                       }}
                     >
-                      Clear
+                      {tc('daily-backup', 'Clear')}
                     </Button>
                   </>
                 ) : null}
@@ -1486,10 +1543,12 @@ export function BackupsRecoverySection({
             color: 'var(--text)',
           }}
         >
-          <strong>Heads up:</strong> Cadence refused to overwrite your data file because it cannot be decrypted with the
-          current session key. Your data is still on disk — pick a recent backup below and restore it.
+          {tx(
+            '<b>Heads up:</b> Cadence refused to overwrite your data file because it cannot be decrypted with the current session key. Your data is still on disk — pick a recent backup below and restore it.',
+            { b: (c) => <strong>{c}</strong> },
+          )}
           <div className="muted small" style={{ marginTop: 4 }}>
-            Reason: {saveError.reason ?? 'unknown'}
+            {t('Reason: {reason}', { reason: saveError.reason ?? tc('save-error', 'unknown') })}
             {saveError.error ? ` — ${saveError.error}` : ''}
           </div>
         </div>
@@ -1500,19 +1559,19 @@ export function BackupsRecoverySection({
           type="button"
           variant="secondary"
           icon={<IcRefresh size={16} />}
-          title="Reload the snapshot list from disk"
+          title={t('Reload the snapshot list from disk')}
           onClick={refresh}
           disabled={busy}
         >
-          Refresh
+          {t('Refresh')}
         </Button>
         <Button
           type="button"
           variant="ghost"
-          title="Open the Cadence data folder in Finder / Explorer"
+          title={t('Open the Cadence data folder in Finder / Explorer')}
           onClick={openFolder}
         >
-          Open data folder
+          {t('Open data folder')}
         </Button>
       </div>
 
@@ -1532,29 +1591,33 @@ export function BackupsRecoverySection({
         <>
           {hasLegacy ? (
             <DataSourceRow
-              label="Legacy Leeadman data"
-              sub="Pre-rename single-user file. Restoring imports it into your current account."
+              label={t('Legacy Leeadman data')}
+              sub={t('Pre-rename single-user file. Restoring imports it into your current account.')}
               info={sources.legacy}
-              onRestore={(f) => restore(f, 'legacy data file')}
+              onRestore={(f) => restore(f, t('legacy data file'))}
               restoreBusy={busy}
             />
           ) : null}
 
           {sources.backups.length > 0 ? (
             <div className="backup-snapshots">
-              <h3 className="backup-snapshots__title">Automatic snapshots</h3>
+              <h3 className="backup-snapshots__title">{t('Automatic snapshots')}</h3>
               <p className="muted small backup-snapshots__lead">
-                {sources.backups.length} local safety cop{sources.backups.length === 1 ? 'y' : 'ies'} ({snapshotSafetyNetText(snapshotKeep)}).
-                Pick one to preview or restore — same coverage as a full local backup.
+                {tn(
+                  sources.backups.length,
+                  '{n} local safety copy ({kept}). Pick one to preview or restore — same coverage as a full local backup.',
+                  '{n} local safety copies ({kept}). Pick one to preview or restore — same coverage as a full local backup.',
+                  { kept: snapshotSafetyNetText(snapshotKeep) },
+                )}
               </p>
               <label className="backup-snapshots__picker">
-                <span className="backup-snapshots__picker-label">Snapshot</span>
+                <span className="backup-snapshots__picker-label">{t('Snapshot')}</span>
                 <select
                   className="backup-snapshots__select"
                   value={selectedBackupPath ?? sources.backups[0]?.path ?? ''}
                   onChange={(e) => setSelectedBackupPath(e.target.value)}
                   disabled={busy}
-                  aria-label="Choose automatic snapshot"
+                  aria-label={t('Choose automatic snapshot')}
                 >
                   {sources.backups.map((b) => (
                     <option key={b.path} value={b.path}>
@@ -1580,15 +1643,15 @@ export function BackupsRecoverySection({
             </div>
           ) : (
             <p className="muted small" style={{ marginTop: 12 }}>
-              No automatic snapshots yet. The next save will create one.
+              {t('No automatic snapshots yet. The next save will create one.')}
             </p>
           )}
 
           {sources.otherUsers.length > 0 ? (
             <>
-              <h3 style={{ fontSize: 14, marginTop: 18, marginBottom: 8 }}>Other accounts on this machine</h3>
+              <h3 style={{ fontSize: 14, marginTop: 18, marginBottom: 8 }}>{t('Other accounts on this machine')}</h3>
               <p className="muted small" style={{ marginBottom: 8 }}>
-                Data files that belong to a different user ID on this computer. Useful if you registered twice by mistake.
+                {t('Data files that belong to a different user ID on this computer. Useful if you registered twice by mistake.')}
               </p>
               {sources.otherUsers.map((o) => (
                 <DataSourceRow
@@ -1604,7 +1667,7 @@ export function BackupsRecoverySection({
           ) : null}
         </>
       ) : (
-        <p className="muted small">Loading…</p>
+        <p className="muted small">{t('Loading…')}</p>
       )}
         </>
       ) : null}
@@ -1651,10 +1714,11 @@ function StorageCacheSection() {
     if (!isElectron) return;
     if (
       !(await confirm({
-        title: 'Clear cache?',
-        description:
+        title: t('Clear cache?'),
+        description: t(
           'Any temporary browser-engine caches on this device will be removed. Tasks, notes, AI keys, backups, and your account list are not affected. The next page load may take a few seconds longer.',
-        confirmLabel: 'Clear cache',
+        ),
+        confirmLabel: t('Clear cache'),
         danger: true,
       }))
     ) {
@@ -1667,11 +1731,11 @@ function StorageCacheSection() {
       if (r.ok) {
         setMsg({
           kind: 'ok',
-          text: `Cleared. Chromium caches now use ${formatBytes(r.chromiumBytes)}.`,
+          text: t('Cleared. Chromium caches now use {size}.', { size: formatBytes(r.chromiumBytes) }),
         });
         await refresh();
       } else {
-        setMsg({ kind: 'error', text: r.error || 'Clear failed.' });
+        setMsg({ kind: 'error', text: r.error || t('Clear failed.') });
       }
     } catch (err) {
       setMsg({ kind: 'error', text: String(err) });
@@ -1702,65 +1766,65 @@ function StorageCacheSection() {
   return (
     <CollapsibleCard
       id="storage"
-      title="Storage & cache"
+      title={t('Storage & cache')}
       defaultOpen={false}
       badge={stats && stats.ok ? formatBytes(stats.totalBytes) : undefined}
     >
       <p className="muted small" style={{ marginBottom: 12 }}>
         {isElectron
-          ? 'Workspace size by area, plus disk usage on desktop. Cache buttons never touch your tasks, notes, or backups.'
-          : 'Workspace size by area, and how this browser keeps it. Reloading web assets never touches your tasks or notes.'}
+          ? t('Workspace size by area, plus disk usage on desktop. Cache buttons never touch your tasks, notes, or backups.')
+          : t('Workspace size by area, and how this browser keeps it. Reloading web assets never touches your tasks or notes.')}
       </p>
 
       <div style={{ marginBottom: 16 }}>
         <p className="small" style={{ margin: '0 0 8px', fontWeight: 600 }}>
-          Workspace content
+          {t('Workspace content')}
         </p>
         <ul className="cache-stats">
           <CacheRow
-            label={`Notes · ${workspace.counts.notes} active`}
+            label={t('Notes · {n} active', { n: workspace.counts.notes })}
             bytes={workspace.notesBytes}
-            hint="Unlocked note titles and bodies in the active list."
+            hint={t('Unlocked note titles and bodies in the active list.')}
           />
           {workspace.counts.notesArchived > 0 ? (
             <CacheRow
-              label={`Notes · ${workspace.counts.notesArchived} archived`}
+              label={t('Notes · {n} archived', { n: workspace.counts.notesArchived })}
               bytes={workspace.notesArchivedBytes}
-              hint="Shelved notes — hidden from Active but still in your workspace file."
+              hint={t('Shelved notes — hidden from Active but still in your workspace file.')}
             />
           ) : null}
           <CacheRow
-            label={`To-dos · ${workspace.counts.todoItems} active`}
+            label={t('To-dos · {n} active', { n: workspace.counts.todoItems })}
             bytes={workspace.todoItemsBytes}
-            hint="Open and completed tasks in active lists."
+            hint={t('Open and completed tasks in active lists.')}
           />
           {workspace.counts.todoItemsArchived > 0 ? (
             <CacheRow
-              label={`To-dos · ${workspace.counts.todoItemsArchived} archived`}
+              label={t('To-dos · {n} archived', { n: workspace.counts.todoItemsArchived })}
               bytes={workspace.todoItemsArchivedBytes}
-              hint="Shelved tasks — hidden from Active but still in your workspace file."
+              hint={t('Shelved tasks — hidden from Active but still in your workspace file.')}
             />
           ) : null}
           <CacheRow
-            label={`Team work · ${workspace.counts.teamItems} items`}
+            label={t('Team work · {n} items', { n: workspace.counts.teamItems })}
             bytes={workspace.teamItemsBytes}
-            hint="Agenda items, goals, and 1:1 notes across teams."
+            hint={t('Agenda items, goals, and 1:1 notes across teams.')}
           />
           <CacheRow
-            label="Teams & people"
+            label={t('Teams & people')}
             bytes={workspace.teamsAndPeopleBytes}
-            hint="Team metadata, roster, and profile."
+            hint={t('Team metadata, roster, and profile.')}
           />
           <CacheRow
-            label="Settings & other"
+            label={t('Settings & other')}
             bytes={workspace.otherBytes}
-            hint="Todo lists, AI settings, utility docs, lock state, reminders."
+            hint={t('Todo lists, AI settings, utility docs, lock state, reminders.')}
           />
           <CacheRow
-            label="Workspace JSON total"
+            label={t('Workspace JSON total')}
             bytes={workspace.totalBytes}
             emphasis
-            hint="Sum of the rows above — approximate in-memory size before encryption."
+            hint={t('Sum of the rows above — approximate in-memory size before encryption.')}
           />
         </ul>
       </div>
@@ -1768,8 +1832,7 @@ function StorageCacheSection() {
       {!isElectron ? (
         <>
           <p className="muted small">
-            Your workspace is stored in this browser&apos;s local storage — the breakdown above reflects your current
-            data size.
+            {t("Your workspace is stored in this browser's local storage — the breakdown above reflects your current data size.")}
           </p>
           <WebStorageDurability />
           <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
@@ -1780,51 +1843,58 @@ function StorageCacheSection() {
               onClick={() => void reloadPwaCache()}
               disabled={swStatus === 'reloading'}
             >
-              {swStatus === 'reloading' ? 'Reloading…' : 'Reload web assets'}
+              {swStatus === 'reloading' ? t('Reloading…') : t('Reload web assets')}
             </Button>
           </div>
           <p className="muted small" style={{ marginTop: 8 }}>
-            Use this if the app feels &quot;stuck&quot; on an old version. It re-registers the service worker and
-            refreshes the page; your saved data and AI key are kept.
+            {t(
+              'Use this if the app feels "stuck" on an old version. It re-registers the service worker and refreshes the page; your saved data and AI key are kept.',
+            )}
           </p>
         </>
       ) : stats && stats.ok ? (
         <>
           <ul className="cache-stats">
             <CacheRow
-              label="Encrypted workspace files"
+              label={t('Encrypted workspace files')}
               bytes={stats.dataFileBytes}
-              hint="Your workspace on disk (desktop app). Never touched by cache buttons."
+              hint={t('Your workspace on disk (desktop app). Never touched by cache buttons.')}
             />
             {stats.legacyBytes > 0 ? (
-              <CacheRow label="Legacy data file" bytes={stats.legacyBytes} hint="Pre-accounts era single-user file. Kept until you delete it manually." />
+              <CacheRow
+                label={t('Legacy data file')}
+                bytes={stats.legacyBytes}
+                hint={t('Pre-accounts era single-user file. Kept until you delete it manually.')}
+              />
             ) : null}
             <CacheRow
-              label={`Backups · ${stats.backupsSelfCount} snapshot${stats.backupsSelfCount === 1 ? '' : 's'}`}
+              label={tn(stats.backupsSelfCount, 'Backups · {n} snapshot', 'Backups · {n} snapshots')}
               bytes={stats.backupsSelfBytes}
-              hint={`Automatic snapshots of data and images — ${snapshotSafetyNetText(snapshotKeep)}. Older ones are removed automatically.`}
+              hint={t('Automatic snapshots of data and images — {kept}. Older ones are removed automatically.', {
+                kept: snapshotSafetyNetText(snapshotKeep),
+              })}
             />
             {'attachmentsSelfBytes' in stats && stats.attachmentsSelfBytes > 0 ? (
               <CacheRow
-                label={`Note images and files · ${stats.attachmentsSelfCount} file${stats.attachmentsSelfCount === 1 ? '' : 's'}`}
+                label={tn(stats.attachmentsSelfCount, 'Note images and files · {n} file', 'Note images and files · {n} files')}
                 bytes={stats.attachmentsSelfBytes}
-                hint="Images in notes and tasks, and files attached to notes. What you remove frees its space after about a week."
+                hint={t('Images in notes and tasks, and files attached to notes. What you remove frees its space after about a week.')}
               />
             ) : null}
             {stats.backupsAllBytes !== stats.backupsSelfBytes ? (
               <CacheRow
-                label="Backups (other accounts)"
+                label={t('Backups (other accounts)')}
                 bytes={stats.backupsAllBytes - stats.backupsSelfBytes}
-                hint="Backups for other accounts that exist on this machine."
+                hint={t('Backups for other accounts that exist on this machine.')}
               />
             ) : null}
             <CacheRow
-              label="Browser-engine caches (Chromium)"
+              label={t('Browser-engine caches (Chromium)')}
               bytes={stats.chromiumBytes}
-              hint="HTTP / code / GPU / shader caches. Safe to clear; will repopulate as needed."
+              hint={t('HTTP / code / GPU / shader caches. Safe to clear; will repopulate as needed.')}
               breakdown={stats.chromiumBreakdown}
             />
-            <CacheRow label="Total userData folder" bytes={stats.totalBytes} emphasis hint={stats.userDataPath} />
+            <CacheRow label={t('Total userData folder')} bytes={stats.totalBytes} emphasis hint={stats.userDataPath} />
           </ul>
 
           {msg ? (
@@ -1839,7 +1909,7 @@ function StorageCacheSection() {
 
           <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
             <Button type="button" variant="secondary" icon={<IcRefresh size={16} />} onClick={refresh} disabled={busy}>
-              Refresh sizes
+              {t('Refresh sizes')}
             </Button>
             <Button
               type="button"
@@ -1847,20 +1917,24 @@ function StorageCacheSection() {
               icon={<IcTrash size={16} />}
               onClick={() => void clearCache()}
               disabled={busy || stats.chromiumBytes === 0}
-              title={stats.chromiumBytes === 0 ? 'Nothing to clear' : undefined}
+              title={stats.chromiumBytes === 0 ? t('Nothing to clear') : undefined}
             >
-              Clear browser caches
+              {t('Clear browser caches')}
             </Button>
           </div>
 
           <p className="muted small" style={{ marginTop: 10 }}>
-            Want to browse the folder? Use <strong>Backup &amp; recovery → Open data folder</strong> above.
+            {tx('Want to browse the folder? Use <b>Backup & recovery → Open data folder</b> above.', {
+              b: (c) => <strong>{c}</strong>,
+            })}
           </p>
         </>
       ) : stats && !stats.ok ? (
-        <p className="muted small" style={{ color: 'var(--danger)' }}>Couldn&apos;t read sizes: {stats.error}</p>
+        <p className="muted small" style={{ color: 'var(--danger)' }}>
+          {t("Couldn't read sizes: {error}", { error: String(stats.error) })}
+        </p>
       ) : (
-        <p className="muted small">Calculating sizes…</p>
+        <p className="muted small">{t('Calculating sizes…')}</p>
       )}
     </CollapsibleCard>
   );
@@ -1889,7 +1963,7 @@ function CacheRow({
       {hint ? <div className="cache-row__hint muted small">{hint}</div> : null}
       {meaningfulBreakdown.length > 0 ? (
         <details className="cache-row__details">
-          <summary className="muted small">Breakdown</summary>
+          <summary className="muted small">{t('Breakdown')}</summary>
           <ul>
             {meaningfulBreakdown.map((b) => (
               <li key={b.label}>
@@ -1922,7 +1996,7 @@ function DataSourceRow({
       <div className="list__row" style={{ marginBottom: 8 }}>
         <div>
           <div style={{ fontWeight: 600 }}>{label}</div>
-          <div className="muted small">Not present on this machine.</div>
+          <div className="muted small">{t('Not present on this machine.')}</div>
         </div>
       </div>
     );
@@ -1934,30 +2008,30 @@ function DataSourceRow({
   // the line short.
   const dataSummary = c
     ? [
-        c.teams ? `${c.teams} team${c.teams === 1 ? '' : 's'}` : null,
-        c.people ? `${c.people} people` : null,
-        c.items ? `${c.items} items` : null,
+        c.teams ? tn(c.teams, '{n} team', '{n} teams') : null,
+        c.people ? t('{n} people', { n: c.people }) : null,
+        c.items ? t('{n} items', { n: c.items }) : null,
         // For todo groups we include the archived split when relevant —
         // that's the exact failure mode the user reported ("Todos sayfası
         // boş ama backup'ta data var"). Seeing "2 lists (2 archived)"
         // makes the diagnosis obvious from the recovery viewer alone.
         c.todoGroups
-          ? `${c.todoGroups} list${c.todoGroups === 1 ? '' : 's'}${
-              c.todoGroupsArchived ? ` (${c.todoGroupsArchived} archived)` : ''
+          ? `${tn(c.todoGroups, '{n} list', '{n} lists')}${
+              c.todoGroupsArchived ? ` ${t('({n} archived)', { n: c.todoGroupsArchived })}` : ''
             }`
           : null,
-        `${c.todoItems ?? 0} task${(c.todoItems ?? 0) === 1 ? '' : 's'}`,
-        `${c.notes ?? 0} note${(c.notes ?? 0) === 1 ? '' : 's'}${
-          c.notesLocked ? ` (${c.notesLocked} locked)` : ''
+        tn(c.todoItems ?? 0, '{n} task', '{n} tasks'),
+        `${tn(c.notes ?? 0, '{n} note', '{n} notes')}${
+          c.notesLocked ? ` ${t('({n} locked)', { n: c.notesLocked })}` : ''
         }`,
       ]
         .filter(Boolean)
-        .join(' · ') || 'empty'
+        .join(' · ') || tc('snapshot', 'empty')
     : info.encrypted && !info.decryptable
-    ? 'encrypted (cannot decrypt with current password)'
+    ? t('encrypted (cannot decrypt with current password)')
     : info.error
-    ? `error: ${info.error}`
-    : 'unreadable';
+    ? t('error: {error}', { error: info.error })
+    : tc('snapshot', 'unreadable');
 
   // Same "everything archived → looks empty" red flag the TodosPage
   // empty-state handles, but visible right inside Backups & Recovery so
@@ -1981,7 +2055,7 @@ function DataSourceRow({
         {sub ? <div className="muted small">{sub}</div> : null}
         <div className="muted small" style={{ marginTop: 4 }}>
           {dataSummary}
-          {info.encrypted ? ' · encrypted' : ''}
+          {info.encrypted ? ` · ${tc('snapshot', 'encrypted')}` : ''}
           {info.bytes != null ? ` · ${formatBytes(info.bytes)}` : ''}
         </div>
         {(allGroupsArchived || orphanNotesLock) ? (
@@ -1997,15 +2071,16 @@ function DataSourceRow({
           >
             {allGroupsArchived ? (
               <span>
-                ⚠ All todo lists in this snapshot are archived — restoring will look like
-                "empty Todos page". Turn on "Show archived" in Todos after restore.
+                {t(
+                  '⚠ All todo lists in this snapshot are archived — restoring will look like "empty Todos page". Turn on "Show archived" in Todos after restore.',
+                )}
               </span>
             ) : null}
             {orphanNotesLock ? (
               <span>
-                ⚠ This snapshot carries a notes-lock object but no locked notes. The app
-                now auto-cleans this on load, but it&apos;s worth picking a cleaner snapshot
-                if you can.
+                {t(
+                  "⚠ This snapshot carries a notes-lock object but no locked notes. The app now auto-cleans this on load, but it's worth picking a cleaner snapshot if you can.",
+                )}
               </span>
             ) : null}
           </div>
@@ -2023,9 +2098,9 @@ function DataSourceRow({
                 console.warn('[cadence] revealInOS failed', err);
               }
             }}
-            title="Show this file in Finder / Explorer"
+            title={t('Show this file in Finder / Explorer')}
           >
-            Reveal
+            {t('Reveal')}
           </Button>
         ) : null}
         {onRestore ? (
@@ -2036,10 +2111,10 @@ function DataSourceRow({
             onClick={() => onRestore(info.path)}
             disabled={restoreBusy || (info.encrypted && !info.decryptable)}
           >
-            Restore
+            {tc('backup', 'Restore')}
           </Button>
         ) : (
-          <span className="muted small">live</span>
+          <span className="muted small">{tc('snapshot', 'live')}</span>
         )}
       </div>
     </div>
@@ -2060,25 +2135,25 @@ function formatRelativeTime(iso: string | undefined) {
   if (isNaN(d.getTime())) return iso;
   const diff = Date.now() - d.getTime();
   const min = Math.round(diff / 60000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min}m ago`;
+  if (min < 1) return t('just now');
+  if (min < 60) return t('{n}m ago', { n: min });
   const h = Math.round(min / 60);
-  if (h < 24) return `${h}h ago`;
+  if (h < 24) return t('{n}h ago', { n: h });
   const days = Math.round(h / 24);
-  if (days < 14) return `${days}d ago`;
-  return d.toLocaleString();
+  if (days < 14) return t('{n}d ago', { n: days });
+  return d.toLocaleString(displayLocale());
 }
 
 const SNAPSHOT_KIND_LABELS: Record<string, string> = {
-  'pre-save': 'Before save',
-  'pre-restore': 'Before restore',
-  'pre-import': 'Before import',
-  'pre-write': 'Before write',
-  'pre-monthly-layout': 'Before layout change',
-  'pre-pwchange': 'Before password change',
-  'pre-recovery': 'Before recovery',
-  launch: 'At launch',
-  'post-login': 'After sign-in',
+  'pre-save': t('Before save'),
+  'pre-restore': tc('snapshot-kind', 'Before restore'),
+  'pre-import': t('Before import'),
+  'pre-write': t('Before write'),
+  'pre-monthly-layout': t('Before layout change'),
+  'pre-pwchange': t('Before password change'),
+  'pre-recovery': t('Before recovery'),
+  launch: t('At launch'),
+  'post-login': t('After sign-in'),
 };
 
 /** Human label from `data-<kind>-<ts>.json` filenames. */
@@ -2091,12 +2166,12 @@ function formatSnapshotKindLabel(name: string): string {
 
 function formatSnapshotOptionLabel(info: DataFileInfo): string {
   const kind = formatSnapshotKindLabel(info.name);
-  const when = formatRelativeTime(info.mtime) || 'unknown time';
+  const when = formatRelativeTime(info.mtime) || t('unknown time');
   const notes = info.counts?.notes;
   const tasks = info.counts?.todoItems;
   const shape =
     notes != null || tasks != null
-      ? ` · ${tasks ?? 0} task${(tasks ?? 0) === 1 ? '' : 's'}, ${notes ?? 0} note${(notes ?? 0) === 1 ? '' : 's'}`
+      ? ` · ${tn(tasks ?? 0, '{n} task', '{n} tasks')}, ${tn(notes ?? 0, '{n} note', '{n} notes')}`
       : '';
   return `${kind} · ${when}${shape}`;
 }
@@ -2142,8 +2217,10 @@ function AccountRecoverySection() {
     const state = location.state as { recoverySetupRequired?: boolean } | null;
     if (!state?.recoverySetupRequired) return;
     toast.showInfo(
-      'Generate new recovery codes',
-      'Password reset succeeded. Create and save a fresh set of recovery codes for this device. If you use Notes recovery, renew it from the Notes page: it still needs your previous account password.',
+      t('Generate new recovery codes'),
+      t(
+        'Password reset succeeded. Create and save a fresh set of recovery codes for this device. If you use Notes recovery, renew it from the Notes page: it still needs your previous account password.',
+      ),
     );
     window.history.replaceState({}, document.title);
   }, [location.state, toast]);
@@ -2152,15 +2229,15 @@ function AccountRecoverySection() {
 
   if (newCodes) {
     return (
-      <CollapsibleCard id="recovery-codes" title="Recovery codes" badge="New" defaultOpen>
+      <CollapsibleCard id="recovery-codes" title={t('Recovery codes')} badge={tc('recovery', 'New')} defaultOpen>
         <RecoveryCodesPanel
           codes={newCodes}
-          title="Save your new recovery codes"
+          title={t('Save your new recovery codes')}
           onConfirmed={() => {
             void (async () => {
               const r = await confirmRecoverySetup();
               if (!r.ok) {
-                toast.showError('Could not save recovery codes', r.error);
+                toast.showError(t('Could not save recovery codes'), r.error);
                 // Codes that open nothing must not stay on screen as if they did.
                 if (r.outdated) setNewCodes(null);
                 return;
@@ -2169,9 +2246,12 @@ function AccountRecoverySection() {
               setPassword('');
               void refresh();
               if (r.keepFailed) {
-                toast.showError('Not kept on this Mac', 'Your new codes work, but this Mac could not keep them. Use the copy you saved.');
+                toast.showError(
+                  t('Not kept on this Mac'),
+                  t('Your new codes work, but this Mac could not keep them. Use the copy you saved.'),
+                );
               }
-              toast.showSuccess('Recovery codes saved', 'Keep them somewhere safe — we cannot show them again.');
+              toast.showSuccess(t('Recovery codes saved'), t('Keep them somewhere safe — we cannot show them again.'));
             })();
           }}
         />
@@ -2188,7 +2268,7 @@ function AccountRecoverySection() {
         setNewCodes(r.recoveryCodes);
         setPassword('');
       } else {
-        toast.showError('Could not create recovery codes', r.error);
+        toast.showError(t('Could not create recovery codes'), r.error);
       }
     } finally {
       setBusy(false);
@@ -2197,37 +2277,44 @@ function AccountRecoverySection() {
 
   const forgetKept = async () => {
     const r = await window.cadence?.accountForgetKeptCodes?.();
-    if (r?.ok) toast.showSuccess('Removed from this Mac', 'Your recovery codes still work. Use the copy you saved.');
-    else toast.showError('Still on this Mac', r?.error);
+    if (r?.ok) toast.showSuccess(t('Removed from this Mac'), t('Your recovery codes still work. Use the copy you saved.'));
+    else toast.showError(t('Still on this Mac'), r?.error);
     void refresh();
   };
 
-  const badge = loading ? '…' : !configured ? 'Not set up' : unconfirmed ? 'Not confirmed' : 'Active';
+  const badge = loading
+    ? '…'
+    : !configured
+      ? tc('recovery', 'Not set up')
+      : unconfirmed
+        ? tc('recovery', 'Not confirmed')
+        : tc('recovery', 'Active');
   const configuredLabel =
     configured && configuredAt
-      ? `Active since ${new Date(configuredAt).toLocaleDateString()}`
+      ? t('Active since {date}', { date: new Date(configuredAt).toLocaleDateString(displayLocale()) })
       : configured
-        ? 'Active on this device'
-        : 'Not configured';
+        ? t('Active on this device')
+        : t('Not configured');
 
   return (
-    <CollapsibleCard id="recovery-codes" title="Recovery codes" badge={badge} defaultOpen={!configured}>
+    <CollapsibleCard id="recovery-codes" title={t('Recovery codes')} badge={badge} defaultOpen={!configured}>
       <p className="muted">
-        Like a crypto wallet seed phrase — these codes let you reset your account password on{' '}
-        <strong>this device only</strong>. No server is involved. Changing your password clears the
-        old codes; generate a fresh set afterward.
+        {tx(
+          'Like a crypto wallet seed phrase — these codes let you reset your account password on <b>this device only</b>. No server is involved. Changing your password clears the old codes; generate a fresh set afterward.',
+          { b: (c) => <strong>{c}</strong> },
+        )}
       </p>
-      <p className="muted small">Status: {configuredLabel}</p>
+      <p className="muted small">{t('Status: {status}', { status: configuredLabel })}</p>
       {configured && unconfirmed ? (
         <p className="small">
-          You have not confirmed that you saved the codes shown at sign-up. If you do not have them, make a new set below.
+          {t('You have not confirmed that you saved the codes shown at sign-up. If you do not have them, make a new set below.')}
         </p>
       ) : null}
       {kept ? (
         <div className="small">
-          Also kept on this Mac, behind Touch ID or your Mac password.{' '}
+          {t('Also kept on this Mac, behind Touch ID or your Mac password.')}{' '}
           <Button type="button" variant="secondary" onClick={() => void forgetKept()}>
-            Remove from this Mac
+            {t('Remove from this Mac')}
           </Button>
         </div>
       ) : null}
@@ -2237,7 +2324,7 @@ function AccountRecoverySection() {
         onSubmit={(e) => void generate(e)}
       >
         <label className="field">
-          <span>Account password (to {configured ? 'regenerate' : 'create'} codes)</span>
+          <span>{configured ? t('Account password (to regenerate codes)') : t('Account password (to create codes)')}</span>
           <input
             className="input"
             type="password"
@@ -2248,12 +2335,12 @@ function AccountRecoverySection() {
           />
         </label>
         <Button type="submit" variant="secondary" icon={<IcLock size={17} />} disabled={busy || !password}>
-          {busy ? 'Working…' : configured ? 'Regenerate recovery codes' : 'Generate recovery codes'}
+          {busy ? t('Working…') : configured ? t('Regenerate recovery codes') : t('Generate recovery codes')}
         </Button>
       </form>
       {configured ? (
         <p className="muted small" style={{ marginTop: 8 }}>
-          Regenerating prepares a new set — your previous codes stay active until you confirm you saved the new ones.
+          {t('Regenerating prepares a new set — your previous codes stay active until you confirm you saved the new ones.')}
         </p>
       ) : null}
     </CollapsibleCard>
@@ -2322,7 +2409,7 @@ function StaySignedInSection() {
         setEnabled(!!r.enabled);
         setAvailable(!!r.available);
       } else {
-        setError(r?.error ?? 'Could not update this setting.');
+        setError(r?.error ?? t('Could not update this setting.'));
         if (typeof r?.available === 'boolean') setAvailable(r.available);
       }
     } catch (err) {
@@ -2335,22 +2422,28 @@ function StaySignedInSection() {
   const badge = loading
     ? '…'
     : !available
-      ? 'Unavailable'
+      ? tc('stay-signed-in', 'Unavailable')
       : enabled
-        ? 'Enabled'
-        : 'Disabled';
+        ? tc('pin', 'Enabled')
+        : tc('pin', 'Disabled');
 
   return (
-    <CollapsibleCard id="stay-signed-in" title="Stay signed in" badge={badge}>
+    <CollapsibleCard id="stay-signed-in" title={t('Stay signed in')} badge={badge}>
       <p className="muted">
-        Skip the password prompt on every app launch. Your encryption key is stored in your operating system's keychain (macOS Keychain, Windows Credential Manager, or Linux libsecret) and never written to disk in clear text.
+        {t(
+          "Skip the password prompt on every app launch. Your encryption key is stored in your operating system's keychain (macOS Keychain, Windows Credential Manager, or Linux libsecret) and never written to disk in clear text.",
+        )}
       </p>
       <p className="muted small">
-        Logging out always clears the cached key, so the next launch will ask for your password again until you sign in once more. The PIN lock (below) is independent and keeps protecting the app at launch even when this is on.
+        {t(
+          'Logging out always clears the cached key, so the next launch will ask for your password again until you sign in once more. The PIN lock (below) is independent and keeps protecting the app at launch even when this is on.',
+        )}
       </p>
       {!available ? (
         <p className="muted small" style={{ marginTop: 8 }}>
-          This computer does not expose a secure keychain to Cadence (common on Linux without libsecret). The setting is disabled — you'll be asked for your password on every restart, as before.
+          {t(
+            "This computer does not expose a secure keychain to Cadence (common on Linux without libsecret). The setting is disabled — you'll be asked for your password on every restart, as before.",
+          )}
         </p>
       ) : null}
       <div className="row" style={{ marginTop: 10 }}>
@@ -2360,7 +2453,7 @@ function StaySignedInSection() {
           onClick={() => void toggle(true)}
           disabled={!available || busy || enabled}
         >
-          {enabled ? 'On' : 'Turn on'}
+          {enabled ? tc('switch', 'On') : t('Turn on')}
         </Button>
         <Button
           type="button"
@@ -2368,7 +2461,7 @@ function StaySignedInSection() {
           onClick={() => void toggle(false)}
           disabled={busy || !enabled}
         >
-          {!enabled ? 'Off' : 'Turn off'}
+          {!enabled ? tc('switch', 'Off') : t('Turn off')}
         </Button>
       </div>
       {error ? <p className="muted small" style={{ color: 'var(--danger, #d93025)', marginTop: 8 }}>{error}</p> : null}
@@ -2400,40 +2493,38 @@ function AppProfileSection({ features, managed, source, setPreset }: AppProfileS
   return (
     <CollapsibleCard
       id="app-profile"
-      title="App profile"
+      title={t('App profile')}
       defaultOpen={false}
       badge={badgeLabel}
     >
       {managed ? (
         <div className="app-profile__managed">
           <p>
-            <strong>
-              {source.kind === 'distribution'
-                ? 'This is the Cadence for Work build.'
-                : 'This device is managed by your organization.'}
-            </strong>{' '}
-            AI, export and update settings are{' '}
             {source.kind === 'distribution'
-              ? 'baked into this build flavor'
-              : 'governed by a policy file deployed to this machine'}
-            . You can&apos;t change the preset here — contact your IT administrator if something
-            isn&apos;t right.
+              ? tx(
+                  "<b>This is the Cadence for Work build.</b> AI, export and update settings are baked into this build flavor. You can't change the preset here — contact your IT administrator if something isn't right.",
+                  { b: (c) => <strong>{c}</strong> },
+                )
+              : tx(
+                  "<b>This device is managed by your organization.</b> AI, export and update settings are governed by a policy file deployed to this machine. You can't change the preset here — contact your IT administrator if something isn't right.",
+                  { b: (c) => <strong>{c}</strong> },
+                )}
           </p>
           {source.kind === 'policy' ? (
             <dl className="app-profile__meta">
-              <dt>Policy path</dt>
+              <dt>{t('Policy path')}</dt>
               <dd>
                 <code>{source.path}</code>
               </dd>
               {source.managedBy ? (
                 <>
-                  <dt>Managed by</dt>
+                  <dt>{t('Managed by')}</dt>
                   <dd>{source.managedBy}</dd>
                 </>
               ) : null}
               {source.preset ? (
                 <>
-                  <dt>Base preset</dt>
+                  <dt>{t('Base preset')}</dt>
                   <dd>{PRESET_LABELS[source.preset].title}</dd>
                 </>
               ) : null}
@@ -2441,17 +2532,17 @@ function AppProfileSection({ features, managed, source, setPreset }: AppProfileS
           ) : null}
           {source.kind === 'distribution' ? (
             <dl className="app-profile__meta">
-              <dt>Build flavor</dt>
-              <dd>Cadence for Work ({source.distribution})</dd>
+              <dt>{t('Build flavor')}</dt>
+              <dd>{t('Cadence for Work ({name})', { name: source.distribution })}</dd>
               {source.policyHint ? (
                 <>
-                  <dt>Sidecar policy</dt>
+                  <dt>{t('Sidecar policy')}</dt>
                   <dd>
                     <code>{source.policyHint.path}</code>
                   </dd>
                   {source.policyHint.managedBy ? (
                     <>
-                      <dt>Managed by</dt>
+                      <dt>{t('Managed by')}</dt>
                       <dd>{source.policyHint.managedBy}</dd>
                     </>
                   ) : null}
@@ -2464,8 +2555,9 @@ function AppProfileSection({ features, managed, source, setPreset }: AppProfileS
       ) : (
         <div className="app-profile__picker">
           <p className="muted small">
-            Choose the profile that matches where you&apos;ll use Cadence. You can change this any
-            time — the app remembers your choice on this device.
+            {t(
+              "Choose the profile that matches where you'll use Cadence. You can change this any time — the app remembers your choice on this device.",
+            )}
           </p>
           <div className="app-profile__presets">
             {(['personal', 'work-standard', 'work-strict'] as PresetName[]).map((name) => {
@@ -2481,7 +2573,7 @@ function AppProfileSection({ features, managed, source, setPreset }: AppProfileS
                 >
                   <div className="app-profile__card-head">
                     <span className="app-profile__card-title">{label.title}</span>
-                    {selected ? <span className="app-profile__card-badge">Active</span> : null}
+                    {selected ? <span className="app-profile__card-badge">{tc('app-profile', 'Active')}</span> : null}
                   </div>
                   <p className="app-profile__card-desc">{label.description}</p>
                   <FeatureChips preset={name} />
@@ -2491,8 +2583,9 @@ function AppProfileSection({ features, managed, source, setPreset }: AppProfileS
           </div>
           {currentPreset === 'custom' ? (
             <p className="muted small" style={{ marginTop: 12 }}>
-              The active configuration matches none of the three named presets — selecting a card
-              above will overwrite it.
+              {t(
+                'The active configuration matches none of the three named presets — selecting a card above will overwrite it.',
+              )}
             </p>
           ) : null}
         </div>
@@ -2504,9 +2597,9 @@ function AppProfileSection({ features, managed, source, setPreset }: AppProfileS
 function FeatureChips({ preset }: { preset: PresetName }) {
   const f = PRESETS[preset];
   const chips: { label: string; on: boolean }[] = [
-    { label: 'AI assistant', on: f.ai },
-    { label: 'Data export', on: f.dataExport },
-    ...(isElectronApp() ? [{ label: 'Auto updates', on: f.updateCheck }] : []),
+    { label: t('AI assistant'), on: f.ai },
+    { label: t('Data export'), on: f.dataExport },
+    ...(isElectronApp() ? [{ label: t('Auto updates'), on: f.updateCheck }] : []),
   ];
   return (
     <ul className="app-profile__chips">
@@ -2514,7 +2607,7 @@ function FeatureChips({ preset }: { preset: PresetName }) {
         <li
           key={c.label}
           className={`app-profile__chip app-profile__chip--${c.on ? 'on' : 'off'}`}
-          aria-label={`${c.label}: ${c.on ? 'enabled' : 'disabled'}`}
+          aria-label={c.on ? t('{name}: enabled', { name: c.label }) : t('{name}: disabled', { name: c.label })}
         >
           <span aria-hidden>{c.on ? '✓' : '×'}</span>
           {c.label}
@@ -2531,21 +2624,21 @@ function FeatureGrid({
 }) {
   const rows: { label: string; on: boolean; hint: string }[] = [
     {
-      label: 'AI assistant',
+      label: t('AI assistant'),
       on: features.ai,
-      hint: 'AI requests you start, sent straight to the connection you set up.',
+      hint: t('AI requests you start, sent straight to the connection you set up.'),
     },
     {
-      label: 'Data export',
+      label: t('Data export'),
       on: features.dataExport,
-      hint: 'JSON backup downloads from the Backup card.',
+      hint: t('JSON backup downloads from the Backup card.'),
     },
     ...(isElectronApp()
       ? [
           {
-            label: 'Auto updates',
+            label: t('Auto updates'),
             on: features.updateCheck,
-            hint: 'Periodic + manual checks against GitHub Releases.',
+            hint: t('Periodic + manual checks against GitHub Releases.'),
           },
         ]
       : []),

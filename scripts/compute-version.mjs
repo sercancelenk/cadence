@@ -19,7 +19,7 @@
  * stable release and above every earlier build. electron-updater ignores prereleases for stable installs and
  * offers them (and later stable releases) to installs that are themselves a beta.
  *
- * Run from CI:  node scripts/compute-version.mjs "<run_number>" [stable|beta]
+ * Run from CI:  node scripts/compute-version.mjs "<run_number>" [stable|stable-trial|beta]
  * The build argument is required so the value is explicit and reproducible.
  */
 import fs from 'node:fs';
@@ -52,7 +52,7 @@ const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === pa
 if (invokedDirectly) {
   const rawBuild = process.argv[2];
   if (rawBuild === undefined || rawBuild === '') {
-    console.error('Usage: node scripts/compute-version.mjs <build-number> [stable|beta]');
+    console.error('Usage: node scripts/compute-version.mjs <build-number> [stable|stable-trial|beta]');
     process.exit(1);
   }
   const build = Number(rawBuild);
@@ -61,8 +61,8 @@ if (invokedDirectly) {
     process.exit(1);
   }
   const rawChannel = process.argv[3] ?? 'stable';
-  if (rawChannel !== 'stable' && rawChannel !== 'beta') {
-    console.error(`Invalid channel: "${rawChannel}" (expected stable or beta)`);
+  if (!['stable', 'stable-trial', 'beta'].includes(rawChannel)) {
+    console.error(`Invalid channel: "${rawChannel}" (expected stable, stable-trial or beta)`);
     process.exit(1);
   }
 

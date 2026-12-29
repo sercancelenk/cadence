@@ -38,6 +38,7 @@ import { StructuredTextSemanticDiffPanel } from './StructuredTextSemanticDiffPan
 import { useDebouncedEmit } from '../../hooks/useDebouncedEmit';
 import { useEphemeralNotice } from '../../hooks/useEphemeralNotice';
 import { useVerticalSplitResize } from '../../hooks/useVerticalSplitResize';
+import { t } from '../../lib/i18n';
 
 const DEFAULT_DEBOUNCE_MS = 150;
 const SEMANTIC_DEFAULT_HEIGHT = 220;
@@ -102,8 +103,8 @@ export function StructuredTextDiffPane({
   language,
   onLanguageChange,
   confirmLoss,
-  labelA = 'Left',
-  labelB = 'Right',
+  labelA = t('Left'),
+  labelB = t('Right'),
   minHeight = 480,
   onChangeDebounceMs = DEFAULT_DEBOUNCE_MS,
   className = '',
@@ -261,7 +262,7 @@ export function StructuredTextDiffPane({
       const otherTr = peekHistoryStep(other, step);
       if (!otherTr || languageRestoredBy(otherTr) !== language) {
         showNotice(
-          'The other side was edited after the JSON / YAML switch. Undo those edits there first, or use the JSON / YAML buttons.',
+          t('The other side was edited after the JSON / YAML switch. Undo those edits there first, or use the JSON / YAML buttons.'),
           8000,
         );
         return true;
@@ -425,7 +426,7 @@ export function StructuredTextDiffPane({
     } else if (!showAligned()) {
       showOriginal();
       setAlignKeys(false);
-      showNotice('Align keys needs valid text on both sides. Fix the errors first.', 5000);
+      showNotice(t('Align keys needs valid text on both sides. Fix the errors first.'), 5000);
     }
     // Values and language are here so that a change from outside is sorted again.
   }, [alignKeys, language, valueA, valueB, showAligned, showOriginal, showNotice]);
@@ -445,11 +446,11 @@ export function StructuredTextDiffPane({
     // Both or neither: the two sides share one language.
     if (!planA.ok || !planB.ok) {
       const [side, error] = !planA.ok ? [labelA, planA.error] : [labelB, planB.ok ? '' : planB.error];
-      showNotice(`Not converted, nothing changed. ${side}: ${error}`, 8000);
+      showNotice(t('Not converted, nothing changed. {side}: {error}', { side, error }), 8000);
       return;
     }
     if (planA.losses || planB.losses) {
-      const action = `Convert to ${next.toUpperCase()}`;
+      const action = t('Convert to {name}', { name: next.toUpperCase() });
       const description = [
         planA.losses && `${labelA}: ${describeStructuredTextLosses(planA.losses)}`,
         planB.losses && `${labelB}: ${describeStructuredTextLosses(planB.losses)}`,
@@ -457,14 +458,14 @@ export function StructuredTextDiffPane({
         .filter(Boolean)
         .join(' ');
       if (!confirmLoss) {
-        showNotice(`${action} skipped. ${description}`, 6000);
+        showNotice(t('{action} skipped. {reason}', { action, reason: description }), 6000);
         return;
       }
       const accepted = await confirmLoss(action, description);
       if (!accepted || mergeRef.current !== view) return;
       const now = readSides();
       if (now[0] !== textA || now[1] !== textB) {
-        showNotice(`${action} skipped: the text changed in the meantime.`, 6000);
+        showNotice(t('{action} skipped: the text changed in the meantime.', { action }), 6000);
         return;
       }
     }
@@ -498,21 +499,21 @@ export function StructuredTextDiffPane({
     const resultB = formatStructuredText(currentB, language);
     // Atomic: if either side fails, leave both buffers unchanged.
     if (!resultA.ok) {
-      showNotice(`Left: ${resultA.error}`, 5000);
+      showNotice(t('Left: {error}', { error: resultA.error }), 5000);
       return;
     }
     if (!resultB.ok) {
-      showNotice(`Right: ${resultB.error}`, 5000);
+      showNotice(t('Right: {error}', { error: resultB.error }), 5000);
       return;
     }
-    const lossSide = resultA.losses ? 'Left' : 'Right';
+    const lossSide = resultA.losses ? t('Left') : t('Right');
     const losses = resultA.losses ?? resultB.losses;
     if (losses) {
-      showNotice(`Format skipped. ${lossSide}: ${describeStructuredTextLosses(losses)}`, 6000);
+      showNotice(t('Format skipped. {side}: {reason}', { side: lossSide, reason: describeStructuredTextLosses(losses) }), 6000);
       return;
     }
     if (resultA.notice || resultB.notice) {
-      showNotice(resultA.notice ?? resultB.notice ?? 'Formatted both sides', 4000);
+      showNotice(resultA.notice ?? resultB.notice ?? t('Formatted both sides'), 4000);
     } else {
       clearNotice();
     }
@@ -532,12 +533,12 @@ export function StructuredTextDiffPane({
 
   const statusFor = (validation: StructuredTextValidation, side: string) =>
     validation.valid
-      ? `${side}: valid`
+      ? t('{side}: valid', { side })
       : validation.issueCount != null && validation.issueCount > 1
-        ? `${side}: ${validation.issueCount} errors (line ${(validation.line ?? 0) + 1})`
+        ? t('{side}: {count} errors (line {line})', { side, count: validation.issueCount, line: (validation.line ?? 0) + 1 })
         : validation.line != null
-          ? `${side}: error line ${validation.line + 1}`
-          : `${side}: invalid`;
+          ? t('{side}: error line {line}', { side, line: validation.line + 1 })
+          : t('{side}: invalid', { side });
 
   const jumpToPath = useCallback((side: 'a' | 'b', path: string) => {
     setCompareMode((mode) => (mode === 'structured' ? 'both' : mode));
@@ -572,18 +573,18 @@ export function StructuredTextDiffPane({
 
   return (
     <div className={`structured-text-diff-pane${className ? ` ${className}` : ''}`}>
-      <div className="structured-text-editor__toolbar" role="toolbar" aria-label="Diff tools">
+      <div className="structured-text-editor__toolbar" role="toolbar" aria-label={t('Diff tools')}>
         <StructuredTextLanguageToggle
           language={language}
           onSwitch={onLanguageChange ? (next) => void switchLanguage(next) : undefined}
         />
         <span className="structured-text-editor__toolbar-divider" aria-hidden />
-        <div className="structured-text-editor__lang" role="group" aria-label="Compare mode">
+        <div className="structured-text-editor__lang" role="group" aria-label={t('Compare mode')}>
           {(
             [
-              ['both', 'Line + summary'],
-              ['line', 'Line only'],
-              ['structured', 'Summary only'],
+              ['both', t('Line + summary')],
+              ['line', t('Line only')],
+              ['structured', t('Summary only')],
             ] as const
           ).map(([mode, label]) => (
             <button
@@ -593,10 +594,10 @@ export function StructuredTextDiffPane({
               aria-pressed={compareMode === mode}
               title={
                 mode === 'structured'
-                  ? 'Structural diff only — added/removed keys and changed values, no side-by-side text'
+                  ? t('Structural diff only — added/removed keys and changed values, no side-by-side text')
                   : mode === 'line'
-                    ? 'Side-by-side line diff only'
-                    : 'Line diff plus structural summary'
+                    ? t('Side-by-side line diff only')
+                    : t('Line diff plus structural summary')
               }
               onClick={() => setCompareMode(mode)}
             >
@@ -611,34 +612,34 @@ export function StructuredTextDiffPane({
           aria-pressed={alignKeys}
           title={
             alignKeys
-              ? 'Showing sorted keys, read-only. Click to go back to your text.'
-              : 'Show both sides with sorted keys for an easier line diff. Your text does not change.'
+              ? t('Showing sorted keys, read-only. Click to go back to your text.')
+              : t('Show both sides with sorted keys for an easier line diff. Your text does not change.')
           }
           onClick={toggleAlignKeys}
         >
-          Align keys
+          {t('Align keys')}
         </button>
         <span className="structured-text-editor__toolbar-divider" aria-hidden />
         <div className="structured-text-editor__toolbar-actions">
           <StructuredTextToolbarButton
-            label="Search"
-            tooltip="Find in focused side (⌘F · ⌘G next)"
+            label={t('Search')}
+            tooltip={t('Find in focused side (⌘F · ⌘G next)')}
             icon={<IcSearch size={15} />}
             onClick={() => openStructuredTextSearch(undefined, mergeRef.current)}
           />
           <StructuredTextToolbarButton
-            label="Format"
+            label={t('Format')}
             tooltip={
               language === 'json'
-                ? 'Pretty-print both sides — high-confidence paste cleanup; aborts if either side is invalid'
-                : 'Format both sides — high-confidence paste cleanup; aborts if either side is invalid'
+                ? t('Pretty-print both sides — high-confidence paste cleanup; aborts if either side is invalid')
+                : t('Format both sides — high-confidence paste cleanup; aborts if either side is invalid')
             }
             icon={<IcBraces size={15} />}
             onClick={runFormatBoth}
           />
           <StructuredTextToolbarButton
-            label="Collapse all"
-            tooltip="Collapse all nested blocks"
+            label={t('Collapse all')}
+            tooltip={t('Collapse all nested blocks')}
             icon={<IcChevronDown size={15} />}
             onClick={() => {
               const merge = mergeRef.current;
@@ -648,8 +649,8 @@ export function StructuredTextDiffPane({
             }}
           />
           <StructuredTextToolbarButton
-            label="Expand all"
-            tooltip="Expand all nested blocks"
+            label={t('Expand all')}
+            tooltip={t('Expand all nested blocks')}
             icon={<IcArrowUp size={15} />}
             onClick={() => {
               const merge = mergeRef.current;
@@ -667,7 +668,7 @@ export function StructuredTextDiffPane({
       ) : null}
       {alignKeys ? (
         <div className="structured-text-editor__notice" role="status">
-          Sorted view, read-only. Turn Align keys off to edit.
+          {t('Sorted view, read-only. Turn Align keys off to edit.')}
         </div>
       ) : null}
       <div
@@ -698,8 +699,8 @@ export function StructuredTextDiffPane({
             className="structured-text-diff-pane__splitter"
             role="separator"
             aria-orientation="horizontal"
-            aria-label="Resize semantic summary and line diff"
-            title="Drag to resize panels"
+            aria-label={t('Resize semantic summary and line diff')}
+            title={t('Drag to resize panels')}
             onPointerDown={beginSplit}
             onPointerMove={moveSplit}
             onPointerUp={endSplit}
@@ -729,7 +730,7 @@ export function StructuredTextDiffPane({
             </span>
           </div>
           <p className="structured-text-diff-pane__legend muted small">
-            Highlighted lines differ between {labelA} and {labelB} — same color on both sides.
+            {t('Highlighted lines differ between {left} and {right} — same color on both sides.', { left: labelA, right: labelB })}
           </p>
           <div
             ref={hostRef}

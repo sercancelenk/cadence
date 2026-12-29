@@ -56,6 +56,7 @@ describe('lock actions', () => {
         setNotesLock: vi.fn(),
         update: vi.fn(),
         removeNote: vi.fn(),
+        deleteLockedNotesAndLock: vi.fn(),
       }),
     );
     expect(userOperationsInFlight()).toBe(0);

@@ -1,3 +1,4 @@
+import { displayLocale, t } from '../i18n';
 export type JsonCodeLang = 'typescript' | 'java' | 'go';
 
 export type JsonToCodeResult = { ok: true; code: string } | { ok: false; error: string };
@@ -55,12 +56,12 @@ function collectStructs(
   budget.nodes += 1;
   if (budget.nodes > MAX_JSON_TYPE_NODES) {
     throw new JsonToCodeLimitError(
-      `JSON is too large to infer types (max ${MAX_JSON_TYPE_NODES.toLocaleString()} nodes).`,
+      t('JSON is too large to infer types (max {max} nodes).', { max: MAX_JSON_TYPE_NODES.toLocaleString(displayLocale()) }),
     );
   }
   if (depth > MAX_JSON_TYPE_DEPTH) {
     throw new JsonToCodeLimitError(
-      `JSON nesting exceeds ${MAX_JSON_TYPE_DEPTH} levels — flatten or simplify the sample.`,
+      t('JSON nesting exceeds {max} levels — flatten or simplify the sample.', { max: MAX_JSON_TYPE_DEPTH }),
     );
   }
   if (value === null) return 'null';
@@ -166,11 +167,11 @@ function emitGo(structs: Map<string, StructDef>, root: string): string {
 
 function parseJson(jsonText: string): { ok: true; value: unknown } | { ok: false; error: string } {
   const trimmed = jsonText.trim();
-  if (!trimmed) return { ok: false, error: 'Paste JSON to generate types.' };
+  if (!trimmed) return { ok: false, error: t('Paste JSON to generate types.') };
   try {
     return { ok: true, value: JSON.parse(trimmed) as unknown };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON.' };
+    return { ok: false, error: err instanceof Error ? err.message : t('Invalid JSON.') };
   }
 }
 
@@ -204,14 +205,14 @@ export function jsonToCode(
     }
 
     if (!isPlainObject(value)) {
-      const t = collectStructs(value, root, structs, 0, budget);
+      const valueType = collectStructs(value, root, structs, 0, budget);
       if (lang === 'typescript') {
-        return { ok: true, code: `export type ${root} = ${t};\n` };
+        return { ok: true, code: `export type ${root} = ${valueType};\n` };
       }
       if (lang === 'java') {
-        return { ok: true, code: `// Top-level JSON value type: ${javaPrimitive(t)}\n` };
+        return { ok: true, code: `// Top-level JSON value type: ${javaPrimitive(valueType)}\n` };
       }
-      return { ok: true, code: `// Top-level JSON value type: ${goType(t)}\n` };
+      return { ok: true, code: `// Top-level JSON value type: ${goType(valueType)}\n` };
     }
 
     collectStructs(value, root, structs, 0, budget);
@@ -220,7 +221,7 @@ export function jsonToCode(
     return { ok: true, code: emitGo(structs, root) };
   } catch (err) {
     if (err instanceof JsonToCodeLimitError) return { ok: false, error: err.message };
-    return { ok: false, error: err instanceof Error ? err.message : 'Could not infer types.' };
+    return { ok: false, error: err instanceof Error ? err.message : t('Could not infer types.') };
   }
 }
 

@@ -2,6 +2,7 @@ import { localCalendarDayKey } from '../../lib/planningMatrix';
 import type { Note } from '../../model';
 import { notePlainText, type DecryptedNoteBody } from './notePlainText';
 import { displayNoteTitle, PLACEHOLDER_TITLE } from './notePreferences';
+import { displayLocale, t } from '../../lib/i18n';
 
 /** Split plain note text into macOS-Notes-style title (first line) + remainder. */
 export function splitNotePlainText(plainText: string): { titleLine: string; bodyText: string } {
@@ -36,7 +37,7 @@ export function noteSidebarPreview(
   decryptedBody?: DecryptedNoteBody | null,
 ): string {
   if (note.locked && decryptedBody?.noteId !== note.id) {
-    return 'Locked note';
+    return t('Locked note');
   }
   const plain = notePlainText(note, decryptedBody);
   if (plain.trim()) {
@@ -61,10 +62,10 @@ export function noteTimeLabel(iso: string, today: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return '';
   const day = localCalendarDayKey(at);
-  if (day === today) return at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  if (day === today) return at.toLocaleTimeString(displayLocale(), { hour: '2-digit', minute: '2-digit' });
   const [y, m, d] = today.split('-').map(Number) as [number, number, number];
-  if (day === localCalendarDayKey(new Date(y, m - 1, d - 1))) return 'Yesterday';
-  return at.toLocaleDateString(undefined, {
+  if (day === localCalendarDayKey(new Date(y, m - 1, d - 1))) return t('Yesterday');
+  return at.toLocaleDateString(displayLocale(), {
     day: 'numeric',
     month: 'short',
     ...(at.getFullYear() === y ? {} : { year: 'numeric' }),

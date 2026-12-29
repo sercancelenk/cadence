@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { AppData, Item, Person } from '../model';
 import {
   getLeaderPerson,
@@ -48,8 +49,8 @@ function accumulate(acc: MemberAccumulator, item: Item, now: number): void {
   }
   if (item.kind === 'goal' && !item.done) acc.openGoals += 1;
   if (item.remindAt && !item.done) {
-    const t = Date.parse(item.remindAt);
-    if (!Number.isNaN(t) && t >= now && t <= now + WEEK_MS) acc.upcomingReminders += 1;
+    const at = Date.parse(item.remindAt);
+    if (!Number.isNaN(at) && at >= now && at <= now + WEEK_MS) acc.upcomingReminders += 1;
   }
   if (!acc.lastActivityAt || item.updatedAt > acc.lastActivityAt) {
     acc.lastActivityAt = item.updatedAt;
@@ -129,9 +130,9 @@ function buildSummaries(
 export type MemberSort = 'name' | 'tasks' | 'recent';
 
 export const MEMBER_SORT_OPTIONS: { value: MemberSort; label: string }[] = [
-  { value: 'name', label: 'Name (A–Z)' },
-  { value: 'tasks', label: 'Most open tasks' },
-  { value: 'recent', label: 'Recent activity' },
+  { value: 'name', label: t('Name (A–Z)') },
+  { value: 'tasks', label: t('Most open tasks') },
+  { value: 'recent', label: t('Recent activity') },
 ];
 
 function memberComparator(sort: MemberSort): (a: TeamMemberSummary, b: TeamMemberSummary) => number {

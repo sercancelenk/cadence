@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AppModal, AppModalActions } from '../ui/AppModal';
 import { backupWarnings, describeBackupContents, type BackupPreview } from '../../lib/backupPreview';
+import { displayLocale, t, tn } from '../../lib/i18n';
 
 export type BackupImportMode = 'merge' | 'replace';
 
@@ -15,12 +16,10 @@ type Props = {
   onCancel: () => void;
 };
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 function madeAt(iso: string | undefined): string | null {
   if (!iso) return null;
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleString(displayLocale());
 }
 
 /**
@@ -34,8 +33,8 @@ export function BackupImportDialog({ preview, current, hasSafetyCopy, busy, onCo
 
   return (
     <AppModal
-      title="Import backup"
-      description="Choose what should happen to your notes and tasks."
+      title={t('Import backup')}
+      description={t('Choose what should happen to your notes and tasks.')}
       size="md"
       onClose={busy ? () => undefined : onCancel}
       closeOnBackdrop={false}
@@ -43,14 +42,14 @@ export function BackupImportDialog({ preview, current, hasSafetyCopy, busy, onCo
         <AppModalActions
           onCancel={onCancel}
           onConfirm={() => onConfirm(mode)}
-          confirmLabel={mode === 'merge' ? 'Add to this device' : 'Replace and import'}
+          confirmLabel={mode === 'merge' ? t('Add to this device') : t('Replace and import')}
           confirmVariant={mode === 'replace' ? 'danger' : 'primary'}
           busy={busy}
         />
       }
     >
       <p style={{ margin: '0 0 4px', fontWeight: 600, wordBreak: 'break-word' }}>{preview.fileName}</p>
-      {made ? <p className="muted small" style={{ margin: '0 0 8px' }}>Made {made}</p> : null}
+      {made ? <p className="muted small" style={{ margin: '0 0 8px' }}>{t('Made {date}', { date: made })}</p> : null}
       <ul className="small" style={{ margin: '0 0 8px', paddingLeft: 18 }}>
         {describeBackupContents(preview).map((line) => (
           <li key={line}>{line}</li>
@@ -62,28 +61,31 @@ export function BackupImportDialog({ preview, current, hasSafetyCopy, busy, onCo
         </p>
       ))}
       <p className="muted small" style={{ margin: '0 0 12px' }}>
-        On this device now: {plural(current.notes, 'note', 'notes')}, {plural(current.todoItems, 'task', 'tasks')}
+        {t('On this device now: {notes}, {tasks}', {
+          notes: tn(current.notes, '{n} note', '{n} notes'),
+          tasks: tn(current.todoItems, '{n} task', '{n} tasks'),
+        })}
       </p>
 
       <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 10 }} disabled={busy}>
         <legend className="small" style={{ fontWeight: 600, marginBottom: 6 }}>
-          What should happen?
+          {t('What should happen?')}
         </legend>
         <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
           <input type="radio" name="backup-import-mode" checked={mode === 'merge'} onChange={() => setMode('merge')} />
           <span>
-            <strong>Add to what&apos;s here</strong>
+            <strong>{t('Add to what\'s here')}</strong>
             <span className="muted small" style={{ display: 'block' }}>
-              Keeps everything you have now and adds what is missing. Nothing is overwritten or deleted.
+              {t('Keeps everything you have now and adds what is missing. Nothing is overwritten or deleted.')}
             </span>
           </span>
         </label>
         <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
           <input type="radio" name="backup-import-mode" checked={mode === 'replace'} onChange={() => setMode('replace')} />
           <span>
-            <strong>Replace what&apos;s here</strong>
+            <strong>{t('Replace what\'s here')}</strong>
             <span className="muted small" style={{ display: 'block' }}>
-              Your notes, tasks and settings become exactly this backup. Images and version history from the backup are added.
+              {t('Your notes, tasks and settings become exactly this backup. Images and version history from the backup are added.')}
             </span>
           </span>
         </label>
@@ -91,8 +93,8 @@ export function BackupImportDialog({ preview, current, hasSafetyCopy, busy, onCo
       {mode === 'replace' ? (
         <p className="small" style={{ margin: '12px 0 0' }}>
           {hasSafetyCopy
-            ? 'A safety copy of your current data is saved first. You can bring it back from Automatic snapshots below.'
-            : 'There is no automatic safety copy in a browser. If you might want to go back, export a backup first.'}
+            ? t('A safety copy of your current data is saved first. You can bring it back from Automatic snapshots below.')
+            : t('There is no automatic safety copy in a browser. If you might want to go back, export a backup first.')}
         </p>
       ) : null}
     </AppModal>

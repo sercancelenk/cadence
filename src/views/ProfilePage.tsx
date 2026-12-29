@@ -9,6 +9,7 @@ import { rewrapNotesRecovery } from '../lib/notesRecovery';
 import { withoutAgentWrites } from '../lib/agentAccess/hold';
 import { trackUserOperation } from '../lib/pendingSaveFlush';
 import { useAppData } from '../AppDataContext';
+import { t, tc } from '../lib/i18n';
 
 const MAX_AVATAR_BYTES = 1_500_000; // ~1.5 MB safety limit before downscale.
 
@@ -122,7 +123,7 @@ export function ProfilePage() {
     event.target.value = '';
     if (!f) return;
     if (!f.type.startsWith('image/')) {
-      setAvatarError('Please choose an image file.');
+      setAvatarError(t('Please choose an image file.'));
       return;
     }
     setAvatarBusy(true);
@@ -132,7 +133,7 @@ export function ProfilePage() {
         const url = await fileToAvatarDataUrl(f);
         updateUserProfile({ avatarDataUrl: url });
       } catch (e) {
-        setAvatarError(e instanceof Error ? e.message : 'Could not load that image.');
+        setAvatarError(e instanceof Error ? e.message : t('Could not load that image.'));
       } finally {
         setAvatarBusy(false);
       }
@@ -145,7 +146,7 @@ export function ProfilePage() {
       // Defensive: <input required> should already block submission, but
       // belt-and-braces guarantees we never silently fall back to the old
       // name (which is what the reducer does for empty input).
-      setSaveError('Display name cannot be empty.');
+      setSaveError(t('Display name cannot be empty.'));
       return;
     }
     setSaveError(null);
@@ -170,11 +171,11 @@ export function ProfilePage() {
     try {
       await flushPendingSave();
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not save profile.');
+      setSaveError(err instanceof Error ? err.message : t('Could not save profile.'));
       return;
     }
     if (lastSaveError) {
-      setSaveError(lastSaveError.error ?? 'Could not save profile changes to disk.');
+      setSaveError(lastSaveError.error ?? t('Could not save profile changes to disk.'));
       return;
     }
     setSavedAt(Date.now());
@@ -185,9 +186,9 @@ export function ProfilePage() {
   const cancelEdit = async () => {
     if (dirty) {
       const ok = await confirm({
-        title: 'Discard changes?',
-        description: 'Your unsaved profile changes will be lost.',
-        confirmLabel: 'Discard',
+        title: tc('profile', 'Discard changes?'),
+        description: t('Your unsaved profile changes will be lost.'),
+        confirmLabel: tc('profile', 'Discard'),
         danger: true,
       });
       if (!ok) return;
@@ -207,7 +208,7 @@ export function ProfilePage() {
     setPwSuccess(false);
     setPwNotesRecoveryNeedsRenewal(false);
     if (newPassword !== newPassword2) {
-      setPwError('The two new passwords do not match.');
+      setPwError(t('The two new passwords do not match.'));
       return;
     }
     setPwBusy(true);
@@ -220,7 +221,7 @@ export function ProfilePage() {
         return changed;
       });
       if (!r.ok) {
-        setPwError(r.error ?? 'Could not change password.');
+        setPwError(r.error ?? t('Could not change password.'));
         return;
       }
       // The Notes recovery envelope was wrapped with the OLD account password. We hold both passwords
@@ -254,8 +255,8 @@ export function ProfilePage() {
     <div className="page">
       <header className="page-head profile-page__head">
         <div>
-          <h1>Profile</h1>
-          <p className="muted">Your account and personal details. Stored encrypted on this device.</p>
+          <h1>{t('Profile')}</h1>
+          <p className="muted">{t('Your account and personal details. Stored encrypted on this device.')}</p>
         </div>
         <div className="row" style={{ gap: 8 }}>
           {tab === 'view' ? (
@@ -270,7 +271,7 @@ export function ProfilePage() {
                   setTab('password');
                 }}
               >
-                Change password
+                {t('Change password')}
               </Button>
               <Button
                 type="button"
@@ -278,7 +279,7 @@ export function ProfilePage() {
                 icon={<IcPencil size={17} />}
                 onClick={() => setTab('edit')}
               >
-                Edit
+                {t('Edit')}
               </Button>
             </>
           ) : (
@@ -291,7 +292,7 @@ export function ProfilePage() {
                 else setTab('view');
               }}
             >
-              {tab === 'edit' ? (dirty ? 'Cancel (unsaved)' : 'Cancel') : 'Back'}
+              {tab === 'edit' ? (dirty ? t('Cancel (unsaved)') : t('Cancel')) : t('Back')}
             </Button>
           )}
         </div>
@@ -314,7 +315,7 @@ export function ProfilePage() {
                   onClick={onPickAvatar}
                   disabled={avatarBusy}
                 >
-                  {avatarUrl ? 'Change photo' : 'Add photo'}
+                  {avatarUrl ? t('Change photo') : t('Add photo')}
                 </Button>
                 {avatarUrl ? (
                   <Button
@@ -324,7 +325,7 @@ export function ProfilePage() {
                     icon={<IcTrash size={15} />}
                     onClick={() => updateUserProfile({ avatarDataUrl: undefined })}
                   >
-                    Remove
+                    {t('Remove')}
                   </Button>
                 ) : null}
                 <input
@@ -341,7 +342,7 @@ export function ProfilePage() {
             <div className="profile-card__name">{profile.displayName || '—'}</div>
             <div className="profile-card__sub muted small">
               {[profile.jobTitle, profile.department].filter(Boolean).join(' · ') ||
-                'No role or department set'}
+                t('No role or department set')}
             </div>
             <div className="profile-card__sub muted small">{user?.email ?? ''}</div>
           </div>
@@ -351,28 +352,28 @@ export function ProfilePage() {
         {tab === 'view' ? (
           <dl className="profile-card__grid">
             <div className="profile-card__field">
-              <dt>Display name</dt>
+              <dt>{t('Display name')}</dt>
               <dd>{profile.displayName || '—'}</dd>
             </div>
             <div className="profile-card__field">
-              <dt>Email</dt>
+              <dt>{t('Email')}</dt>
               <dd className="profile-card__email">{user?.email ?? '—'}</dd>
             </div>
             <div className="profile-card__field">
-              <dt>Job title</dt>
+              <dt>{t('Job title')}</dt>
               <dd>{profile.jobTitle || <span className="muted">—</span>}</dd>
             </div>
             <div className="profile-card__field">
-              <dt>Department</dt>
+              <dt>{t('Department')}</dt>
               <dd>{profile.department || <span className="muted">—</span>}</dd>
             </div>
             <div className="profile-card__field">
-              <dt>Phone</dt>
+              <dt>{t('Phone')}</dt>
               <dd>{profile.phone || <span className="muted">—</span>}</dd>
             </div>
             <div className="profile-card__field profile-card__field--wide">
-              <dt>About</dt>
-              <dd>{profile.bio?.trim() ? profile.bio : <span className="muted">No bio yet.</span>}</dd>
+              <dt>{tc('profile', 'About')}</dt>
+              <dd>{profile.bio?.trim() ? profile.bio : <span className="muted">{t('No bio yet.')}</span>}</dd>
             </div>
           </dl>
         ) : null}
@@ -386,7 +387,7 @@ export function ProfilePage() {
             }}
           >
             <label className="field">
-              <span>Display name</span>
+              <span>{t('Display name')}</span>
               <input
                 className="input"
                 value={displayName}
@@ -395,29 +396,29 @@ export function ProfilePage() {
               />
             </label>
             <label className="field">
-              <span>Email</span>
-              <input className="input" readOnly value={user?.email ?? ''} title="Account email cannot be changed" />
+              <span>{t('Email')}</span>
+              <input className="input" readOnly value={user?.email ?? ''} title={t('Account email cannot be changed')} />
             </label>
             <label className="field">
-              <span>Job title</span>
+              <span>{t('Job title')}</span>
               <input
                 className="input"
-                placeholder="e.g. Engineering Manager"
+                placeholder={t('e.g. Engineering Manager')}
                 value={jobTitle}
                 onChange={(e) => setJobTitle(e.target.value)}
               />
             </label>
             <label className="field">
-              <span>Department / team</span>
+              <span>{t('Department / team')}</span>
               <input
                 className="input"
-                placeholder="e.g. Platform"
+                placeholder={t('e.g. Platform')}
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
               />
             </label>
             <label className="field">
-              <span>Phone</span>
+              <span>{t('Phone')}</span>
               <input
                 className="input"
                 type="tel"
@@ -427,11 +428,11 @@ export function ProfilePage() {
               />
             </label>
             <label className="field">
-              <span>About</span>
+              <span>{tc('profile', 'About')}</span>
               <textarea
                 className="textarea"
                 rows={5}
-                placeholder="Short bio, focus areas, personal notes…"
+                placeholder={t('Short bio, focus areas, personal notes…')}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
               />
@@ -444,14 +445,14 @@ export function ProfilePage() {
             <div className="row" style={{ marginTop: 12, justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
               {dirty ? (
                 <span className="muted small" style={{ marginRight: 'auto' }}>
-                  Unsaved changes
+                  {t('Unsaved changes')}
                 </span>
               ) : null}
               <Button type="button" variant="ghost" onClick={cancelEdit}>
-                Cancel
+                {t('Cancel')}
               </Button>
               <Button type="submit" variant="primary" icon={<IcCheck size={17} />}>
-                Save changes
+                {t('Save changes')}
               </Button>
             </div>
           </form>
@@ -461,11 +462,13 @@ export function ProfilePage() {
           <form className="profile-form" onSubmit={onSubmitPassword}>
             <p className="muted small" style={{ marginTop: 0 }}>
               {hasElectronAccounts
-                ? 'Re-encrypts your data file with the new password. This invalidates existing recovery codes — regenerate them in Settings afterward.'
-                : 'Updates the locally stored password hash. Regenerate recovery codes in Settings afterward.'}
+                ? t(
+                    'Re-encrypts your data file with the new password. This invalidates existing recovery codes — regenerate them in Settings afterward.',
+                  )
+                : t('Updates the locally stored password hash. Regenerate recovery codes in Settings afterward.')}
             </p>
             <label className="field">
-              <span>Current password</span>
+              <span>{t('Current password')}</span>
               <input
                 className="input"
                 type="password"
@@ -476,7 +479,7 @@ export function ProfilePage() {
               />
             </label>
             <label className="field">
-              <span>New password</span>
+              <span>{t('New password')}</span>
               <input
                 className="input"
                 type="password"
@@ -488,7 +491,7 @@ export function ProfilePage() {
               />
             </label>
             <label className="field">
-              <span>Confirm new password</span>
+              <span>{t('Confirm new password')}</span>
               <input
                 className="input"
                 type="password"
@@ -509,10 +512,10 @@ export function ProfilePage() {
             <PasswordChangeProgress busy={pwBusy} />
             <div className="row" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
               <Button type="button" variant="ghost" onClick={() => setTab('view')}>
-                Back
+                {t('Back')}
               </Button>
               <Button type="submit" variant="primary" icon={<IcLock size={17} />} disabled={pwBusy}>
-                {pwBusy ? 'Updating…' : 'Update password'}
+                {pwBusy ? t('Updating…') : t('Update password')}
               </Button>
             </div>
           </form>
@@ -520,7 +523,7 @@ export function ProfilePage() {
 
         {savedAt && tab === 'view' ? (
           <p className="form-msg form-msg--ok small" style={{ marginTop: 12 }}>
-            Profile saved.
+            {t('Profile saved.')}
           </p>
         ) : null}
       </section>

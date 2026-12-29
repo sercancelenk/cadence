@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { pushDismissLayer } from './dismissStack';
+import { t } from '../../lib/i18n';
 
 export { focusWithinOrNowhere } from './dismissStack';
 
@@ -53,7 +54,7 @@ export function GameInfo({ game, content }: { game: string; content: GameInfoCon
         ref={triggerRef}
         type="button"
         className="games-info__btn"
-        aria-label="How to play"
+        aria-label={t('How to play')}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? dialogId : undefined}
@@ -70,7 +71,7 @@ export function GameInfo({ game, content }: { game: string; content: GameInfoCon
           id={dialogId}
           className="games-info__panel"
           role="dialog"
-          aria-label={`How to play ${game}`}
+          aria-label={t('How to play {game}', { game })}
           onKeyDown={(e) => {
             // One focusable control: keep focus in the dialog rather than letting Tab leave it.
             if (e.key === 'Tab') {
@@ -79,7 +80,7 @@ export function GameInfo({ game, content }: { game: string; content: GameInfoCon
             }
           }}
         >
-          <h2 className="games-info__title">How to play</h2>
+          <h2 className="games-info__title">{t('How to play')}</h2>
           <ul className="games-info__rules">
             {content.rules.map((line) => (
               <li key={line}>{line}</li>
@@ -87,7 +88,7 @@ export function GameInfo({ game, content }: { game: string; content: GameInfoCon
           </ul>
           {content.example ? <div className="games-info__example">{content.example}</div> : null}
           <button ref={closeRef} type="button" className="games-btn games-btn--ghost games-info__close" onClick={() => close(true)}>
-            Close
+            {t('Close')}
           </button>
         </div>
       ) : null}

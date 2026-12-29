@@ -1,5 +1,6 @@
 /** The note and task lists the settings screen offers for agents, and what ticking one does. */
 import type { AppData } from '../../model';
+import { t } from '../../lib/i18n';
 import { effectivelyArchivedGroupIds, groupAncestors, groupDescendantIds, noteGroupsInDisplayOrder } from '../../core/model/noteGroupTree';
 import { NO_GRANTS, NO_WRITE, writeWithin, type AgentGrants, type AgentWriteGrants } from '../../lib/agentAccess/scope';
 
@@ -90,7 +91,7 @@ export function sameGrants(a: AgentGrants | null, b: AgentGrants | null): boolea
 export function openListNames(grants: AgentWriteGrants, noteGroups: AppData['noteGroups'], todoGroups: AppData['todoGroups']): string[] {
   return [
     ...noteListRows(noteGroups).filter((r) => grants.noteLists.includes(r.id)).map((r) => r.name),
-    ...(grants.unlistedNotes ? ['Notes in no list'] : []),
+    ...(grants.unlistedNotes ? [t('Notes in no list')] : []),
     ...todoGroups.filter((g) => !g.archived && grants.taskLists.includes(g.id)).map((g) => g.name),
   ];
 }

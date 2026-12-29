@@ -1,4 +1,5 @@
 import type { PersistResult } from './persistQueue';
+import { t } from './i18n';
 
 /** IPC `data:save` responses (legacy boolean + structured object). */
 export type SaveDataResult =
@@ -18,8 +19,9 @@ export function parseSaveDataResult(result: SaveDataResult): ParsedSaveDataResul
     return {
       ok: false,
       reason: 'write-rejected',
-      error:
+      error: t(
         'Your changes were not saved. Sign out and back in to unlock the data file, or open Settings → Backups & Recovery to restore an earlier snapshot.',
+      ),
     };
   }
   if (result && typeof result === 'object' && result.ok === true) {
@@ -41,6 +43,6 @@ export function parseSaveDataResult(result: SaveDataResult): ParsedSaveDataResul
   return {
     ok: false,
     reason: 'write-rejected',
-    error: 'Unexpected save response from the main process.',
+    error: t('Unexpected save response from the main process.'),
   };
 }

@@ -9,6 +9,7 @@
  */
 
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { t } from './i18n';
 import {
   collectStructuredTextJsonDiagnostics,
   summarizeJsonDiagnostics,
@@ -212,7 +213,7 @@ function parseStructuredDocumentValueDetailed(
       const fixed = tryParseJsonText(candidate.text, candidate.kind);
       if (fixed) return fixed;
     }
-    return { ok: false, error: 'Invalid JSON' };
+    return { ok: false, error: t('Invalid JSON') };
   }
 
   const directYaml = tryParseYamlText(prepared);
@@ -226,7 +227,7 @@ function parseStructuredDocumentValueDetailed(
     if (asJson) return asJson;
   }
 
-  return { ok: false, error: 'Invalid YAML' };
+  return { ok: false, error: t('Invalid YAML') };
 }
 
 function withLosses(losses: StructuredTextLoss[]): { losses?: StructuredTextLoss[] } {
@@ -276,7 +277,7 @@ export function canonicalizeStructuredTextForDiff(
     const yamlText = stringifyYaml(sorted, { indent: 2, sortMapEntries: true });
     return { ok: true, text: yamlText.endsWith('\n') ? yamlText : `${yamlText}\n` };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Invalid YAML' };
+    return { ok: false, error: err instanceof Error ? err.message : t('Invalid YAML') };
   }
 }
 
@@ -343,7 +344,7 @@ export function validateStructuredText(
     parseYaml(prepared, { strict: true });
     return { valid: true };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Invalid YAML';
+    const message = err instanceof Error ? err.message : t('Invalid YAML');
     const line = parseYamlErrorLine(message);
     return { valid: false, message, line, issueCount: 1 };
   }
@@ -379,7 +380,7 @@ export function formatStructuredText(
       });
       return {
         ok: false,
-        error: `${summarizeJsonDiagnostics(diagnostics)} — left unchanged (not a safe auto-fix)`,
+        error: t('{problem} — left unchanged (not a safe auto-fix)', { problem: summarizeJsonDiagnostics(diagnostics) }),
       };
     }
     return parsed;
@@ -407,7 +408,7 @@ export function formatStructuredText(
       ...withLosses(jsonTextLosses(parsed.source)),
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Invalid YAML' };
+    return { ok: false, error: err instanceof Error ? err.message : t('Invalid YAML') };
   }
 }
 
@@ -417,7 +418,7 @@ export function compactStructuredText(
   language: StructuredTextLanguage,
 ): StructuredTextFormatResult {
   if (language !== 'json') {
-    return { ok: false, error: 'Compact is only available for JSON' };
+    return { ok: false, error: t('Compact is only available for JSON') };
   }
 
   const prepared = prepareStructuredTextInput(text);
@@ -430,7 +431,7 @@ export function compactStructuredText(
   return {
     ok: true,
     text: `${layoutJsonText(parsed.source, 'compact')}\n`,
-    notice: parsed.fixKind ? `${noticeForPasteFix(parsed.fixKind)} (compacted)` : undefined,
+    notice: parsed.fixKind ? t('{notice} (compacted)', { notice: noticeForPasteFix(parsed.fixKind) }) : undefined,
   };
 }
 
@@ -443,7 +444,7 @@ export function stringifyStructuredTextDocument(
   language: StructuredTextLanguage,
 ): StructuredTextFormatResult {
   if (language !== 'json') {
-    return { ok: false, error: 'Stringify is only available for JSON' };
+    return { ok: false, error: t('Stringify is only available for JSON') };
   }
 
   const prepared = prepareStructuredTextInput(text);
@@ -475,7 +476,7 @@ export function convertJsonToYaml(text: string): StructuredTextFormatResult {
       ...withLosses(jsonTextLosses(parsed.source)),
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON' };
+    return { ok: false, error: err instanceof Error ? err.message : t('Invalid JSON') };
   }
 }
 
@@ -510,14 +511,14 @@ export function convertYamlToJson(text: string): StructuredTextFormatResult {
 export function rewriteLooseJsonAsYaml(text: string): StructuredTextFormatResult {
   const prepared = prepareStructuredTextInput(text);
   // YAML reads `// note` as part of the next key, so commented JSON would convert to nonsense.
-  if (/\/[/*]/.test(prepared.replace(/"[^"\\\n]*(?:\\.[^"\\\n]*)*"/g, '""'))) return { ok: false, error: 'Invalid JSON' };
+  if (/\/[/*]/.test(prepared.replace(/"[^"\\\n]*(?:\\.[^"\\\n]*)*"/g, '""'))) return { ok: false, error: t('Invalid JSON') };
   try {
     const value = parseYaml(prepared, { strict: true }) as unknown;
-    if (!isStructuredObjectOrArray(value)) return { ok: false, error: 'Invalid JSON' };
+    if (!isStructuredObjectOrArray(value)) return { ok: false, error: t('Invalid JSON') };
     const yamlText = stringifyYaml(value, { indent: 2 });
     return { ok: true, text: yamlText, ...withLosses(yamlTextLosses(prepared)) };
   } catch {
-    return { ok: false, error: 'Invalid JSON' };
+    return { ok: false, error: t('Invalid JSON') };
   }
 }
 

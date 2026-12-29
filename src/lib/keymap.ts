@@ -8,6 +8,8 @@
  * palette, save, find, editor marks, Planning cards) and are not changed from here.
  */
 
+import { t, tc } from './i18n';
+
 export type KeymapScope = 'global' | 'app' | 'editor' | 'planning';
 
 export type KeymapId =
@@ -51,41 +53,41 @@ export type KeymapEntry = {
 };
 
 export const KEYMAP: readonly KeymapEntry[] = [
-  { id: 'quickNote', scope: 'global', label: 'Quick note', defaultAccelerator: 'Control+Alt+Command+N', display: '⌃⌥⌘N', customizable: true, defaultEnabled: true },
-  { id: 'newTask', scope: 'global', label: 'New task', defaultAccelerator: 'Control+Alt+Command+T', display: '⌃⌥⌘T', customizable: true, defaultEnabled: true },
-  { id: 'toggleCadence', scope: 'global', label: 'Show or hide Cadence', defaultAccelerator: 'Control+Alt+Command+C', display: '⌃⌥⌘C', customizable: true, defaultEnabled: true },
-  { id: 'todayFocus', scope: 'global', label: 'Open Today focus (Planning)', defaultAccelerator: 'Control+Alt+Command+F', display: '⌃⌥⌘F', customizable: true, defaultEnabled: false },
-  { id: 'toggleStickies', scope: 'global', label: 'Show or hide sticky notes', defaultAccelerator: 'Control+Alt+Command+S', display: '⌃⌥⌘S', customizable: true, defaultEnabled: true },
+  { id: 'quickNote', scope: 'global', label: t('Quick note'), defaultAccelerator: 'Control+Alt+Command+N', display: '⌃⌥⌘N', customizable: true, defaultEnabled: true },
+  { id: 'newTask', scope: 'global', label: t('New task'), defaultAccelerator: 'Control+Alt+Command+T', display: '⌃⌥⌘T', customizable: true, defaultEnabled: true },
+  { id: 'toggleCadence', scope: 'global', label: t('Show or hide Cadence'), defaultAccelerator: 'Control+Alt+Command+C', display: '⌃⌥⌘C', customizable: true, defaultEnabled: true },
+  { id: 'todayFocus', scope: 'global', label: t('Open Today focus (Planning)'), defaultAccelerator: 'Control+Alt+Command+F', display: '⌃⌥⌘F', customizable: true, defaultEnabled: false },
+  { id: 'toggleStickies', scope: 'global', label: t('Show or hide sticky notes'), defaultAccelerator: 'Control+Alt+Command+S', display: '⌃⌥⌘S', customizable: true, defaultEnabled: true },
 
-  { id: 'newNote', scope: 'app', label: 'New note', defaultAccelerator: 'CommandOrControl+N', display: '⌘N', customizable: true, defaultEnabled: true },
-  { id: 'newTaskInApp', scope: 'app', label: 'New task', defaultAccelerator: 'CommandOrControl+Shift+N', display: '⇧⌘N', customizable: true, defaultEnabled: true },
-  { id: 'openFile', scope: 'app', label: 'Open a file (edit it in File mode)', defaultAccelerator: 'CommandOrControl+O', display: '⌘O', customizable: true, defaultEnabled: true },
-  { id: 'goTodos', scope: 'app', label: 'Go to To-dos', defaultAccelerator: 'CommandOrControl+1', display: '⌘1', customizable: true, defaultEnabled: true },
-  { id: 'goAgenda', scope: 'app', label: 'Go to Agenda', defaultAccelerator: 'CommandOrControl+2', display: '⌘2', customizable: true, defaultEnabled: true },
-  { id: 'goPlanning', scope: 'app', label: 'Go to Planning', defaultAccelerator: 'CommandOrControl+3', display: '⌘3', customizable: true, defaultEnabled: true },
-  { id: 'goNotes', scope: 'app', label: 'Go to Notes', defaultAccelerator: 'CommandOrControl+4', display: '⌘4', customizable: true, defaultEnabled: true },
-  { id: 'openSettings', scope: 'app', label: 'Settings', defaultAccelerator: 'CommandOrControl+,', display: '⌘,', customizable: true, defaultEnabled: true },
-  { id: 'showShortcuts', scope: 'app', label: 'Keyboard shortcuts', defaultAccelerator: 'CommandOrControl+/', display: '⌘/', customizable: true, defaultEnabled: true },
-  { id: 'commandPalette', scope: 'app', label: 'Command palette', defaultAccelerator: 'CommandOrControl+K', display: '⌘K', customizable: false, defaultEnabled: true },
-  { id: 'saveNow', scope: 'app', label: 'Save now', defaultAccelerator: 'CommandOrControl+S', display: '⌘S', customizable: false, defaultEnabled: true },
-  { id: 'saveToFile', scope: 'app', label: 'Save the open note or Tools tab as a file', defaultAccelerator: 'CommandOrControl+Shift+S', display: '⇧⌘S', customizable: false, defaultEnabled: true },
+  { id: 'newNote', scope: 'app', label: t('New note'), defaultAccelerator: 'CommandOrControl+N', display: '⌘N', customizable: true, defaultEnabled: true },
+  { id: 'newTaskInApp', scope: 'app', label: t('New task'), defaultAccelerator: 'CommandOrControl+Shift+N', display: '⇧⌘N', customizable: true, defaultEnabled: true },
+  { id: 'openFile', scope: 'app', label: t('Open a file (edit it in File mode)'), defaultAccelerator: 'CommandOrControl+O', display: '⌘O', customizable: true, defaultEnabled: true },
+  { id: 'goTodos', scope: 'app', label: t('Go to To-dos'), defaultAccelerator: 'CommandOrControl+1', display: '⌘1', customizable: true, defaultEnabled: true },
+  { id: 'goAgenda', scope: 'app', label: t('Go to Agenda'), defaultAccelerator: 'CommandOrControl+2', display: '⌘2', customizable: true, defaultEnabled: true },
+  { id: 'goPlanning', scope: 'app', label: t('Go to Planning'), defaultAccelerator: 'CommandOrControl+3', display: '⌘3', customizable: true, defaultEnabled: true },
+  { id: 'goNotes', scope: 'app', label: t('Go to Notes'), defaultAccelerator: 'CommandOrControl+4', display: '⌘4', customizable: true, defaultEnabled: true },
+  { id: 'openSettings', scope: 'app', label: t('Settings'), defaultAccelerator: 'CommandOrControl+,', display: '⌘,', customizable: true, defaultEnabled: true },
+  { id: 'showShortcuts', scope: 'app', label: t('Keyboard shortcuts'), defaultAccelerator: 'CommandOrControl+/', display: '⌘/', customizable: true, defaultEnabled: true },
+  { id: 'commandPalette', scope: 'app', label: t('Command palette'), defaultAccelerator: 'CommandOrControl+K', display: '⌘K', customizable: false, defaultEnabled: true },
+  { id: 'saveNow', scope: 'app', label: t('Save now'), defaultAccelerator: 'CommandOrControl+S', display: '⌘S', customizable: false, defaultEnabled: true },
+  { id: 'saveToFile', scope: 'app', label: t('Save the open note or Tools tab as a file'), defaultAccelerator: 'CommandOrControl+Shift+S', display: '⇧⌘S', customizable: false, defaultEnabled: true },
 
-  { id: 'find', scope: 'editor', label: 'Find and replace', defaultAccelerator: 'CommandOrControl+F', display: '⌘F', customizable: false, defaultEnabled: true },
-  { id: 'bold', scope: 'editor', label: 'Bold', defaultAccelerator: 'CommandOrControl+B', display: '⌘B', customizable: false, defaultEnabled: true },
-  { id: 'italic', scope: 'editor', label: 'Italic', defaultAccelerator: 'CommandOrControl+I', display: '⌘I', customizable: false, defaultEnabled: true },
-  { id: 'strike', scope: 'editor', label: 'Strikethrough', defaultAccelerator: 'CommandOrControl+Shift+X', display: '⇧⌘X', customizable: false, defaultEnabled: true },
+  { id: 'find', scope: 'editor', label: t('Find and replace'), defaultAccelerator: 'CommandOrControl+F', display: '⌘F', customizable: false, defaultEnabled: true },
+  { id: 'bold', scope: 'editor', label: t('Bold'), defaultAccelerator: 'CommandOrControl+B', display: '⌘B', customizable: false, defaultEnabled: true },
+  { id: 'italic', scope: 'editor', label: t('Italic'), defaultAccelerator: 'CommandOrControl+I', display: '⌘I', customizable: false, defaultEnabled: true },
+  { id: 'strike', scope: 'editor', label: t('Strikethrough'), defaultAccelerator: 'CommandOrControl+Shift+X', display: '⇧⌘X', customizable: false, defaultEnabled: true },
 
-  { id: 'planningMoveToQuadrant', scope: 'planning', label: 'Move the focused card to box 1–4', defaultAccelerator: null, display: '1–4', customizable: false, defaultEnabled: true },
-  { id: 'planningUnsorted', scope: 'planning', label: 'Move the focused card to Unsorted', defaultAccelerator: null, display: '0', customizable: false, defaultEnabled: true },
+  { id: 'planningMoveToQuadrant', scope: 'planning', label: t('Move the focused card to box 1–4'), defaultAccelerator: null, display: '1–4', customizable: false, defaultEnabled: true },
+  { id: 'planningUnsorted', scope: 'planning', label: t('Move the focused card to Unsorted'), defaultAccelerator: null, display: '0', customizable: false, defaultEnabled: true },
 ];
 
 export const KEYMAP_SCOPE_ORDER: readonly KeymapScope[] = ['global', 'app', 'editor', 'planning'];
 
 export const KEYMAP_SCOPE_LABEL: Record<KeymapScope, string> = {
-  global: 'Anywhere (background)',
-  app: 'App',
-  editor: 'Editor',
-  planning: 'Planning',
+  global: t('Anywhere (background)'),
+  app: tc('shortcuts', 'App'),
+  editor: tc('shortcuts', 'Editor'),
+  planning: t('Planning'),
 };
 
 export function keymapEntry(id: string): KeymapEntry | undefined {
@@ -285,28 +287,28 @@ export function validateCustomAccelerator(
   platform: string,
   scope: KeymapScope = 'global',
 ): AcceleratorCheck {
-  if (!accel.trim()) return { ok: false, problem: 'empty', message: 'Press a key combination.' };
+  if (!accel.trim()) return { ok: false, problem: 'empty', message: t('Press a key combination.') };
   const { modifiers, key } = parseAccelerator(accel, platform);
-  if (!key) return { ok: false, problem: 'no-key', message: 'Add a key besides ⌘, ⌃, ⌥ and ⇧.' };
+  if (!key) return { ok: false, problem: 'no-key', message: t('Add a key besides ⌘, ⌃, ⌥ and ⇧.') };
   const functionKey = /^F([1-9]|1[0-9]|2[0-4])$/.test(key);
   if (!modifiers.includes('Command') && !modifiers.includes('Control') && !(scope === 'app' && functionKey)) {
     return {
       ok: false,
       problem: 'needs-command-or-control',
-      message: isMac(platform) ? 'Use ⌘ or ⌃ in the shortcut.' : 'Use Ctrl in the shortcut.',
+      message: isMac(platform) ? t('Use ⌘ or ⌃ in the shortcut.') : t('Use Ctrl in the shortcut.'),
     };
   }
   const canonical = canonicalAccelerator(accel, platform);
   if (reservedAcceleratorsFor(platform).some((r) => canonicalAccelerator(r, platform) === canonical)) {
-    return { ok: false, problem: 'reserved', message: 'This shortcut is reserved by the system.' };
+    return { ok: false, problem: 'reserved', message: t('This shortcut is reserved by the system.') };
   }
   if (scope === 'global' && modifiers.length < 2) {
     return {
       ok: false,
       problem: 'needs-two-modifiers',
       message: isMac(platform)
-        ? 'Use at least two modifier keys, one of them ⌘ or ⌃ (for example ⌃⌥⌘N).'
-        : 'Use at least two modifier keys, one of them Ctrl (for example Ctrl+Alt+N).',
+        ? t('Use at least two modifier keys, one of them ⌘ or ⌃ (for example ⌃⌥⌘N).')
+        : t('Use at least two modifier keys, one of them Ctrl (for example Ctrl+Alt+N).'),
     };
   }
   return { ok: true };
@@ -348,7 +350,7 @@ export function checkCustomAccelerator(
     return {
       ok: false,
       problem: 'duplicate',
-      message: `Already used by “${other?.label ?? conflictId}”.`,
+      message: t('Already used by “{name}”.', { name: other?.label ?? conflictId }),
       conflictId,
     };
   }

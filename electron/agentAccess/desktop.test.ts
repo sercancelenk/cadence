@@ -233,7 +233,7 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(tools.map((t: any) => t.name)).toEqual([
       'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_planning',
       'cadence_add_note', 'cadence_add_task', 'cadence_set_task_status', 'cadence_plan_task',
-      'cadence_edit_task', 'cadence_move_task', 'cadence_add_task_list',
+      'cadence_edit_task', 'cadence_move_task', 'cadence_link_note', 'cadence_add_task_list',
     ]);
     expect(tools.filter((t: any) => t.annotations.readOnlyHint).map((t: any) => t.name)).toHaveLength(6);
     expect(tools.filter((t: any) => !t.annotations.idempotentHint).map((t: any) => t.name)).toEqual([
@@ -331,6 +331,30 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(await call('undoWords', { key: edit.key })).toMatchObject({ ok: true, words: { title: { after: 'Zebrafish plan' } } });
     expect(await call('undone', { key: edit.key })).toEqual({ ok: true });
     expect((await call('undoWords', { key: edit.key })).ok).toBe(false);
+  });
+
+  it('an agent links a note to a task in one step or two, and the record says which link to take back', async () => {
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    const said = async (name: string, args: object) => (await client.tool(name, args)).content[0].text as string;
+    expect(await said('cadence_link_note', { task_id: 't1', note_id: 'n1' })).toContain('You may read this, not change it');
+    const write = { noteLists: [], unlistedNotes: false, taskLists: ['tasks'] };
+    expect((await call('setGrants', { grants: { ...GRANTS, write }, pin: '1234' })).ok).toBe(true);
+
+    expect(await said('cadence_link_note', { task_id: 't1', note_id: 'n2' })).toBe(await said('cadence_link_note', { task_id: 't1', note_id: 'nope' }));
+    expect(DATA.noteTodoLinks ?? []).toEqual([]);
+    expect(JSON.parse(await said('cadence_link_note', { task_id: 't1', note_id: 'n1' }))).toMatchObject({ task: { id: 't1' }, linkedNoteIds: ['n1'] });
+    expect(JSON.parse(await said('cadence_link_note', { task_id: 't1', note_id: 'n1' }))).toMatchObject({ unchanged: true });
+    const made = JSON.parse(await said('cadence_add_task', { title: 'From the note', list_id: 'tasks', note_ids: ['n1'] }));
+    expect(JSON.parse(await said('cadence_read', { id: made.task.id }))).toMatchObject({ linkedNotes: [{ id: 'n1', title: 'Kafka' }] });
+    expect(JSON.parse(await said('cadence_read', { id: 'n1' })).linkedTasks.map((t: any) => t.id).sort()).toEqual([made.task.id, 't1'].sort());
+    expect((await client.tool('cadence_link_note', { task_id: 't1' })).isError).toBe(true);
+
+    const { rows } = await call('activity');
+    const link = DATA.noteTodoLinks!.find((l: any) => l.todoId === 't1')!;
+    expect(rows.find((r: any) => r.action === 'link_note' && r.undo)).toMatchObject({
+      outcome: 'answered', ids: ['t1'], undo: { kind: 'link', id: 't1', noteId: 'n1', linkId: link.id },
+    });
   });
 
   it('the wizard adds only its own entry to Codex, over a link that follows the helper, and disconnecting takes it out', async () => {

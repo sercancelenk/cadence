@@ -1,4 +1,5 @@
 import { AppModal } from '../../components/ui/AppModal';
+import { t } from '../../lib/i18n';
 
 export type UnsavedChangesDialogProps = {
   title: string;
@@ -39,15 +40,15 @@ export function UnsavedChangesDialog({
       footer={
         <div className="app-modal__actions file-mode-unsaved__actions">
           <button type="button" className="app-modal__btn-cancel" onClick={onDiscard} disabled={busy}>
-            Don’t save
+            {t('Don’t save')}
           </button>
           <span className="file-mode-unsaved__spacer" />
           <button type="button" className="app-modal__btn-cancel" onClick={onCancel} disabled={busy}>
-            Cancel
+            {t('Cancel')}
           </button>
           {canSave ? (
             <button type="button" className="app-modal__btn-confirm" onClick={onSave} disabled={busy}>
-              {busy ? 'Saving…' : 'Save'}
+              {busy ? t('Saving…') : t('Save')}
             </button>
           ) : null}
         </div>

@@ -83,17 +83,19 @@ const api = {
   // electron/main.cjs `data:save`. New callers should always pass it;
   // omitting it falls back to the old "trust the active session" path
   // for any legacy renderer code we haven't migrated yet.
-  saveData: (data, expectedUid, expectedGeneration) =>
-    ipcRenderer.invoke('data:save', data, expectedUid, expectedGeneration),
+  // `removedContent` is sent only with an empty workspace: what the user removed to get there.
+  saveData: (data, expectedUid, expectedGeneration, removedContent) =>
+    ipcRenderer.invoke('data:save', data, expectedUid, expectedGeneration, removedContent),
   /**
    * Blocks until the main process has fsync'd the payload (used on pagehide
    * and before quit-and-install so debounced edits are not lost).
    */
-  flushPendingSaveSync: (data, expectedUid, expectedGeneration) =>
+  flushPendingSaveSync: (data, expectedUid, expectedGeneration, removedContent) =>
     ipcRenderer.sendSync('data:flushSync', {
       payload: data,
       expectedUid,
       expectedGeneration,
+      removedContent,
     }),
   onRequestFlush: (cb) => {
     const listener = () => {
@@ -351,6 +353,8 @@ const api = {
     },
     answer: (payload) => ipcRenderer.send('agent-access:answer', payload),
   },
+  /** The interface language this page was loaded in, so menus and dialogs match it. */
+  setUiLanguage: (language) => ipcRenderer.invoke('ui:setLanguage', language),
   getBackgroundSettings: () => ipcRenderer.invoke('background:get'),
   setBackgroundSettings: (partial) => ipcRenderer.invoke('background:set', partial),
   // Keyboard shortcuts (electron/shortcuts/). get/set/reset answer

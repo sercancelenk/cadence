@@ -1,9 +1,10 @@
 import type { TeamStatus } from '../model';
+import { t } from './i18n';
 
 const labels: Record<TeamStatus, string> = {
-  active: 'Active',
-  paused: 'Paused',
-  archived: 'Archived',
+  active: t('Active'),
+  paused: t('Paused'),
+  archived: t('Archived'),
 };
 
 export function teamStatusLabel(s: TeamStatus | undefined): string {
@@ -11,7 +12,7 @@ export function teamStatusLabel(s: TeamStatus | undefined): string {
 }
 
 export const TEAM_STATUS_OPTIONS: { value: TeamStatus; label: string }[] = [
-  { value: 'active', label: 'Active' },
-  { value: 'paused', label: 'Paused' },
-  { value: 'archived', label: 'Archived' },
+  { value: 'active', label: t('Active') },
+  { value: 'paused', label: t('Paused') },
+  { value: 'archived', label: t('Archived') },
 ];

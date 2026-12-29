@@ -9,6 +9,7 @@ import {
   useHomeDashboard,
 } from '../features/home';
 import { usePlanningFocusDayRollover } from '../features/planning';
+import { t } from '../lib/i18n';
 
 export function HomePage() {
   usePlanningFocusDayRollover();
@@ -54,7 +55,7 @@ export function HomePage() {
           />
         </div>
 
-        <aside className="home-page__aside" aria-label="Shortcuts and teams">
+        <aside className="home-page__aside" aria-label={t('Shortcuts and teams')}>
           <HomeQuickAccess />
           <HomeTeamsSection teams={teamsSorted} peopleByTeamId={peopleCountByTeamId} />
         </aside>

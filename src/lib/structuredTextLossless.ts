@@ -6,6 +6,7 @@
  * (`0644` becomes `644`). These helpers change white space only, or say what a conversion would drop.
  */
 import { Lexer, isMap, isNode, isScalar, parseDocument, visit, type Document, type Scalar, type Tags } from 'yaml';
+import { t } from './i18n';
 
 export type StructuredTextLoss = 'comments' | 'tags' | 'keys' | 'duplicate-keys' | 'numbers';
 
@@ -174,7 +175,7 @@ export function yamlTextLosses(text: string): StructuredTextLoss[] {
 /** Tidy YAML indentation and spacing, keeping comments, tags, anchors, quotes and number spelling. */
 export function layoutYamlText(text: string): { ok: true; text: string } | { ok: false; error: string } {
   const doc = parseYamlDocument(text);
-  if (doc.errors.length > 0) return { ok: false, error: 'Invalid YAML' };
+  if (doc.errors.length > 0) return { ok: false, error: t('Invalid YAML') };
   // Comments only: the library would add a `null` value the user never wrote.
   if (doc.contents === null || (isScalar(doc.contents) && !doc.contents.source && doc.contents.value === null)) {
     return { ok: true, text: `${text.trimEnd()}\n` };
@@ -187,20 +188,23 @@ export function layoutYamlText(text: string): { ok: true; text: string } | { ok:
     again.errors.length === 0 &&
     JSON.stringify(again.toJS()) === JSON.stringify(doc.toJS()) &&
     countYamlComments(out) === countYamlComments(text);
-  return same ? { ok: true, text: out } : { ok: false, error: 'Cannot format this YAML without changing it' };
+  return same ? { ok: true, text: out } : { ok: false, error: t('Cannot format this YAML without changing it') };
 }
 
 const LOSS_TEXT: Record<StructuredTextLoss, string> = {
-  comments: 'comments are removed',
-  tags: 'tags and special types (such as !Ref, !!set or dates) are removed or rewritten',
-  keys: 'some keys are renamed or merged, because JSON keys are plain text',
-  'duplicate-keys': 'only the last of each repeated key is kept',
-  numbers: 'some numbers are rounded or written differently (long ids, leading or trailing zeros)',
+  comments: t('comments are removed'),
+  tags: t('tags and special types (such as !Ref, !!set or dates) are removed or rewritten'),
+  keys: t('some keys are renamed or merged, because JSON keys are plain text'),
+  'duplicate-keys': t('only the last of each repeated key is kept'),
+  numbers: t('some numbers are rounded or written differently (long ids, leading or trailing zeros)'),
 };
 
 /** One readable sentence for a confirmation dialog. */
 export function describeStructuredTextLosses(losses: readonly StructuredTextLoss[]): string {
   const parts = losses.map((loss) => LOSS_TEXT[loss]);
-  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : (parts[0] ?? '');
+  const list =
+    parts.length > 1
+      ? t('{items} and {last}', { items: parts.slice(0, -1).join(', '), last: parts[parts.length - 1]! })
+      : (parts[0] ?? '');
   return `${list.charAt(0).toUpperCase()}${list.slice(1)}.`;
 }

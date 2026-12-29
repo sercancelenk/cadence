@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CopyButton } from '../../features/utilityTools/CopyButton';
 import { digestAllHashes, type HashDigestResult } from '../../lib/utilityTools/hashDigest';
+import { t } from '../../lib/i18n';
 
 const EMPTY: HashDigestResult = { md5: '', sha1: '', sha256: '', sha512: '' };
 
@@ -21,7 +22,7 @@ export function UtilitiesToolsHashPage() {
       } catch (err) {
         if (!cancelled) {
           setHashes(EMPTY);
-          setError(err instanceof Error ? err.message : 'Could not compute digests.');
+          setError(err instanceof Error ? err.message : t('Could not compute digests.'));
         }
       }
     })();
@@ -41,17 +42,17 @@ export function UtilitiesToolsHashPage() {
     <div className="utilities-tools-panels">
       <section className="utilities-tools-panel">
         <header className="utilities-tools-panel__head">
-          <h2>Hash generator</h2>
-          <p className="muted small">All digests update as you type. Computed entirely on-device.</p>
+          <h2>{t('Hash generator')}</h2>
+          <p className="muted small">{t('All digests update as you type. Computed entirely on-device.')}</p>
         </header>
         <label className="utilities-tools-field">
-          <span>Input</span>
+          <span>{t('Input')}</span>
           <textarea
             className="utilities-tools-textarea"
             rows={5}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Text to hash…"
+            placeholder={t('Text to hash…')}
             spellCheck={false}
           />
         </label>

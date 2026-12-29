@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../../lib/i18n';
 
 type Props = {
   text: string;
@@ -6,7 +7,7 @@ type Props = {
 };
 
 /** Small copy button used across ephemeral Utilities tools. */
-export function CopyButton({ text, label = 'Copy' }: Props) {
+export function CopyButton({ text, label = t('Copy') }: Props) {
   const [done, setDone] = useState(false);
   const [failed, setFailed] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -40,7 +41,7 @@ export function CopyButton({ text, label = 'Copy' }: Props) {
         );
       }}
     >
-      {failed ? 'Copy failed' : done ? 'Copied' : label}
+      {failed ? t('Copy failed') : done ? t('Copied') : label}
     </button>
   );
 }

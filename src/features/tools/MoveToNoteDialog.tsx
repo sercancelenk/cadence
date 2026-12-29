@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { AppModal, AppModalActions } from '../../components/ui/AppModal';
 import type { NoteGroup } from '../../core/model';
 import { noteDestinations } from '../notes/noteGroupForest';
+import { t } from '../../lib/i18n';
 
 export type MoveToNoteDialogProps = {
   groups: NoteGroup[];
@@ -19,11 +20,9 @@ export function MoveToNoteDialog({ groups, tabTitle, onConfirm, onCancel, busy =
 
   return (
     <AppModal
-      title="Move to Notes"
+      title={t('Move to Notes')}
       description={
-        <>
-          “{tabTitle}” becomes a note and is removed from Tools. Choose where it goes.
-        </>
+        <>{t('“{title}” becomes a note and is removed from Tools. Choose where it goes.', { title: tabTitle })}</>
       }
       onClose={onCancel}
       size="sm"
@@ -31,12 +30,12 @@ export function MoveToNoteDialog({ groups, tabTitle, onConfirm, onCancel, busy =
         <AppModalActions
           onCancel={onCancel}
           onConfirm={() => onConfirm(selected)}
-          confirmLabel="Move to Notes"
+          confirmLabel={t('Move to Notes')}
           busy={busy}
         />
       }
     >
-      <div role="radiogroup" aria-label="Destination" className="move-to-note__options">
+      <div role="radiogroup" aria-label={t('Destination')} className="move-to-note__options">
         {options.map((o) => (
           <label key={o.id ?? 'top'} className="move-to-note__option">
             <input

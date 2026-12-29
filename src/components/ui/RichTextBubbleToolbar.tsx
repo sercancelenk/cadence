@@ -14,6 +14,7 @@ import { isSafeEditorLinkUrl } from '../../lib/richTextEditorExtensions';
 import { taskTitleFromEditorSelection } from '../../lib/richTextSelectionTask';
 import { readRichTextBubbleToolbarState } from '../../lib/richTextToolbarState';
 import { useEditorToolbarState } from '../../hooks/useEditorToolbarState';
+import { t } from '../../lib/i18n';
 
 type Props = {
   editor: Editor;
@@ -103,7 +104,7 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
     const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw);
     const href = hasScheme ? raw : `https://${raw}`;
     if (!isSafeEditorLinkUrl(href)) {
-      setLinkError('Only http(s) and mailto links are allowed.');
+      setLinkError(t('Only http(s) and mailto links are allowed.'));
       return;
     }
     chain.extendMarkRange('link').setLink({ href }).run();
@@ -179,7 +180,7 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
             type="url"
             value={linkUrl}
             placeholder="https://"
-            aria-label="Link URL"
+            aria-label={t('Link URL')}
             aria-invalid={linkError ? true : undefined}
             // Allow the input to take focus (do not preventDefault on mousedown).
             onMouseDown={(e) => e.stopPropagation()}
@@ -204,7 +205,7 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
             onMouseDown={keepSelection}
             onClick={applyLink}
           >
-            Apply
+            {t('Apply')}
           </button>
           <button
             type="button"
@@ -212,7 +213,7 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
             onMouseDown={keepSelection}
             onClick={closeLinkEditor}
           >
-            Cancel
+            {t('Cancel')}
           </button>
           {linkError ? <span className="rich-bubble-menu__link-error">{linkError}</span> : null}
         </div>
@@ -221,7 +222,7 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
           <button
             type="button"
             className={`rich-bubble-menu__btn${active.bold ? ' is-active' : ''}`}
-            title="Bold"
+            title={t('Bold')}
             onMouseDown={keepSelection}
             onClick={() => {
               if (!editor.isEditable) return;
@@ -233,7 +234,7 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
           <button
             type="button"
             className={`rich-bubble-menu__btn${active.italic ? ' is-active' : ''}`}
-            title="Italic"
+            title={t('Italic')}
             onMouseDown={keepSelection}
             onClick={() => {
               if (!editor.isEditable) return;
@@ -245,7 +246,7 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
           <button
             type="button"
             className={`rich-bubble-menu__btn${active.underline ? ' is-active' : ''}`}
-            title="Underline"
+            title={t('Underline')}
             onMouseDown={keepSelection}
             onClick={() => {
               if (!editor.isEditable) return;
@@ -257,7 +258,7 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
           <button
             type="button"
             className={`rich-bubble-menu__btn${active.strike ? ' is-active' : ''}`}
-            title="Strikethrough"
+            title={t('Strikethrough')}
             onMouseDown={keepSelection}
             onClick={() => {
               if (!editor.isEditable) return;
@@ -269,7 +270,7 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
           <button
             type="button"
             className={`rich-bubble-menu__btn${active.highlight ? ' is-active' : ''}`}
-            title="Highlight"
+            title={t('Highlight')}
             onMouseDown={keepSelection}
             onClick={() => {
               if (!editor.isEditable) return;
@@ -281,7 +282,7 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
           <button
             type="button"
             className={`rich-bubble-menu__btn${active.code ? ' is-active' : ''}`}
-            title="Inline code"
+            title={t('Inline code')}
             onMouseDown={keepSelection}
             onClick={() => {
               if (!editor.isEditable) return;
@@ -293,11 +294,11 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
           <button
             type="button"
             className={`rich-bubble-menu__btn${active.link ? ' is-active' : ''}`}
-            title="Link"
+            title={t('Link')}
             onMouseDown={keepSelection}
             onClick={openLinkEditor}
           >
-            Link
+            {t('Link')}
           </button>
           {onCreateTaskFromSelection && active.hasTaskTitle ? (
             <>
@@ -305,13 +306,13 @@ export function RichTextBubbleToolbar({ editor, onCreateTaskFromSelection, aiAct
               <button
                 type="button"
                 className="rich-bubble-menu__btn rich-bubble-menu__btn--task"
-                title="Create task from selection"
-                aria-label="Create task from selection"
+                title={t('Create task from selection')}
+                aria-label={t('Create task from selection')}
                 onMouseDown={keepSelection}
                 onClick={createTaskFromSelection}
               >
                 <IcListTodo size={14} strokeWidth={2} />
-                <span>Task</span>
+                <span>{t('Task')}</span>
               </button>
             </>
           ) : null}

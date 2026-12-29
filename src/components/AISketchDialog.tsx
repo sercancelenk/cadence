@@ -3,6 +3,7 @@ import { copyText } from '../lib/clipboard';
 import { describeGraph, mermaidNoteFields, sceneToGraph } from '../lib/ai/sketchGraph';
 import { sketchTask } from '../lib/ai/prompts/sketch';
 import { useAiRun } from '../lib/ai/useAiRun';
+import { t, tn } from '../lib/i18n';
 import { validateMermaid } from '../lib/richTextMermaid';
 import type { RichTextBodyFields } from '../lib/richTextBody';
 import { AiResultPanel } from './ai/AiResultPanel';
@@ -20,7 +21,6 @@ type Props = {
   onApply: (title: string, fields: RichTextBodyFields) => string | null;
 };
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * "Convert to Mermaid": the sketch is read on this computer into shapes and arrows, and only that
@@ -44,7 +44,7 @@ export function AISketchDialog({ open, onClose, sceneJson, onApply }: Props) {
       if (!result?.ok) return;
       const check = await validateMermaid(result.value.source);
       if (!check.ok) {
-        run.setError({ message: 'The assistant could not make a diagram that renders. Try again.' });
+        run.setError({ message: t('The assistant could not make a diagram that renders. Try again.') });
         return;
       }
       setSource(result.value.source);
@@ -54,27 +54,30 @@ export function AISketchDialog({ open, onClose, sceneJson, onApply }: Props) {
   };
   const add = () => {
     if (!source || run.truncated) return;
-    const id = onApply('Sketch as a diagram', mermaidNoteFields(source));
+    const id = onApply(t('Sketch as a diagram'), mermaidNoteFields(source));
     if (id === null) {
-      run.setError({ message: 'The note could not be saved (saving is blocked right now). Nothing was changed.' });
+      run.setError({ message: t('The note could not be saved (saving is blocked right now). Nothing was changed.') });
       return;
     }
-    toast.showSuccess('Diagram added', 'It is a new note; your sketch is unchanged.');
+    toast.showSuccess(t('Diagram added'), t('It is a new note; your sketch is unchanged.'));
     onClose();
   };
   const copy = async () => {
     if (!source) return;
-    if (await copyText(source)) toast.showSuccess('Copied', 'The Mermaid source is on your clipboard.');
-    else toast.showWarning('Could not copy', 'Select the source above and copy it by hand.');
+    if (await copyText(source)) toast.showSuccess(t('Copied'), t('The Mermaid source is on your clipboard.'));
+    else toast.showWarning(t('Could not copy'), t('Select the source above and copy it by hand.'));
   };
 
   const busy = run.busy || checking;
   const chips: AiContextChip[] = [
     {
-      label: 'Sketch',
+      label: t('Sketch'),
       detail: graph.ok
-        ? `${plural(graph.value.nodes.length, 'shape', 'shapes')}, ${plural(graph.value.edges.length, 'arrow', 'arrows')}`
-        : 'nothing to read',
+        ? t('{shapes}, {arrows}', {
+            shapes: tn(graph.value.nodes.length, '{n} shape', '{n} shapes'),
+            arrows: tn(graph.value.edges.length, '{n} arrow', '{n} arrows'),
+          })
+        : t('nothing to read'),
       sent: graph.ok ? describeGraph(graph.value) : undefined,
     },
   ];
@@ -82,15 +85,15 @@ export function AISketchDialog({ open, onClose, sceneJson, onApply }: Props) {
   return (
     <AiResultPanel
       open
-      title="Convert to Mermaid"
+      title={t('Convert to Mermaid')}
       connectionLabel={run.connectionLabel || undefined}
       modelLabel={run.modelLabel || undefined}
       chips={chips}
       status={run.blockedView ? 'blocked' : busy ? 'running' : 'ready'}
       message={run.blockedView?.message}
-      blockedAction={run.blockedView?.canOpenSettings ? { label: 'Open AI settings', onClick: () => run.openSettings(onClose) } : undefined}
+      blockedAction={run.blockedView?.canOpenSettings ? { label: t('Open AI settings'), onClick: () => run.openSettings(onClose) } : undefined}
       truncated={run.truncated}
-      applyLabel="Add as a new note"
+      applyLabel={t('Add as a new note')}
       onApply={source ? add : undefined}
       applyDisabled={run.truncated}
       onCopy={source ? () => void copy() : undefined}
@@ -99,16 +102,17 @@ export function AISketchDialog({ open, onClose, sceneJson, onApply }: Props) {
     >
       {run.fellBack && run.connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${run.connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: run.connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
-        The sketch is read on this computer; only the labels of its shapes and the arrows between them are sent. Your
-        sketch stays as it is, and the diagram becomes a new note when you press Add.
+        {t(
+          'The sketch is read on this computer; only the labels of its shapes and the arrows between them are sent. Your sketch stays as it is, and the diagram becomes a new note when you press Add.',
+        )}
       </p>
       {!graph.ok ? <p>{graph.error}</p> : null}
       {graph.ok && graph.value.cut ? (
-        <p className="muted small">The sketch has more than 40 shapes; only the first 40 (top to bottom) are used.</p>
+        <p className="muted small">{t('The sketch has more than 40 shapes; only the first 40 (top to bottom) are used.')}</p>
       ) : null}
       {!source ? (
         <div className="row" style={{ marginTop: 10, marginBottom: 12 }}>
@@ -119,7 +123,7 @@ export function AISketchDialog({ open, onClose, sceneJson, onApply }: Props) {
             onClick={() => void convert()}
             disabled={busy || !graph.ok}
           >
-            Convert
+            {t('Convert')}
           </Button>
         </div>
       ) : null}
@@ -130,7 +134,7 @@ export function AISketchDialog({ open, onClose, sceneJson, onApply }: Props) {
           </div>
           {run.error.diagnostic ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{run.error.diagnostic}</pre>
             </details>
           ) : null}

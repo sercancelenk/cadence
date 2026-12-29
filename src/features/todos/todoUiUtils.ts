@@ -1,15 +1,16 @@
+import { tc } from '../../lib/i18n';
 import type { Priority, TodoGroup } from '../../model';
 
 export function priorityShort(p: Priority): string {
   switch (p) {
     case 'urgent':
-      return 'U';
+      return tc('priority letter', 'U');
     case 'high':
-      return 'H';
+      return tc('priority letter', 'H');
     case 'normal':
-      return 'N';
+      return tc('priority letter', 'N');
     case 'low':
-      return 'L';
+      return tc('priority letter', 'L');
     default:
       return '';
   }

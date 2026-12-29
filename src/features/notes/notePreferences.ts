@@ -1,5 +1,6 @@
 import type { Note, NoteGroup } from '../../model';
 import { noteArchiveLens } from '../../model';
+import { t, tc } from '../../lib/i18n';
 
 export const PLACEHOLDER_TITLE = 'New note';
 
@@ -35,11 +36,11 @@ export function filterNotesForGroup(notes: Note[], groupId: string | null) {
 export type NoteSortMode = 'updated' | 'opened' | 'created' | 'title' | 'manual';
 
 export const SORT_OPTIONS: { value: NoteSortMode; label: string }[] = [
-  { value: 'updated', label: 'Last updated' },
-  { value: 'opened', label: 'Last opened' },
-  { value: 'created', label: 'Created' },
-  { value: 'title', label: 'Title (A→Z)' },
-  { value: 'manual', label: 'Manual' },
+  { value: 'updated', label: t('Last updated') },
+  { value: 'opened', label: t('Last opened') },
+  { value: 'created', label: tc('sort', 'Created') },
+  { value: 'title', label: t('Title (A→Z)') },
+  { value: 'manual', label: t('Manual') },
 ];
 
 /** Sidebar resize bounds. Kept liberal — the goal is to prevent the

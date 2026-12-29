@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { CopyButton } from '../../features/utilityTools/CopyButton';
 import { curlToCode, type CurlCodeTarget } from '../../lib/utilityTools/curlToCode';
 import { jsonToCode, type JsonCodeLang } from '../../lib/utilityTools/jsonToTs';
+import { t, tx } from '../../lib/i18n';
 
 const CURL_SAMPLE = `curl -X POST 'https://api.example.com/v1/items' \\
   -H 'Content-Type: application/json' \\
@@ -37,14 +38,12 @@ export function UtilitiesToolsCodegenPage() {
     <div className="utilities-tools-panels">
       <section className="utilities-tools-panel">
         <header className="utilities-tools-panel__head">
-          <h2>JSON → types</h2>
-          <p className="muted small">
-            Infers TypeScript interfaces, Java classes, or Go structs from a JSON sample.
-          </p>
+          <h2>{t('JSON → types')}</h2>
+          <p className="muted small">{t('Infers TypeScript interfaces, Java classes, or Go structs from a JSON sample.')}</p>
         </header>
         <div className="utilities-tools-inline">
           <label className="utilities-tools-field utilities-tools-field--narrow">
-            <span>Root name</span>
+            <span>{t('Root name')}</span>
             <input
               className="utilities-tools-input"
               value={rootName}
@@ -53,17 +52,17 @@ export function UtilitiesToolsCodegenPage() {
             />
           </label>
         </div>
-        <div className="utilities-tools-inline" role="tablist" aria-label="JSON language">
-          {JSON_LANGS.map((t) => (
+        <div className="utilities-tools-inline" role="tablist" aria-label={t('JSON language')}>
+          {JSON_LANGS.map((lang) => (
             <button
-              key={t.id}
+              key={lang.id}
               type="button"
               role="tab"
-              aria-selected={jsonLang === t.id}
-              className={`btn btn--small ${jsonLang === t.id ? 'btn--primary' : 'btn--ghost'}`}
-              onClick={() => setJsonLang(t.id)}
+              aria-selected={jsonLang === lang.id}
+              className={`btn btn--small ${jsonLang === lang.id ? 'btn--primary' : 'btn--ghost'}`}
+              onClick={() => setJsonLang(lang.id)}
             >
-              {t.label}
+              {lang.label}
             </button>
           ))}
         </div>
@@ -84,7 +83,7 @@ export function UtilitiesToolsCodegenPage() {
         ) : (
           <>
             <div className="utilities-tools-panel__actions">
-              <strong className="small">Output</strong>
+              <strong className="small">{t('Output')}</strong>
               <CopyButton text={generated.code} />
             </div>
             <pre className="utilities-tools-pre utilities-tools-pre--mono">{generated.code}</pre>
@@ -94,10 +93,12 @@ export function UtilitiesToolsCodegenPage() {
 
       <section className="utilities-tools-panel">
         <header className="utilities-tools-panel__head">
-          <h2>cURL → code</h2>
+          <h2>{t('cURL → code')}</h2>
           <p className="muted small">
-            Supports common flags: <code>-X</code>, <code>-H</code>, <code>-d</code>/<code>--data*</code>,
-            URL, <code>-A</code>. Exotic curl options are skipped.
+            {tx(
+              'Supports common flags: <code>-X</code>, <code>-H</code>, <code>-d</code>/<code>--data*</code>, URL, <code>-A</code>. Exotic curl options are skipped.',
+              { code: (c) => <code>{c}</code> },
+            )}
           </p>
         </header>
         <label className="utilities-tools-field">
@@ -110,17 +111,17 @@ export function UtilitiesToolsCodegenPage() {
             spellCheck={false}
           />
         </label>
-        <div className="utilities-tools-inline" role="tablist" aria-label="Code target">
-          {CURL_TARGETS.map((t) => (
+        <div className="utilities-tools-inline" role="tablist" aria-label={t('Code target')}>
+          {CURL_TARGETS.map((item) => (
             <button
-              key={t.id}
+              key={item.id}
               type="button"
               role="tab"
-              aria-selected={target === t.id}
-              className={`btn btn--small ${target === t.id ? 'btn--primary' : 'btn--ghost'}`}
-              onClick={() => setTarget(t.id)}
+              aria-selected={target === item.id}
+              className={`btn btn--small ${target === item.id ? 'btn--primary' : 'btn--ghost'}`}
+              onClick={() => setTarget(item.id)}
             >
-              {t.label}
+              {item.label}
             </button>
           ))}
         </div>
@@ -134,7 +135,7 @@ export function UtilitiesToolsCodegenPage() {
               {code.method} · {code.url}
             </p>
             <div className="utilities-tools-panel__actions">
-              <strong className="small">Output</strong>
+              <strong className="small">{t('Output')}</strong>
               <CopyButton text={code.code} />
             </div>
             <pre className="utilities-tools-pre utilities-tools-pre--mono">{code.code}</pre>

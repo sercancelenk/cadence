@@ -547,12 +547,15 @@ interface CadenceApi {
         data: unknown,
         expectedUid?: string,
         expectedGeneration?: number,
+        /** `<collection>/<id>` of what the user removed; sent only when `data` holds no notes, tasks or items. */
+        removedContent?: string[],
       ) => Promise<import('./lib/appDataSave').SaveDataResult>;
       /** Blocks until main process fsync completes (Electron quit/update path). */
       flushPendingSaveSync?: (
         data: unknown,
         expectedUid?: string,
         expectedGeneration?: number,
+        removedContent?: string[],
       ) => import('./lib/appDataSave').SaveDataResult;
       onRequestFlush?: (cb: () => void) => () => void;
       /** `saved: false`: something the user wrote is not on disk, so main asks before it quits. */
@@ -606,6 +609,8 @@ interface CadenceApi {
       quickCaptureResult?: (result: QuickCaptureResult) => void;
       /** Whether this account's notes are encrypted (a yes/no only), for the quick capture window's hint. */
       setQuickCaptureNotesEncrypted?: (encrypted: boolean) => void;
+      /** The interface language this page was loaded in, so menus and dialogs match it. */
+      setUiLanguage?: (language: 'en' | 'tr') => Promise<{ ok: boolean; error?: string }>;
       getBackgroundSettings?: () => Promise<BackgroundSettings>;
       setBackgroundSettings?: (patch: BackgroundSettingsPatch) => Promise<BackgroundSettings & { ok: boolean }>;
       /** Effective shortcut bindings and, for global ones, whether macOS accepted them. */

@@ -14,6 +14,8 @@
  * and is waited for, and text typed meanwhile in the quick capture window or an open file, which ask for themselves.
  */
 
+const { t } = require('./i18n/index.cjs');
+
 /** How long the page may take before the user is asked. */
 const SAVE_WAIT_MS = 8000;
 /** After "Quit anyway", how long a window that does not close by itself may stay. */
@@ -22,24 +24,26 @@ const CLOSE_WAIT_MS = 3000;
 const IMPORT_TELL_MS = 1000;
 const IMPORT_AGAIN_MS = 60_000;
 
-const QUESTIONS = {
+/** A function, not a table: the texts are read in the language of the moment. */
+const questions = () => ({
   slow: {
-    message: 'Cadence is still saving your last changes',
-    detail: 'Cadence quits by itself as soon as they are saved. If you quit now, your last changes may be lost, also those in an open file.',
-    stay: 'Keep waiting',
+    message: t('Cadence is still saving your last changes'),
+    detail: t('Cadence quits by itself as soon as they are saved. If you quit now, your last changes may be lost, also those in an open file.'),
+    stay: t('Keep waiting'),
   },
   import: {
-    message: 'Cadence is importing a backup',
-    detail:
+    message: t('Cadence is importing a backup'),
+    detail: t(
       'Cadence quits by itself when the import is done. If you quit now, some images, files or older versions are missing until you finish the import; Cadence offers that the next time you open it.',
-    stay: 'Keep waiting',
+    ),
+    stay: t('Keep waiting'),
   },
   failed: {
-    message: 'Your last changes could not be saved',
-    detail: 'They are still in the Cadence window. Go back to try again or to copy them. If you quit now, they are lost.',
-    stay: 'Go back to Cadence',
+    message: t('Your last changes could not be saved'),
+    detail: t('They are still in the Cadence window. Go back to try again or to copy them. If you quit now, they are lost.'),
+    stay: t('Go back to Cadence'),
   },
-};
+});
 
 /**
  * @typedef {{ saved: boolean }} Answer
@@ -113,12 +117,12 @@ function createQuitSave(deps) {
   async function question(kind) {
     const current = wait;
     if (!current || current.question) return;
-    const { message, detail, stay } = QUESTIONS[kind];
+    const { message, detail, stay } = questions()[kind];
     const open = new AbortController();
     current.question = open;
     let response = 0;
     try {
-      const options = { type: 'warning', message, detail, buttons: [stay, 'Quit anyway'], defaultId: 0, cancelId: 0, signal: open.signal };
+      const options = { type: 'warning', message, detail, buttons: [stay, t('Quit anyway')], defaultId: 0, cancelId: 0, signal: open.signal };
       response = (await deps.ask(options)).response;
     } catch (err) {
       console.warn('[cadence] the question before quitting could not be shown', err);

@@ -1,4 +1,5 @@
 import { IcPlus, IcX } from '../icons';
+import { t, tc } from '../../lib/i18n';
 
 export type EntityLinkPillItem = {
   id: string;
@@ -29,7 +30,7 @@ export function EntityLinkPills({
   onOpen,
   onAdd,
   onRemove,
-  addLabel = 'Link',
+  addLabel = tc('action', 'Link'),
   hideWhenEmpty = true,
 }: EntityLinkPillsProps) {
   if (hideWhenEmpty && items.length === 0 && !onAdd) return null;
@@ -42,8 +43,8 @@ export function EntityLinkPills({
             <button
               type="button"
               className={`entity-link-pills__pill${item.orphan ? ' entity-link-pills__pill--orphan' : ''}`}
-              title={item.orphan ? `${item.label} (deleted)` : item.label}
-              aria-label={item.orphan ? `${item.label} — deleted` : `Open ${item.label}`}
+              title={item.orphan ? t('{label} (deleted)', { label: item.label }) : item.label}
+              aria-label={item.orphan ? t('{label} — deleted', { label: item.label }) : t('Open {label}', { label: item.label })}
               disabled={item.orphan}
               onClick={() => {
                 if (item.orphan) return;
@@ -56,8 +57,8 @@ export function EntityLinkPills({
               <button
                 type="button"
                 className="entity-link-pills__remove"
-                aria-label={item.orphan ? `Remove deleted link ${item.label}` : `Unlink ${item.label}`}
-                title={item.orphan ? 'Remove link' : 'Unlink'}
+                aria-label={item.orphan ? t('Remove deleted link {label}', { label: item.label }) : t('Unlink {label}', { label: item.label })}
+                title={item.orphan ? t('Remove link') : t('Unlink')}
                 onClick={(e) => {
                   e.stopPropagation();
                   onRemove(item.id);

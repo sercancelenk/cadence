@@ -18,6 +18,7 @@ const { createAgentAccess } = require('./controller.cjs');
 const { createRequestRelay } = require('./requestRelay.cjs');
 const { serveCli } = require('./cli.cjs');
 const { connectSteps, createCommandFile } = require('./setup.cjs');
+const { t } = require('../i18n/index.cjs');
 const { createHelperLink, isTemporaryPlace } = require('./helperLink.cjs');
 const { createAgentConnector } = require('./connect/agents.cjs');
 
@@ -211,9 +212,9 @@ function createDesktopAgentAccess(deps) {
   }
 
   async function connect(request) {
-    if (!helperExists()) return { ok: false, error: 'The helper program is missing from this copy of Cadence.' };
-    if (request.kind === 'cli') return { ok: false, error: 'Unknown agent.' };
-    if (!getLink().refresh()) return { ok: false, error: 'Move Cadence to your Applications folder and open it from there first.' };
+    if (!helperExists()) return { ok: false, error: t('The helper program is missing from this copy of Cadence.') };
+    if (request.kind === 'cli') return { ok: false, error: t('Unknown agent.') };
+    if (!getLink().refresh()) return { ok: false, error: t('Move Cadence to your Applications folder and open it from there first.') };
     const automatic = getConnector().supports(request.kind);
     return withStatus(await access.connect({ kind: request.kind, pin: request.pin, grants: request.grants, entryName: automatic ? name() : undefined }));
   }
@@ -222,7 +223,7 @@ function createDesktopAgentAccess(deps) {
   function plan({ clientId, entryName = name() } = {}) {
     const c = clientOf(clientId);
     if (!c || !deps.gate.contentAllowed() || !entryNames().includes(entryName) || !getConnector().supports(c.kind)) {
-      return { ok: false, error: 'This agent is no longer connected.' };
+      return { ok: false, error: t('This agent is no longer connected.') };
     }
     const { state, byCadence } = getConnector().entry(c.kind, entryName);
     return { ok: true, entryName, state, byCadence: byCadence === true, otherName: entryNames().find((n) => n !== entryName), ...getConnector().describe(c.kind, entryName, serverOf(clientId)) };
@@ -232,8 +233,8 @@ function createDesktopAgentAccess(deps) {
   async function addEntry({ clientId, entryName = name() } = {}) {
     const shown = plan({ clientId, entryName });
     if (!shown.ok) return { ...shown, reason: 'gone' };
-    if (working) return { ok: false, error: 'Another change is still running.', reason: 'busy' };
-    if (!getLink().refresh()) return { ok: false, error: 'The helper program could not be linked.', reason: 'failed' };
+    if (working) return { ok: false, error: t('Another change is still running.'), reason: 'busy' };
+    if (!getLink().refresh()) return { ok: false, error: t('The helper program could not be linked.'), reason: 'failed' };
     const c = clientOf(clientId);
     const before = getConnector().entry(c.kind, entryName);
     const abort = new AbortController();
@@ -280,7 +281,7 @@ function createDesktopAgentAccess(deps) {
 
   function setup({ clientId, entryName } = {}) {
     const kind = access.clientKind(clientId);
-    if (!kind || kind === 'cli' || !deps.gate.contentAllowed()) return { ok: false, error: 'This agent is no longer connected.' };
+    if (!kind || kind === 'cli' || !deps.gate.contentAllowed()) return { ok: false, error: t('This agent is no longer connected.') };
     return {
       ok: true,
       ...connectSteps({
@@ -295,10 +296,10 @@ function createDesktopAgentAccess(deps) {
 
   /** Connects the `cadence` command and puts its file in place; nothing stays when either part fails. */
   async function installCommand(request = {}) {
-    if (!helperExists()) return { ok: false, error: 'The helper program is missing from this copy of Cadence.' };
-    if (!getLink().refresh()) return { ok: false, error: 'Move Cadence to your Applications folder and open it from there first.' };
+    if (!helperExists()) return { ok: false, error: t('The helper program is missing from this copy of Cadence.') };
+    if (!getLink().refresh()) return { ok: false, error: t('Move Cadence to your Applications folder and open it from there first.') };
     const cli = command();
-    if (cli.whose() === 'other') return { ok: false, error: `Another program is already at ${cli.path}. Nothing was changed.` };
+    if (cli.whose() === 'other') return { ok: false, error: t('Another program is already at {path}. Nothing was changed.', { path: cli.path }) };
     const old = access.status().clients.filter((c) => c.kind === 'cli');
     const added = await access.connect({ kind: 'cli', pin: request.pin });
     if (!added.ok) return added;

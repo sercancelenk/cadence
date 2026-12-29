@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from './ui/Button';
 import { RECOVERY_CODE_COUNT } from '../lib/accountRecovery';
+import { t, tx } from '../lib/i18n';
 
 type Props = {
   codes: string[];
@@ -15,7 +16,7 @@ type Props = {
 /** One-time display of recovery codes — user must confirm they saved them. */
 export function RecoveryCodesPanel({
   codes,
-  title = 'Save your recovery codes',
+  title = t('Save your recovery codes'),
   onConfirmed,
   embedded = false,
   onAcknowledgedChange,
@@ -37,12 +38,13 @@ export function RecoveryCodesPanel({
   };
 
   return (
-    <div className={`recovery-codes${embedded ? ' recovery-codes--embedded' : ''}`} role="region" aria-label="Recovery codes">
+    <div className={`recovery-codes${embedded ? ' recovery-codes--embedded' : ''}`} role="region" aria-label={t('Recovery codes')}>
       {!embedded ? <h2 className="recovery-codes__title">{title}</h2> : null}
       <p className="muted small recovery-codes__lead">
-        These {RECOVERY_CODE_COUNT} codes are the only way to reset your password on <strong>this device</strong>{' '}
-        without a backup. Cadence does not keep a readable copy, so save them somewhere safe (password manager,
-        printout).
+        {tx(
+          'These {count} codes are the only way to reset your password on <b>this device</b> without a backup. Cadence does not keep a readable copy, so save them somewhere safe (password manager, printout).',
+          { count: RECOVERY_CODE_COUNT, b: (c) => <strong>{c}</strong> },
+        )}
       </p>
       <ol className="recovery-codes__list">
         {codes.map((code, i) => (
@@ -54,12 +56,12 @@ export function RecoveryCodesPanel({
       </ol>
       <div className="recovery-codes__actions">
         <Button type="button" variant="secondary" onClick={() => void copyAll()}>
-          {copied ? 'Copied' : 'Copy all'}
+          {copied ? t('Copied') : t('Copy all')}
         </Button>
       </div>
       {copyError ? (
         <p className="text-error small" style={{ marginTop: 8 }}>
-          Clipboard is blocked — select and copy the codes manually.
+          {t('Clipboard is blocked — select and copy the codes manually.')}
         </p>
       ) : null}
       <KeepOnThisMac codes={codes} />
@@ -72,7 +74,7 @@ export function RecoveryCodesPanel({
             onAcknowledgedChange?.(e.target.checked);
           }}
         />
-        <span className="small">I saved these codes in a safe place</span>
+        <span className="small">{t('I saved these codes in a safe place')}</span>
       </label>
       {!embedded && onConfirmed ? (
         <Button
@@ -82,7 +84,7 @@ export function RecoveryCodesPanel({
           disabled={!saved}
           onClick={onConfirmed}
         >
-          Continue
+          {t('Continue')}
         </Button>
       ) : null}
     </div>
@@ -123,9 +125,9 @@ function KeepOnThisMac({ codes }: { codes: string[] }) {
         setState('kept');
         return;
       }
-      setError(r?.error ?? 'The codes were not kept on this Mac.');
+      setError(r?.error ?? t('The codes were not kept on this Mac.'));
     } catch {
-      setError('The codes were not kept on this Mac.');
+      setError(t('The codes were not kept on this Mac.'));
     }
     setState('idle');
   };
@@ -133,20 +135,23 @@ function KeepOnThisMac({ codes }: { codes: string[] }) {
   return (
     <div className="recovery-codes__keep" style={{ marginTop: 12 }}>
       <p className="small">
-        <strong>Also keep them on this Mac?</strong> If you lose both your password and these codes, you can still reset
-        your password here with Touch ID or your Mac password.
+        {tx(
+          '<b>Also keep them on this Mac?</b> If you lose both your password and these codes, you can still reset your password here with Touch ID or your Mac password.',
+          { b: (c) => <strong>{c}</strong> },
+        )}
       </p>
       <p className="muted small">
-        Anyone who can confirm with those can then open Cadence on this Mac, even with a PIN set. If the Mac breaks or is
-        lost, this copy is lost too, so save the codes somewhere else as well.
+        {t(
+          'Anyone who can confirm with those can then open Cadence on this Mac, even with a PIN set. If the Mac breaks or is lost, this copy is lost too, so save the codes somewhere else as well.',
+        )}
       </p>
       {state === 'kept' ? (
         <p className="small" role="status">
-          Kept on this Mac, behind Touch ID or your Mac password.
+          {t('Kept on this Mac, behind Touch ID or your Mac password.')}
         </p>
       ) : (
         <Button type="button" variant="secondary" disabled={state === 'busy'} onClick={() => void keep()}>
-          {state === 'busy' ? 'Waiting for macOS…' : 'Keep on this Mac'}
+          {state === 'busy' ? t('Waiting for macOS…') : t('Keep on this Mac')}
         </Button>
       )}
       {error ? (

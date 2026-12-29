@@ -1,5 +1,6 @@
 import { AI_LIMITS, PROVIDER_INFO } from '../../lib/aiPresets';
 import type { AIProvider } from '../../model';
+import { t } from '../../lib/i18n';
 
 /**
  * What the chosen AI provider is, where requests go, how they are
@@ -9,7 +10,7 @@ import type { AIProvider } from '../../model';
 export function AiProviderInfo({ provider }: { provider: AIProvider | '' }) {
   const info = PROVIDER_INFO[provider || 'none'];
   return (
-    <aside className="ai-info" aria-label={`About ${info.title}`}>
+    <aside className="ai-info" aria-label={t('About {name}', { name: info.title })}>
       <h4 className="ai-info__title">{info.title}</h4>
       <p className="ai-info__summary">{info.summary}</p>
       {info.facts.length > 0 ? (
@@ -31,7 +32,7 @@ export function AiProviderInfo({ provider }: { provider: AIProvider | '' }) {
       ) : null}
       {provider ? (
         <details className="ai-info__limits">
-          <summary>Limits</summary>
+          <summary>{t('Limits')}</summary>
           <ul>
             {AI_LIMITS.map((limit) => (
               <li key={limit}>{limit}</li>

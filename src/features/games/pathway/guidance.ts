@@ -5,6 +5,7 @@
  * solution or suggests a move.
  */
 import { extendPath, type Cell, type PathwayPuzzle } from './engine';
+import { t, tn } from '../../../lib/i18n';
 
 const sameCell = (a: Cell, b: Cell) => a.r === b.r && a.c === b.c;
 const inGrid = (size: number, cell: Cell) => cell.r >= 0 && cell.r < size && cell.c >= 0 && cell.c < size;
@@ -33,13 +34,13 @@ export function cellsLeft(puzzle: PathwayPuzzle, path: readonly Cell[]): number 
   return puzzle.size * puzzle.size - path.length;
 }
 
-const cellsWord = (n: number) => (n === 1 ? '1 cell' : `${n} cells`);
-
 /** "Next: 3 · 12 cells left". */
 export function progressLine(puzzle: PathwayPuzzle, path: readonly Cell[]): string {
   const next = nextNumber(puzzle, path);
-  const left = `${cellsWord(cellsLeft(puzzle, path))} left`;
-  return next === null ? `All numbers reached · ${left}` : `Next: ${next} · ${left}`;
+  const left = cellsLeft(puzzle, path);
+  return next === null
+    ? tn(left, 'All numbers reached · {n} cell left', 'All numbers reached · {n} cells left')
+    : tn(left, 'Next: {next} · {n} cell left', 'Next: {next} · {n} cells left', { next });
 }
 
 export type RejectionOptions = {
@@ -59,19 +60,19 @@ export function explainRejection(
   cell: Cell,
   options: RejectionOptions = {},
 ): string | null {
-  if (!inGrid(puzzle.size, cell)) return 'That is the edge of the board';
+  if (!inGrid(puzzle.size, cell)) return t('That is the edge of the board');
   const head = path[path.length - 1];
   if (head !== undefined && sameCell(head, cell)) return null;
-  if (options.into === 'older' && path.some((p) => sameCell(p, cell))) return 'That cell is already on your path';
+  if (options.into === 'older' && path.some((p) => sameCell(p, cell))) return t('That cell is already on your path');
   if (extendPath(puzzle, path, cell) !== path) return null;
-  if (path.length === 0) return 'Start on the number 1';
+  if (path.length === 0) return t('Start on the number 1');
   const n = numberAt(puzzle, cell);
   const top = topReached(puzzle, path);
-  if (n !== undefined && n > top + 1) return `Reach ${top + 1} before ${n}`;
+  if (n !== undefined && n > top + 1) return t('Reach {needed} before {number}', { needed: top + 1, number: n });
   if (options.drag) return null;
-  if (path.some((p) => sameCell(p, cell))) return 'That cell is already on your path';
-  if (Math.abs(head.r - cell.r) === 1 && Math.abs(head.c - cell.c) === 1) return 'Cells connect side to side, not diagonally';
-  return 'Pick a cell next to the end of your path';
+  if (path.some((p) => sameCell(p, cell))) return t('That cell is already on your path');
+  if (Math.abs(head.r - cell.r) === 1 && Math.abs(head.c - cell.c) === 1) return t('Cells connect side to side, not diagonally');
+  return t('Pick a cell next to the end of your path');
 }
 
 /**
@@ -86,7 +87,7 @@ export function isDeadEnd(puzzle: PathwayPuzzle, path: readonly Cell[]): boolean
  * The empty-cells reminder, or null. It carries no count: it sits in the polite live region, and a
  * count would change, and be read out again, on every step. The progress line shows the count.
  */
-export const DEAD_END_MESSAGE = 'Every number is reached, but cells are still empty — the path must cover every cell';
+export const DEAD_END_MESSAGE = t('Every number is reached, but cells are still empty — the path must cover every cell');
 
 export function deadEndMessage(puzzle: PathwayPuzzle, path: readonly Cell[]): string | null {
   return isDeadEnd(puzzle, path) ? DEAD_END_MESSAGE : null;
@@ -110,4 +111,4 @@ export function isBoxedIn(puzzle: PathwayPuzzle, path: readonly Cell[]): boolean
   });
 }
 
-export const BOXED_IN_MESSAGE = 'No move from here — press Backspace or click an earlier cell to undo';
+export const BOXED_IN_MESSAGE = t('No move from here — press Backspace or click an earlier cell to undo');

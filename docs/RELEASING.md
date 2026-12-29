@@ -4,15 +4,16 @@ Releases are cut by hand: **Actions → Release → Run workflow**, and the only
 
 | Channel | What it publishes | Who is offered it |
 |---|---|---|
-| **beta** (default) | GitHub **pre-release** `v2026.10.150-beta.1`, update files `beta-mac.yml` / `beta.yml` | Only installs that are themselves a beta |
-| **stable** | Normal GitHub release `v2026.10.150`, update files `latest-mac.yml` / `latest.yml` | Every install (stable and beta) |
+| **beta** (default) | GitHub **pre-release** `v2026.10.150-beta.1`, update file `beta-mac.yml` | Only installs that are themselves a beta |
+| **stable-trial** | The stable build `v2026.10.150`, marked as a pre-release | Only beta installs, until it is opened |
+| **stable** | Normal GitHub release `v2026.10.150`, update file `latest-mac.yml` | Every install (stable and beta) |
 
 ## How the updater keeps the two apart (read from `electron-updater`, not assumed)
 
 - A **stable** install has no prerelease tag in its version, so `allowPrerelease` is false: it asks GitHub for the
   *latest non-prerelease* release and never sees a beta.
 - A **beta** install (`...-beta.1`) turns `allowPrerelease` on. It walks the release feed, takes the newest entry and
-  reads `beta-mac.yml` (or `beta.yml` on Windows) for a beta tag, `latest-mac.yml` for a stable tag. So a beta tester is
+  reads `beta-mac.yml` for a beta tag, `latest-mac.yml` for a stable tag. So a beta tester is
   offered the next beta, and also the next stable release as soon as one exists, and then continues on stable.
 - A beta is the **same build number plus `-beta.1`**: it sorts below its own stable release and above every earlier
   build, so promoting is just running the workflow again with `stable` (a new build number, a higher version).
@@ -20,15 +21,39 @@ Releases are cut by hand: **Actions → Release → Run workflow**, and the only
 ## Cutting a beta and using it
 
 1. Make sure `main` is what you want to test and that CI is green.
-2. Run **Release** with channel **beta**. Wait for the macOS and Windows jobs.
+2. Run **Release** with channel **beta**. Wait for the macOS job.
    The macOS job starts next to the CI checks and signs and notarizes meanwhile. It uploads only after every check
-   passed and the Windows job ended (`scripts/ci/publish-gate.cjs`); if a check fails, nothing is published.
-3. Download the `.dmg` (or the Windows installer) from the **pre-release** on the Releases page and install it over
+   passed (`scripts/ci/publish-gate.cjs`); if a check fails, nothing is published.
+3. Download the `.dmg` from the **pre-release** on the Releases page and install it over
    your normal Cadence. Your data folder is shared, so **export a backup first** (Settings → Data & backup).
 4. Settings → About shows the version as e.g. `October 2026 (beta)`. Use it for a few days.
-5. Happy? Run **Release** with channel **stable**. Beta installs update to it automatically; stable installs get it
-   as a normal update.
+5. Happy? Go on with "Stable, step by step" below.
 6. Found a problem? Fix it and run **beta** again; beta installs get the new beta. Stable users saw nothing.
+
+## Stable, step by step
+
+First the beta installs get it, then everyone, with the very same files.
+
+1. On the code to be released, run `node scripts/compat/update-check.mjs` and `node scripts/compat/upgrade-check.mjs`: every
+   beta since the last stable finds the next one, and its data opens unchanged.
+2. `main` must have a commit **newer** than the last beta's. A beta install takes the first entry of GitHub's release feed;
+   two releases on one commit have no order there that we can rely on.
+3. Run **Release** with channel **stable-trial**. Beta installs are offered it within hours, or at once with **Check for
+   updates**. Stable installs and the download page see nothing.
+4. Let a beta install update itself on a real Mac: the version has no "(beta)" any more; notes, tasks, attachments, PIN and
+   pinned notes are there.
+5. **Open it to everyone.** On GitHub: **Releases** > the release > the pencil (**Edit**) > untick **Set as a pre-release** >
+   tick **Set as the latest release** > **Update release**. Change nothing else: not the tag, not the files.
+6. Check it: <https://github.com/sercancelenk/cadence/releases/latest> leads to the new version. Then run **Deploy PWA to
+   GitHub Pages** if the landing page or the web app changed.
+
+If the trial finds a problem, do not open it. Fix it and run **stable-trial** again (a higher version). An install that already
+took the first trial is a stable install now: it is offered no further beta or trial, only the next release that is opened,
+or a manual install of the `.dmg`. For the same reason, whoever wants to go on testing betas after a stable installs the next
+beta by hand once.
+
+Do not publish the next beta before the stable is opened and picked up: a beta install that has not updated yet would be
+offered that beta instead.
 
 ## Rules this relies on
 
@@ -60,9 +85,31 @@ node scripts/smoke-packaged.mjs /tmp/cadence-pack/mac-arm64/Cadence.app/Contents
 ```
 
 Before a release, also run **Actions > CI > Run workflow** with the profile `desktop` on the branch or on `main`: it packages
-the app unsigned on macOS and Windows machines and clicks through it (`scripts/smoke-desktop.mjs`): list order, JSON / YAML, the
+the app unsigned on a macOS machine and clicks through it (`scripts/smoke-desktop.mjs`): list order, JSON / YAML, the
 PIN lock, agent access and quitting with notes pinned to the desktop on macOS, and data of the oldest supported release. It does not cover a signed build, Touch ID, the native
 question sheet or a real AI agent.
+
+## Windows is switched off
+
+Since December 2026 no Windows build is made or offered: it had no users, nobody could test it, and its updates very
+likely never worked. Nothing was deleted: the Windows code, the reminder helper (`electron/reminder/native-windows`), the
+`win` target in `package.json` and the smoke scripts stay.
+
+**Why the updates failed.** The Windows job got the Apple Developer ID certificate (`CSC_LINK`) and signed the installer
+with it. electron-builder then wrote that name into `app-update.yml` as `publisherName`, and electron-updater refuses an
+update unless Windows itself calls the signature valid. Windows is not known to trust Apple's certificates. Copies already
+installed (up to v2026.12.103-beta.1) carry that rule, so they need one manual install.
+
+**To switch it on again:**
+
+1. Get a Windows code signing certificate (or a signing service). **Never give a Windows job the Apple certificate or its
+   secrets again.** Without a certificate, set `build.win.verifyUpdateCodeSignature` to `false`; updates then rest on HTTPS
+   and the SHA-512 in the release only.
+2. Bring back what the commit "build(release): ship macOS only" took out: the `win` job in `release.yml`, the Windows row
+   and .NET step of the `desktop` profile in `ci.yml`, `FIRST_PUBLISHER` in `publish-gate.cjs` (two jobs must not create
+   the same release at the same moment), and the download card. Give the job the new certificate.
+3. Pass `--windows` to `scripts/validate-release-config.mjs` and to `scripts/compat/update-check.mjs`.
+4. Install a build on a real Windows machine and let it update itself once before anyone is offered it.
 
 ## Support window
 

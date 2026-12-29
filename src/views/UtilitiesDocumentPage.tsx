@@ -20,6 +20,7 @@ import { IcFileText, IcSparkles } from '../components/icons';
 import { hasUsableConnection } from '../lib/ai/connections';
 import { useFeatures } from '../lib/features';
 import { plainTextFromBodyFields } from '../lib/richTextBody';
+import { displayLocale, t, tc } from '../lib/i18n';
 
 const AIStructureDialog = lazy(() =>
   import('../components/AIStructureDialog').then((m) => ({ default: m.AIStructureDialog })),
@@ -49,7 +50,7 @@ export function UtilitiesDocumentPage() {
 
   // Archived tabs are not shown, edited, exported or counted: only `tabs` is used below.
   const tabs = useMemo(() => activeDocumentTabs(data), [data]);
-  const activeTab = tabs.find((t) => t.id === data.activeDocumentTabId) ?? tabs[0] ?? null;
+  const activeTab = tabs.find((doc) => doc.id === data.activeDocumentTabId) ?? tabs[0] ?? null;
 
   const toast = useToast();
   useToolFileSave({
@@ -60,7 +61,7 @@ export function UtilitiesDocumentPage() {
     getFile: () => {
       const latest = getLatestSnapshot();
       const tabs = activeDocumentTabs(latest);
-      const tab = tabs.find((t) => t.id === latest.activeDocumentTabId) ?? tabs[0];
+      const tab = tabs.find((doc) => doc.id === latest.activeDocumentTabId) ?? tabs[0];
       return tab ? documentTabFile(tab) : null;
     },
   });
@@ -89,7 +90,7 @@ export function UtilitiesDocumentPage() {
   const lastUpdated = useMemo(() => {
     if (!activeTab?.updatedAt) return null;
     try {
-      return new Date(activeTab.updatedAt).toLocaleString();
+      return new Date(activeTab.updatedAt).toLocaleString(displayLocale());
     } catch {
       return null;
     }
@@ -98,10 +99,10 @@ export function UtilitiesDocumentPage() {
   const handleClose = async (tab: UtilityDocumentTab) => {
     if (documentTabHasContent(tab)) {
       const ok = await confirm({
-        title: `Close “${tab.title}”?`,
-        description: 'This document will be discarded. This cannot be undone.',
-        confirmLabel: 'Close document',
-        cancelLabel: 'Keep',
+        title: t('Close “{title}”?', { title: tab.title }),
+        description: t('This document will be discarded. This cannot be undone.'),
+        confirmLabel: t('Close document'),
+        cancelLabel: t('Keep'),
         danger: true,
       });
       if (!ok) return;
@@ -113,16 +114,16 @@ export function UtilitiesDocumentPage() {
   const handleArchive = async (tab: UtilityDocumentTab) => {
     await runBeforeFlushHooks();
     if (!setDocumentTabArchived(tab.id, true)) {
-      toast.showError('Could not archive', 'Changes are not being saved right now.');
+      toast.showError(t('Could not archive'), t('Changes are not being saved right now.'));
       return;
     }
-    toast.showInfo('Archived', tab.title);
+    toast.showInfo(t('Archived'), tab.title);
   };
 
   if (!activeTab) {
     return (
       <div className="page page--wide utilities-doc-page">
-        <p className="muted">Preparing your document…</p>
+        <p className="muted">{t('Preparing your document…')}</p>
       </div>
     );
   }
@@ -145,33 +146,33 @@ export function UtilitiesDocumentPage() {
     <div className="page page--wide utilities-doc-page">
       <header className="utilities-doc-page__head">
         <div>
-          <h1 className="utilities-doc-page__title">Document</h1>
+          <h1 className="utilities-doc-page__title">{tc('utilitiesPage', 'Document')}</h1>
           <p className="utilities-doc-page__lead muted">
-            Standalone scratch documents — not notes or todos. Every tab is auto-saved to your workspace.
+            {t('Standalone scratch documents — not notes or todos. Every tab is auto-saved to your workspace.')}
           </p>
         </div>
         <div className="utilities-doc-page__actions">
           {lastUpdated ? (
-            <p className="utilities-doc-page__meta muted small">Last updated {lastUpdated}</p>
+            <p className="utilities-doc-page__meta muted small">{t('Last updated {time}', { time: lastUpdated })}</p>
           ) : null}
           <button
             type="button"
             className="btn btn--ghost btn--small"
-            title="Turn this document into a note and remove it from Tools"
+            title={t('Turn this document into a note and remove it from Tools')}
             onClick={() => move.request(tabId)}
           >
             <IcFileText size={14} aria-hidden />
-            Move to Notes
+            {t('Move to Notes')}
           </button>
           {aiEnabled && plainTextFromBodyFields(activeTab).trim() ? (
             <button
               type="button"
               className="btn btn--ghost btn--small"
-              title="Make a tidy, structured copy of this document as a new tab"
+              title={t('Make a tidy, structured copy of this document as a new tab')}
               onClick={() => setStructureOpen(true)}
             >
               <IcSparkles size={14} aria-hidden />
-              Structure with AI
+              {t('Structure with AI')}
             </button>
           ) : null}
         </div>
@@ -192,18 +193,18 @@ export function UtilitiesDocumentPage() {
       ) : null}
 
       <UtilityTabStrip
-        tabs={tabs.map((t) => ({ id: t.id, title: t.title }))}
+        tabs={tabs.map((doc) => ({ id: doc.id, title: doc.title }))}
         activeId={tabId}
-        ariaLabel="Documents"
+        ariaLabel={t('Documents')}
         onSelect={setActiveDocumentTab}
         onAdd={() => addDocumentTab()}
         onClose={(id) => {
-          const tab = tabs.find((t) => t.id === id);
+          const tab = tabs.find((doc) => doc.id === id);
           if (tab) void handleClose(tab);
         }}
         onRename={renameDocumentTab}
         onArchive={(id) => {
-          const tab = tabs.find((t) => t.id === id);
+          const tab = tabs.find((doc) => doc.id === id);
           if (tab) void handleArchive(tab);
         }}
       />
@@ -213,7 +214,7 @@ export function UtilitiesDocumentPage() {
         value={activeTab.body}
         valueFormat={bodyFormat}
         onChange={onChange}
-        placeholder="Draft ideas, paste snippets, plan before you commit to a note…"
+        placeholder={t('Draft ideas, paste snippets, plan before you commit to a note…')}
         minHeight={420}
         attachmentScope={{ documentKind: 'utility', documentId: tabId }}
         attachmentUserId={attachmentUserId}

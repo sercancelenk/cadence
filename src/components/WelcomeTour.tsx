@@ -33,6 +33,7 @@ import {
 } from '../lib/pendingRecoveryCodes';
 import { reportRecoveryCodesSaved } from '../lib/wayBack';
 import { PRESET_LABELS, useFeatures, type PresetName } from '../lib/features';
+import { t, tx } from '../lib/i18n';
 
 const COMPLETED_KEY = 'cadence.tour.completed.v1';
 
@@ -141,12 +142,13 @@ export function WelcomeTour() {
 
   if (needsProfileStep) {
     steps.push({
-      title: 'Where will you use Cadence?',
+      title: t('Where will you use Cadence?'),
       body: (
         <>
           <p>
-            Pick the profile that matches your situation. Cadence ships with three sensible
-            defaults; you can change this any time from Settings → App profile.
+            {t(
+              'Pick the profile that matches your situation. Cadence ships with three sensible defaults; you can change this any time from Settings → App profile.',
+            )}
           </p>
           <div className="welcome-tour__presets">
             {(['personal', 'work-standard', 'work-strict'] as PresetName[]).map((p) => {
@@ -175,18 +177,19 @@ export function WelcomeTour() {
     });
   } else if (managed && shouldShowTour) {
     steps.push({
-      title: 'Welcome to Cadence',
+      title: t('Welcome to Cadence'),
       body: (
         <>
           <p>
-            <strong>This device is managed by your organization.</strong> Sync, AI, export and
-            update settings have been pre-configured for you — you don&apos;t need to set anything
-            up. Anything that doesn&apos;t appear in Settings has been disabled by your
-            administrator.
+            {tx(
+              "<b>This device is managed by your organization.</b> Sync, AI, export and update settings have been pre-configured for you — you don't need to set anything up. Anything that doesn't appear in Settings has been disabled by your administrator.",
+              { b: (c) => <strong>{c}</strong> },
+            )}
           </p>
           <p className="muted small">
-            See Settings → App profile for the full list of enabled features and the policy file
-            governing this device.
+            {t(
+              'See Settings → App profile for the full list of enabled features and the policy file governing this device.',
+            )}
           </p>
         </>
       ),
@@ -195,13 +198,15 @@ export function WelcomeTour() {
 
   if (pendingRecovery) {
     steps.push({
-      title: 'Save your recovery codes',
+      title: t('Save your recovery codes'),
       isRecovery: true,
       body: (
         <>
           <p>
-            Your account is set up with <strong>recovery codes</strong> — like a crypto wallet seed phrase.
-            They are the only way to reset your password on this device without a backup export.
+            {tx(
+              'Your account is set up with <b>recovery codes</b> — like a crypto wallet seed phrase. They are the only way to reset your password on this device without a backup export.',
+              { b: (c) => <strong>{c}</strong> },
+            )}
           </p>
           <RecoveryCodesPanel
             embedded
@@ -211,36 +216,29 @@ export function WelcomeTour() {
         </>
       ),
       nextEnabled: recoveryAcknowledged,
-      nextLabel: 'I saved them — continue',
+      nextLabel: t('I saved them — continue'),
     });
   }
 
   if (shouldShowTour) {
   steps.push({
-    title: needsProfileStep ? "Here's what Cadence is" : 'Welcome to Cadence',
+    title: needsProfileStep ? t("Here's what Cadence is") : t('Welcome to Cadence'),
     body: (
       <>
         <p>
-          Cadence is a local-first workspace for managing teams, notes, and to-dos. Everything you
-          create lives on your device by default — nothing leaves it unless you choose.
+          {t(
+            'Cadence is a local-first workspace for managing teams, notes, and to-dos. Everything you create lives on your device by default — nothing leaves it unless you choose.',
+          )}
         </p>
         <ul className="welcome-tour__bullets">
+          <li>{tx('<b>To-dos</b> with reminders, schedules, and status tracking.', { b: (c) => <strong>{c}</strong> })}</li>
+          <li>{tx('<b>Notes</b> with optional passphrase-protected encryption.', { b: (c) => <strong>{c}</strong> })}</li>
           <li>
-            <strong>To-dos</strong> with reminders, schedules, and status tracking.
-          </li>
-          <li>
-            <strong>Notes</strong> with optional passphrase-protected encryption.
-          </li>
-          <li>
-            {mobileWeb ? (
-              <>
-                <strong>Agenda</strong> and quick capture — your desktop stays the full workspace.
-              </>
-            ) : (
-              <>
-                <strong>Teams</strong>, people, agendas, and analytics.
-              </>
-            )}
+            {mobileWeb
+              ? tx('<b>Agenda</b> and quick capture — your desktop stays the full workspace.', {
+                  b: (c) => <strong>{c}</strong>,
+                })
+              : tx('<b>Teams</b>, people, agendas, and analytics.', { b: (c) => <strong>{c}</strong> })}
           </li>
         </ul>
       </>
@@ -249,26 +247,29 @@ export function WelcomeTour() {
 
   if (!mobileWeb) {
   steps.push({
-    title: 'A couple of next steps (all optional)',
+    title: t('A couple of next steps (all optional)'),
     body: (
       <>
-        <p>You can start using Cadence right now without configuring anything. When you&apos;re ready:</p>
+        <p>{t("You can start using Cadence right now without configuring anything. When you're ready:")}</p>
         <ul className="welcome-tour__bullets">
           <li>
-            Use <Link to="/settings">Settings → Data &amp; backup</Link> to export or merge a
-            portable backup when you want to move data between devices.
+            {tx(
+              'Use <link>Settings → Data & backup</link> to export or merge a portable backup when you want to move data between devices.',
+              { link: (c) => <Link to="/settings">{c}</Link> },
+            )}
           </li>
           {features.ai ? (
-            <li>
-              Connect AI in Settings → AI Assistant if you want help with your notes and tasks.
-            </li>
+            <li>{t('Connect AI in Settings → AI Assistant if you want help with your notes and tasks.')}</li>
           ) : null}
           <li>
-            See <Link to="/settings">Settings → App profile</Link> to review which features are
-            enabled on this device.
+            {tx('See <link>Settings → App profile</link> to review which features are enabled on this device.', {
+              link: (c) => <Link to="/settings">{c}</Link>,
+            })}
           </li>
           <li>
-            Read the <Link to="/guide">user guide</Link> for backups and recovery codes.
+            {tx('Read the <link>user guide</link> for backups and recovery codes.', {
+              link: (c) => <Link to="/guide">{c}</Link>,
+            })}
           </li>
         </ul>
       </>
@@ -326,7 +327,7 @@ export function WelcomeTour() {
         <div className="welcome-tour__actions">
           {canSkip ? (
             <button type="button" className="app-modal__btn-cancel" onClick={dismiss}>
-              Skip
+              {t('Skip')}
             </button>
           ) : (
             <span />
@@ -338,7 +339,7 @@ export function WelcomeTour() {
               disabled={!nextAllowed}
               onClick={advance}
             >
-              {cur.nextLabel ?? 'Next'}
+              {cur.nextLabel ?? t('Next')}
             </button>
           ) : (
             <button
@@ -347,7 +348,7 @@ export function WelcomeTour() {
               disabled={!nextAllowed}
               onClick={finish}
             >
-              Get started
+              {t('Get started')}
             </button>
           )}
         </div>

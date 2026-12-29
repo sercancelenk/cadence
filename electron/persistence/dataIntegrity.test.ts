@@ -5,11 +5,13 @@ const require = createRequire(import.meta.url);
 const {
   materialContentCount,
   isCatastrophicEmptyOverwrite,
+  isEveryRemovalAccountedFor,
   collectionCounts,
   contentShapeShrank,
 } = require('./dataIntegrity.cjs') as {
   materialContentCount: (d: unknown) => number;
   isCatastrophicEmptyOverwrite: (prev: unknown, next: unknown) => boolean;
+  isEveryRemovalAccountedFor: (prev: unknown, removed: unknown) => boolean;
   collectionCounts: (d: unknown) => Record<string, number>;
   contentShapeShrank: (prev: unknown, next: unknown) => boolean;
 };
@@ -35,6 +37,16 @@ describe('electron/persistence/dataIntegrity', () => {
         { notes: [], todoItems: [], items: [] },
       ),
     ).toBe(false);
+  });
+
+  it('isEveryRemovalAccountedFor needs every entity on disk to be named', () => {
+    const disk = { notes: [{ id: 'a' }], todoItems: [{ id: 'b' }], items: [{ id: 'c' }] };
+    expect(isEveryRemovalAccountedFor(disk, ['notes/a', 'todoItems/b', 'items/c', 'notes/older'])).toBe(true);
+    expect(isEveryRemovalAccountedFor(disk, ['notes/a', 'todoItems/b'])).toBe(false);
+    expect(isEveryRemovalAccountedFor(disk, ['notes/a', 'notes/b', 'notes/c'])).toBe(false);
+    expect(isEveryRemovalAccountedFor(disk, undefined)).toBe(false);
+    // An entity without an id cannot be named, so it is never given up.
+    expect(isEveryRemovalAccountedFor({ notes: [{ title: 'x' }] }, ['notes/undefined'])).toBe(false);
   });
 
   it('contentShapeShrank flags any per-collection loss', () => {

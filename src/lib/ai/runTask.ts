@@ -2,6 +2,7 @@ import type { AISettings } from '../../model';
 import { AIError, askAI, defaultModel } from '../ai';
 import type { AIMessage, AIStopReason } from '../ai';
 import type { AiImage } from './images';
+import { t } from '../i18n';
 import { resolveConnection } from './connections';
 import { sanitizeFocusNote } from './focusNote';
 import type { AiOptions, AiTask, DataClass, PromptContext } from './types';
@@ -65,40 +66,40 @@ export async function runAiTask<In, Out>(args: RunTaskArgs<In, Out>): Promise<Ru
   const { task, input, features, signal } = args;
   const dataClass: DataClass = task.dataClass === 'people' || args.dataClass === 'people' ? 'people' : 'content';
 
-  if (!features.ai) return fail('policy', 'AI is turned off by your organization.');
+  if (!features.ai) return fail('policy', t('AI is turned off by your organization.'));
   if (dataClass === 'people' && !features.aiPeople) {
-    return fail('policy', 'Your organization does not allow AI on 1:1 notes and feedback.');
+    return fail('policy', t('Your organization does not allow AI on 1:1 notes and feedback.'));
   }
 
   const resolved = resolveConnection(args.settings, dataClass, task.id);
   if (!resolved.ok && resolved.reason === 'provider-off') {
     return fail(
       'not-configured',
-      `Nothing was sent. “${resolved.name}” is the connection for this, and it is turned off. Choose your own gateway in Settings → AI Assistant.`,
+      t('Nothing was sent. “{name}” is the connection for this, and it is turned off. Choose your own gateway in Settings → AI Assistant.', { name: resolved.name }),
     );
   }
-  if (!resolved.ok) return fail('not-configured', 'AI is not set up yet. Connect it in Settings → AI Assistant.');
+  if (!resolved.ok) return fail('not-configured', t('AI is not set up yet. Connect it in Settings → AI Assistant.'));
   const { connection, fellBack } = resolved;
 
   if (dataClass === 'people' && !connection.allowsPeopleData) {
     return fail(
       'blocked-people',
-      `This uses 1:1 or feedback data, and “${connection.name}” is not allowed for it. Allow it in Settings → AI, or use a local model.`,
+      t('This uses 1:1 or feedback data, and “{name}” is not allowed for it. Allow it in Settings → AI, or use a local model.', { name: connection.name }),
     );
   }
   if (task.needsJson && connection.probed && !connection.capabilities.includes('json') && !connection.jsonOverride) {
     return fail(
       'capability',
-      `“${connection.name}” did not return reliable JSON when tested. Choose a larger model or another connection in Settings → AI.`,
+      t('“{name}” did not return reliable JSON when tested. Choose a larger model or another connection in Settings → AI.', { name: connection.name }),
     );
   }
 
   if (task.needsVision) {
-    if (!args.images?.length) return fail('invalid-output', 'Add an image first.');
+    if (!args.images?.length) return fail('invalid-output', t('Add an image first.'));
     if (!connection.capabilities.includes('vision')) {
       return fail(
         'capability',
-        `“${connection.name}” has not been confirmed for images. Open Settings → AI and use “Check images” on it first, or choose a model that can read images.`,
+        t('“{name}” has not been confirmed for images. Open Settings → AI and use “Check images” on it first, or choose a model that can read images.', { name: connection.name }),
       );
     }
   }
@@ -168,10 +169,10 @@ export async function runAiTask<In, Out>(args: RunTaskArgs<In, Out>): Promise<Ru
         stopReason: retry.stopReason,
       };
     }
-    return fail('invalid-output', 'The AI did not return a usable result. Try again, or choose a larger model or another connection in Settings → AI.');
+    return fail('invalid-output', t('The AI did not return a usable result. Try again, or choose a larger model or another connection in Settings → AI.'));
   } catch (err) {
-    if ((err as DOMException)?.name === 'AbortError') return fail('cancelled', 'Cancelled.');
+    if ((err as DOMException)?.name === 'AbortError') return fail('cancelled', t('Cancelled.'));
     if (err instanceof AIError) return fail('engine', err.message, err.diagnostic);
-    return fail('engine', (err as Error)?.message || 'The request failed.');
+    return fail('engine', (err as Error)?.message || t('The request failed.'));
   }
 }

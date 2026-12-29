@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { EditorState } from '@codemirror/state';
 import { EditorView, lineNumbers } from '@codemirror/view';
 import { MergeView } from '@codemirror/merge';
+import { t } from '../../lib/i18n';
 
 /**
  * Read-only side-by-side diff: the file on disk (left) and the editor's text (right). Uses
@@ -27,8 +28,8 @@ export function FileDiffView({ diskText, mineText }: { diskText: string; mineTex
   return (
     <div className="file-mode-diff">
       <div className="file-mode-diff__labels" aria-hidden="true">
-        <span>On disk</span>
-        <span>Yours (not saved)</span>
+        <span>{t('On disk')}</span>
+        <span>{t('Yours (not saved)')}</span>
       </div>
       <div className="file-mode-diff__host" ref={hostRef} />
     </div>

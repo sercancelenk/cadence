@@ -10,6 +10,7 @@
  */
 
 import type { AIProvider, AISettings, GatewayHeader } from '../model';
+import { t } from './i18n';
 
 export type GatewayConnection = Pick<
   AISettings,
@@ -63,43 +64,43 @@ export type GatewayTemplate = {
 export const GATEWAY_TEMPLATES: GatewayTemplate[] = [
   {
     id: 'openai-compatible',
-    label: 'OpenAI-compatible',
-    hint: 'Chat Completions format, spoken by most routers, proxies and model servers.',
+    label: t('OpenAI-compatible'),
+    hint: t('Chat Completions format, spoken by most routers, proxies and model servers.'),
     connection: { gatewayFormat: 'openai-chat' },
   },
   {
     id: 'openai-responses',
     label: 'OpenAI Responses',
-    hint: 'Responses API format.',
+    hint: t('Responses API format.'),
     connection: { gatewayFormat: 'openai-responses' },
   },
   {
     id: 'anthropic',
     label: 'Anthropic Claude',
-    hint: 'Anthropic Messages API.',
+    hint: t('Anthropic Messages API.'),
     connection: HOSTED_CONNECTIONS.anthropic,
   },
   {
     id: 'openai',
     label: 'OpenAI',
-    hint: 'OpenAI Chat Completions API.',
+    hint: t('OpenAI Chat Completions API.'),
     connection: HOSTED_CONNECTIONS.openai,
   },
   {
     id: 'gemini',
     label: 'Google Gemini',
-    hint: 'The key goes in the address, as in Google’s examples.',
+    hint: t('The key goes in the address, as in Google’s examples.'),
     connection: HOSTED_CONNECTIONS.gemini,
   },
 ];
 
 /** What the request engine can and cannot do. Keep in step with docs/AI-INTEGRATION.md. */
 export const AI_LIMITS: string[] = [
-  'Text in, text out. No images, files, tool calls or streaming.',
-  'Replies are capped at 4,000 tokens; the system prompt at 4,000 characters.',
-  'A request times out after 120 seconds. On desktop a reply larger than about 4 MB is refused.',
-  'Redirects are refused, so the address must be the final one.',
-  'Plain http:// works only for localhost and private-network addresses.',
+  t('Text in, text out. No images, files, tool calls or streaming.'),
+  t('Replies are capped at 4,000 tokens; the system prompt at 4,000 characters.'),
+  t('A request times out after 120 seconds. On desktop a reply larger than about 4 MB is refused.'),
+  t('Redirects are refused, so the address must be the final one.'),
+  t('Plain http:// works only for localhost and private-network addresses.'),
 ];
 
 export type ProviderInfo = {
@@ -112,71 +113,74 @@ export type ProviderInfo = {
   notes: string[];
 };
 
-const SENT = 'Task or note text you ask about, your instructions, and the conversation so far.';
+const SENT = t('Task or note text you ask about, your instructions, and the conversation so far.');
 
 export const PROVIDER_INFO: Record<AIProvider | 'none', ProviderInfo> = {
   none: {
-    title: 'AI is off',
-    summary: 'No AI buttons appear and nothing is ever sent anywhere. The rest of Cadence works the same.',
+    title: t('AI is off'),
+    summary: t('No AI buttons appear and nothing is ever sent anywhere. The rest of Cadence works the same.'),
     facts: [],
-    notes: ['Pick a provider below to turn the assistant and the task extractor on.'],
+    notes: [t('Pick a provider below to turn the assistant and the task extractor on.')],
   },
   anthropic: {
     title: 'Anthropic Claude',
-    summary: 'Sends requests straight from this device to Anthropic with your own API key.',
+    summary: t('Sends requests straight from this device to Anthropic with your own API key.'),
     facts: [
-      ['Address', 'api.anthropic.com'],
-      ['API format', 'Anthropic Messages'],
-      ['Authentication', 'Your API key in the x-api-key header'],
-      ['Sent', SENT],
+      [t('Address'), 'api.anthropic.com'],
+      [t('API format'), 'Anthropic Messages'],
+      [t('Authentication'), t('Your API key in the x-api-key header')],
+      [t('Sent'), SENT],
     ],
     notes: [
-      'Need a different address, header or API version? Use Custom gateway and start from the Anthropic template.',
+      t('Need a different address, header or API version? Use Custom gateway and start from the Anthropic template.'),
     ],
   },
   openai: {
     title: 'OpenAI ChatGPT',
-    summary: 'Sends requests straight from this device to OpenAI with your own API key.',
+    summary: t('Sends requests straight from this device to OpenAI with your own API key.'),
     facts: [
-      ['Address', 'api.openai.com'],
-      ['API format', 'OpenAI Chat Completions'],
-      ['Authentication', 'Your API key as a Bearer token'],
-      ['Sent', SENT],
+      [t('Address'), 'api.openai.com'],
+      [t('API format'), 'OpenAI Chat Completions'],
+      [t('Authentication'), t('Your API key as a Bearer token')],
+      [t('Sent'), SENT],
     ],
     notes: [
-      'Newer OpenAI models spend part of the reply limit on hidden reasoning, so very short limits can come back empty.',
-      'Need a different address or header? Use Custom gateway and start from the OpenAI template.',
+      t('Newer OpenAI models spend part of the reply limit on hidden reasoning, so very short limits can come back empty.'),
+      t('Need a different address or header? Use Custom gateway and start from the OpenAI template.'),
     ],
   },
   gemini: {
     title: 'Google Gemini',
-    summary: 'Sends requests straight from this device to Google with your own API key.',
+    summary: t('Sends requests straight from this device to Google with your own API key.'),
     facts: [
-      ['Address', 'generativelanguage.googleapis.com'],
-      ['API format', 'Google Gemini generateContent'],
-      ['Authentication', 'Your API key in the request address (the key query parameter)'],
-      ['Sent', SENT],
+      [t('Address'), 'generativelanguage.googleapis.com'],
+      [t('API format'), 'Google Gemini generateContent'],
+      [t('Authentication'), t('Your API key in the request address (the key query parameter)')],
+      [t('Sent'), SENT],
     ],
     notes: [
-      'Google retired Gemini 1.x and gemini-2.0-flash (shut down 2026-06-01). Use a current model such as gemini-3.8-flash.',
-      'Need a different address? Use Custom gateway and start from the Gemini template.',
+      t('Google retired Gemini 1.x and gemini-2.0-flash (shut down 2026-06-01). Use a current model such as gemini-3.8-flash.'),
+      t('Need a different address? Use Custom gateway and start from the Gemini template.'),
     ],
   },
   gateway: {
-    title: 'Custom gateway',
+    title: t('Custom gateway'),
     summary:
-      'Connects to any router, proxy or model server you run or are given access to. You decide the address, headers, key and model.',
+      t('Connects to any router, proxy or model server you run or are given access to. You decide the address, headers, key and model.'),
     facts: [
-      ['API format', 'OpenAI Chat Completions, OpenAI Responses, Anthropic Messages or Google Gemini'],
-      ['Address', 'Any https:// address, or http:// for localhost and private networks'],
-      ['Authentication', 'Any header name; the key as Bearer <key> or on its own; or none'],
-      ['Sent', SENT],
+      [t('API format'), t('OpenAI Chat Completions, OpenAI Responses, Anthropic Messages or Google Gemini')],
+      [t('Address'), t('Any https:// address, or http:// for localhost and private networks')],
+      [t('Authentication'), t('Any header name; the key as Bearer <key> or on its own; or none')],
+      [t('Sent'), SENT],
     ],
     notes: [
-      'Start from the template for the API format your gateway speaks, then change what you need.',
-      'In the request path, {model} and {apiKey} are replaced by the model name and your key. A ?query string is allowed.',
-      'Tools such as Codex or OpenCode show the provider type they use for the same gateway; pick the matching API format.',
-      'The gateway decides which provider sees your text. Check who operates it before sending anything sensitive.',
+      t('Start from the template for the API format your gateway speaks, then change what you need.'),
+      t('In the request path, {model} and {apiKey} are replaced by the model name and your key. A ?query string is allowed.', {
+        model: '{model}',
+        apiKey: '{apiKey}',
+      }),
+      t('Tools such as Codex or OpenCode show the provider type they use for the same gateway; pick the matching API format.'),
+      t('The gateway decides which provider sees your text. Check who operates it before sending anything sensitive.'),
     ],
   },
 };

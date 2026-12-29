@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { IcKey } from '../../components/icons';
 import { AppModal } from '../../components/ui/AppModal';
+import { t } from '../../lib/i18n';
 import { KEYMAP_SCOPE_LABEL, entryDisplay } from '../../lib/keymap';
 import { PATH_SETTINGS } from '../../lib/routes';
 import { groupShortcuts, SHORTCUTS_SHEET_OPEN_EVENT, shortcutStatusText } from './shortcutsState';
@@ -17,7 +18,7 @@ export function ShortcutsCheatSheet({ onClose }: ShortcutsCheatSheetProps) {
 
   return (
     <AppModal
-      title="Keyboard shortcuts"
+      title={t('Keyboard shortcuts')}
       icon={<IcKey size={18} />}
       onClose={onClose}
       size="lg"
@@ -36,11 +37,11 @@ export function ShortcutsCheatSheet({ onClose }: ShortcutsCheatSheetProps) {
                 navigate({ pathname: PATH_SETTINGS, hash: 'shortcuts' });
               }}
             >
-              Change shortcuts…
+              {t('Change shortcuts…')}
             </button>
           ) : null}
           <button type="button" className="app-modal__btn-confirm" onClick={onClose}>
-            Done
+            {t('Done')}
           </button>
         </div>
       }
@@ -51,7 +52,7 @@ export function ShortcutsCheatSheet({ onClose }: ShortcutsCheatSheetProps) {
             {KEYMAP_SCOPE_LABEL[group.scope]}
           </h3>
           {group.scope === 'global' ? (
-            <p className="muted small shortcuts-sheet__note">Work while Cadence runs in the background, from any app.</p>
+            <p className="muted small shortcuts-sheet__note">{t('Work while Cadence runs in the background, from any app.')}</p>
           ) : null}
           <dl className="shortcuts-sheet__list">
             {group.rows.map((row) => {

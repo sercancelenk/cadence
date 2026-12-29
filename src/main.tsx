@@ -1,3 +1,4 @@
+import './lib/i18n/startup';
 import './styles/fonts.css';
 // Before any Excalidraw code can load: points its fonts at the bundled copy (K11).
 import './features/sketch/excalidrawAssets';

@@ -6,6 +6,7 @@ import {
   type KeymapScope,
 } from '../../lib/keymap';
 import type { ShortcutStatus, ShortcutsState } from '../../vite-env';
+import { t, tc } from '../../lib/i18n';
 
 const STATUSES: ReadonlySet<string> = new Set<ShortcutStatus>(['registered', 'off', 'unavailable', 'invalid']);
 
@@ -118,14 +119,14 @@ export function groupShortcuts(
 /** Plain-language status for a global shortcut row. */
 export function shortcutStatusText(row: ResolvedShortcut): string | null {
   if (row.entry.scope !== 'global') return null;
-  if (!row.enabled) return 'Off';
+  if (!row.enabled) return tc('shortcut-status', 'Off');
   switch (row.status) {
     case 'unavailable':
-      return 'In use by another app';
+      return t('In use by another app');
     case 'invalid':
-      return 'Not a valid shortcut';
+      return t('Not a valid shortcut');
     case 'off':
-      return 'Off';
+      return tc('shortcut-status', 'Off');
     default:
       return null;
   }

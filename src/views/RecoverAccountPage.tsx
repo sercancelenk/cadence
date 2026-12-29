@@ -7,10 +7,11 @@ import { Button } from '../components/ui/Button';
 import { useAccount } from '../providers/AccountContext';
 import { RecoveryCodesFields } from '../components/RecoveryCodesFields';
 import { RECOVERY_CODE_COUNT, normalizeRecoveryCodes } from '../lib/accountRecovery';
+import { t, tx } from '../lib/i18n';
 
 export function RecoverAccountPage() {
   const { user, loading, recoverWithCodes, recoverWithKeptCodes } = useAccount();
-  usePageTitle('Recover account');
+  usePageTitle(t('Recover account'));
   const navigate = useNavigate();
   // From the PIN lock screen the account is signed in; it still needs this page when the password is forgotten.
   const fromLock = new URLSearchParams(useLocation().search).get('from') === 'lock';
@@ -50,7 +51,7 @@ export function RecoverAccountPage() {
   if (loading) {
     return (
       <div className="boot">
-        <div className="boot__card">Loading…</div>
+        <div className="boot__card">{t('Loading…')}</div>
       </div>
     );
   }
@@ -59,7 +60,7 @@ export function RecoverAccountPage() {
     <div className="auth-screen">
       <AuthBrandHeader />
       <div className="auth-card auth-card--wide">
-        <h1 className="auth-card__title">Recover account</h1>
+        <h1 className="auth-card__title">{t('Recover account')}</h1>
         <AuthLocalFirstNotice variant="recover" />
         <form
           className="auth-form"
@@ -67,16 +68,16 @@ export function RecoverAccountPage() {
             e.preventDefault();
             setErr('');
             if (newPassword.length < 8) {
-              setErr('New password must be at least 8 characters.');
+              setErr(t('New password must be at least 8 characters.'));
               return;
             }
             if (newPassword !== newPassword2) {
-              setErr('Passwords do not match.');
+              setErr(t('Passwords do not match.'));
               return;
             }
             const normalized = normalizeRecoveryCodes(codes);
             if (!useKept && normalized.length !== RECOVERY_CODE_COUNT) {
-              setErr('Each recovery code field must be filled in.');
+              setErr(t('Each recovery code field must be filled in.'));
               return;
             }
             setBusy(true);
@@ -85,7 +86,7 @@ export function RecoverAccountPage() {
               : await recoverWithCodes({ email, codes, newPassword });
             setBusy(false);
             if (!r.ok) {
-              setErr(r.error ?? 'Recovery failed.');
+              setErr(r.error ?? t('Recovery failed.'));
               return;
             }
             if (r.needsRecoverySetup) {
@@ -99,7 +100,7 @@ export function RecoverAccountPage() {
           }}
         >
           <label className="field">
-            <span>Email</span>
+            <span>{t('Email')}</span>
             <input
               className="input"
               type="email"
@@ -113,9 +114,9 @@ export function RecoverAccountPage() {
           </label>
           {useKept !== null ? (
             <p className="small muted">
-              {useKept ? 'Uses the recovery codes kept on this Mac. macOS asks for Touch ID or your Mac password. ' : null}
+              {useKept ? t('Uses the recovery codes kept on this Mac. macOS asks for Touch ID or your Mac password.') + ' ' : null}
               <button type="button" className="auth-link auth-link--inline" onClick={() => setUseKept(!useKept)}>
-                {useKept ? 'Type the codes instead' : 'Use the codes kept on this Mac'}
+                {useKept ? t('Type the codes instead') : t('Use the codes kept on this Mac')}
               </button>
             </p>
           ) : null}
@@ -125,14 +126,14 @@ export function RecoverAccountPage() {
           {/* Not a wrapping <label>: the Show button inside it would take the label's name from the input. */}
           <div className="field">
             <span>
-              <label htmlFor={pwdId}>New password</label>
+              <label htmlFor={pwdId}>{t('New password')}</label>
               <button
                 type="button"
                 className="auth-link auth-link--inline"
                 aria-controls={pwdId}
                 onClick={() => setShowPwd((v) => !v)}
               >
-                {showPwd ? 'Hide' : 'Show'}
+                {showPwd ? t('Hide') : t('Show')}
               </button>
             </span>
             <input
@@ -146,7 +147,7 @@ export function RecoverAccountPage() {
             />
           </div>
           <label className="field">
-            <span>Confirm new password</span>
+            <span>{t('Confirm new password')}</span>
             <input
               className="input"
               type={showPwd ? 'text' : 'password'}
@@ -158,18 +159,16 @@ export function RecoverAccountPage() {
           </label>
           {err ? <p className="auth-err">{err}</p> : null}
           <Button type="submit" variant="primary" className="auth-form__submit" disabled={busy}>
-            {busy ? (useKept ? 'Waiting for macOS…' : 'Recovering…') : 'Reset password'}
+            {busy ? (useKept ? t('Waiting for macOS…') : t('Recovering…')) : t('Reset password')}
           </Button>
         </form>
         <p className="muted small" style={{ marginTop: 16 }}>
           {fromLock ? (
-            <>
-              Afterwards, use the new password on the lock screen to remove the PIN. <Link to="/">Back to the lock screen</Link>
-            </>
+            tx('Afterwards, use the new password on the lock screen to remove the PIN. <link>Back to the lock screen</link>', {
+              link: (c) => <Link to="/">{c}</Link>,
+            })
           ) : (
-            <>
-              Remember your password? <Link to="/login">Sign in</Link>
-            </>
+            tx('Remember your password? <link>Sign in</link>', { link: (c) => <Link to="/login">{c}</Link> })
           )}
         </p>
       </div>

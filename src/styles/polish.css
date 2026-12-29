@@ -133,9 +133,10 @@
   background: var(--main-canvas);
 }
 
-/* ── Settings toggle switches (checkbox → pill) ── */
-.settings-page input[type='checkbox'],
-.card input[type='checkbox'] {
+/* ── Settings toggle switches (checkbox → pill). Not the checkboxes inside written text, whose own size leaves the
+   switch's knob lying over the words. `:where` keeps the weight of these rules as it was. ── */
+.settings-page input[type='checkbox']:not(:where(.tiptap *, .md-prose *)),
+.card input[type='checkbox']:not(:where(.tiptap *, .md-prose *)) {
   appearance: none;
   width: 44px;
   height: 24px;
@@ -149,8 +150,8 @@
   flex-shrink: 0;
 }
 
-.settings-page input[type='checkbox']::after,
-.card input[type='checkbox']::after {
+.settings-page input[type='checkbox']:not(:where(.tiptap *, .md-prose *))::after,
+.card input[type='checkbox']:not(:where(.tiptap *, .md-prose *))::after {
   content: '';
   position: absolute;
   top: 3px;
@@ -163,13 +164,13 @@
   transition: transform 0.2s ease;
 }
 
-.settings-page input[type='checkbox']:checked,
-.card input[type='checkbox']:checked {
+.settings-page input[type='checkbox']:not(:where(.tiptap *, .md-prose *)):checked,
+.card input[type='checkbox']:not(:where(.tiptap *, .md-prose *)):checked {
   background: var(--accent);
 }
 
-.settings-page input[type='checkbox']:checked::after,
-.card input[type='checkbox']:checked::after {
+.settings-page input[type='checkbox']:not(:where(.tiptap *, .md-prose *)):checked::after,
+.card input[type='checkbox']:not(:where(.tiptap *, .md-prose *)):checked::after {
   transform: translateX(20px);
 }
 

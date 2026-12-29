@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { IcArrowLeft, IcArrowRight } from './icons';
 import { Tooltip } from './ui/Tooltip';
 import { useInAppHistoryNav } from '../hooks/useInAppHistoryNav';
+import { t } from '../lib/i18n';
 
 type Props = {
   /** Flush debounced workspace edits before history hops (zero data loss). */
@@ -32,23 +33,23 @@ export function TopBarHistoryNav({ onBeforeNavigate }: Props) {
   };
 
   return (
-    <div className="topbar__history" role="group" aria-label="History">
-      <Tooltip label="Go back">
+    <div className="topbar__history" role="group" aria-label={t('History')}>
+      <Tooltip label={t('Go back')}>
         <button
           type="button"
           className="icon-btn topbar__history-btn"
-          aria-label="Go back"
+          aria-label={t('Go back')}
           disabled={!canGoBack || busy}
           onClick={() => void run('back')}
         >
           <IcArrowLeft size={18} />
         </button>
       </Tooltip>
-      <Tooltip label="Go forward">
+      <Tooltip label={t('Go forward')}>
         <button
           type="button"
           className="icon-btn topbar__history-btn"
-          aria-label="Go forward"
+          aria-label={t('Go forward')}
           disabled={!canGoForward || busy}
           onClick={() => void run('forward')}
         >

@@ -17,6 +17,7 @@ import {
   type PlanningQuadrant,
 } from '../../lib/planningMatrix';
 import { IcChevronLeft, IcChevronRight } from '../../components/icons';
+import { t } from '../../lib/i18n';
 
 export type PlanningFocusStripProps = {
   items: TodoItem[];
@@ -26,7 +27,7 @@ export type PlanningFocusStripProps = {
   onClearFocus?: () => void;
 };
 
-const FOCUS_HELP = 'Star tasks in the matrix to add them here · pins reset each calendar day';
+const FOCUS_HELP = t('Star tasks in the matrix to add them here · pins reset each calendar day');
 /** Sub-pixel scroll positions (zoom, HiDPI) must not leave a dead arrow on screen. */
 const EDGE_SLACK = 1;
 /** Browsers in line mode report wheel deltas in lines; one line is about this many pixels. */
@@ -137,7 +138,7 @@ export function PlanningFocusStrip({
     if (!list) return;
     const titles = Array.from(list.querySelectorAll<HTMLButtonElement>(CARD_TITLE));
     const card = (e.target as HTMLElement).closest(CARD);
-    const current = titles.findIndex((t) => t.closest(CARD) === card);
+    const current = titles.findIndex((title) => title.closest(CARD) === card);
     if (current < 0) return;
     let next: number;
     switch (e.key) {
@@ -171,11 +172,11 @@ export function PlanningFocusStrip({
     .join(' ');
 
   return (
-    <section className="planning-focus" aria-label="Today focus">
+    <section className="planning-focus" aria-label={t('Today focus')}>
       <div className="planning-focus__head">
-        <h3 className="planning-focus__title">Today focus</h3>
+        <h3 className="planning-focus__title">{t('Today focus')}</h3>
         <span className="planning-focus__count muted small" title={FOCUS_HELP}>
-          {items.length}/{PLANNING_FOCUS_MAX} pinned
+          {t('{count}/{max} pinned', { count: items.length, max: PLANNING_FOCUS_MAX })}
         </span>
         <span className="sr-only">{FOCUS_HELP}</span>
         {items.length > 0 && onClearFocus ? (
@@ -184,13 +185,13 @@ export function PlanningFocusStrip({
             className="btn btn--ghost btn--small planning-focus__clear"
             onClick={onClearFocus}
           >
-            Clear focus
+            {t('Clear focus')}
           </button>
         ) : null}
       </div>
       {items.length === 0 ? (
         <p className="planning-focus__empty muted small">
-          No focus tasks yet. Star up to {PLANNING_FOCUS_MAX} items you want to finish today.
+          {t('No focus tasks yet. Star up to {n} items you want to finish today.', { n: PLANNING_FOCUS_MAX })}
         </p>
       ) : (
         <div className={railClass}>
@@ -201,8 +202,8 @@ export function PlanningFocusStrip({
               // Out of the tab order: these vanish at the ends and would drop focus to the page;
               // the cards are reachable with Tab and the arrow keys.
               tabIndex={-1}
-              aria-label="Scroll focus tasks left"
-              title="Scroll left"
+              aria-label={t('Scroll focus tasks left')}
+              title={t('Scroll left')}
               onClick={() => listRef.current && scrollStrip(listRef.current, -1)}
             >
               <IcChevronLeft size={16} />
@@ -211,7 +212,7 @@ export function PlanningFocusStrip({
           <ul
             ref={listRef}
             className="planning-focus__list"
-            aria-label="Today focus tasks"
+            aria-label={t('Today focus tasks')}
             onKeyDown={onListKeyDown}
           >
             {items.map((item) => {
@@ -238,22 +239,22 @@ export function PlanningFocusStrip({
                     <button
                       type="button"
                       className="planning-focus__unpin"
-                      aria-label={`Remove "${item.title}" from today focus`}
-                      title="Remove from today focus"
+                      aria-label={t('Remove "{title}" from today focus', { title: item.title })}
+                      title={t('Remove from today focus')}
                       onClick={() => onToggleFocus(item.id)}
                     >
                       ★
                     </button>
                   </div>
                   <div className="planning-focus__card-foot">
-                    <span className="planning-focus__box" title={`Planning box: ${boxTitle}`}>
+                    <span className="planning-focus__box" title={t('Planning box: {box}', { box: boxTitle })}>
                       <span className="planning-focus__box-dot" aria-hidden />
                       <span className="planning-focus__box-name">{boxTitle}</span>
                     </span>
                     <select
                       className={`planning-focus__status planning-focus__status--${item.status}`}
                       value={item.status}
-                      aria-label={`Status for ${item.title}`}
+                      aria-label={t('Status for {title}', { title: item.title })}
                       title={statusMeta?.label}
                       onChange={(e) => onStatusChange(item.id, e.target.value as TodoStatus)}
                     >
@@ -275,8 +276,8 @@ export function PlanningFocusStrip({
               // Out of the tab order: these vanish at the ends and would drop focus to the page;
               // the cards are reachable with Tab and the arrow keys.
               tabIndex={-1}
-              aria-label="Scroll focus tasks right"
-              title="Scroll right"
+              aria-label={t('Scroll focus tasks right')}
+              title={t('Scroll right')}
               onClick={() => listRef.current && scrollStrip(listRef.current, 1)}
             >
               <IcChevronRight size={16} />

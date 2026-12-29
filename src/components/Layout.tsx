@@ -18,6 +18,7 @@ import { UnfinishedImportBanner } from './UnfinishedImportBanner';
 import { WayBackReminder } from './WayBackReminder';
 import { EarlierPasswordBanner } from './EarlierPassword';
 import { pageLabelForPath, usePageTitle } from './pageTitle';
+import { t, tx } from '../lib/i18n';
 
 const MOBILE_BREAKPOINT = 700;
 /** Below this width the sidebar starts as the icon-only rail, until the user chooses otherwise. */
@@ -166,7 +167,7 @@ export function Layout() {
           focusMainContent(mainRef.current);
         }}
       >
-        Skip to content
+        {t('Skip to content')}
       </a>
       <TopBar
         navCollapsed={navCollapsed}
@@ -188,8 +189,8 @@ export function Layout() {
         {drawerOpen ? (
           <button
             type="button"
-            aria-label="Close navigation"
-            title="Close navigation"
+            aria-label={t('Close navigation')}
+            title={t('Close navigation')}
             className="app-shell__backdrop"
             onClick={() => setDrawerClosed(true)}
           />
@@ -256,15 +257,25 @@ function DataIntegrityBanner() {
         <IcAlertTriangle size={16} />
       </span>
       <div className="data-integrity-banner__text">
-        <strong>Looks like data may be missing.</strong>{' '}
+        <strong>{t('Looks like data may be missing.')}</strong>{' '}
         <span className="data-integrity-banner__detail">
-          Your previous session had <strong>{previous.total} items</strong> (
-          {previous.teams} teams, {previous.todoItems} todos, {previous.notes} notes);
-          this boot loaded <strong>{current.total} items</strong> (
-          {current.teams} teams, {current.todoItems} todos, {current.notes} notes).
+          {tx(
+            'Your previous session had <b>{previousTotal} items</b> ({previousTeams} teams, {previousTodos} todos, {previousNotes} notes); this boot loaded <b>{currentTotal} items</b> ({currentTeams} teams, {currentTodos} todos, {currentNotes} notes).',
+            {
+              b: (c) => <strong>{c}</strong>,
+              previousTotal: previous.total,
+              previousTeams: previous.teams,
+              previousTodos: previous.todoItems,
+              previousNotes: previous.notes,
+              currentTotal: current.total,
+              currentTeams: current.teams,
+              currentTodos: current.todoItems,
+              currentNotes: current.notes,
+            },
+          )}
           {electron
-            ? ' Autosave is paused so nothing overwrites your file. Open Backups & Recovery to restore an earlier snapshot.'
-            : ' Autosave is paused. Export a JSON backup now if anything looks wrong.'}
+            ? ' ' + t('Autosave is paused so nothing overwrites your file. Open Backups & Recovery to restore an earlier snapshot.')
+            : ' ' + t('Autosave is paused. Export a JSON backup now if anything looks wrong.')}
         </span>
       </div>
       <div className="data-integrity-banner__actions">
@@ -273,14 +284,14 @@ function DataIntegrityBanner() {
           className="data-integrity-banner__btn data-integrity-banner__btn--primary"
           onClick={() => navigate(`${PATH_SETTINGS}#backups`)}
         >
-          {electron ? 'Open Backups' : 'Export backup'}
+          {electron ? t('Open Backups') : t('Export backup')}
         </button>
         <button
           type="button"
           className="data-integrity-banner__btn"
           onClick={dismissDataLossSuspicion}
-          aria-label="Dismiss (accept current state and resume autosave)"
-          title="Dismiss (accept current state and resume autosave)"
+          aria-label={t('Dismiss (accept current state and resume autosave)')}
+          title={t('Dismiss (accept current state and resume autosave)')}
         >
           <IcX size={14} />
         </button>
@@ -301,7 +312,7 @@ function SaveErrorBanner() {
   const electron = isElectronApp();
   if (!lastSaveError) return null;
   const reason = lastSaveError.reason ?? 'unknown';
-  const detail = lastSaveError.error ?? 'Autosave failed.';
+  const detail = lastSaveError.error ?? t('Autosave failed.');
   return (
     <div role="alert" className="save-error-banner">
       <span className="save-error-banner__icon" aria-hidden>
@@ -312,15 +323,13 @@ function SaveErrorBanner() {
         {reason === 'storage-full' ? (
           // Plain-language state: the detail is our own copy, no browser error text or reason code.
           <>
-            <strong>Browser storage is full.</strong>{' '}
+            <strong>{t('Browser storage is full.')}</strong>{' '}
             <span className="save-error-banner__detail">{detail}</span>
           </>
         ) : (
           <>
-            <strong>Autosave failed.</strong>{' '}
-            <span className="save-error-banner__detail">
-              {detail} (reason: {reason})
-            </span>
+            <strong>{t('Autosave failed.')}</strong>{' '}
+            <span className="save-error-banner__detail">{t('{detail} (reason: {reason})', { detail, reason })}</span>
           </>
         )}
       </div>
@@ -330,14 +339,14 @@ function SaveErrorBanner() {
           className="save-error-banner__btn save-error-banner__btn--primary"
           onClick={() => navigate(`${PATH_SETTINGS}#backups`)}
         >
-          {electron ? 'Open Backups' : 'Export backup'}
+          {electron ? t('Open Backups') : t('Export backup')}
         </button>
         <button
           type="button"
           className="save-error-banner__btn"
           onClick={clearSaveError}
-          aria-label="Dismiss"
-          title="Dismiss"
+          aria-label={t('Dismiss')}
+          title={t('Dismiss')}
         >
           <IcX size={14} />
         </button>

@@ -32,6 +32,8 @@ describe('unlock dialog copy', () => {
       expect(unlockDialogButton(intent).length).toBeGreaterThan(0);
     }
     expect(unlockDialogBody(null)).toContain('view locked notes');
+    // This action removes the lock for good, so the text must not promise a session.
+    expect(unlockDialogBody('unlock-selected')).toContain('until you lock it again');
     expect(unlockDialogButton(null)).toBe('Unlock');
   });
 });

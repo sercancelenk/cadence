@@ -40,6 +40,7 @@ import { copyText } from '../../lib/clipboard';
 import { CopyContentButton } from './CopyContentButton';
 import { useDebouncedEmit } from '../../hooks/useDebouncedEmit';
 import { useEphemeralNotice } from '../../hooks/useEphemeralNotice';
+import { t } from '../../lib/i18n';
 
 const DEFAULT_DEBOUNCE_MS = 150;
 
@@ -211,7 +212,7 @@ export function StructuredTextEditor({
       if (!losses) return true;
       const description = describeStructuredTextLosses(losses);
       if (!confirmLoss) {
-        showNotice(`${action} skipped: ${description}`, 6000);
+        showNotice(t('{action} skipped: {reason}', { action, reason: description }), 6000);
         return false;
       }
       const view = viewRef.current;
@@ -219,7 +220,7 @@ export function StructuredTextEditor({
       // The tab may have been closed, switched or edited while the question was open.
       if (!accepted || viewRef.current !== view) return false;
       if (view?.state.doc.toString() === source) return true;
-      showNotice(`${action} skipped: the text changed in the meantime.`, 6000);
+      showNotice(t('{action} skipped: the text changed in the meantime.', { action }), 6000);
       return false;
     },
     [confirmLoss, showNotice],
@@ -236,7 +237,7 @@ export function StructuredTextEditor({
         showNotice(result.error, 4000);
         return;
       }
-      if (result.losses && !(await mayReplace(result.losses, 'Format', current))) return;
+      if (result.losses && !(await mayReplace(result.losses, t('Format'), current))) return;
       if (result.notice) {
         showNotice(result.notice, 4000);
       } else {
@@ -260,10 +261,10 @@ export function StructuredTextEditor({
       const current = view.state.doc.toString();
       const plan = planLanguageSwitch(current, next);
       if (!plan.ok) {
-        showNotice(`Not converted, nothing changed. ${plan.error}`, 8000);
+        showNotice(t('Not converted, nothing changed. {error}', { error: plan.error }), 8000);
         return;
       }
-      if (plan.losses && !(await mayReplace(plan.losses, `Convert to ${next.toUpperCase()}`, current))) return;
+      if (plan.losses && !(await mayReplace(plan.losses, t('Convert to {name}', { name: next.toUpperCase() }), current))) return;
       syncedLanguageRef.current = next;
       languageRef.current = next;
       dispatchLanguageSwitch(view, plan.text, next, [
@@ -280,20 +281,20 @@ export function StructuredTextEditor({
 
   const copyAll = async () => {
     const ok = await copyText(readText());
-    showNotice(ok ? 'Copied to clipboard' : 'Could not copy');
+    showNotice(ok ? t('Copied to clipboard') : t('Could not copy'));
   };
 
   const statusLabel = validation.valid
-    ? 'Valid'
+    ? t('Valid')
     : validation.issueCount != null && validation.issueCount > 1
-      ? `${validation.issueCount} errors (line ${(validation.line ?? 0) + 1})`
+      ? t('{count} errors (line {line})', { count: validation.issueCount, line: (validation.line ?? 0) + 1 })
       : validation.line != null
-        ? `Error (line ${validation.line + 1})`
-        : 'Invalid';
+        ? t('Error (line {line})', { line: validation.line + 1 })
+        : t('Invalid');
 
   return (
     <div className={`structured-text-editor${className ? ` ${className}` : ''}`}>
-      <div className="structured-text-editor__toolbar" role="toolbar" aria-label="Structured text tools">
+      <div className="structured-text-editor__toolbar" role="toolbar" aria-label={t('Structured text tools')}>
         <StructuredTextLanguageToggle
           language={language}
           onSwitch={onLanguageChange && !readOnly && editorReady ? (next) => void switchLanguage(next) : undefined}
@@ -301,17 +302,17 @@ export function StructuredTextEditor({
         <span className="structured-text-editor__toolbar-divider" aria-hidden />
         <div className="structured-text-editor__toolbar-actions">
           <StructuredTextToolbarButton
-            label="Search"
-            tooltip="Find in document (⌘F · ⌘G next)"
+            label={t('Search')}
+            tooltip={t('Find in document (⌘F · ⌘G next)')}
             icon={<IcSearch size={15} />}
             onClick={() => openStructuredTextSearch(viewRef.current)}
           />
           <StructuredTextToolbarButton
-            label="Format"
+            label={t('Format')}
             tooltip={
               language === 'json'
-                ? 'Pretty-print JSON — cleans high-confidence pastes (stringified, quotes, fences, assignments); never invents missing syntax'
-                : 'Format YAML — cleans high-confidence pastes; never invents missing syntax'
+                ? t('Pretty-print JSON — cleans high-confidence pastes (stringified, quotes, fences, assignments); never invents missing syntax')
+                : t('Format YAML — cleans high-confidence pastes; never invents missing syntax')
             }
             icon={<IcBraces size={15} />}
             onClick={() => void applyTransform(formatStructuredText)}
@@ -320,15 +321,15 @@ export function StructuredTextEditor({
           {language === 'json' ? (
             <>
               <StructuredTextToolbarButton
-                label="Compact"
-                tooltip="Compact to one line (minify)"
+                label={t('Compact')}
+                tooltip={t('Compact to one line (minify)')}
                 icon={<IcRowsCompact size={15} />}
                 onClick={() => void applyTransform(compactStructuredText)}
                 disabled={readOnly}
               />
               <StructuredTextToolbarButton
-                label="Stringify"
-                tooltip='Escape as JSON string (e.g. "{\"a\":1}")'
+                label={t('Stringify')}
+                tooltip={t('Escape as JSON string (e.g. {example})', { example: '"{\\"a\\":1}"' })}
                 icon={<IcQuotes size={15} />}
                 onClick={() => void applyTransform(stringifyStructuredTextDocument)}
                 disabled={readOnly}
@@ -336,8 +337,8 @@ export function StructuredTextEditor({
             </>
           ) : null}
           <StructuredTextToolbarButton
-            label="Collapse all"
-            tooltip="Collapse all nested blocks"
+            label={t('Collapse all')}
+            tooltip={t('Collapse all nested blocks')}
             icon={<IcChevronDown size={15} />}
             onClick={() => {
               const view = viewRef.current;
@@ -345,8 +346,8 @@ export function StructuredTextEditor({
             }}
           />
           <StructuredTextToolbarButton
-            label="Expand all"
-            tooltip="Expand all nested blocks"
+            label={t('Expand all')}
+            tooltip={t('Expand all nested blocks')}
             icon={<IcArrowUp size={15} />}
             onClick={() => {
               const view = viewRef.current;
@@ -354,8 +355,8 @@ export function StructuredTextEditor({
             }}
           />
           <StructuredTextToolbarButton
-            label="Copy"
-            tooltip="Copy to clipboard"
+            label={t('Copy')}
+            tooltip={t('Copy to clipboard')}
             icon={<IcCopy size={15} />}
             onClick={() => void copyAll()}
           />

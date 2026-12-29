@@ -14,9 +14,10 @@ import {
   type ActivitySource,
 } from '../lib/todoActivityReport';
 import { PATH_ANALYTICS } from '../lib/routes';
+import { displayLocale, t, tc, tx } from '../lib/i18n';
 
 function fmtWhen(d: Date): string {
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString(displayLocale(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
@@ -46,8 +47,8 @@ function ActivityRow({
           {statusLabel(entry.status)}
         </span>
         {entry.planInHub ? (
-          <span className="activity-section__hub-tag" title="In planning hub">
-            Planning
+          <span className="activity-section__hub-tag" title={t('In planning hub')}>
+            {t('Planning')}
           </span>
         ) : null}
         <span className="activity-section__when" title={timestampLabel}>
@@ -156,18 +157,18 @@ export function ActivityReportPage() {
     <div className="page page--wide activity-page">
       <header className="page-head activity-page__head">
         <div>
-          <h1>Activity</h1>
+          <h1>{t('Activity')}</h1>
           <p className="muted">
-            Task ledger for a time window — what you finished, opened, dropped, and what is still
-            open. Personal to-dos and team work use separate data; planning hub tasks are personal
-            to-dos with an extra lens.
+            {t(
+              'Task ledger for a time window — what you finished, opened, dropped, and what is still open. Personal to-dos and team work use separate data; planning hub tasks are personal to-dos with an extra lens.',
+            )}
           </p>
           <p className="activity-page__period-label muted small">{report.period.label}</p>
         </div>
       </header>
 
       <div className="activity-page__toolbar card">
-        <div className="seg activity-page__source-seg" role="group" aria-label="Data source">
+        <div className="seg activity-page__source-seg" role="group" aria-label={t('Data source')}>
           {ACTIVITY_SOURCE_OPTIONS.map((opt) => (
             <button
               key={opt.value}
@@ -186,7 +187,7 @@ export function ActivityReportPage() {
         </div>
 
         <div className="activity-page__filters">
-          <div className="seg activity-page__seg" role="group" aria-label="Time period">
+          <div className="seg activity-page__seg" role="group" aria-label={t('Time period')}>
             {ACTIVITY_PERIOD_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -207,20 +208,20 @@ export function ActivityReportPage() {
                 checked={planningHubOnly}
                 onChange={(e) => setPlanningHubOnly(e.target.checked)}
               />
-              <span>Planning hub only</span>
+              <span>{t('Planning hub only')}</span>
             </label>
           ) : (
             <label className="activity-page__scope">
-              <span className="muted small">Team</span>
+              <span className="muted small">{t('Team')}</span>
               <select
                 className="select select--compact activity-page__select"
                 value={teamId}
                 onChange={(e) => setTeamId(e.target.value)}
               >
-                <option value="">All teams</option>
-                {data.teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
+                <option value="">{t('All teams')}</option>
+                {data.teams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
                   </option>
                 ))}
               </select>
@@ -242,7 +243,7 @@ export function ActivityReportPage() {
 
         {source === 'personal' && planningHubOnly ? (
           <p className="activity-page__scope-hint muted small">
-            Showing only personal to-dos opted into the Eisenhower matrix.
+            {t('Showing only personal to-dos opted into the Eisenhower matrix.')}
           </p>
         ) : null}
       </div>
@@ -250,58 +251,63 @@ export function ActivityReportPage() {
       <div className="analytics-cards activity-page__summary">
         <div className="stat-card stat-card--ok">
           <div className="stat-card__value">{report.summary.completed}</div>
-          <div className="stat-card__label">Completed</div>
+          <div className="stat-card__label">{tc('analytics count', 'Completed')}</div>
         </div>
         <div className="stat-card stat-card--info">
           <div className="stat-card__value">{report.summary.opened}</div>
-          <div className="stat-card__label">Opened</div>
+          <div className="stat-card__label">{t('Opened')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-card__value">{report.summary.stillOpen}</div>
-          <div className="stat-card__label">Still open</div>
+          <div className="stat-card__label">{t('Still open')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-card__value">{report.summary.cancelled}</div>
-          <div className="stat-card__label">Cancelled</div>
+          <div className="stat-card__label">{t('Cancelled')}</div>
         </div>
       </div>
 
       <div className="activity-page__sections">
         <ActivitySection
-          title="Completed"
+          title={tc('analytics count', 'Completed')}
           tone="ok"
           entries={report.completed}
-          emptyHint="Nothing completed in this window."
-          timestampLabel="Completed at"
+          emptyHint={t('Nothing completed in this window.')}
+          timestampLabel={t('Completed at')}
         />
         <ActivitySection
-          title="Opened"
+          title={t('Opened')}
           tone="info"
           entries={report.opened}
-          emptyHint="No new tasks in this window."
-          timestampLabel="Created at"
+          emptyHint={t('No new tasks in this window.')}
+          timestampLabel={t('Created at')}
         />
         <ActivitySection
-          title="Still open"
+          title={t('Still open')}
           entries={report.stillOpen}
-          emptyHint="No open backlog for this window."
-          timestampLabel="Due / updated"
+          emptyHint={t('No open backlog for this window.')}
+          timestampLabel={t('Due / updated')}
         />
         <ActivitySection
-          title="Cancelled"
+          title={t('Cancelled')}
           tone="muted"
           entries={report.cancelled}
-          emptyHint="Nothing cancelled in this window."
-          timestampLabel="Cancelled at"
+          emptyHint={t('Nothing cancelled in this window.')}
+          timestampLabel={t('Cancelled at')}
         />
       </div>
 
       <p className="activity-page__foot muted small">
-        Metrics overview lives on{' '}
-        <Link to={PATH_ANALYTICS} className="activity-page__link">
-          Analytics
-        </Link>
-        . Still-open counts use today for current periods and the period end for last year.
+        {tx(
+          'Metrics overview lives on <link>Analytics</link>. Still-open counts use today for current periods and the period end for last year.',
+          {
+            link: (c) => (
+              <Link to={PATH_ANALYTICS} className="activity-page__link">
+                {c}
+              </Link>
+            ),
+          },
+        )}
       </p>
     </div>
   );

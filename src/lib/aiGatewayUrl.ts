@@ -15,6 +15,7 @@
  */
 
 import type { AISettings, GatewayFormat, GatewayHeader } from '../model';
+import { t } from './i18n';
 
 export type GatewayUrlResult = { ok: true; url: string } | { ok: false; error: string };
 
@@ -34,26 +35,26 @@ function isPrivateHttpHost(hostname: string): boolean {
 
 export function normalizeGatewayBaseUrl(raw: string): GatewayUrlResult {
   const input = raw.trim();
-  if (!input) return { ok: false, error: 'Enter the gateway address, e.g. http://localhost:20128/v1.' };
+  if (!input) return { ok: false, error: t('Enter the gateway address, e.g. http://localhost:20128/v1.') };
   let u: URL;
   try {
     u = new URL(input);
   } catch {
-    return { ok: false, error: 'This is not a valid URL. Include http:// or https://.' };
+    return { ok: false, error: t('This is not a valid URL. Include http:// or https://.') };
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') {
-    return { ok: false, error: 'Only http:// and https:// URLs are supported.' };
+    return { ok: false, error: t('Only http:// and https:// URLs are supported.') };
   }
   if (u.username || u.password) {
-    return { ok: false, error: 'Do not put credentials in the URL. Use the API key field.' };
+    return { ok: false, error: t('Do not put credentials in the URL. Use the API key field.') };
   }
   if (u.search || u.hash) {
-    return { ok: false, error: 'The URL must not contain a query string or fragment.' };
+    return { ok: false, error: t('The URL must not contain a query string or fragment.') };
   }
   if (u.protocol === 'http:' && !isPrivateHttpHost(u.hostname)) {
     return {
       ok: false,
-      error: 'Plain http:// is only allowed for localhost and private-network addresses. Use https:// for remote gateways.',
+      error: t('Plain http:// is only allowed for localhost and private-network addresses. Use https:// for remote gateways.'),
     };
   }
   return { ok: true, url: `${u.origin}${u.pathname.replace(/\/+$/, '')}` };
@@ -92,19 +93,19 @@ export function validateGatewayPath(raw: string): GatewayPathResult {
   const path = q === -1 ? full : full.slice(0, q);
   const query = q === -1 ? '' : full.slice(q + 1);
   if (!path.startsWith('/') || path.startsWith('//')) {
-    return { ok: false, error: 'The request path must start with a single "/", e.g. /chat/completions.' };
+    return { ok: false, error: t('The request path must start with a single "/", e.g. /chat/completions.') };
   }
   if (/[#\\\s]/.test(path)) {
-    return { ok: false, error: 'The request path must not contain "#", "\\" or spaces.' };
+    return { ok: false, error: t('The request path must not contain "#", "\\" or spaces.') };
   }
   if (query && (/[#\\\s]/.test(query) || !/^[A-Za-z0-9._~!$&'()*+,;=:@%/-]+$/.test(query))) {
-    return { ok: false, error: 'The query string contains characters that are not allowed.' };
+    return { ok: false, error: t('The query string contains characters that are not allowed.') };
   }
   if (path.split('/').some(isDotSegment)) {
-    return { ok: false, error: 'The request path must not contain "." or ".." segments.' };
+    return { ok: false, error: t('The request path must not contain "." or ".." segments.') };
   }
   if (!/^[A-Za-z0-9._~!$&'()*+,;=:@%/-]+$/.test(path)) {
-    return { ok: false, error: 'The request path contains characters that are not allowed.' };
+    return { ok: false, error: t('The request path contains characters that are not allowed.') };
   }
   return { ok: true, path: full };
 }
@@ -137,21 +138,21 @@ export type GatewayHeadersResult =
 export function validateGatewayHeaders(input: Record<string, string>): GatewayHeadersResult {
   const entries = Object.entries(input);
   if (entries.length > MAX_HEADERS) {
-    return { ok: false, error: `At most ${MAX_HEADERS} headers are allowed.` };
+    return { ok: false, error: t('At most {n} headers are allowed.', { n: MAX_HEADERS }) };
   }
   const seen = new Set<string>();
   const out: Record<string, string> = {};
   for (const [name, value] of entries) {
-    if (!HEADER_NAME.test(name)) return { ok: false, error: `"${name}" is not a valid header name.` };
+    if (!HEADER_NAME.test(name)) return { ok: false, error: t('"{name}" is not a valid header name.', { name }) };
     const lower = name.toLowerCase();
     if (FORBIDDEN_GATEWAY_HEADERS.has(lower)) {
-      return { ok: false, error: `The "${name}" header is set by Cadence and cannot be overridden.` };
+      return { ok: false, error: t('The "{name}" header is set by Cadence and cannot be overridden.', { name }) };
     }
-    if (seen.has(lower)) return { ok: false, error: `The "${name}" header appears twice.` };
+    if (seen.has(lower)) return { ok: false, error: t('The "{name}" header appears twice.', { name }) };
     seen.add(lower);
     // eslint-disable-next-line no-control-regex
     if (typeof value !== 'string' || value.length > MAX_HEADER_VALUE || /[^\t\x20-\x7e]/.test(value)) {
-      return { ok: false, error: `The value of the "${name}" header is not valid.` };
+      return { ok: false, error: t('The value of the "{name}" header is not valid.', { name }) };
     }
     out[name] = value;
   }
@@ -201,7 +202,7 @@ export function resolveGatewayRequest(
 
   const template = settings.requestPath?.trim() || defaults.path;
   if (template.includes('{apiKey}') && !apiKey) {
-    return { ok: false, error: 'This request path puts the API key in the address, so an API key is required.' };
+    return { ok: false, error: t('This request path puts the API key in the address, so an API key is required.') };
   }
   const rawPath = template
     .replace(/\{model\}/g, encodeURIComponent(model))
@@ -246,11 +247,11 @@ export function parseHeaderLines(text: string): HeaderLinesResult {
     if (!line) continue;
     const colon = line.indexOf(':');
     if (colon <= 0) {
-      return { ok: false, error: `Line ${i + 1}: write each header as "Name: value".` };
+      return { ok: false, error: t('Line {n}: write each header as "Name: value".', { n: i + 1 }) };
     }
     const name = line.slice(0, colon).trim();
     if (seen.has(name.toLowerCase())) {
-      return { ok: false, error: `Line ${i + 1}: the "${name}" header appears twice (header names are not case-sensitive).` };
+      return { ok: false, error: t('Line {n}: the "{name}" header appears twice (header names are not case-sensitive).', { n: i + 1, name }) };
     }
     seen.add(name.toLowerCase());
     headers.push({ name, value: line.slice(colon + 1).trim() });

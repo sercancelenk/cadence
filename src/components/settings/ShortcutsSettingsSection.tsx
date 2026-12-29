@@ -18,6 +18,7 @@ import {
   type ResolvedShortcut,
 } from '../../features/shortcuts/shortcutsState';
 import { useShortcuts, type UseShortcuts } from '../../features/shortcuts/useShortcuts';
+import { t, tc } from '../../lib/i18n';
 
 type RowProps = {
   row: ResolvedShortcut;
@@ -100,7 +101,11 @@ function ShortcutRow({ row, shortcuts, recordingId, setRecordingId }: RowProps) 
           <button
             type="button"
             className={`shortcuts-settings__recorder${recording ? ' shortcuts-settings__recorder--on' : ''}`}
-            aria-label={recording ? `Recording a new shortcut for ${row.entry.label}` : `Change the shortcut for ${row.entry.label}, now ${keys}`}
+            aria-label={
+              recording
+                ? t('Recording a new shortcut for {name}', { name: row.entry.label })
+                : t('Change the shortcut for {name}, now {keys}', { name: row.entry.label, keys })
+            }
             disabled={busy || (recordingId !== null && !recording)}
             onClick={() => {
               setError(null);
@@ -112,7 +117,7 @@ function ShortcutRow({ row, shortcuts, recordingId, setRecordingId }: RowProps) 
               if (recording) stop();
             }}
           >
-            {recording ? (held ? `${held}…` : 'Press keys…') : <kbd>{keys}</kbd>}
+            {recording ? (held ? `${held}…` : t('Press keys…')) : <kbd>{keys}</kbd>}
           </button>
         ) : (
           <kbd className="shortcuts-settings__fixed">{keys}</kbd>
@@ -128,7 +133,7 @@ function ShortcutRow({ row, shortcuts, recordingId, setRecordingId }: RowProps) 
                 void apply({ id, enabled }).then((r) => setError(r.ok ? null : r.error));
               }}
             />
-            <span className="small">On</span>
+            <span className="small">{tc('switch', 'On')}</span>
           </label>
         ) : null}
       </div>
@@ -162,14 +167,14 @@ export function ShortcutsSettingsSection() {
   const anyCustomized = rows.some((r) => r.customized);
 
   return (
-    <CollapsibleCard id="shortcuts" title="Keyboard shortcuts">
+    <CollapsibleCard id="shortcuts" title={t('Keyboard shortcuts')}>
       <p className="muted">
         {env.editable
-          ? 'Click a shortcut and press the keys you want. Esc cancels; Backspace puts the default back.'
-          : 'The shortcuts in this version of Cadence. You can change them in the desktop app.'}
+          ? t('Click a shortcut and press the keys you want. Esc cancels; Backspace puts the default back.')
+          : t('The shortcuts in this version of Cadence. You can change them in the desktop app.')}
       </p>
-      {!loaded ? <p className="muted">Loading…</p> : null}
-      {loadFailed ? <p className="muted">Could not read your saved shortcuts; showing the defaults.</p> : null}
+      {!loaded ? <p className="muted">{t('Loading…')}</p> : null}
+      {loadFailed ? <p className="muted">{t('Could not read your saved shortcuts; showing the defaults.')}</p> : null}
       <div className="stack shortcuts-settings" style={{ marginTop: 12, gap: 16 }}>
         {groups.map((group) => (
           <section key={group.scope} className="shortcuts-settings__group" aria-labelledby={`shortcuts-settings-${group.scope}`}>
@@ -178,8 +183,9 @@ export function ShortcutsSettingsSection() {
             </h3>
             {group.scope === 'global' ? (
               <p className="muted small" style={{ margin: '2px 0 6px' }}>
-                Work from any app while Cadence runs. If another app already uses the keys, the row says so; pick
-                different keys.
+                {t(
+                  'Work from any app while Cadence runs. If another app already uses the keys, the row says so; pick different keys.',
+                )}
               </p>
             ) : null}
             {group.rows.map((row) => (
@@ -202,16 +208,18 @@ export function ShortcutsSettingsSection() {
             disabled={busy || !anyCustomized || recordingId !== null}
             onClick={() => {
               void confirm({
-                title: 'Reset all shortcuts?',
-                description: 'Every shortcut goes back to its default keys, and each background shortcut goes back to its default on or off.',
-                confirmLabel: 'Reset all',
+                title: t('Reset all shortcuts?'),
+                description: t(
+                  'Every shortcut goes back to its default keys, and each background shortcut goes back to its default on or off.',
+                ),
+                confirmLabel: t('Reset all'),
               }).then((yes) => {
                 if (!yes) return;
                 void resetAll().then((r) => setResetError(r.ok ? null : r.error));
               });
             }}
           >
-            Reset all
+            {t('Reset all')}
           </Button>
           {resetError ? (
             <span className="small shortcuts-settings__error" role="alert">

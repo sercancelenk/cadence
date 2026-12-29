@@ -6,6 +6,7 @@ import { breakdownTask, type BreakdownStep } from '../lib/ai/prompts/breakdown';
 import { runAiTask } from '../lib/ai/runTask';
 import { copyText } from '../lib/clipboard';
 import { useFeatures } from '../lib/features';
+import { t, tn } from '../lib/i18n';
 import { PATH_SETTINGS } from '../lib/routes';
 import { AiResultPanel } from './ai/AiResultPanel';
 import type { AiContextChip } from './ai/AiContextChips';
@@ -113,7 +114,7 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
 
   const edited = rows.length !== generated.current.size || rows.some((r) => generated.current.get(r.rowId) !== r.title);
   const regenerate = () => {
-    if (edited && !window.confirm('Regenerate replaces the steps, including your edits and removals. Continue?')) return;
+    if (edited && !window.confirm(t('Regenerate replaces the steps, including your edits and removals. Continue?'))) return;
     void breakDown();
   };
 
@@ -137,11 +138,16 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
       const left = subtasks ? named.slice(done.created) : named.slice(0, Math.max(0, total - done.created));
       const missing = new Set(left.map((r) => r.rowId));
       setRows((cur) => cur.filter((r) => missing.has(r.rowId)));
-      setError({ message: `${done.created} of ${total} tasks were created before saving stopped. The steps not created are still here; nothing was duplicated.` });
+      setError({
+        message: t('{created} of {total} tasks were created before saving stopped. The steps not created are still here; nothing was duplicated.', {
+          created: done.created,
+          total,
+        }),
+      });
       return;
     }
     if (done === false || (done && typeof done === 'object')) {
-      setError({ message: 'The steps could not be saved (saving is blocked or the task is gone). Nothing was changed; they are still here.' });
+      setError({ message: t('The steps could not be saved (saving is blocked or the task is gone). Nothing was changed; they are still here.') });
       return;
     }
     onClose();
@@ -149,14 +155,14 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
 
   const copy = async () => {
     if (kept.length === 0) return;
-    if (await copyText(kept.map((r) => `- [ ] ${r.title}`).join('\n'))) toast.showSuccess('Copied', 'The steps are on your clipboard.');
-    else toast.showWarning('Could not copy', 'Select the steps and copy them by hand.');
+    if (await copyText(kept.map((r) => `- [ ] ${r.title}`).join('\n'))) toast.showSuccess(t('Copied'), t('The steps are on your clipboard.'));
+    else toast.showWarning(t('Could not copy'), t('Select the steps and copy them by hand.'));
   };
 
   const sent = [task.title.trim(), task.body?.trim()].filter(Boolean).join('\n\n').slice(0, MAX_CHARS);
   const chips: AiContextChip[] = [
-    { label: 'Task', detail: `${sent.length} characters`, sent: sent || undefined },
-    ...(context.listName ? [{ label: 'List', detail: context.listName }] : []),
+    { label: t('Task'), detail: t('{n} characters', { n: sent.length }), sent: sent || undefined },
+    ...(context.listName ? [{ label: t('List'), detail: context.listName }] : []),
   ];
 
   const blockedView =
@@ -164,7 +170,7 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
     (!configured
       ? {
           message:
-            "AI is not connected yet. Open Settings → AI Assistant to set it up.",
+            t("AI is not connected yet. Open Settings → AI Assistant to set it up."),
           canOpenSettings: true,
         }
       : null);
@@ -172,7 +178,7 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
   return (
     <AiResultPanel
       open
-      title="Break down"
+      title={t('Break down')}
       connectionLabel={connectionLabel || undefined}
       modelLabel={modelLabel || undefined}
       chips={chips}
@@ -181,7 +187,7 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
       blockedAction={
         blockedView?.canOpenSettings
           ? {
-              label: 'Open AI settings',
+              label: t('Open AI settings'),
               onClick: () => {
                 onClose();
                 navigate(`${PATH_SETTINGS}#ai`);
@@ -192,10 +198,10 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
       truncated={truncated}
       applyLabel={
         mode === 'checklist'
-          ? 'Add checklist to details'
+          ? t('Add checklist to details')
           : mode === 'subtasks' && onCreateSubtasks
-            ? `Add ${kept.length} ${kept.length === 1 ? 'sub-task' : 'sub-tasks'}`
-            : `Create ${kept.length} ${kept.length === 1 ? 'task' : 'tasks'}`
+            ? tn(kept.length, 'Add {n} sub-task', 'Add {n} sub-tasks')
+            : tn(kept.length, 'Create {n} task', 'Create {n} tasks')
       }
       onCopy={started && kept.length > 0 ? () => void copy() : undefined}
       onApply={started && rows.length > 0 ? apply : undefined}
@@ -205,12 +211,13 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
     >
       {fellBack && connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
-        The assistant suggests small steps for “{task.title}”. Edit or remove any of them; nothing is saved until you
-        choose where they go.
+        {t('The assistant suggests small steps for “{title}”. Edit or remove any of them; nothing is saved until you choose where they go.', {
+          title: task.title,
+        })}
       </p>
       {!started ? (
         <div className="row" style={{ marginTop: 10, marginBottom: 12 }}>
@@ -221,7 +228,7 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
             onClick={() => void breakDown()}
             disabled={busy || !task.title.trim()}
           >
-            Break down
+            {t('Break down')}
           </Button>
         </div>
       ) : null}
@@ -233,7 +240,7 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
           </div>
           {error.diagnostic ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{error.diagnostic}</pre>
             </details>
           ) : null}
@@ -253,7 +260,7 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
                     minRows={1}
                     maxRows={4}
                     submitMode="mod"
-                    ariaLabel="Step title"
+                    ariaLabel={t('Step title')}
                   />
                   {r.detail ? (
                     <p className="muted small" style={{ margin: '4px 0 0' }}>
@@ -265,8 +272,8 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
                   <button
                     type="button"
                     className="ai-extract-row__discard"
-                    aria-label="Remove step"
-                    title="Remove step"
+                    aria-label={t('Remove step')}
+                    title={t('Remove step')}
                     onClick={() => setRows((cur) => cur.filter((x) => x.rowId !== r.rowId))}
                   >
                     <IcTrash size={14} />
@@ -276,20 +283,20 @@ export function AIBreakDownDialog({ open, onClose, task, context, onAppendCheckl
             ))}
           </ul>
           <fieldset className="ai-breakdown__mode">
-            <legend className="muted small">Where should the steps go?</legend>
+            <legend className="muted small">{t('Where should the steps go?')}</legend>
             {onCreateSubtasks ? (
               <label>
                 <input type="radio" name="breakdown-mode" checked={mode === 'subtasks'} onChange={() => setMode('subtasks')} />{' '}
-                Add as sub-tasks of this task
+                {t('Add as sub-tasks of this task')}
               </label>
             ) : null}
             <label>
               <input type="radio" name="breakdown-mode" checked={mode === 'checklist'} onChange={() => setMode('checklist')} />{' '}
-              Add as a checklist in the task&apos;s details
+              {t("Add as a checklist in the task's details")}
             </label>
             <label>
               <input type="radio" name="breakdown-mode" checked={mode === 'tasks'} onChange={() => setMode('tasks')} />{' '}
-              Create separate tasks in the same list
+              {t('Create separate tasks in the same list')}
             </label>
           </fieldset>
         </>

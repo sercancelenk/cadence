@@ -1,4 +1,5 @@
 import { IcMenu } from './icons';
+import { t } from '../lib/i18n';
 
 type NavToggleButtonProps = {
   /** True while the sidebar is open (the full panel on desktop, the drawer on a phone). */
@@ -19,8 +20,8 @@ export function NavToggleButton({ expanded, onToggle, className = '' }: NavToggl
       // Lets the shell hand focus to the other copy when a resize moves the button (see Layout).
       data-nav-toggle=""
       aria-expanded={expanded}
-      aria-label="Toggle sidebar"
-      title="Toggle sidebar"
+      aria-label={t('Toggle sidebar')}
+      title={t('Toggle sidebar')}
       onClick={onToggle}
     >
       <IcMenu size={20} />

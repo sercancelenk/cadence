@@ -9,6 +9,7 @@ import { useFeatures } from '../lib/features';
 import { copyText } from '../lib/clipboard';
 import { renderMermaidSvg, validateMermaid } from '../lib/richTextMermaid';
 import { PATH_SETTINGS } from '../lib/routes';
+import { t } from '../lib/i18n';
 import { AiResultPanel } from './ai/AiResultPanel';
 import type { AiContextChip } from './ai/AiContextChips';
 import { IcRefresh, IcSparkles } from './icons';
@@ -31,10 +32,10 @@ type Props = {
 type Kind = 'auto' | 'flowchart' | 'sequence' | 'state';
 
 const KINDS: Array<{ value: Kind; label: string }> = [
-  { value: 'auto', label: 'Best fit' },
-  { value: 'flowchart', label: 'Flowchart' },
-  { value: 'sequence', label: 'Sequence diagram' },
-  { value: 'state', label: 'State diagram' },
+  { value: 'auto', label: t('Best fit') },
+  { value: 'flowchart', label: t('Flowchart') },
+  { value: 'sequence', label: t('Sequence diagram') },
+  { value: 'state', label: t('State diagram') },
 ];
 
 const MAX_TEXT_CHARS = 16_000;
@@ -99,7 +100,7 @@ export function AIVisualizeDialog({ open, onClose, text, target, beforeApply, no
 
   const generate = async () => {
     if (!trimmed) {
-      setError({ message: 'There is no text to turn into a diagram.' });
+      setError({ message: t('There is no text to turn into a diagram.') });
       return;
     }
     setBusy(true);
@@ -138,7 +139,7 @@ export function AIVisualizeDialog({ open, onClose, text, target, beforeApply, no
         check = await validateMermaid(result.value.source);
         if (!check.ok) {
           setError({
-            message: 'The assistant could not make a diagram that renders. Try again, or choose a diagram type.',
+            message: t('The assistant could not make a diagram that renders. Try again, or choose a diagram type.'),
           });
           return;
         }
@@ -165,34 +166,34 @@ export function AIVisualizeDialog({ open, onClose, text, target, beforeApply, no
       'after-selection',
     );
     if (placed === null) {
-      setError({ message: 'The diagram could not be inserted. The note may be read-only.' });
+      setError({ message: t('The diagram could not be inserted. The note may be read-only.') });
       return;
     }
     if (typeof commitRestorePoint === 'function') commitRestorePoint();
     if (placed === 'end') {
       toast.showWarning(
-        'Added at the end of the note',
-        'The note changed while this was open, so the diagram was placed at the end.',
+        t('Added at the end of the note'),
+        t('The note changed while this was open, so the diagram was placed at the end.'),
       );
     } else {
-      toast.showSuccess('Diagram inserted', 'Press ⌘Z to undo.');
+      toast.showSuccess(t('Diagram inserted'), t('Press ⌘Z to undo.'));
     }
     onClose();
   };
 
   const copy = async () => {
     if (!source) return;
-    if (await copyText(source)) toast.showSuccess('Copied', 'The Mermaid source is on your clipboard.');
-    else toast.showWarning('Could not copy', 'Choose Show source and copy it by hand.');
+    if (await copyText(source)) toast.showSuccess(t('Copied'), t('The Mermaid source is on your clipboard.'));
+    else toast.showWarning(t('Could not copy'), t('Choose Show source and copy it by hand.'));
   };
 
   const chips: AiContextChip[] = [
     {
-      label: 'Text',
-      detail: `${Math.min(trimmed.length, MAX_TEXT_CHARS)} characters`,
+      label: t('Text'),
+      detail: t('{n} characters', { n: Math.min(trimmed.length, MAX_TEXT_CHARS) }),
       sent: trimmed.slice(0, MAX_TEXT_CHARS) || undefined,
     },
-    ...(noteUnlocked ? [{ label: 'Note', detail: 'unlocked this session, so its text is included' }] : []),
+    ...(noteUnlocked ? [{ label: t('Note'), detail: t('unlocked this session, so its text is included') }] : []),
   ];
 
   const blockedView =
@@ -200,7 +201,7 @@ export function AIVisualizeDialog({ open, onClose, text, target, beforeApply, no
     (!configured
       ? {
           message:
-            "AI is not connected yet. Open Settings → AI Assistant to set it up.",
+            t("AI is not connected yet. Open Settings → AI Assistant to set it up."),
           canOpenSettings: true,
         }
       : null);
@@ -208,7 +209,7 @@ export function AIVisualizeDialog({ open, onClose, text, target, beforeApply, no
   return (
     <AiResultPanel
       open
-      title="Visualize"
+      title={t('Visualize')}
       connectionLabel={connectionLabel || undefined}
       modelLabel={modelLabel || undefined}
       chips={chips}
@@ -217,7 +218,7 @@ export function AIVisualizeDialog({ open, onClose, text, target, beforeApply, no
       blockedAction={
         blockedView?.canOpenSettings
           ? {
-              label: 'Open AI settings',
+              label: t('Open AI settings'),
               onClick: () => {
                 onClose();
                 navigate(`${PATH_SETTINGS}#ai`);
@@ -226,7 +227,7 @@ export function AIVisualizeDialog({ open, onClose, text, target, beforeApply, no
           : undefined
       }
       truncated={truncated}
-      applyLabel="Insert diagram"
+      applyLabel={t('Insert diagram')}
       onCopy={source ? () => void copy() : undefined}
       onApply={source ? insert : undefined}
       applyDisabled={truncated || !svg}
@@ -235,16 +236,18 @@ export function AIVisualizeDialog({ open, onClose, text, target, beforeApply, no
     >
       {fellBack && connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
-        {`The diagram is drawn only from this text. It is added to your note as a new block, ${
-          target.selectedText ? 'after the selection' : 'after the paragraph where your cursor is'
-        }, and only when you press Insert.`}
+        {target.selectedText
+          ? t('The diagram is drawn only from this text. It is added to your note as a new block, after the selection, and only when you press Insert.')
+          : t(
+              'The diagram is drawn only from this text. It is added to your note as a new block, after the paragraph where your cursor is, and only when you press Insert.',
+            )}
       </p>
       <label className="field" style={{ marginTop: 0 }}>
-        <span>Diagram type</span>
+        <span>{t('Diagram type')}</span>
         <select className="input" value={kind} onChange={(e) => setKind(e.target.value as Kind)} disabled={busy}>
           {KINDS.map((k) => (
             <option key={k.value} value={k.value}>
@@ -262,7 +265,7 @@ export function AIVisualizeDialog({ open, onClose, text, target, beforeApply, no
             onClick={() => void generate()}
             disabled={busy || !trimmed}
           >
-            Generate
+            {t('Generate')}
           </Button>
         </div>
       ) : null}
@@ -274,7 +277,7 @@ export function AIVisualizeDialog({ open, onClose, text, target, beforeApply, no
           </div>
           {error.diagnostic ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{error.diagnostic}</pre>
             </details>
           ) : null}
@@ -295,11 +298,11 @@ export function AIVisualizeDialog({ open, onClose, text, target, beforeApply, no
             />
           ) : (
             <p className="muted small" role="status">
-              Drawing the diagram…
+              {t('Drawing the diagram…')}
             </p>
           )}
           <Button type="button" variant="ghost" onClick={() => setShowSource((v) => !v)}>
-            {showSource ? 'Hide source' : 'Show source'}
+            {showSource ? t('Hide source') : t('Show source')}
           </Button>
           {showSource ? <pre className="ai-diagram__source">{source}</pre> : null}
         </div>

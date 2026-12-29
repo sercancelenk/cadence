@@ -13,6 +13,7 @@ import {
   type LightboxTransform,
   type LightboxViewport,
 } from '../../lib/richImageLightboxViewport';
+import { t } from '../../lib/i18n';
 
 export type RichTextImageLightboxProps = {
   src: string;
@@ -28,7 +29,7 @@ type PointerRecord = { x: number; y: number };
 /** Full-screen image viewer shared by Notes + Todos (via RichTextEditor). */
 export function RichTextImageLightbox({
   src,
-  alt = 'Image',
+  alt = t('Image'),
   loading = false,
   onClose,
 }: RichTextImageLightboxProps) {
@@ -304,14 +305,14 @@ export function RichTextImageLightbox({
       className="rich-image-lightbox"
       role="dialog"
       aria-modal="true"
-      aria-label={loading ? 'Loading image' : alt}
+      aria-label={loading ? t('Loading image') : alt}
       onClick={onClose}
     >
       <button
         type="button"
         className="rich-image-lightbox__close"
-        aria-label="Close image viewer"
-        title="Close image viewer"
+        aria-label={t('Close image viewer')}
+        title={t('Close image viewer')}
         onClick={(e) => {
           e.stopPropagation();
           onClose();
@@ -324,14 +325,14 @@ export function RichTextImageLightbox({
         <div
           className="rich-image-lightbox__toolbar"
           role="toolbar"
-          aria-label="Image zoom"
+          aria-label={t('Image zoom')}
           onClick={(e) => e.stopPropagation()}
         >
           <button
             type="button"
             className="rich-image-lightbox__tool"
-            aria-label="Zoom out"
-            title="Zoom out"
+            aria-label={t('Zoom out')}
+            title={t('Zoom out')}
             onClick={() => zoomFromToolbar(1 / BUTTON_ZOOM)}
           >
             −
@@ -339,8 +340,8 @@ export function RichTextImageLightbox({
           <button
             type="button"
             className="rich-image-lightbox__tool rich-image-lightbox__tool--label"
-            aria-label="Reset zoom"
-            title="Reset zoom"
+            aria-label={t('Reset zoom')}
+            title={t('Reset zoom')}
             onClick={resetToFit}
           >
             {zoomPercentLabel(transform.scale, fitScale)}
@@ -348,8 +349,8 @@ export function RichTextImageLightbox({
           <button
             type="button"
             className="rich-image-lightbox__tool"
-            aria-label="Zoom in"
-            title="Zoom in"
+            aria-label={t('Zoom in')}
+            title={t('Zoom in')}
             onClick={() => zoomFromToolbar(BUTTON_ZOOM)}
           >
             +
@@ -368,7 +369,7 @@ export function RichTextImageLightbox({
         onPointerCancel={onPointerUp}
       >
         {loading ? (
-          <p className="rich-image-lightbox__loading muted">Loading image…</p>
+          <p className="rich-image-lightbox__loading muted">{t('Loading image…')}</p>
         ) : canShowImage ? (
           <div
             className={`rich-image-lightbox__layer${!imageReady ? ' rich-image-lightbox__layer--measure' : ''}`}
@@ -393,7 +394,7 @@ export function RichTextImageLightbox({
             />
           </div>
         ) : (
-          <p className="rich-image-lightbox__loading muted">Could not load this image.</p>
+          <p className="rich-image-lightbox__loading muted">{t('Could not load this image.')}</p>
         )}
       </div>
     </div>

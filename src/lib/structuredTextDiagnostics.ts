@@ -2,6 +2,7 @@
  * Structural diagnostics for invalid JSON — used by CodeMirror lint + status.
  * Heuristics run only after JSON.parse fails; they never rewrite the document.
  */
+import { t } from './i18n';
 
 export type StructuredTextDiagnostic = {
   from: number;
@@ -104,7 +105,7 @@ export function scanJsonStructuralIssues(text: string): Array<{ index: number; m
       } else if (ch === '\n') {
         issues.push({
           index: stringStart >= 0 ? stringStart : i,
-          message: 'Unclosed string (line break inside quotes)',
+          message: t('Unclosed string (line break inside quotes)'),
         });
         inString = false;
         needCommaOrClose = false;
@@ -114,7 +115,7 @@ export function scanJsonStructuralIssues(text: string): Array<{ index: number; m
 
     if (ch === '"') {
       if (needCommaOrClose) {
-        issues.push({ index: i, message: 'Expected comma between values' });
+        issues.push({ index: i, message: t('Expected comma between values') });
         needCommaOrClose = false;
       }
       inString = true;
@@ -134,7 +135,7 @@ export function scanJsonStructuralIssues(text: string): Array<{ index: number; m
         // fall through to bracket handling
       } else if (isValueStart(ch) || ch === ':') {
         if (ch !== ':') {
-          issues.push({ index: i, message: 'Expected comma between values' });
+          issues.push({ index: i, message: t('Expected comma between values') });
         }
         needCommaOrClose = false;
         // fall through
@@ -151,14 +152,14 @@ export function scanJsonStructuralIssues(text: string): Array<{ index: number; m
     if (ch === '}' || ch === ']') {
       const open = stack.pop();
       if (!open) {
-        issues.push({ index: i, message: `Unexpected closing ${ch}` });
+        issues.push({ index: i, message: t('Unexpected closing {bracket}', { bracket: ch }) });
         continue;
       }
       const expected = open.ch === '{' ? '}' : ']';
       if (ch !== expected) {
         issues.push({
           index: i,
-          message: `Mismatched bracket: expected ${expected} to close ${open.ch}`,
+          message: t('Mismatched bracket: expected {expected} to close {open}', { expected, open: open.ch }),
         });
       }
       needCommaOrClose = true;
@@ -197,7 +198,7 @@ export function scanJsonStructuralIssues(text: string): Array<{ index: number; m
   if (inString) {
     issues.push({
       index: stringStart >= 0 ? stringStart : text.length,
-      message: 'Unclosed string',
+      message: t('Unclosed string'),
     });
   }
 
@@ -205,7 +206,7 @@ export function scanJsonStructuralIssues(text: string): Array<{ index: number; m
     const open = stack.pop()!;
     issues.push({
       index: open.index,
-      message: `Unclosed ${open.ch === '{' ? 'object' : 'array'}`,
+      message: open.ch === '{' ? t('Unclosed object') : t('Unclosed array'),
     });
   }
 
@@ -222,7 +223,7 @@ export function collectStructuredTextJsonDiagnostics(
     JSON.parse(text);
     return [];
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Invalid JSON';
+    const message = err instanceof Error ? err.message : t('Invalid JSON');
     const out: StructuredTextDiagnostic[] = [];
     const pos = jsonErrorPosition(message, text) ?? 0;
     const primary = rangeForIndex(text, pos, lineAt);
@@ -252,11 +253,11 @@ export function collectStructuredTextJsonDiagnostics(
 }
 
 export function summarizeJsonDiagnostics(diagnostics: StructuredTextDiagnostic[]): string {
-  if (diagnostics.length === 0) return 'Invalid JSON';
+  if (diagnostics.length === 0) return t('Invalid JSON');
   if (diagnostics.length === 1) {
     const d = diagnostics[0]!;
-    return `Line ${d.line + 1}: ${d.message}`;
+    return t('Line {line}: {message}', { line: d.line + 1, message: d.message });
   }
   const first = diagnostics[0]!;
-  return `${diagnostics.length} issues — first at line ${first.line + 1}: ${first.message}`;
+  return t('{count} issues — first at line {line}: {message}', { count: diagnostics.length, line: first.line + 1, message: first.message });
 }
