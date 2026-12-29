@@ -20,6 +20,8 @@ rather than per build number.
 
 - **Deleting your only note no longer freezes Cadence.** With nothing else in the workspace, the delete was taken for lost data: saving stopped, new notes did not open, and the note was back after a restart. The same happened with the only task. The protection against an empty file replacing your data stays.
 - **A note's version history is erased only after its delete is saved**, so a note that comes back after a failed save has its history with it.
+- **Checkboxes in a 1:1 agenda, a task's description and other text inside a card look like checkboxes again**, not like white
+  circles over the words.
 
 ### To-dos: a calmer row
 
