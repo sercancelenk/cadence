@@ -21,10 +21,13 @@ on:
         description: >-
           beta = a GitHub pre-release on the "beta" update channel. Only installs that are themselves a beta
           (version like 2026.10.150-beta.1) are offered it; stable users never see it.
-          stable = a normal release that every install is offered.
+          stable-trial = the stable build, marked as a pre-release: only beta installs are offered it until the mark is
+          taken away on the release page (docs/RELEASING.md). The files stay the same.
+          stable = a normal release that every install is offered at once.
         type: choice
         options:
           - beta
+          - stable-trial
           - stable
         default: beta
 

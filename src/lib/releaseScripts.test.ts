@@ -37,6 +37,13 @@ describe('patch-publish', () => {
     expect(out.build?.publish?.[0]).toMatchObject({ releaseType: 'prerelease', channel: 'beta' });
   });
 
+  it('publishes a trial round as the stable build, marked as a prerelease and not on the beta channel', async () => {
+    const { patchPublish } = await load();
+    const out = patchPublish(basePkg(), { owner: 'o', channel: 'stable-trial' });
+    expect(out.build?.publish?.[0]).toMatchObject({ releaseType: 'prerelease' });
+    expect(out.build?.publish?.[0]).not.toHaveProperty('channel');
+  });
+
   it('a stable run undoes an earlier beta setting instead of inheriting it', async () => {
     const { patchPublish } = await load();
     const beta = patchPublish(basePkg(), { owner: 'o', channel: 'beta' });

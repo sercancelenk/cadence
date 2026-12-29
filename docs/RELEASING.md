@@ -5,6 +5,7 @@ Releases are cut by hand: **Actions → Release → Run workflow**, and the only
 | Channel | What it publishes | Who is offered it |
 |---|---|---|
 | **beta** (default) | GitHub **pre-release** `v2026.10.150-beta.1`, update file `beta-mac.yml` | Only installs that are themselves a beta |
+| **stable-trial** | The stable build `v2026.10.150`, marked as a pre-release | Only beta installs, until it is opened |
 | **stable** | Normal GitHub release `v2026.10.150`, update file `latest-mac.yml` | Every install (stable and beta) |
 
 ## How the updater keeps the two apart (read from `electron-updater`, not assumed)
@@ -26,9 +27,33 @@ Releases are cut by hand: **Actions → Release → Run workflow**, and the only
 3. Download the `.dmg` from the **pre-release** on the Releases page and install it over
    your normal Cadence. Your data folder is shared, so **export a backup first** (Settings → Data & backup).
 4. Settings → About shows the version as e.g. `October 2026 (beta)`. Use it for a few days.
-5. Happy? Run **Release** with channel **stable**. Beta installs update to it automatically; stable installs get it
-   as a normal update.
+5. Happy? Go on with "Stable, step by step" below.
 6. Found a problem? Fix it and run **beta** again; beta installs get the new beta. Stable users saw nothing.
+
+## Stable, step by step
+
+First the beta installs get it, then everyone, with the very same files.
+
+1. On the code to be released, run `node scripts/compat/update-check.mjs` and `node scripts/compat/upgrade-check.mjs`: every
+   beta since the last stable finds the next one, and its data opens unchanged.
+2. `main` must have a commit **newer** than the last beta's. A beta install takes the first entry of GitHub's release feed;
+   two releases on one commit have no order there that we can rely on.
+3. Run **Release** with channel **stable-trial**. Beta installs are offered it within hours, or at once with **Check for
+   updates**. Stable installs and the download page see nothing.
+4. Let a beta install update itself on a real Mac: the version has no "(beta)" any more; notes, tasks, attachments, PIN and
+   pinned notes are there.
+5. **Open it to everyone.** On GitHub: **Releases** > the release > the pencil (**Edit**) > untick **Set as a pre-release** >
+   tick **Set as the latest release** > **Update release**. Change nothing else: not the tag, not the files.
+6. Check it: <https://github.com/sercancelenk/cadence/releases/latest> leads to the new version. Then run **Deploy PWA to
+   GitHub Pages** if the landing page or the web app changed.
+
+If the trial finds a problem, do not open it. Fix it and run **stable-trial** again (a higher version). An install that already
+took the first trial is a stable install now: it is offered no further beta or trial, only the next release that is opened,
+or a manual install of the `.dmg`. For the same reason, whoever wants to go on testing betas after a stable installs the next
+beta by hand once.
+
+Do not publish the next beta before the stable is opened and picked up: a beta install that has not updated yet would be
+offered that beta instead.
 
 ## Rules this relies on
 

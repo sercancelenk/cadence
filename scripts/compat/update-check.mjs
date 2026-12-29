@@ -42,7 +42,8 @@ const appUpdateYml = (version, os_) =>
     `owner: ${REPO.owner}`,
     `repo: ${REPO.repo}`,
     'provider: github',
-    ...(semver.prerelease(version) ? ['releaseType: prerelease', 'channel: beta'] : ['releaseType: release']),
+    // A trial round leaves `prerelease` in the stable app for good (scripts/patch-publish.mjs); it must not matter.
+    ...(semver.prerelease(version) ? ['releaseType: prerelease', 'channel: beta'] : [`releaseType: ${published.has(version) ? 'release' : 'prerelease'}`]),
     'updaterCacheDirName: cadence-updater',
     ...(os_ === 'win' && checksSigner(version) ? ['publisherName:', `  - '${SIGNER}'`] : []),
     '',
@@ -250,6 +251,7 @@ console.log(`betas: ${betas.join(', ')}\nlatest stable: ${lastStable}; next stab
 
 for (const next of nexts) {
   const stable = release(next);
+  const later = `${semver.major(next)}.${semver.minor(next)}.${run + 2}`;
   const laterBeta = release(`${semver.major(next)}.${semver.minor(next)}.${run + 1}-beta.1`);
   for (const os_ of systems) {
     const yml = os_ === 'mac' ? 'latest-mac.yml' : 'latest.yml';
@@ -285,11 +287,24 @@ for (const next of nexts) {
     expect(`trial round: ${betas.at(-1)} on ${os_} -> ${next}`, gets(tried, next), tried);
     const spared = await once(lastStable, os_, trial);
     expect(`trial round: ${lastStable} on ${os_} is offered ${next}`, spared.offered === null && !spared.error, spared);
+    // Opened: the mark is gone, the files are the very same ones. Also with a later beta or a later trial above it.
+    trial[0].pre = false;
+    const laterTrial = release(later, { marked: true });
+    for (const above of [[], [laterBeta], [laterTrial]]) {
+      const opened = await once(lastStable, os_, [...above, ...trial]);
+      expect(`opened: ${lastStable} on ${os_} -> ${next}`, gets(opened, next), opened);
+    }
+    // Whoever took the trial is on stable now: no later beta or trial, but the next opened release.
+    const waits = await once(next, os_, [laterTrial, laterBeta, ...trial]);
+    expect(`${next} on ${os_} is offered a later trial`, waits.offered === null && !waits.error, waits);
+    laterTrial.pre = false;
+    const goesOn = await once(next, os_, [laterTrial, ...trial]);
+    expect(`${next} on ${os_} -> ${later}`, gets(goesOn, later), goesOn);
     if (!failed) console.log(`✓ ${os_}: all ${betas.length} betas and ${lastStable} get ${next}, download it intact and hand it to the system; stable is never offered a beta`);
   }
 }
 
-if (!failed) console.log('✓ a stable build published with "pre-release" ticked reaches beta copies only; unticked, everyone');
+if (!failed) console.log('✓ a stable build published with "pre-release" ticked reaches beta copies only; opened, the same files reach everyone');
 
 // Two things the release has to get right, shown rather than assumed.
 const stable = release(nexts[0]);
@@ -303,9 +318,9 @@ if (systems.includes('win')) {
   windowsSays = 1;
   const untrusted = await once(last, 'win', [stable, ...past]);
   expect('Windows not trusting the signature', untrusted.offered === null && untrusted.error === 'ERR_UPDATER_INVALID_SIGNATURE', untrusted);
-  const later = `${y + 1}.2.${run + 9}`;
-  const after = await once(nexts[0], 'win', [release(later), stable, ...past]);
-  expect(`${nexts[0]} on Windows -> ${later}`, nextChecksSigner ? after.error === 'ERR_UPDATER_INVALID_SIGNATURE' : gets(after, later), after);
+  const afterwards = `${y + 1}.2.${run + 9}`;
+  const after = await once(nexts[0], 'win', [release(afterwards), stable, ...past]);
+  expect(`${nexts[0]} on Windows -> ${afterwards}`, nextChecksSigner ? after.error === 'ERR_UPDATER_INVALID_SIGNATURE' : gets(after, afterwards), after);
   console.log('! Windows: the results above assume Windows answers "Valid" for the installer\'s signature. If it does not trust the');
   console.log(`  certificate ("${SIGNER}"), every copy installed so far refuses the download (${untrusted.error}).`);
   console.log(nextChecksSigner ? '  So would every copy of the next release.' : '✓ Windows copies of the next release update whatever Windows says about the signature.');

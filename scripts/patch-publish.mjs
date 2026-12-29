@@ -2,8 +2,10 @@
  * CI: package.json içindeki build.publish[0] alanlarını yayın hedefine göre yazar.
  *   owner       repository sahibi
  *   channel     stable (varsayılan): normal release, `latest` güncelleme kanalı
+ *               stable-trial: the same stable build, but marked "pre-release" on GitHub: only beta installs are offered it
+ *                     until someone takes the mark away (docs/RELEASING.md, "Stable, step by step")
  *               beta: GitHub "pre-release" + `beta` kanalı (yalnızca beta kurulu uygulamalar görür)
- * Kullanım: node scripts/patch-publish.mjs <github_owner> [stable|beta]
+ * Kullanım: node scripts/patch-publish.mjs <github_owner> [stable|stable-trial|beta]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,8 +16,8 @@ import { fileURLToPath } from 'node:url';
  * @param {{ owner: string, channel?: string }} options
  */
 export function patchPublish(pkg, { owner, channel = 'stable' }) {
-  if (channel !== 'stable' && channel !== 'beta') {
-    throw new Error(`unknown channel "${channel}" (expected stable or beta)`);
+  if (!['stable', 'stable-trial', 'beta'].includes(channel)) {
+    throw new Error(`unknown channel "${channel}" (expected stable, stable-trial or beta)`);
   }
   const target = pkg.build?.publish?.[0];
   if (!target) throw new Error('package.json build.publish[0] bulunamadı (no publish target)');
@@ -25,7 +27,7 @@ export function patchPublish(pkg, { owner, channel = 'stable' }) {
     target.releaseType = 'prerelease';
     target.channel = 'beta';
   } else {
-    target.releaseType = 'release';
+    target.releaseType = channel === 'stable-trial' ? 'prerelease' : 'release';
     delete target.channel;
   }
   if (pkg.repository?.url && pkg.repository.url.includes('YOUR_GITHUB_USERNAME')) {
@@ -39,7 +41,7 @@ if (invokedDirectly) {
   const owner = process.argv[2];
   const channel = process.argv[3] ?? 'stable';
   if (!owner) {
-    console.error('Kullanım: node scripts/patch-publish.mjs <github_owner> [stable|beta]');
+    console.error('Kullanım: node scripts/patch-publish.mjs <github_owner> [stable|stable-trial|beta]');
     process.exit(1);
   }
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
