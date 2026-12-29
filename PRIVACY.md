@@ -1,31 +1,37 @@
 # Cadence — Privacy Policy
 
 **Effective date:** 2026-05-20
-**Last updated:** 2026-06-14
+**Last updated:** 2026-12-29
 
 This document explains exactly what data Cadence collects, where it lives, and who can read it. We err on the side of "explain plainly", not "lawyer-tight". If anything is unclear, open an issue at <https://github.com/sercancelenk/cadence/issues>.
 
 ## Summary in one paragraph
 
-Cadence is a **local-first** app: every note, todo, team, person, goal and reminder you create is stored on the devices you install Cadence on, encrypted at rest, and never sent to any server we run. The only times your data leaves your device are:
+Cadence is a **local-first** app: every note, todo, team, person, goal and reminder you create is stored on the devices you use Cadence on, and never sent to any server we run. The desktop app encrypts it at rest; the web app does not (see the table below). The only times your data leaves your device are:
 
 1. **When you move a backup file yourself** — you can export a backup and carry it to another device (AirDrop, Files, USB). This is a file *you* move; Cadence sends nothing over any network for it. **The file is not encrypted**, so keep it somewhere private.
-2. **When you opt in to cloud sync (Google Drive)** — Cadence encrypts your snapshot **before** uploading it to **your own** Google Drive account, in a hidden per-app folder. The decryption key is your sync passphrase, which never leaves your device.
-3. **When you opt in to the AI assistant** — Cadence sends only the text you explicitly ask the assistant about (e.g. the contents of one task) to the AI gateway or provider you set up, using **your own API key**. We never see this traffic.
-4. **When you connect an AI agent (macOS app, opt-in)** — an agent you run on this computer, such as Claude Code, can read the note and task lists you opened for it, and add to the ones where you allowed that. Cadence sends nothing over the network itself, but the agent passes what it reads to the AI provider it uses, under that provider's terms. Cadence hides values that look like passwords or keys, but cannot recognize every one. Locked notes, people data and closed lists are never given to an agent.
+2. **When you opt in to the AI assistant** — Cadence sends only the text you explicitly ask the assistant about (e.g. the contents of one task) to the AI gateway you set up, using **your own API key**. We never see this traffic.
+3. **When you connect an AI agent (macOS app, opt-in)** — an agent you run on this computer, such as Claude Code, can read the note and task lists you opened for it, and add to the ones where you allowed that. Cadence sends nothing over the network itself, but the agent passes what it reads to the AI provider it uses, under that provider's terms. Cadence hides values that look like passwords or keys, but cannot recognize every one. Locked notes, people data and closed lists are never given to an agent.
 
-Cadence does not collect telemetry and does not run any analytics. There is no "Cadence server" to leak. The app itself makes no network request apart from cases 2 and 3 above: its fonts (the UI font and the Sketch hand-drawn fonts) ship inside the app, and the web app is served under a Content-Security-Policy that blocks scripts, fonts and images from other sites. What still reaches a third party:
+Cadence does not collect telemetry and does not run any analytics. There is no "Cadence server" to leak. The app itself makes no network request apart from case 2 above and the update check below: its fonts (the UI font and the Sketch hand-drawn fonts) ship inside the app, and the web app is served under a Content-Security-Policy that blocks scripts, fonts and images from other sites. What still reaches a third party:
 
 - **The web app's host.** The web app is served by GitHub Pages, which sees your IP address and the files your browser downloads (the app, and later its updates), like any web host.
-- **The landing page** (`sercancelenk.github.io/cadence/`, not the app) still loads its font from Google Fonts, so Google sees your IP address when you open it.
-- **The desktop app's update check** (a periodic background check, which a policy file can turn off) asks GitHub Releases for a newer version.
+- **The landing page** (`sercancelenk.github.io/cadence/`, not the app) is served by GitHub Pages too, and asks GitHub's API for the latest version, to point the download button at it.
+- **The desktop app's update check** (a periodic background check, which a policy file can turn off) asks GitHub Releases for a newer version and downloads it from there.
+- **Spell checking** uses the system's own checker on macOS. A build you make yourself for Windows or Linux downloads its spelling dictionary from Google's servers instead (that is how Electron does it).
+
+Versions before December 2026 could sync through your own Google Drive. That was removed: the app no longer contacts Google, and clears the tokens an earlier version stored. A snapshot uploaded back then is still in your Drive, encrypted with your sync passphrase, until you delete it at <https://drive.google.com> → Settings → Manage apps.
 
 ## Data Cadence stores locally
 
 | Where | What | Encryption |
 |---|---|---|
 | Desktop (Electron) — `app.getPath('userData')` | The full AppData JSON (teams, people, items, todos, notes, settings) | AES-256-GCM with a key derived from your account password (scrypt) |
-| Desktop — same path | Backups: rolling 50-snapshot history | Same as above |
+| Desktop — same path | Backups: rolling 50-snapshot history, images, attached files and note versions | Same as above |
+| Desktop — `cadence-accounts.json`, `cadence-session.json` | Your email and display name, a salted scrypt hash of your password, who is signed in, and the sealed envelope of your recovery codes if you made any | **Not encrypted**; the hash and the envelope do not contain your password or codes |
+| Desktop — `cadence-keycache-*` / `cadence-pinseal-*` | The key that keeps you signed in | Wrapped by the system's keychain, for your user account on this computer. Turn it off with *Stay signed in* in Settings. A PIN locks the screen, but keeps the key on disk too |
+| Desktop — the system's notifications | The titles of reminders, which Cadence hands to the system to show | **Not encrypted by Cadence.** The system may keep them in its notification list |
+| Desktop — settings files and the window's `localStorage` | Theme, window and sidebar choices, which notes are pinned to the desktop, game scores, and how many notes and tasks you had (to notice lost data) | **Not encrypted**; no text of notes or tasks |
 | Desktop — `key-salts/` | What an earlier password or earlier recovery codes need to open images again, if an old version was used in between: a random salt and the codes' sealed envelope | No password, key or content in it. It opens nothing without that password or those codes |
 | Desktop — same path, only while a backup is being imported or after that was cut off | Where the backup file is, its size and time, and when the import started, so it can be finished | No password, key or content in it |
 | Desktop — the daily backup folder, if you choose one | One full copy per day | **Not encrypted**, like an exported backup |
@@ -38,18 +44,7 @@ Cadence does not collect telemetry and does not run any analytics. There is no "
 | Desktop — `IndexedDB` of the app window | Copies of images from notes and tasks, left by versions up to 2026.12.97 | **Not encrypted.** Newer versions write none and remove these in the background, each one after its encrypted image was checked |
 | Desktop — `opened-files/` | A readable copy of a file attached to a note, made when you press **Open** | **Not encrypted**; readable only by your user account; removed when Cadence locks, when you sign out or quit, or at the next start |
 | Browser PWA — `IndexedDB` | Images and files you paste or attach to notes | **Not encrypted**; same shared origin as above |
-| Browser PWA — `localStorage` (sync keys) | Google OAuth tokens, sync record | Plaintext (see threat model below) |
-| Browser PWA — `sessionStorage` | Sync passphrase (only when "unlocked" for the current tab session) | Plaintext (cleared on tab close) |
-| Browser PWA — `IndexedDB`/`localStorage` (notes lock) | Notes-feature encryption key envelope (when you enabled Notes lock) | AES-256-GCM with a key derived from your Notes passphrase (PBKDF2) |
-
-### Threat model
-
-For the items marked "plaintext" in `localStorage`/`sessionStorage`:
-
-- The Google OAuth refresh token only grants access to a single hidden folder in your Google Drive (`drive.appdata` scope). It does NOT grant access to the rest of your Drive, Gmail, Calendar or any other Google service.
-- The sync passphrase only decrypts already-uploaded encrypted snapshots. Without **also** stealing the OAuth tokens or the encrypted blob, it is useless.
-
-In short: an attacker would need both client-side access AND server-side access to read your data. Anyone with that much access has already won.
+| Browser PWA — `IndexedDB`/`localStorage` (notes lock) | What is needed to check your Notes passphrase (when you locked a note) and, with recovery on, the passphrase itself, sealed with your account password | AES-256-GCM with a key derived from your Notes passphrase (PBKDF2). The same key encrypts the text of a locked note, here and in the desktop app; its title and attached files are not under it. With recovery on, either password opens locked notes, so they are only as well protected as the weaker one |
 
 ## Data Cadence sends over the network
 
@@ -61,22 +56,6 @@ When you move data between your own devices with an exported backup, Cadence:
 - Does nothing else — moving that file to another device (AirDrop, Files, USB) and importing it there is entirely under your control.
 
 No server, no pairing, and no network connection between the devices is involved.
-
-### Cloud sync to Google Drive (you, opt-in)
-
-When you enable Settings → Cloud sync (Google Drive), Cadence:
-
-- Opens Google's standard OAuth consent screen and requests **only** the `https://www.googleapis.com/auth/drive.appdata` scope. This scope gives Cadence access to **one hidden folder** that Google reserves for our app. It cannot see anything else in your Drive.
-- Encrypts your entire AppData snapshot with AES-256-GCM, using a key derived from a "sync passphrase" **you set and remember locally** via PBKDF2-SHA-256 (200 000 iterations). Both the salt and the IV are random per upload.
-- Uploads the resulting opaque ciphertext (typically 0.5–2 MB) to Google Drive.
-
-**What Google sees:** an opaque blob in their `appdata` folder for your account, and the standard metadata they keep on every file (size, modification time, owner). Google does NOT have the decryption key.
-
-**What Google can do with it:** store, replicate, hand back on request — exactly what you would expect from a backup service. They can also be compelled by lawful process to hand over the bytes, in which case the encryption is what stands between the bytes and your data.
-
-**What Google CANNOT do:** read your notes, tasks, names, dates, or any other content of your workspace.
-
-You can revoke Cadence's access at any time at <https://myaccount.google.com/permissions> or via Settings → Cloud sync → Sign out. Revoking does not delete the encrypted blob from your Drive — to remove it, use Google's "Apps that have access" panel or the Drive web UI's "Manage Apps" → "Delete hidden app data".
 
 ### AI assistant (you, opt-in, BYOK)
 
