@@ -5,6 +5,7 @@ import { EntityLinkPicker, type EntityLinkPickerOption } from '../../components/
 import { SchedulePopover } from '../../components/ui/SchedulePopover';
 import { buildScheduleDateTimePatch } from '../../components/ui/schedulePopoverPatch';
 import { formatDateShort, formatTimeOnly, isPast, isSameLocalDay } from '../../lib/datetime';
+import { t } from '../../lib/i18n';
 import { PRIORITY_OPTIONS, TODO_STATUS_OPTIONS, isTodoOpen } from '../../model';
 import type { NoteTodoLink, Priority, TodoGroup, TodoItem, TodoProgress } from '../../model';
 import type { DropPlacement } from '../../lib/listReorder';
@@ -368,11 +369,11 @@ export const TodoTaskRow = memo(function TodoTaskRow({
   };
   const menuContent =
     openMenu?.kind === 'priority' ? (
-      <TodoMenu label="Priority" className={openMenu.at === 'meta' ? 'todos-row__menu--start' : ''} onClose={closeMenu}>
+      <TodoMenu label={t('Priority')} className={openMenu.at === 'meta' ? 'todos-row__menu--start' : ''} onClose={closeMenu}>
         <PriorityItems item={item} choose={choose} onPick={(priority) => onPatch(item.id, { priority })} />
       </TodoMenu>
     ) : openMenu?.kind === 'status' ? (
-      <TodoMenu label="Status" className={openMenu.at === 'meta' ? 'todos-row__menu--start' : ''} onClose={closeMenu}>
+      <TodoMenu label={t('Status')} className={openMenu.at === 'meta' ? 'todos-row__menu--start' : ''} onClose={closeMenu}>
         <StatusItems item={item} choose={choose} onPick={(status) => onPatch(item.id, { status })} />
       </TodoMenu>
     ) : openMenu?.kind === 'more' ? (
@@ -455,7 +456,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
           className="todos-row__handle"
           draggable
           aria-hidden
-          title="Drag to reorder"
+          title={t('Drag to reorder')}
           onDragStart={(e) => {
             onDragStart(item.id);
             e.dataTransfer.effectAllowed = 'move';
@@ -484,8 +485,10 @@ export const TodoTaskRow = memo(function TodoTaskRow({
           type="button"
           className="todos-row__arrow-btn"
           aria-expanded={groupOpen}
-          aria-label={`${groupOpen ? 'Hide' : 'Show'} sub-tasks of ${item.title}`}
-          title={groupOpen ? 'Hide sub-tasks' : 'Show sub-tasks'}
+          aria-label={
+            groupOpen ? t('Hide sub-tasks of {title}', { title: item.title }) : t('Show sub-tasks of {title}', { title: item.title })
+          }
+          title={groupOpen ? t('Hide sub-tasks') : t('Show sub-tasks')}
           onClick={() => onToggleGroup(item.id)}
         >
           <IcChevronRight size={16} strokeWidth={2.5} />
@@ -496,8 +499,8 @@ export const TodoTaskRow = memo(function TodoTaskRow({
         className={`todos-row__check${item.done ? ' todos-row__check--on' : ''}`}
         aria-checked={item.done}
         role="checkbox"
-        title={item.done ? 'Undo' : 'Mark complete'}
-        aria-label={`${item.done ? 'Mark not done' : 'Mark done'}: ${item.title}`}
+        title={item.done ? t('Undo') : t('Mark complete')}
+        aria-label={item.done ? t('Mark not done: {title}', { title: item.title }) : t('Mark done: {title}', { title: item.title })}
         onClick={() => onToggle(item.id)}
       >
         <span className="todos-row__ring">
@@ -562,10 +565,14 @@ export const TodoTaskRow = memo(function TodoTaskRow({
                     aria-keyshortcuts="D"
                     title={
                       item.dueAt
-                        ? `${overdue ? 'Overdue since' : 'Scheduled for'} ${dueDateShort} ${dueTime}${
-                            reminderArmed ? ' · reminder set' : ''
-                          } — click to change (D)`
-                        : 'Schedule a due date (D)'
+                        ? overdue
+                          ? reminderArmed
+                            ? t('Overdue since {date} {time} · reminder set — click to change (D)', { date: dueDateShort, time: dueTime })
+                            : t('Overdue since {date} {time} — click to change (D)', { date: dueDateShort, time: dueTime })
+                          : reminderArmed
+                            ? t('Scheduled for {date} {time} · reminder set — click to change (D)', { date: dueDateShort, time: dueTime })
+                            : t('Scheduled for {date} {time} — click to change (D)', { date: dueDateShort, time: dueTime })
+                        : t('Schedule a due date (D)')
                     }
                     {...rove}
                     onClick={() => (scheduleOpen ? setScheduleOpen(false) : openSchedule())}
@@ -607,8 +614,16 @@ export const TodoTaskRow = memo(function TodoTaskRow({
                   <button
                     type="button"
                     className="todos-row__value todos-row__parent-tag"
-                    title={onOpenParent ? `Sub-task of “${parentTag.title}”. Go to it` : `Sub-task of “${parentTag.title}”`}
-                    aria-label={`Sub-task of ${parentTag.title}${onOpenParent ? '. Go to it' : ''}`}
+                    title={
+                      onOpenParent
+                        ? t('Sub-task of “{title}”. Go to it', { title: parentTag.title })
+                        : t('Sub-task of “{title}”', { title: parentTag.title })
+                    }
+                    aria-label={
+                      onOpenParent
+                        ? t('Sub-task of {title}. Go to it', { title: parentTag.title })
+                        : t('Sub-task of {title}', { title: parentTag.title })
+                    }
                     disabled={!onOpenParent}
                     onClick={() => onOpenParent?.(parentTag.id)}
                   >
@@ -631,7 +646,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
                       type="button"
                       tabIndex={-1}
                       className={`todos-row__value todos-row__value--${priority.value}`}
-                      title={`Priority: ${priority.value} — click to change`}
+                      title={t('Priority: {priority} — click to change', { priority: priority.value })}
                       aria-haspopup="menu"
                       aria-expanded={openMenu?.kind === 'priority' && openMenu.at === 'meta'}
                       onClick={() => toggleMenu({ kind: 'priority', at: 'meta' })}
@@ -648,7 +663,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
                       type="button"
                       tabIndex={-1}
                       className={`todos-row__value todos-row__value--${item.status}`}
-                      title={`Status: ${statusMeta?.label ?? item.status} — click to change`}
+                      title={t('Status: {status} — click to change', { status: statusMeta?.label ?? item.status })}
                       aria-haspopup="menu"
                       aria-expanded={openMenu?.kind === 'status' && openMenu.at === 'meta'}
                       onClick={() => toggleMenu({ kind: 'status', at: 'meta' })}
@@ -664,16 +679,16 @@ export const TodoTaskRow = memo(function TodoTaskRow({
                     tabIndex={-1}
                     className="todos-row__value todos-row__desc-chip"
                     aria-expanded={titleExpanded}
-                    title={titleExpanded ? 'Hide the description' : 'Show the description'}
+                    title={titleExpanded ? t('Hide the description') : t('Show the description')}
                     onClick={toggleTitleExpanded}
                   >
                     <IcTextLines size={13} />
-                    Description
+                    {t('Description')}
                   </button>
                 ) : null}
                 <EntityLinkPills
                   items={linkedNotes}
-                  ariaLabel="Linked notes"
+                  ariaLabel={t('Linked notes')}
                   onOpen={(noteId) => onOpenLinkedNote?.(noteId)}
                   onRemove={onUnlinkNote ? (noteId) => onUnlinkNote(noteId, item.id) : undefined}
                 />
@@ -684,9 +699,9 @@ export const TodoTaskRow = memo(function TodoTaskRow({
               <div
                 className="todos-row__body-preview"
                 onDoubleClick={() => beginEdit('body')}
-                title="Click image to enlarge · Double-click to edit"
+                title={t('Click image to enlarge · Double-click to edit')}
               >
-                <Suspense fallback={<div className="muted small">Loading preview…</div>}>
+                <Suspense fallback={<div className="muted small">{t('Loading preview…')}</div>}>
                   <RichTextEditor
                     value={item.body}
                     valueFormat={item.bodyFormat ?? 'auto'}
@@ -738,13 +753,13 @@ function TodoLinkPicker({
   return (
     <EntityLinkPicker
       open
-      title="Link a note"
-      description="Choose a note to link with this task."
+      title={t('Link a note')}
+      description={t('Choose a note to link with this task.')}
       options={options}
       onClose={onClose}
       onPick={onPick}
-      searchPlaceholder="Search notes…"
-      emptyLabel="No more notes to link"
+      searchPlaceholder={t('Search notes…')}
+      emptyLabel={t('No more notes to link')}
     />
   );
 }

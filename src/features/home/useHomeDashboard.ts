@@ -12,6 +12,7 @@ import { sortedTeams } from '../../lib/teamSort';
 import { teamBase, teamPeople } from '../../lib/teamPaths';
 import { isSyntheticPerson, isTodoOpen, teamMemberCount, type Team } from '../../model';
 import { activePersonItems } from '../../lib/archive/activeRecords';
+import { t, tn } from '../../lib/i18n';
 
 export type HomeStat = {
   id: string;
@@ -54,49 +55,47 @@ export function useHomeDashboard() {
     const stats: HomeStat[] = [
       {
         id: 'teams',
-        label: 'Teams',
+        label: t('Teams'),
         value: data.teams.length,
         to: PATH_TEAMS,
       },
       {
         id: 'tasks',
-        label: 'Open tasks',
+        label: t('Open tasks'),
         value: openTasksAll,
         to: continueTeam ? teamBase(continueTeam.id) : PATH_TEAMS,
-        hint: continueTeam ? `In ${continueTeam.name}` : undefined,
+        hint: continueTeam ? t('In {team}', { team: continueTeam.name }) : undefined,
       },
       {
         id: 'todos',
-        label: 'To-dos',
+        label: t('To-dos'),
         value: openTodos,
         to: PATH_TODOS,
       },
       {
         id: 'people',
-        label: 'People',
+        label: t('People'),
         value: peopleCount,
         to: continueTeam ? teamPeople(continueTeam.id) : PATH_TEAMS,
-        hint: continueTeam ? `In ${continueTeam.name}` : undefined,
+        hint: continueTeam ? t('In {team}', { team: continueTeam.name }) : undefined,
       },
     ];
 
     const summaryParts: string[] = [];
     if (overdueEntries.length > 0) {
-      summaryParts.push(
-        `${overdueEntries.length} overdue on agenda`,
-      );
+      summaryParts.push(tn(overdueEntries.length, '{n} overdue on agenda', '{n} overdue on agenda'));
     }
     if (openTodos > 0) {
-      summaryParts.push(`${openTodos} open to-do${openTodos === 1 ? '' : 's'}`);
+      summaryParts.push(tn(openTodos, '{n} open to-do', '{n} open to-dos'));
     }
     if (openTasksAll > 0) {
-      summaryParts.push(`${openTasksAll} open team task${openTasksAll === 1 ? '' : 's'}`);
+      summaryParts.push(tn(openTasksAll, '{n} open team task', '{n} open team tasks'));
     }
     if (todayEntries.length > 0) {
-      summaryParts.push(`${todayEntries.length} scheduled today`);
+      summaryParts.push(tn(todayEntries.length, '{n} scheduled today', '{n} scheduled today'));
     }
     const activitySummary =
-      summaryParts.length > 0 ? summaryParts.join(' · ') : 'Nothing urgent — pick up where you left off.';
+      summaryParts.length > 0 ? summaryParts.join(' · ') : t('Nothing urgent — pick up where you left off.');
 
     let continueTarget: HomeContinueTarget | null = null;
     if (continueTeam) {

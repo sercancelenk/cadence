@@ -1,4 +1,5 @@
 import { AppModal } from '../../components/ui/AppModal';
+import { t } from '../../lib/i18n';
 
 export type RecoveredCopyDialogProps = {
   title: string;
@@ -31,11 +32,11 @@ export function RecoveredCopyDialog({ title, description, deleteLabel, onOpenBac
           </button>
           <span className="file-mode-unsaved__spacer" />
           <button type="button" className="app-modal__btn-cancel" onClick={onCancel}>
-            Cancel
+            {t('Cancel')}
           </button>
           {onOpenBackups ? (
             <button type="button" className="app-modal__btn-confirm" onClick={onOpenBackups}>
-              Open Backups
+              {t('Open Backups')}
             </button>
           ) : null}
         </div>

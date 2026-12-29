@@ -5,11 +5,9 @@
  * The language is read once, when the page loads. Changing it stores the choice and reloads the page, so texts in
  * module-level tables are always in the right language and no screen shows a mix.
  */
-import { STORAGE_PREFIX } from '../appBranding';
-
 export type UiLanguage = 'en' | 'tr';
 
-export const UI_LANGUAGE_STORAGE_KEY = `${STORAGE_PREFIX}.uiLanguage.v1`;
+export const UI_LANGUAGE_STORAGE_KEY = 'cadence.uiLanguage.v1';
 
 /** Each language is named in itself, so people find theirs whatever is on screen. */
 export const UI_LANGUAGE_OPTIONS: readonly { value: UiLanguage; label: string }[] = [

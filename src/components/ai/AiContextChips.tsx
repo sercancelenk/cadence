@@ -1,3 +1,5 @@
+import { t } from '../../lib/i18n';
+
 export type AiContextChip = {
   label: string;
   detail?: string;
@@ -12,7 +14,7 @@ export type AiContextChip = {
 export function AiContextChips({ chips }: { chips: AiContextChip[] }) {
   if (chips.length === 0) return null;
   return (
-    <ul className="ai-chips" aria-label="What the AI read">
+    <ul className="ai-chips" aria-label={t('What the AI read')}>
       {chips.map((chip, i) => (
         <li key={`${i}:${chip.label}:${chip.detail ?? ''}`} className="ai-chips__item">
           {chip.sent ? (
@@ -22,7 +24,7 @@ export function AiContextChips({ chips }: { chips: AiContextChip[] }) {
                 {chip.detail ? <span className="ai-chip__detail"> · {chip.detail}</span> : null}
               </summary>
               <div className="ai-chip__sent">
-                <div className="ai-chip__sent-title">What was sent</div>
+                <div className="ai-chip__sent-title">{t('What was sent')}</div>
                 <pre>{chip.sent}</pre>
               </div>
             </details>

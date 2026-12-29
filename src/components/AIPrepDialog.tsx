@@ -4,6 +4,7 @@ import { copyText } from '../lib/clipboard';
 import { collectPersonContext, describePersonContext } from '../lib/ai/personContext';
 import { prepTask, type PrepOut } from '../lib/ai/prompts/prep';
 import { useAiRun } from '../lib/ai/useAiRun';
+import { displayLocale, t } from '../lib/i18n';
 import type { RichTextBodyFields } from '../lib/richTextBody';
 import { AiResultPanel } from './ai/AiResultPanel';
 import type { AiContextChip } from './ai/AiContextChips';
@@ -20,10 +21,10 @@ type Props = {
 };
 
 const SECTIONS: { key: keyof PrepOut; heading: string }[] = [
-  { key: 'followUps', heading: 'Follow-ups' },
-  { key: 'openGoals', heading: 'Open goals' },
-  { key: 'feedbackToGive', heading: 'Feedback to give' },
-  { key: 'questions', heading: 'Questions to ask' },
+  { key: 'followUps', heading: t('Follow-ups') },
+  { key: 'openGoals', heading: t('Open goals') },
+  { key: 'feedbackToGive', heading: t('Feedback to give') },
+  { key: 'questions', heading: t('Questions to ask') },
 ];
 
 const toMarkdown = (out: PrepOut): string =>
@@ -32,7 +33,7 @@ const toMarkdown = (out: PrepOut): string =>
     .join('\n\n');
 
 const dayLabel = (d: Date) =>
-  d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  d.toLocaleDateString(displayLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
  * "Prepare a 1:1": follow-ups, open goals, feedback to give and questions, from this person's
@@ -55,37 +56,37 @@ export function AIPrepDialog({ open, onClose, personId, onAdd }: Props) {
   const add = () => {
     if (!out || run.truncated) return;
     const body = toMarkdown(out);
-    const saved = onAdd({ title: `1:1 prep · ${dayLabel(now)}`, body, bodyFormat: 'markdown', bodyPlainText: body, category: '1:1' });
+    const saved = onAdd({ title: t('1:1 prep · {date}', { date: dayLabel(now) }), body, bodyFormat: 'markdown', bodyPlainText: body, category: '1:1' });
     if (!saved) {
-      run.setError({ message: 'The note could not be saved (saving is blocked right now). Nothing was changed.' });
+      run.setError({ message: t('The note could not be saved (saving is blocked right now). Nothing was changed.') });
       return;
     }
-    toast.showSuccess('Added to this person', 'It is a new note in their records.');
+    toast.showSuccess(t('Added to this person'), t('It is a new note in their records.'));
     onClose();
   };
   const copy = async () => {
     if (!out) return;
-    if (await copyText(toMarkdown(out))) toast.showSuccess('Copied', 'The preparation is on your clipboard.');
-    else toast.showWarning('Could not copy', 'Select the text above and copy it by hand.');
+    if (await copyText(toMarkdown(out))) toast.showSuccess(t('Copied'), t('The preparation is on your clipboard.'));
+    else toast.showWarning(t('Could not copy'), t('Select the text above and copy it by hand.'));
   };
 
   const chips: AiContextChip[] = [
-    { label: 'People data', detail: `1 person · last ${weeks} weeks`, sent: contextText },
+    { label: t('People data'), detail: t('1 person · last {n} weeks', { n: weeks }), sent: contextText },
   ];
   const empty = context.entries.length === 0;
 
   return (
     <AiResultPanel
       open
-      title="Prepare a 1:1"
+      title={t('Prepare a 1:1')}
       connectionLabel={run.connectionLabel || undefined}
       modelLabel={run.modelLabel || undefined}
       chips={chips}
       status={run.blockedView ? 'blocked' : run.busy ? 'running' : 'ready'}
       message={run.blockedView?.message}
-      blockedAction={run.blockedView?.canOpenSettings ? { label: 'Open AI settings', onClick: () => run.openSettings(onClose) } : undefined}
+      blockedAction={run.blockedView?.canOpenSettings ? { label: t('Open AI settings'), onClick: () => run.openSettings(onClose) } : undefined}
       truncated={run.truncated}
-      applyLabel="Add as a note"
+      applyLabel={t('Add as a note')}
       onApply={out ? add : undefined}
       applyDisabled={run.truncated}
       onCopy={out ? () => void copy() : undefined}
@@ -94,22 +95,23 @@ export function AIPrepDialog({ open, onClose, personId, onAdd }: Props) {
     >
       {run.fellBack && run.connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${run.connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: run.connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
-        Built from this person’s recorded tasks, goals, notes and feedback. Their name is not sent, and nothing is saved
-        unless you add the result as a note.
+        {t(
+          'Built from this person’s recorded tasks, goals, notes and feedback. Their name is not sent, and nothing is saved unless you add the result as a note.',
+        )}
       </p>
       {!out ? (
         <>
-          {empty ? <p>There is nothing recorded for this person in that period, so there is nothing to prepare from.</p> : null}
+          {empty ? <p>{t('There is nothing recorded for this person in that period, so there is nothing to prepare from.')}</p> : null}
           <label className="field" style={{ marginTop: 0 }}>
-            <span>Period</span>
-            <select className="input" value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} disabled={run.busy} aria-label="Period">
-              <option value={4}>Last 4 weeks</option>
-              <option value={8}>Last 8 weeks</option>
-              <option value={12}>Last 12 weeks</option>
+            <span>{t('Period')}</span>
+            <select className="input" value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} disabled={run.busy} aria-label={t('Period')}>
+              <option value={4}>{t('Last 4 weeks')}</option>
+              <option value={8}>{t('Last 8 weeks')}</option>
+              <option value={12}>{t('Last 12 weeks')}</option>
             </select>
           </label>
           <div className="row" style={{ marginTop: 10, marginBottom: 12 }}>
@@ -120,7 +122,7 @@ export function AIPrepDialog({ open, onClose, personId, onAdd }: Props) {
               onClick={prepare}
               disabled={run.busy || empty}
             >
-              Prepare
+              {t('Prepare')}
             </Button>
           </div>
         </>
@@ -132,7 +134,7 @@ export function AIPrepDialog({ open, onClose, personId, onAdd }: Props) {
           </div>
           {run.error.diagnostic ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{run.error.diagnostic}</pre>
             </details>
           ) : null}

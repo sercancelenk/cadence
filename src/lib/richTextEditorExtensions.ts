@@ -16,6 +16,7 @@ import { fileAttachmentFromAttrs } from './richTextFileAttachment';
 import { createFileChip } from './richTextFileChip';
 import { RichTextSearchExtension } from './richTextSearch';
 import { RichTextTable } from './richTextTable';
+import { t } from './i18n';
 
 const IMAGE_MIN_WIDTH = 48;
 
@@ -194,7 +195,7 @@ export const RichTextImage = Image.extend({
         if (!handle) {
           handle = document.createElement('span');
           handle.className = 'rich-editor-image__resize-handle';
-          handle.title = 'Drag to resize';
+          handle.title = t('Drag to resize');
           handle.addEventListener('mousedown', onResizeStart);
           wrapper.appendChild(handle);
         }
@@ -250,7 +251,7 @@ const SaveToFileShortcut = Extension.create({
  * Single extension list shared by RichTextEditor and markdown import so
  * `generateJSON(html)` produces the same node types the live editor uses.
  */
-export function createRichTextExtensions(placeholder = 'Write here…'): Extensions {
+export function createRichTextExtensions(placeholder = t('Write here…')): Extensions {
   return [
     StarterKit.configure({
       // 4-6 have no button; they are what `####` in a markdown note means.

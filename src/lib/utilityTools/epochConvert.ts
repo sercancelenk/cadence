@@ -1,3 +1,4 @@
+import { displayLocale, t } from '../i18n';
 export type EpochParseResult =
   | {
       ok: true;
@@ -26,20 +27,20 @@ function inDateRange(ms: number): boolean {
  * Heuristic: absolute value with ≥13 digits (or ≥1e12) → ms; else seconds.
  */
 export function parseEpochInput(raw: string): EpochParseResult {
-  const t = raw.trim();
-  if (!t) return { ok: false, error: 'Enter a Unix timestamp (seconds or milliseconds).' };
-  if (!/^-?\d+(\.\d+)?$/.test(t)) {
-    return { ok: false, error: 'Timestamp must be a number (optional fractional seconds).' };
+  const text = raw.trim();
+  if (!text) return { ok: false, error: t('Enter a Unix timestamp (seconds or milliseconds).') };
+  if (!/^-?\d+(\.\d+)?$/.test(text)) {
+    return { ok: false, error: t('Timestamp must be a number (optional fractional seconds).') };
   }
-  const n = Number(t);
-  if (!Number.isFinite(n)) return { ok: false, error: 'Timestamp is not a finite number.' };
+  const n = Number(text);
+  if (!Number.isFinite(n)) return { ok: false, error: t('Timestamp is not a finite number.') };
 
   const abs = Math.abs(n);
-  const digits = t.replace(/^-/, '').split('.')[0]?.length ?? 0;
+  const digits = text.replace(/^-/, '').split('.')[0]?.length ?? 0;
   const asMs = digits >= 13 || abs >= 1e12;
   const ms = asMs ? Math.trunc(n) : Math.trunc(n * 1000);
   if (!inDateRange(ms)) {
-    return { ok: false, error: 'Timestamp is outside the valid Date range.' };
+    return { ok: false, error: t('Timestamp is outside the valid Date range.') };
   }
   return { ok: true, ms, unit: asMs ? 'ms' : 's' };
 }
@@ -55,8 +56,8 @@ export function formatEpochViews(ms: number): EpochViews | null {
     return null;
   }
   return {
-    local: d.toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'long' }),
-    utc: d.toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'full', timeStyle: 'long' }) + ' UTC',
+    local: d.toLocaleString(displayLocale(), { dateStyle: 'full', timeStyle: 'long' }),
+    utc: d.toLocaleString(displayLocale() ?? 'en-GB', { timeZone: 'UTC', dateStyle: 'full', timeStyle: 'long' }) + ' UTC',
     iso,
     seconds: Math.trunc(ms / 1000),
     millis: ms,
@@ -64,9 +65,9 @@ export function formatEpochViews(ms: number): EpochViews | null {
 }
 
 export function isoToEpochMs(iso: string): EpochParseResult {
-  const t = iso.trim();
-  if (!t) return { ok: false, error: 'Enter an ISO-8601 datetime.' };
-  const ms = Date.parse(t);
-  if (!inDateRange(ms)) return { ok: false, error: 'Could not parse that datetime.' };
+  const text = iso.trim();
+  if (!text) return { ok: false, error: t('Enter an ISO-8601 datetime.') };
+  const ms = Date.parse(text);
+  if (!inDateRange(ms)) return { ok: false, error: t('Could not parse that datetime.') };
   return { ok: true, ms, unit: 'ms' };
 }

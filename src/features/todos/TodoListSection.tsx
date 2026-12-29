@@ -3,6 +3,7 @@ import { clearableClosedTodos } from '../../core/actions';
 import { IcChevronDown, IcGrip, IcListFolder, IcPlus, IcStar } from '../../components/icons';
 import type { ListTone } from '../../lib/listTones';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
+import { t, tc, tn } from '../../lib/i18n';
 import type { EntityLinkPickerOption } from '../../components/ui/EntityLinkPicker';
 import { PRIORITY_OPTIONS, isTodoOpen, subtaskRefusal, todoTree } from '../../model';
 import type { NoteTodoLink, Priority, TodoGroup, TodoItem } from '../../model';
@@ -121,13 +122,33 @@ export function clearClosedQuestion(listName: string, clearable: readonly TodoIt
   const kept = allItems.filter(
     (t) => t.groupId === groupId && !t.archived && (t.status === 'done' || t.status === 'cancelled') && !going.has(t.id),
   ).length;
-  let description = `${n} done or cancelled ${n === 1 ? 'task' : 'tasks'} will be removed from this list`;
-  if (subs > 0) description += `, ${subs} of them ${subs === 1 ? 'a sub-task' : 'sub-tasks'}`;
-  description += ". This can't be undone.";
+  let description =
+    subs === 0
+      ? tn(
+          n,
+          "{n} done or cancelled task will be removed from this list. This can't be undone.",
+          "{n} done or cancelled tasks will be removed from this list. This can't be undone.",
+        )
+      : subs === 1
+        ? tn(
+            n,
+            "{n} done or cancelled task will be removed from this list, {subs} of them a sub-task. This can't be undone.",
+            "{n} done or cancelled tasks will be removed from this list, {subs} of them a sub-task. This can't be undone.",
+            { subs },
+          )
+        : t("{n} done or cancelled tasks will be removed from this list, {subs} of them sub-tasks. This can't be undone.", {
+            n,
+            subs,
+          });
   if (kept > 0) {
-    description += ` ${kept} closed ${kept === 1 ? 'task stays' : 'tasks stay'} because ${kept === 1 ? 'it has' : 'they have'} open sub-tasks.`;
+    description += ` ${tn(kept, '{n} closed task stays because it has open sub-tasks.', '{n} closed tasks stay because they have open sub-tasks.')}`;
   }
-  return { title: `Clear closed tasks in “${listName}”?`, description, confirmLabel: 'Clear closed', danger: true };
+  return {
+    title: t('Clear closed tasks in “{name}”?', { name: listName }),
+    description,
+    confirmLabel: t('Clear closed'),
+    danger: true,
+  };
 }
 
 export function TodoListSection(props: TodoListSectionProps) {
@@ -468,8 +489,8 @@ export function TodoListSection(props: TodoListSectionProps) {
           type="button"
           className="todos-section__grip"
           draggable
-          aria-label={`Drag ${g.name} to reorder`}
-          title="Drag to reorder"
+          aria-label={t('Drag {name} to reorder', { name: g.name })}
+          title={t('Drag to reorder')}
           onDragStart={(e) => {
             e.dataTransfer.effectAllowed = 'move';
             e.dataTransfer.setData('text/x-todo-group', g.id);
@@ -487,9 +508,9 @@ export function TodoListSection(props: TodoListSectionProps) {
         <button
           type="button"
           className={`todos-section__toggle${sectionOpen ? '' : ' todos-section__toggle--collapsed'}`}
-          title={sectionOpen ? 'Collapse list' : 'Expand list'}
+          title={sectionOpen ? t('Collapse list') : t('Expand list')}
           aria-expanded={sectionOpen}
-          aria-label={sectionOpen ? 'Collapse list' : 'Expand list'}
+          aria-label={sectionOpen ? t('Collapse list') : t('Expand list')}
           onClick={() => onSectionOpenChange(g.id, !sectionOpen)}
         >
           <IcChevronDown size={16} className="todos-section__chev" strokeWidth={2.25} />
@@ -501,32 +522,32 @@ export function TodoListSection(props: TodoListSectionProps) {
           className="todos-section__title"
           defaultValue={g.name}
           key={`gn-${g.id}-${g.name}`}
-          aria-label="List name"
+          aria-label={t('List name')}
           onBlur={(e) => {
             const v = e.target.value.trim();
             if (v && v !== g.name) actions.updateTodoGroup(g.id, { name: v });
           }}
         />
-        <span className="todos-section__counts" title="Open · Total">
+        <span className="todos-section__counts" title={t('Open · Total')}>
           {totalActive}
           <span className="muted"> / {totalActive + totalClosed}</span>
           {g.priority ? (
             <span
               className={`pill todos-section__prio todos-section__prio--${g.priority}`}
               style={{ marginLeft: 8 }}
-              title={`List priority: ${g.priority}`}
+              title={t('List priority: {priority}', { priority: g.priority })}
             >
               {g.priority}
             </span>
           ) : null}
-          {g.archived ? <span className="pill" style={{ marginLeft: 8 }}>archived</span> : null}
+          {g.archived ? <span className="pill" style={{ marginLeft: 8 }}>{t('archived')}</span> : null}
           <AssistantListTag listId={g.id} />
         </span>
         <button
           type="button"
           className={`todos-section__pin${g.pinned ? ' todos-section__pin--on' : ''}`}
-          title={g.pinned ? 'Unpin list' : 'Pin to top'}
-          aria-label={g.pinned ? 'Unpin list' : 'Pin to top'}
+          title={g.pinned ? t('Unpin list') : t('Pin to top')}
+          aria-label={g.pinned ? t('Unpin list') : t('Pin to top')}
           aria-pressed={!!g.pinned}
           onClick={() => actions.updateTodoGroup(g.id, { pinned: !g.pinned })}
         >
@@ -537,8 +558,8 @@ export function TodoListSection(props: TodoListSectionProps) {
           ref={addButton}
           type="button"
           className={`todos-section__add${isAdding ? ' todos-section__add--active' : ''}`}
-          title="Add task"
-          aria-label={`Add task to ${g.name}`}
+          title={t('Add task')}
+          aria-label={t('Add task to {name}', { name: g.name })}
           aria-expanded={isAdding}
           onClick={(e) => {
             e.stopPropagation();
@@ -551,35 +572,35 @@ export function TodoListSection(props: TodoListSectionProps) {
         </button>
         ) : null}
         <details className="todos-section__menu">
-          <summary className="todos-section__menu-btn" aria-label="List options" title="List options">
+          <summary className="todos-section__menu-btn" aria-label={t('List options')} title={t('List options')}>
             <span aria-hidden>⋯</span>
           </summary>
           <div className="todos-section__menu-panel">
             <button type="button" className="todos-section__menu-item" disabled={!canMoveUp} onClick={() => actions.moveTodoGroup(g.id, 'up')}>
-              Move up
+              {t('Move up')}
             </button>
             <button type="button" className="todos-section__menu-item" disabled={!canMoveDown} onClick={() => actions.moveTodoGroup(g.id, 'down')}>
-              Move down
+              {t('Move down')}
             </button>
             <button type="button" className="todos-section__menu-item" onClick={() => actions.updateTodoGroup(g.id, { pinned: !g.pinned })}>
-              {g.pinned ? 'Unpin' : 'Pin to top'}
+              {g.pinned ? t('Unpin') : t('Pin to top')}
             </button>
             <button type="button" className="todos-section__menu-item" onClick={() => actions.updateTodoGroup(g.id, { archived: !g.archived })}>
-              {g.archived ? 'Unarchive' : 'Archive'}
+              {g.archived ? t('Unarchive') : tc('action', 'Archive')}
             </button>
             <div className="todos-section__menu-sep" />
             <div className="todos-section__menu-row">
-              <span className="muted small">List priority</span>
+              <span className="muted small">{t('List priority')}</span>
               <select
                 className="input"
                 value={g.priority ?? ''}
                 onChange={(e) =>
                   actions.updateTodoGroupPriority(g.id, (e.target.value || undefined) as Priority | undefined)
                 }
-                aria-label="List priority"
-                title="List priority"
+                aria-label={t('List priority')}
+                title={t('List priority')}
               >
-                <option value="">None</option>
+                <option value="">{t('None')}</option>
                 {PRIORITY_OPTIONS.map((p) => (
                   <option key={p.value} value={p.value}>
                     {p.label}
@@ -597,29 +618,29 @@ export function TodoListSection(props: TodoListSectionProps) {
               onClick={async () => {
                 if (
                   await confirm({
-                    title: `Mark all complete in “${g.name}”?`,
-                    description: 'Every open task in this list will be marked as done.',
-                    confirmLabel: 'Mark all complete',
+                    title: t('Mark all complete in “{name}”?', { name: g.name }),
+                    description: t('Every open task in this list will be marked as done.'),
+                    confirmLabel: t('Mark all complete'),
                   })
                 ) {
                   actions.markAllCompleteInGroup(g.id);
                 }
               }}
             >
-              Mark all complete
+              {t('Mark all complete')}
             </button>
             <button
               type="button"
               className="todos-section__menu-item"
               disabled={clearable.length === 0}
-              title="Removes the done and cancelled tasks from this list"
+              title={t('Removes the done and cancelled tasks from this list')}
               onClick={async () => {
                 if (await confirm(clearClosedQuestion(g.name, clearable, allItems, g.id))) {
                   actions.clearCompletedInGroup(g.id);
                 }
               }}
             >
-              Clear closed ({clearable.length})
+              {t('Clear closed ({n})', { n: clearable.length })}
             </button>
             </>
             ) : null}
@@ -632,9 +653,9 @@ export function TodoListSection(props: TodoListSectionProps) {
                   onClick={async () => {
                     if (
                       await confirm({
-                        title: `Delete “${g.name}”?`,
-                        description: 'Its tasks will be moved to another list.',
-                        confirmLabel: 'Delete list',
+                        title: t('Delete “{title}”?', { title: g.name }),
+                        description: t('Its tasks will be moved to another list.'),
+                        confirmLabel: t('Delete list'),
                         danger: true,
                       })
                     ) {
@@ -642,7 +663,7 @@ export function TodoListSection(props: TodoListSectionProps) {
                     }
                   }}
                 >
-                  Delete list
+                  {t('Delete list')}
                 </button>
               </>
             ) : null}
@@ -662,22 +683,22 @@ export function TodoListSection(props: TodoListSectionProps) {
                 onAddingOpenChange(false);
                 addButton.current?.focus();
               }}
-              label={`New task in ${g.name}`}
-              placeholder="New task"
+              label={t('New task in {name}', { name: g.name })}
+              placeholder={t('New task')}
             />
           ) : null}
 
           {units.length === 0 ? (
             <p className="todos-section__empty">
               {q.trim()
-                ? 'No matching tasks in this list.'
+                ? t('No matching tasks in this list.')
                 : statusFilter !== 'all'
-                  ? 'No tasks match this status filter.'
+                  ? t('No tasks match this status filter.')
                   : hideDone && closed.length > 0
-                    ? `${closed.length} closed task${closed.length === 1 ? '' : 's'} hidden.`
+                    ? tn(closed.length, '{n} closed task hidden.', '{n} closed tasks hidden.')
                   : archivedView
-                    ? 'No archived tasks in this list.'
-                    : 'No tasks in this list.'}
+                    ? t('No archived tasks in this list.')
+                    : t('No tasks in this list.')}
             </p>
           ) : (
             <ul className="todos-list">

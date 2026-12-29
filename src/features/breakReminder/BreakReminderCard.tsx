@@ -1,6 +1,7 @@
 import { useEffect, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFeatures } from '../../lib/features';
+import { t } from '../../lib/i18n';
 import { PATH_GAMES } from '../../lib/routes';
 import { useAccount } from '../../providers/AccountContext';
 import { setBreakReminderEnabled } from './breakReminderPrefs';
@@ -43,7 +44,7 @@ export function BreakReminderCard({ timing = BUILD_TIMING }: Props) {
 
   return (
     <div className="break-reminder" role="status" aria-live="polite" onKeyDown={onKeyDown}>
-      <p className="break-reminder__text">You have been at it for a while. Time for a short break?</p>
+      <p className="break-reminder__text">{t('You have been at it for a while. Time for a short break?')}</p>
       <div className="break-reminder__actions">
         <button
           type="button"
@@ -53,10 +54,10 @@ export function BreakReminderCard({ timing = BUILD_TIMING }: Props) {
             navigate(PATH_GAMES);
           }}
         >
-          Play a game
+          {t('Play a game')}
         </button>
         <button type="button" className="btn btn--ghost btn--small" onClick={dismiss}>
-          Not now
+          {t('Not now')}
         </button>
         <button
           type="button"
@@ -66,7 +67,7 @@ export function BreakReminderCard({ timing = BUILD_TIMING }: Props) {
             dismiss();
           }}
         >
-          Turn off reminders
+          {t('Turn off reminders')}
         </button>
       </div>
     </div>

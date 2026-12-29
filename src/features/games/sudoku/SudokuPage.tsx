@@ -1,3 +1,4 @@
+import { t, tc } from '../../../lib/i18n';
 import {
   useCallback,
   useEffect,
@@ -28,10 +29,10 @@ import {
 } from "./engine";
 
 const VARIANTS: readonly { id: SudokuVariant; label: string }[] = [
-  { id: "mini", label: "Mini" },
-  { id: "easy", label: "Easy" },
-  { id: "medium", label: "Medium" },
-  { id: "hard", label: "Hard" },
+  { id: "mini", label: t("Mini") },
+  { id: "easy", label: t("Easy") },
+  { id: "medium", label: t("Medium") },
+  { id: "hard", label: t("Hard") },
 ];
 
 const ARROW: Readonly<Record<string, readonly [number, number]>> = {
@@ -57,7 +58,9 @@ type View = {
 };
 
 function solvedNotice(ms: number, newBest: boolean): string {
-  return `Solved in ${formatElapsed(ms)}.${newBest ? " New best time." : ""}`;
+  return newBest
+    ? t("Solved in {time}. New best time.", { time: formatElapsed(ms) })
+    : t("Solved in {time}.", { time: formatElapsed(ms) });
 }
 
 function initialState(
@@ -95,15 +98,15 @@ function cellLabel(
   notes: readonly number[],
   conflict: boolean,
 ): string {
-  const parts = [`Row ${r + 1}, column ${c + 1}`];
+  const parts = [t("Row {row}, column {column}", { row: r + 1, column: c + 1 })];
   if (value === 0) {
-    parts.push("empty");
-    if (notes.length > 0) parts.push(`notes ${notes.join(", ")}`);
+    parts.push(t("empty"));
+    if (notes.length > 0) parts.push(t("notes {digits}", { digits: notes.join(", ") }));
   } else {
     parts.push(String(value));
-    if (given) parts.push("given");
+    if (given) parts.push(t("given"));
   }
-  if (conflict) parts.push("conflict");
+  if (conflict) parts.push(t("conflict"));
   return parts.join(", ");
 }
 
@@ -366,8 +369,8 @@ function SudokuBoard({
   const status = (
     <GameStats>
       <GameTimer ms={view.solvedMs ?? ms} />
-      <GameStat label="Solved">{stats.solved}</GameStat>
-      <GameStat label="Best">{bestLabel(stats.bestMs)}</GameStat>
+      <GameStat label={t("Solved")}>{stats.solved}</GameStat>
+      <GameStat label={t("Best")}>{bestLabel(stats.bestMs)}</GameStat>
     </GameStats>
   );
 
@@ -388,7 +391,7 @@ function SudokuBoard({
           <button
             type="button"
             className="games-btn games-btn--ghost"
-            aria-label="Clear cell"
+            aria-label={t("Clear cell")}
             disabled={solved || grid === null}
             onClick={(e) => {
               clearCell();
@@ -396,12 +399,12 @@ function SudokuBoard({
             }}
           >
             <IcX size={14} />
-            Clear
+            {t("Clear")}
           </button>
           <button
             type="button"
             className="games-btn games-btn--toggle"
-            aria-label="Notes"
+            aria-label={tc("sudoku", "Notes")}
             aria-pressed={notesMode}
             disabled={solved || grid === null}
             onClick={(e) => {
@@ -410,17 +413,17 @@ function SudokuBoard({
             }}
           >
             <IcPencil size={14} />
-            Notes
+            {tc("sudoku", "Notes")}
             <span className="games-btn__state" aria-hidden>
-              {notesMode ? "On" : "Off"}
+              {notesMode ? t("On") : t("Off")}
             </span>
           </button>
         </>
       }
-      help="Select a cell, then type a digit or use the keys. Each row, column and box holds every digit once."
+      help={t("Select a cell, then type a digit or use the keys. Each row, column and box holds every digit once.")}
       controls={
         <GameSegmented
-          label="Difficulty"
+          label={t("Difficulty")}
           options={VARIANTS}
           value={variant}
           onChange={onVariant}
@@ -432,7 +435,7 @@ function SudokuBoard({
           <div
             className="su__board"
             role="group"
-            aria-label="Sudoku board. Select a cell, then type a digit. Arrow keys move, Backspace clears."
+            aria-label={t("Sudoku board. Select a cell, then type a digit. Arrow keys move, Backspace clears.")}
             aria-busy={grid === null}
             data-solved={solved ? "true" : undefined}
             style={
@@ -525,7 +528,7 @@ function SudokuBoard({
               })}
             </div>
           </div>
-          <div className="su__pad" role="group" aria-label="Digits">
+          <div className="su__pad" role="group" aria-label={t("Digits")}>
             {Array.from({ length: size }, (_, k) => k + 1).map((d) => {
               const left = Math.max(0, size - digitCount(d));
               return (
@@ -534,7 +537,7 @@ function SudokuBoard({
                   type="button"
                   className="su__key"
                   aria-label={
-                    left === 0 ? `${d}, complete` : `${d}, ${left} left`
+                    left === 0 ? t("{digit}, complete", { digit: d }) : t("{digit}, {left} left", { digit: d, left })
                   }
                   data-done={left === 0 ? "true" : undefined}
                   disabled={solved || grid === null}
@@ -560,14 +563,14 @@ function SudokuBoard({
               <IcCheck size={18} />
             </span>
             <span className="su__solved-text">
-              Solved in {formatElapsed(view.solvedMs ?? 0)}
+              {t("Solved in {time}", { time: formatElapsed(view.solvedMs ?? 0) })}
             </span>
             <button
               type="button"
               className="games-btn games-btn--primary"
               onClick={newGame}
             >
-              Next puzzle
+              {t("Next puzzle")}
             </button>
           </div>
         ) : null}

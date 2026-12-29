@@ -5,6 +5,7 @@ import type { AppData, Person, Team, TodoItem, TodoStatus } from '../model';
 import { isSyntheticPerson, TODO_STATUS_OPTIONS } from '../model';
 import { PATH_ANALYTICS_ACTIVITY } from '../lib/routes';
 import { activePersonItems } from '../lib/archive/activeRecords';
+import { displayLocale, t, tc, tx } from '../lib/i18n';
 
 type Range = 'day' | 'week' | 'month' | 'year';
 
@@ -61,7 +62,7 @@ function buildBuckets(range: Range): Bucket[] {
       end.setDate(end.getDate() + 1);
       out.push({
         key: start.toISOString().slice(0, 10),
-        label: start.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
+        label: start.toLocaleDateString(displayLocale(), { day: 'numeric', month: 'short' }),
         start,
         end,
       });
@@ -74,7 +75,7 @@ function buildBuckets(range: Range): Bucket[] {
       end.setDate(end.getDate() + 7);
       out.push({
         key: `w-${start.toISOString().slice(0, 10)}`,
-        label: `${start.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`,
+        label: `${start.toLocaleDateString(displayLocale(), { day: 'numeric', month: 'short' })}`,
         start,
         end,
       });
@@ -87,7 +88,7 @@ function buildBuckets(range: Range): Bucket[] {
       end.setMonth(end.getMonth() + 1);
       out.push({
         key: `m-${start.getFullYear()}-${start.getMonth() + 1}`,
-        label: start.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }),
+        label: start.toLocaleDateString(displayLocale(), { month: 'short', year: '2-digit' }),
         start,
         end,
       });
@@ -128,14 +129,14 @@ function collectTaskRecords(data: AppData): TaskRecord[] {
     });
   }
 
-  for (const t of data.todoItems) {
+  for (const todo of data.todoItems) {
     // Cancelled todos were explicitly dropped — counting them in the
     // "Created vs completed" chart or in completion-rate denominators
     // would punish people for being decisive about what to drop. They
     // still surface in the dedicated status-distribution panel below
     // so the user can see them at a glance.
-    if (t.status === 'cancelled') continue;
-    const created = parseSafeDate(t.createdAt);
+    if (todo.status === 'cancelled') continue;
+    const created = parseSafeDate(todo.createdAt);
     if (!created) continue;
     records.push({
       createdAt: created,
@@ -144,9 +145,9 @@ function collectTaskRecords(data: AppData): TaskRecord[] {
       // moved every time the row was edited (priority, due date, …),
       // which made the daily "Completed" curve drift. `doneAt` is only
       // stamped on the first transition into done.
-      done: !!t.done,
-      doneAt: t.done ? parseSafeDate(t.doneAt) ?? parseSafeDate(t.updatedAt) ?? created : null,
-      dueAt: parseSafeDate(t.dueAt),
+      done: !!todo.done,
+      doneAt: todo.done ? parseSafeDate(todo.doneAt) ?? parseSafeDate(todo.updatedAt) ?? created : null,
+      dueAt: parseSafeDate(todo.dueAt),
     });
   }
 
@@ -184,13 +185,13 @@ type TeamStats = {
 function teamStats(data: AppData, records: TaskRecord[]): TeamStats[] {
   const now = Date.now();
   const teamRecs = records.filter((r) => !!r.teamId);
-  return data.teams.map((t) => {
-    const own = teamRecs.filter((r) => r.teamId === t.id);
+  return data.teams.map((team) => {
+    const own = teamRecs.filter((r) => r.teamId === team.id);
     const completed = own.filter((r) => r.done).length;
     const overdue = own.filter((r) => !r.done && r.dueAt && r.dueAt.getTime() < now).length;
     const total = own.length;
     return {
-      team: t,
+      team,
       total,
       completed,
       overdue,
@@ -210,7 +211,7 @@ type PersonStats = {
 
 function personStats(data: AppData, records: TaskRecord[]): PersonStats[] {
   const now = Date.now();
-  const teamById = new Map<string, Team>(data.teams.map((t) => [t.id, t]));
+  const teamById = new Map<string, Team>(data.teams.map((team) => [team.id, team]));
   const records$ = records.filter((r) => !!r.personId);
   return data.people
     .filter((p) => !isSyntheticPerson(p))
@@ -231,7 +232,7 @@ function personStats(data: AppData, records: TaskRecord[]): PersonStats[] {
 }
 
 function fmtPercent(n: number): string {
-  return `${Math.round(n * 100)}%`;
+  return t('{n}%', { n: Math.round(n * 100) });
 }
 
 export function AnalyticsPage() {
@@ -278,8 +279,8 @@ export function AnalyticsPage() {
       done: 0,
       cancelled: 0,
     };
-    for (const t of data.todoItems) {
-      counts[t.status] = (counts[t.status] ?? 0) + 1;
+    for (const todo of data.todoItems) {
+      counts[todo.status] = (counts[todo.status] ?? 0) + 1;
     }
     const total = data.todoItems.length;
     const active = counts.todo + counts.in_progress + counts.done;
@@ -294,11 +295,11 @@ export function AnalyticsPage() {
     const now = Date.now();
     // Overdue still excludes cancelled — see same reasoning as above.
     const overdue = data.todoItems.filter(
-      (t: TodoItem) =>
-        t.status !== 'cancelled' &&
-        t.status !== 'done' &&
-        t.dueAt &&
-        new Date(t.dueAt).getTime() < now,
+      (todo: TodoItem) =>
+        todo.status !== 'cancelled' &&
+        todo.status !== 'done' &&
+        todo.dueAt &&
+        new Date(todo.dueAt).getTime() < now,
     ).length;
     return { overdue };
   }, [data.todoItems]);
@@ -306,29 +307,33 @@ export function AnalyticsPage() {
   return (
     <div className="page page--wide analytics-page">
       <header className="page-head">
-        <h1>Analytics</h1>
+        <h1>{t('Analytics')}</h1>
         <p className="muted">
-          A simple overview of your tasks: how many were created and completed, who's keeping up,
-          and where you're falling behind. All numbers are local to this device.{' '}
-          <Link to={PATH_ANALYTICS_ACTIVITY} className="activity-page__link">
-            Open activity report
-          </Link>{' '}
-          for task-level lists by period.
+          {tx(
+            "A simple overview of your tasks: how many were created and completed, who's keeping up, and where you're falling behind. All numbers are local to this device. <link>Open activity report</link> for task-level lists by period.",
+            {
+              link: (c) => (
+                <Link to={PATH_ANALYTICS_ACTIVITY} className="activity-page__link">
+                  {c}
+                </Link>
+              ),
+            },
+          )}
         </p>
       </header>
 
       <div className="analytics-cards">
-        <StatCard label="Total tasks" value={totals.total} />
-        <StatCard label="Completed" value={totals.completed} tone="ok" />
-        <StatCard label="Open" value={totals.open} />
-        <StatCard label="Overdue" value={totals.overdue} tone={totals.overdue ? 'danger' : undefined} />
-        <StatCard label="Completion rate" value={fmtPercent(totals.rate)} tone="info" />
+        <StatCard label={t('Total tasks')} value={totals.total} />
+        <StatCard label={tc('analytics count', 'Completed')} value={totals.completed} tone="ok" />
+        <StatCard label={t('Open')} value={totals.open} />
+        <StatCard label={t('Overdue')} value={totals.overdue} tone={totals.overdue ? 'danger' : undefined} />
+        <StatCard label={t('Completion rate')} value={fmtPercent(totals.rate)} tone="info" />
       </div>
 
       <section className="card">
         <div className="row row--between" style={{ flexWrap: 'wrap' }}>
           <h2 className="card__title" style={{ margin: 0 }}>
-            Created vs completed
+            {t('Created vs completed')}
           </h2>
           <div className="seg">
             {(['day', 'week', 'month', 'year'] as Range[]).map((r) => (
@@ -338,7 +343,7 @@ export function AnalyticsPage() {
                 className={`seg__btn${range === r ? ' seg__btn--on' : ''}`}
                 onClick={() => setRange(r)}
               >
-                {r === 'day' ? 'Daily' : r === 'week' ? 'Weekly' : r === 'month' ? 'Monthly' : 'Yearly'}
+                {r === 'day' ? tc('analytics range', 'Daily') : r === 'week' ? tc('analytics range', 'Weekly') : r === 'month' ? tc('analytics range', 'Monthly') : t('Yearly')}
               </button>
             ))}
           </div>
@@ -346,28 +351,30 @@ export function AnalyticsPage() {
         <BarChart buckets={buckets} series={series} />
         <div className="analytics-legend muted small">
           <span>
-            <span className="analytics-legend__sw analytics-legend__sw--created" /> Created
+            <span className="analytics-legend__sw analytics-legend__sw--created" />{' '}
+            {tc('analytics count', 'Created')}
           </span>
           <span>
-            <span className="analytics-legend__sw analytics-legend__sw--completed" /> Completed
+            <span className="analytics-legend__sw analytics-legend__sw--completed" />{' '}
+            {tc('analytics count', 'Completed')}
           </span>
         </div>
       </section>
 
       <div className="grid-2">
         <section className="card">
-          <h2 className="card__title">Per-team performance</h2>
+          <h2 className="card__title">{t('Per-team performance')}</h2>
           {teamRows.length === 0 ? (
-            <p className="muted">No teams yet.</p>
+            <p className="muted">{t('No teams yet.')}</p>
           ) : (
             <table className="analytics-table">
               <thead>
                 <tr>
-                  <th>Team</th>
-                  <th>Total</th>
-                  <th>Done</th>
-                  <th>Overdue</th>
-                  <th>Rate</th>
+                  <th>{t('Team')}</th>
+                  <th>{t('Total')}</th>
+                  <th>{tc('analytics count', 'Done')}</th>
+                  <th>{t('Overdue')}</th>
+                  <th>{t('Rate')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -388,18 +395,18 @@ export function AnalyticsPage() {
         </section>
 
         <section className="card">
-          <h2 className="card__title">Top contributors</h2>
+          <h2 className="card__title">{t('Top contributors')}</h2>
           {peopleRows.length === 0 ? (
-            <p className="muted">No tracked tasks for team members yet.</p>
+            <p className="muted">{t('No tracked tasks for team members yet.')}</p>
           ) : (
             <table className="analytics-table">
               <thead>
                 <tr>
-                  <th>Person</th>
-                  <th>Team</th>
-                  <th>Total</th>
-                  <th>Done</th>
-                  <th>Rate</th>
+                  <th>{t('Person')}</th>
+                  <th>{t('Team')}</th>
+                  <th>{t('Total')}</th>
+                  <th>{tc('analytics count', 'Done')}</th>
+                  <th>{t('Rate')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -421,20 +428,19 @@ export function AnalyticsPage() {
       </div>
 
       <section className="card">
-        <h2 className="card__title">Personal to-dos · status breakdown</h2>
+        <h2 className="card__title">{t('Personal to-dos · status breakdown')}</h2>
         <p className="muted small" style={{ marginTop: -4, marginBottom: 12 }}>
-          Completion rate excludes cancelled tasks — dropping a task on
-          purpose shouldn't drag your numbers down.
+          {t("Completion rate excludes cancelled tasks — dropping a task on purpose shouldn't drag your numbers down.")}
         </p>
 
         <div className="analytics-cards">
-          <StatCard label="Total" value={todoStatusBreakdown.total} />
-          <StatCard label="To do" value={todoStatusBreakdown.counts.todo} tone="info" />
-          <StatCard label="In progress" value={todoStatusBreakdown.counts.in_progress} tone="warn" />
-          <StatCard label="Done" value={todoStatusBreakdown.counts.done} tone="ok" />
-          <StatCard label="Cancelled" value={todoStatusBreakdown.counts.cancelled} />
-          <StatCard label="Overdue" value={todoTotals.overdue} tone={todoTotals.overdue ? 'danger' : undefined} />
-          <StatCard label="Completion rate" value={fmtPercent(todoStatusBreakdown.rate)} tone="info" />
+          <StatCard label={t('Total')} value={todoStatusBreakdown.total} />
+          <StatCard label={t('To do')} value={todoStatusBreakdown.counts.todo} tone="info" />
+          <StatCard label={t('In progress')} value={todoStatusBreakdown.counts.in_progress} tone="warn" />
+          <StatCard label={t('Done')} value={todoStatusBreakdown.counts.done} tone="ok" />
+          <StatCard label={t('Cancelled')} value={todoStatusBreakdown.counts.cancelled} />
+          <StatCard label={t('Overdue')} value={todoTotals.overdue} tone={todoTotals.overdue ? 'danger' : undefined} />
+          <StatCard label={t('Completion rate')} value={fmtPercent(todoStatusBreakdown.rate)} tone="info" />
         </div>
 
         <StatusStackBar counts={todoStatusBreakdown.counts} total={todoStatusBreakdown.total} />
@@ -461,7 +467,7 @@ function StatusStackBar({
   total: number;
 }) {
   if (total === 0) {
-    return <p className="muted small">No to-dos yet — add one to see the breakdown.</p>;
+    return <p className="muted small">{t('No to-dos yet — add one to see the breakdown.')}</p>;
   }
   const segments = TODO_STATUS_OPTIONS.map((opt) => ({
     status: opt.value,
@@ -471,14 +477,14 @@ function StatusStackBar({
   })).filter((s) => s.count > 0);
 
   return (
-    <div className="analytics-stack" aria-label="To-do status distribution">
+    <div className="analytics-stack" aria-label={t('To-do status distribution')}>
       <div className="analytics-stack__bar" role="img">
         {segments.map((seg) => (
           <span
             key={seg.status}
             className={`analytics-stack__seg analytics-stack__seg--${seg.status}`}
             style={{ width: `${seg.pct}%` }}
-            title={`${seg.label}: ${seg.count} (${Math.round(seg.pct)}%)`}
+            title={t('{label}: {count} ({pct}%)', { label: seg.label, count: seg.count, pct: Math.round(seg.pct) })}
           />
         ))}
       </div>
@@ -488,7 +494,7 @@ function StatusStackBar({
             <span className={`analytics-stack__sw analytics-stack__sw--${seg.status}`} aria-hidden />
             <span>
               {seg.label} · <strong>{seg.count}</strong>
-              <span className="muted"> ({Math.round(seg.pct)}%)</span>
+              <span className="muted"> ({t('{n}%', { n: Math.round(seg.pct) })})</span>
             </span>
           </li>
         ))}
@@ -536,7 +542,7 @@ function BarChart({ buckets, series }: { buckets: Bucket[]; series: Series[] }) 
 
   return (
     <div className="analytics-chart">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Created versus completed tasks bar chart">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={t('Created versus completed tasks bar chart')}>
         {/* Grid + y-axis labels */}
         {[0, 0.25, 0.5, 0.75, 1].map((p, i) => {
           const y = pad.top + innerH * (1 - p);

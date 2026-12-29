@@ -2,13 +2,14 @@ import { useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { ARCHIVE_KIND_LABEL, archiveEntryKey } from '../../lib/archive/archiveCategories';
 import type { ArchiveEntry } from '../../lib/archive/archiveIndex';
 import { IcArchiveRestore } from '../../components/icons';
+import { displayLocale, t, tc } from '../../lib/i18n';
 
 /** Rows rendered before "Show more"; rows are plain text, this just bounds the DOM. */
 export const ARCHIVE_PAGE_SIZE = 200;
 
 export function formatArchivedAt(iso: string | undefined): string {
   const d = iso ? new Date(iso) : null;
-  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString() : '—';
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(displayLocale()) : '—';
 }
 
 type RestoreButtonProps = {
@@ -29,9 +30,9 @@ export function RestoreButton({ entry, className, tabIndex, onRestore }: Restore
     onRestore(entry, event.currentTarget);
   };
   return (
-    <button type="button" className={className} aria-label={`Restore ${entry.title}`} tabIndex={tabIndex} onClick={onClick}>
+    <button type="button" className={className} aria-label={tc('archive', 'Restore {title}', { title: entry.title })} tabIndex={tabIndex} onClick={onClick}>
       <IcArchiveRestore size={14} />
-      <span>{entry.kind === 'team' ? 'Restore as active' : 'Restore'}</span>
+      <span>{entry.kind === 'team' ? t('Restore as active') : tc('archive', 'Restore')}</span>
     </button>
   );
 }
@@ -78,7 +79,7 @@ export function ArchiveList({ entries, selectedKey, showKind, onSelect, onRestor
 
   return (
     <>
-      <ul ref={listRef} className="archive-list" aria-label="Archived items" onKeyDown={onKeyDown}>
+      <ul ref={listRef} className="archive-list" aria-label={t('Archived items')} onKeyDown={onKeyDown}>
         {shown.map((e) => {
           const key = archiveEntryKey(e);
           const selected = key === selectedKey;
@@ -95,7 +96,7 @@ export function ArchiveList({ entries, selectedKey, showKind, onSelect, onRestor
                 <span className="archive-row__meta muted small">
                   {showKind ? <span className="archive-row__kind">{ARCHIVE_KIND_LABEL[e.kind]}</span> : null}
                   <span>{e.location}</span>
-                  <span>Archived {formatArchivedAt(e.archivedAt)}</span>
+                  <span>{t('Archived {date}', { date: formatArchivedAt(e.archivedAt) })}</span>
                 </span>
               </button>
               <RestoreButton
@@ -110,7 +111,7 @@ export function ArchiveList({ entries, selectedKey, showKind, onSelect, onRestor
       </ul>
       {entries.length > shown.length ? (
         <button type="button" className="btn btn--secondary archive-list__more" onClick={() => setLimit((n) => n + ARCHIVE_PAGE_SIZE)}>
-          Show more ({entries.length - shown.length} more)
+          {t('Show more ({n} more)', { n: entries.length - shown.length })}
         </button>
       ) : null}
     </>

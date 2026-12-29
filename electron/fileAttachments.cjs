@@ -14,6 +14,7 @@
 
 const crypto = require('crypto');
 const path = require('path');
+const { t } = require('./i18n/index.cjs');
 
 /** Mirrored in src/lib/richTextFileAttachment.ts; `fileAttachments.test.ts` keeps the two equal. */
 const FILE_MAX_BYTES = 25 * 1024 * 1024;
@@ -145,7 +146,7 @@ function createFileCopies({ fs, platform, execFile, openedDir, writeAllSync }) {
       } catch {
         /* nothing was created */
       }
-      return { ok: false, error: `The file could not be saved: ${err?.code || err?.message || err}` };
+      return { ok: false, error: t('The file could not be saved: {reason}', { reason: err?.code || err?.message || err }) };
     }
   }
 

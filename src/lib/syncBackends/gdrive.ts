@@ -47,6 +47,7 @@
 
 import { wrapSnapshot, unwrapSnapshot } from '../snapshotCrypto';
 import { getSyncPassphrase } from '../syncSession';
+import { tc } from '../i18n';
 import {
   clearStoredTokens,
   getValidAccessToken,
@@ -310,7 +311,7 @@ export function createGDriveBackend(): SyncBackend | null {
 
     describe(): string {
       const tokens = loadStoredTokens();
-      return tokens?.email || 'Connected';
+      return tokens?.email || tc('sync', 'Connected');
     },
   };
 }

@@ -11,6 +11,7 @@ import type { TeamStatus } from '../model';
 import { teamPeople } from '../model';
 import { activePersonItems } from '../lib/archive/activeRecords';
 import { countPersonRecords } from '../lib/archive/personRecordCounts';
+import { t, tn, tx } from '../lib/i18n';
 
 export function HomeTeams() {
   const { confirm } = useConfirm();
@@ -23,12 +24,12 @@ export function HomeTeams() {
   const favSet = useMemo(() => new Set(profile.favoriteTeamIds), [profile.favoriteTeamIds]);
 
   const cards = useMemo(() => {
-    const order = sortedTeams(data).map((t) => t.id);
-    const byId = new Map(data.teams.map((t) => [t.id, t]));
+    const order = sortedTeams(data).map((team) => team.id);
+    const byId = new Map(data.teams.map((team) => [team.id, team]));
     const items = activePersonItems(data);
     return order
       .map((id) => byId.get(id))
-      .filter((t): t is NonNullable<typeof t> => !!t)
+      .filter((team): team is NonNullable<typeof team> => !!team)
       .map((team) => {
         const members = teamPeople(data, team.id);
         const openTasks = items.filter(
@@ -44,12 +45,14 @@ export function HomeTeams() {
   return (
     <div className="page page--wide">
       <header className="page-head">
-        <h1>Teams</h1>
-        <p className="muted">Each team has a private &quot;Me&quot; workspace and individual pages for every member. Add more teams to separate different groups of work.</p>
+        <h1>{t('Teams')}</h1>
+        <p className="muted">
+          {t('Each team has a private "Me" workspace and individual pages for every member. Add more teams to separate different groups of work.')}
+        </p>
       </header>
 
       <section className="card">
-        <h2 className="card__title">New team</h2>
+        <h2 className="card__title">{t('New team')}</h2>
         <form
           className="row"
           onSubmit={(e: FormEvent) => {
@@ -59,17 +62,17 @@ export function HomeTeams() {
             setName('');
           }}
         >
-          <input className="input input--grow" placeholder="Team name" aria-label="Team name" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="input input--grow" placeholder={t('Team name')} aria-label={t('Team name')} value={name} onChange={(e) => setName(e.target.value)} />
           <Button type="submit" variant="primary" icon={<IcPlus size={18} />}>
-            Create team
+            {t('Create team')}
           </Button>
         </form>
       </section>
 
       <section className="card">
-        <h2 className="card__title">All teams</h2>
+        <h2 className="card__title">{t('All teams')}</h2>
         {cards.length === 0 ? (
-          <p className="muted">No teams yet.</p>
+          <p className="muted">{t('No teams yet.')}</p>
         ) : (
           <ul className="list home-teams__list">
             {cards.map(({ team, members, openTasks }) => (
@@ -86,10 +89,10 @@ export function HomeTeams() {
                     >
                       <input className="input input--grow" value={renameVal} onChange={(e) => setRenameVal(e.target.value)} autoFocus />
                       <Button type="submit" variant="primary" size="sm" icon={<IcSave size={16} />}>
-                        Save
+                        {t('Save')}
                       </Button>
                       <Button type="button" variant="ghost" size="sm" onClick={() => setRenameId(null)}>
-                        Cancel
+                        {t('Cancel')}
                       </Button>
                     </form>
                   ) : (
@@ -102,7 +105,7 @@ export function HomeTeams() {
                         <span className="pill">{teamStatusLabel(team.status)}</span>
                       </div>
                       <div className="muted small">
-                        {members.length} {members.length === 1 ? 'member' : 'members'} · {openTasks} open {openTasks === 1 ? 'task' : 'tasks'}
+                        {tn(members.length, '{n} member', '{n} members')} · {tn(openTasks, '{n} open task', '{n} open tasks')}
                       </div>
                     </>
                   )}
@@ -113,8 +116,8 @@ export function HomeTeams() {
                       className="select select--compact"
                       value={team.status ?? 'active'}
                       onChange={(e) => updateTeam(team.id, { status: e.target.value as TeamStatus })}
-                      aria-label={`${team.name} status`}
-                      title={`${team.name} status`}
+                      aria-label={t('{name} status', { name: team.name })}
+                      title={t('{name} status', { name: team.name })}
                     >
                       {TEAM_STATUS_OPTIONS.map((o) => (
                         <option key={o.value} value={o.value}>
@@ -125,7 +128,7 @@ export function HomeTeams() {
                     <button
                       type="button"
                       className={`fav-star${favSet.has(team.id) ? ' fav-star--on' : ''}`}
-                      title={favSet.has(team.id) ? 'Remove from favourites' : 'Add to favourites'}
+                      title={favSet.has(team.id) ? t('Remove from favourites') : t('Add to favourites')}
                       onClick={() => toggleFavoriteTeam(team.id)}
                     >
                       <IcStar size={18} />
@@ -133,8 +136,8 @@ export function HomeTeams() {
                     <Link
                       className="btn btn--primary btn--icon"
                       to={teamBase(team.id)}
-                      title="Open team overview"
-                      aria-label="Open team overview"
+                      title={t('Open team overview')}
+                      aria-label={t('Open team overview')}
                     >
                       <span className="btn__icon">
                         <IcArrowRight size={17} />
@@ -150,7 +153,7 @@ export function HomeTeams() {
                         setRenameVal(team.name);
                       }}
                     >
-                      Rename
+                      {t('Rename')}
                     </Button>
                     <Button
                       type="button"
@@ -158,7 +161,7 @@ export function HomeTeams() {
                       size="sm"
                       icon={<IcTrash size={16} />}
                       disabled={data.teams.length <= 1}
-                      title={data.teams.length <= 1 ? 'You must keep at least one team' : undefined}
+                      title={data.teams.length <= 1 ? t('You must keep at least one team') : undefined}
                       onClick={async () => {
                         if (data.teams.length <= 1) return;
                         const { archived } = countPersonRecords(
@@ -167,13 +170,16 @@ export function HomeTeams() {
                         );
                         if (
                           await confirm({
-                            title: `Delete “${team.name}”?`,
+                            title: t('Delete “{name}”?', { name: team.name }),
                             description:
-                              'This team and all its people and records will be removed permanently.' +
-                              (archived > 0
-                                ? ` That includes ${archived} archived ${archived === 1 ? 'record' : 'records'} in the Archive.`
-                                : ''),
-                            confirmLabel: 'Delete team',
+                              archived > 0
+                                ? tn(
+                                    archived,
+                                    'This team and all its people and records will be removed permanently. That includes {n} archived record in the Archive.',
+                                    'This team and all its people and records will be removed permanently. That includes {n} archived records in the Archive.',
+                                  )
+                                : t('This team and all its people and records will be removed permanently.'),
+                            confirmLabel: t('Delete team'),
                             danger: true,
                           })
                         ) {
@@ -181,7 +187,7 @@ export function HomeTeams() {
                         }
                       }}
                     >
-                      Delete
+                      {t('Delete')}
                     </Button>
                   </div>
                 )}
@@ -191,10 +197,11 @@ export function HomeTeams() {
         )}
       </section>
 
-      {data.lastTeamId && data.teams.some((t) => t.id === data.lastTeamId) ? (
+      {data.lastTeamId && data.teams.some((team) => team.id === data.lastTeamId) ? (
         <p className="muted small">
-          Last team:{' '}
-          <Link to={teamBase(data.lastTeamId!)}>{data.teams.find((t) => t.id === data.lastTeamId)?.name}</Link>
+          {tx('Last team: {team}', {
+            team: <Link to={teamBase(data.lastTeamId!)}>{data.teams.find((team) => team.id === data.lastTeamId)?.name}</Link>,
+          })}
         </p>
       ) : null}
     </div>

@@ -1,5 +1,6 @@
 import { Link, Navigate, Route, useLocation } from 'react-router-dom';
 import { PATH_HOME, PATH_UTILITIES_TOOLS } from '../lib/routes';
+import { t, tx } from '../lib/i18n';
 
 /**
  * In-shell fallback for any path the signed-in route table does not know.
@@ -11,14 +12,17 @@ export function NotFoundPage() {
   return (
     <div className="page not-found-page">
       <header className="page-head">
-        <h1>Page not found</h1>
+        <h1>{t('Page not found')}</h1>
         <p className="muted">
-          There is no page at <code>{pathname}</code>. It may have moved, or the link may be mistyped.
+          {tx('There is no page at <code>{path}</code>. It may have moved, or the link may be mistyped.', {
+            code: (c) => <code>{c}</code>,
+            path: pathname,
+          })}
         </p>
       </header>
       <p>
         <Link className="btn btn--primary" to={PATH_HOME}>
-          Go to Home
+          {t('Go to Home')}
         </Link>
       </p>
     </div>

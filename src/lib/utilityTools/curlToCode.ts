@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 export type CurlCodeTarget =
   | 'fetch'
   | 'axios'
@@ -56,10 +57,10 @@ function tokenizeCurl(input: string): string[] {
 
 function parseCurl(raw: string): { ok: true; parsed: ParsedCurl } | { ok: false; error: string } {
   const trimmed = raw.trim();
-  if (!trimmed) return { ok: false, error: 'Paste a curl command.' };
+  if (!trimmed) return { ok: false, error: t('Paste a curl command.') };
   const tokens = tokenizeCurl(trimmed);
   if (tokens.length === 0 || tokens[0] !== 'curl') {
-    return { ok: false, error: 'Command must start with curl.' };
+    return { ok: false, error: t('Command must start with curl.') };
   }
 
   let method = 'GET';
@@ -70,48 +71,48 @@ function parseCurl(raw: string): { ok: true; parsed: ParsedCurl } | { ok: false;
   let compressed = false;
 
   for (let i = 1; i < tokens.length; i++) {
-    const t = tokens[i]!;
+    const tok = tokens[i]!;
     const next = () => tokens[++i];
 
-    if (t === '-X' || t === '--request') {
+    if (tok === '-X' || tok === '--request') {
       const m = next();
-      if (!m) return { ok: false, error: 'Missing method after -X/--request.' };
+      if (!m) return { ok: false, error: t('Missing method after -X/--request.') };
       method = m.toUpperCase();
       methodExplicit = true;
       continue;
     }
-    if (t === '-H' || t === '--header') {
+    if (tok === '-H' || tok === '--header') {
       const h = next();
-      if (!h) return { ok: false, error: 'Missing header after -H/--header.' };
+      if (!h) return { ok: false, error: t('Missing header after -H/--header.') };
       const colon = h.indexOf(':');
-      if (colon < 0) return { ok: false, error: `Header must be Name: Value — got "${h}".` };
+      if (colon < 0) return { ok: false, error: t('Header must be Name: Value — got "{header}".', { header: h }) };
       headers.push({ name: h.slice(0, colon).trim(), value: h.slice(colon + 1).trim() });
       continue;
     }
     if (
-      t === '-d' ||
-      t === '--data' ||
-      t === '--data-raw' ||
-      t === '--data-binary' ||
-      t === '--data-urlencode'
+      tok === '-d' ||
+      tok === '--data' ||
+      tok === '--data-raw' ||
+      tok === '--data-binary' ||
+      tok === '--data-urlencode'
     ) {
       const d = next();
-      if (d === undefined) return { ok: false, error: `Missing body after ${t}.` };
+      if (d === undefined) return { ok: false, error: t('Missing body after {option}.', { option: tok }) };
       body = d;
       // Match curl: -d implies POST only when -X/--request was not set.
       if (!methodExplicit && method === 'GET') method = 'POST';
       continue;
     }
-    if (t === '--compressed') {
+    if (tok === '--compressed') {
       compressed = true;
       continue;
     }
-    if (t === '-A' || t === '--user-agent') {
+    if (tok === '-A' || tok === '--user-agent') {
       const ua = next();
       if (ua) headers.push({ name: 'User-Agent', value: ua });
       continue;
     }
-    if (t.startsWith('-') && t !== '-') {
+    if (tok.startsWith('-') && tok !== '-') {
       const knownWithArg = new Set([
         '-u',
         '--user',
@@ -126,22 +127,22 @@ function parseCurl(raw: string): { ok: true; parsed: ParsedCurl } | { ok: false;
         '--connect-timeout',
         '--max-time',
       ]);
-      if (knownWithArg.has(t) || t.startsWith('--')) {
+      if (knownWithArg.has(tok) || tok.startsWith('--')) {
         const peek = tokens[i + 1];
         if (peek && !peek.startsWith('-')) i += 1;
       }
       continue;
     }
-    if (!url && (t.startsWith('http://') || t.startsWith('https://') || t.includes('://'))) {
-      url = t;
+    if (!url && (tok.startsWith('http://') || tok.startsWith('https://') || tok.includes('://'))) {
+      url = tok;
       continue;
     }
-    if (!url && !t.startsWith('-')) {
-      url = t;
+    if (!url && !tok.startsWith('-')) {
+      url = tok;
     }
   }
 
-  if (!url) return { ok: false, error: 'Could not find a URL in the curl command.' };
+  if (!url) return { ok: false, error: t('Could not find a URL in the curl command.') };
   return { ok: true, parsed: { method, url, headers, body, compressed } };
 }
 

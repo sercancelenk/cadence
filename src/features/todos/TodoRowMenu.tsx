@@ -14,6 +14,7 @@ import {
 } from '../../components/icons';
 import { QUICK_PRESET_DEFS } from '../../components/ui/SchedulePopover';
 import { PRIORITY_OPTIONS, TODO_STATUS_OPTIONS, type Priority, type TodoGroup, type TodoItem, type TodoStatus } from '../../model';
+import { t, tc } from '../../lib/i18n';
 import { TodoMenu } from './TodoMenu';
 
 /** Sub-task actions the page offers; left out where they do not apply. */
@@ -36,7 +37,7 @@ function Key({ children }: { children: string }) {
 }
 
 export function PriorityItems({ item, choose, onPick }: { item: TodoItem; choose: Choose; onPick: (p: Priority | '') => void }) {
-  const options: Array<{ value: Priority | ''; label: string }> = [{ value: '', label: 'No priority' }, ...PRIORITY_OPTIONS];
+  const options: Array<{ value: Priority | ''; label: string }> = [{ value: '', label: t('No priority') }, ...PRIORITY_OPTIONS];
   return options.map((p) => (
     <button
       key={p.value || 'none'}
@@ -81,9 +82,9 @@ function ChipLine({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const DATE_CHIPS = [
-  { key: 'today-5pm', short: 'Today' },
-  { key: 'tomorrow-9am', short: 'Tomorrow' },
-  { key: 'next-mon', short: 'Mon 9am' },
+  { key: 'today-5pm', short: t('Today') },
+  { key: 'tomorrow-9am', short: t('Tomorrow') },
+  { key: 'next-mon', short: t('Mon 9am') },
 ];
 
 /**
@@ -153,23 +154,23 @@ export function TodoMoreMenu({
   const listName = groups.find((g) => g.id === item.groupId)?.name ?? '';
 
   return (
-    <TodoMenu label={`Actions for ${item.title}`} className="todos-row__menu--more" onClose={onClose} focus={focus}>
+    <TodoMenu label={t('Actions for {title}', { title: item.title })} className="todos-row__menu--more" onClose={onClose} focus={focus}>
       <button type="button" role="menuitem" className="todos-row__menu-item todos-only-touch" onClick={choose(onEdit)}>
         <IcPencil size={15} />
-        Edit
+        {t('Edit')}
         <Key>E</Key>
       </button>
-      <ChipLine label="Date">
+      <ChipLine label={t('Date')}>
         {dates.map((d) => (
           <button key={d.key} type="button" role="menuitem" className="todos-row__chip" title={d.label} onClick={choose(() => onSchedule(d.when))}>
             {d.short}
           </button>
         ))}
-        <button type="button" role="menuitem" className="todos-row__chip" title="Pick a date" onClick={choose(onPickDate)}>
-          Pick…
+        <button type="button" role="menuitem" className="todos-row__chip" title={t('Pick a date')} onClick={choose(onPickDate)}>
+          {t('Pick…')}
         </button>
       </ChipLine>
-      <ChipLine label="Priority">
+      <ChipLine label={t('Priority')}>
         {PRIORITY_OPTIONS.map((p) => (
           <button
             key={p.value}
@@ -177,14 +178,14 @@ export function TodoMoreMenu({
             role="menuitemradio"
             aria-checked={item.priority === p.value}
             className={`todos-row__chip todos-row__menu-item--${p.value}`}
-            title={item.priority === p.value ? 'Clear the priority' : undefined}
+            title={item.priority === p.value ? t('Clear the priority') : undefined}
             onClick={choose(() => onPriority(item.priority === p.value ? '' : p.value))}
           >
             {p.label}
           </button>
         ))}
       </ChipLine>
-      <ChipLine label="Status">
+      <ChipLine label={t('Status')}>
         {TODO_STATUS_OPTIONS.map((s) => (
           <button
             key={s.value}
@@ -202,14 +203,14 @@ export function TodoMoreMenu({
       {onAddSubtask ? (
         <button type="button" role="menuitem" className="todos-row__menu-item todos-only-medium" onClick={choose(onAddSubtask)}>
           <IcSubtaskAdd size={15} />
-          Add sub-task
+          {t('Add sub-task')}
           <Key>A</Key>
         </button>
       ) : null}
       {onLinkNote ? (
         <button type="button" role="menuitem" className="todos-row__menu-item todos-only-medium" onClick={choose(onLinkNote)}>
           <IcFileText size={15} />
-          Link a note…
+          {t('Link a note…')}
           <Key>L</Key>
         </button>
       ) : null}
@@ -224,7 +225,7 @@ export function TodoMoreMenu({
             onClick={() => setListsOpen((o) => !o)}
           >
             <IcMoveTo size={15} />
-            Move to list
+            {t('Move to list')}
             <span className="todos-row__menu-key">{listName}</span>
           </button>
           {listsOpen
@@ -248,19 +249,19 @@ export function TodoMoreMenu({
       {!archived && !hasSubtasks && actions?.onMoveUnder ? (
         <button type="button" role="menuitem" className="todos-row__menu-item" onClick={choose(() => actions.onMoveUnder!(item.id))}>
           <IcMoveUnder size={15} />
-          Move under…
+          {t('Move under…')}
         </button>
       ) : null}
       {!archived && !isSubtask && actions?.onAddExisting ? (
         <button type="button" role="menuitem" className="todos-row__menu-item" onClick={choose(() => actions.onAddExisting!(item.id))}>
           <IcSubtaskAdd size={15} />
-          Add existing tasks…
+          {t('Add existing tasks…')}
         </button>
       ) : null}
       {!archived && isSubtask && actions?.onMakeSeparate ? (
         <button type="button" role="menuitem" className="todos-row__menu-item" onClick={choose(() => actions.onMakeSeparate!(item.id))}>
           <IcMoveTo size={15} />
-          Make it a separate task
+          {t('Make it a separate task')}
         </button>
       ) : null}
       {aiEnabled ? (
@@ -268,18 +269,18 @@ export function TodoMoreMenu({
           <hr />
           <button type="button" role="menuitem" className="todos-row__menu-item" onClick={choose(onAskAI)}>
             <IcSparkles size={15} />
-            Ask AI
+            {t('Ask AI')}
           </button>
           <button type="button" role="menuitem" className="todos-row__menu-item" onClick={choose(onBreakDown)}>
             <IcListTodo size={15} />
-            Break into steps
+            {t('Break into steps')}
           </button>
         </>
       ) : null}
       <hr />
       <button type="button" role="menuitem" className="todos-row__menu-item" onClick={choose(onArchive)}>
         {archived ? <IcArchiveRestore size={15} /> : <IcArchive size={15} />}
-        {archived ? 'Restore' : 'Archive'}
+        {archived ? tc('archive', 'Restore') : tc('action', 'Archive')}
       </button>
       <button
         type="button"
@@ -289,7 +290,7 @@ export function TodoMoreMenu({
         onClick={onDelete}
       >
         <IcTrash size={15} />
-        {confirmDelete ? 'Press again to delete' : 'Delete'}
+        {confirmDelete ? t('Press again to delete') : t('Delete')}
         {confirmDelete ? null : <Key>Del</Key>}
       </button>
     </TodoMenu>

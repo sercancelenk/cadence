@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { useAccount } from '../../AccountContext';
+import { t, tc } from '../../lib/i18n';
 import type { SidebarDestination } from '../sidebarDestinations';
 import {
   defaultShownInSidebar,
@@ -38,17 +39,19 @@ export function SidebarSettingsSection() {
   const resetUnavailable = !userId || isDefault;
 
   return (
-    <section id="sidebar" className="sidebar-settings-panel card" aria-label="Sidebar">
+    <section id="sidebar" className="sidebar-settings-panel card" aria-label={t('Sidebar')}>
       <p className="muted">
-        Pick the places listed in the left sidebar. Hiding one removes only its row: the page still opens from the
-        command palette, shortcuts, the quick-access strip and links. <span className="card__badge">This device</span>
+        {t(
+          'Pick the places listed in the left sidebar. Hiding one removes only its row: the page still opens from the command palette, shortcuts, the quick-access strip and links.',
+        )}{' '}
+        <span className="card__badge">{t('This device')}</span>
       </p>
 
       <div className="sidebar-settings">
         <div className="sidebar-settings__group">
-          <h3 className="sidebar-settings__heading">Always shown</h3>
+          <h3 className="sidebar-settings__heading">{t('Always shown')}</h3>
           <p className="sidebar-settings__hint muted small" id={fixedHintId}>
-            These four stay in the sidebar and cannot be removed.
+            {t('These four stay in the sidebar and cannot be removed.')}
           </p>
           <ul className="sidebar-settings__list">
             {CHOICES.fixed.map((dest) => (
@@ -58,13 +61,13 @@ export function SidebarSettingsSection() {
                   <input
                     type="checkbox"
                     role="switch"
-                    aria-label={`Show ${dest.label} in the sidebar`}
+                    aria-label={t('Show {name} in the sidebar', { name: dest.label })}
                     aria-describedby={fixedHintId}
                     checked
                     disabled
                     readOnly
                   />
-                  <span aria-hidden>Always on</span>
+                  <span aria-hidden>{t('Always on')}</span>
                 </label>
               </li>
             ))}
@@ -72,7 +75,7 @@ export function SidebarSettingsSection() {
         </div>
 
         <div className="sidebar-settings__group">
-          <h3 className="sidebar-settings__heading">Optional</h3>
+          <h3 className="sidebar-settings__heading">{tc('sidebar', 'Optional')}</h3>
           <ul className="sidebar-settings__list">
             {CHOICES.optional.map((dest) => {
               const shown = shownInSidebar(dest, overrides);
@@ -83,12 +86,12 @@ export function SidebarSettingsSection() {
                     <input
                       type="checkbox"
                       role="switch"
-                      aria-label={`Show ${dest.label} in the sidebar`}
+                      aria-label={t('Show {name} in the sidebar', { name: dest.label })}
                       checked={shown}
                       disabled={!userId}
                       onChange={(e) => setSidebarItemShown(userId, dest.id, e.target.checked)}
                     />
-                    <span aria-hidden>{shown ? 'On' : 'Off'}</span>
+                    <span aria-hidden>{shown ? tc('switch', 'On') : tc('switch', 'Off')}</span>
                   </label>
                 </li>
               );
@@ -107,7 +110,7 @@ export function SidebarSettingsSection() {
               if (!resetUnavailable) resetSidebarItems(userId);
             }}
           >
-            Reset to default
+            {t('Reset to default')}
           </button>
         </div>
       </div>

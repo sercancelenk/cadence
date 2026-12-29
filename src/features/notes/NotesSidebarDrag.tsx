@@ -26,6 +26,8 @@ import {
   type SidebarDragItem,
 } from './sidebarDragRules';
 import type { NoteDrop } from './useNotesSidebarDnD';
+import { PLACEHOLDER_TITLE } from './notePreferences';
+import { t } from '../../lib/i18n';
 
 export type NotesSidebarDragProps = {
   forest: GroupForest;
@@ -60,29 +62,49 @@ export function NotesSidebarDrag({
   // Pointer listeners sit on the whole row, so the distance is what keeps a click a click.
   const sensors = useSensors(useSensor(PlanningPointerSensor, { activationConstraint: { distance: 5 } }));
 
-  const listName = (id: string | undefined) => groups.find((g) => g.id === id)?.name ?? 'the notes without a list';
+  const listName = (id: string | undefined) =>
+    groups.find((g) => g.id === id)?.name ?? t('the notes without a list');
   const nameOf = (item: SidebarDragItem | null) => {
     if (item?.kind === 'list') return listName(item.id);
     const note = item && index.notes.get(item.id);
-    return note ? noteDisplayTitle(note, decrypted) : 'item';
+    if (!note) return t('item');
+    const title = noteDisplayTitle(note, decrypted);
+    return title === PLACEHOLDER_TITLE ? t('New note') : title;
   };
-  const describe = (active: Active, overId: unknown): string | null => {
+  type Where = { place: 'in' | 'ungrouped' | DropPlacement; name: string };
+  const describe = (active: Active, overId: unknown): Where | null => {
     const drop = sidebarDrop(index, active.id, overId);
     if (!drop) return null;
-    if (drop.kind === 'move-note') return `in ${listName(drop.listId)}`;
-    return `${drop.placement} ${nameOf(parseDragId(overId))}`;
+    if (drop.kind === 'move-note') {
+      const list = groups.find((g) => g.id === drop.listId);
+      return list ? { place: 'in', name: list.name } : { place: 'ungrouped', name: '' };
+    }
+    return { place: drop.placement, name: nameOf(parseDragId(overId)) };
+  };
+  // Whole sentences: Turkish puts the words in another order.
+  const wouldGo = (item: string, where: Where): string => {
+    if (where.place === 'in') return t('{item} would go in {list}.', { item, list: where.name });
+    if (where.place === 'ungrouped') return t('{item} would go in the notes without a list.', { item });
+    if (where.place === 'before') return t('{item} would go before {target}.', { item, target: where.name });
+    return t('{item} would go after {target}.', { item, target: where.name });
+  };
+  const dropped = (item: string, where: Where): string => {
+    if (where.place === 'in') return t('{item} dropped in {list}.', { item, list: where.name });
+    if (where.place === 'ungrouped') return t('{item} dropped in the notes without a list.', { item });
+    if (where.place === 'before') return t('{item} dropped before {target}.', { item, target: where.name });
+    return t('{item} dropped after {target}.', { item, target: where.name });
   };
   const announcements: Announcements = {
-    onDragStart: ({ active }) => `Picked up ${nameOf(parseDragId(active.id))}.`,
+    onDragStart: ({ active }) => t('Picked up {item}.', { item: nameOf(parseDragId(active.id)) }),
     onDragOver: ({ active, over }) => {
       const where = describe(active, over?.id);
-      return where ? `${nameOf(parseDragId(active.id))} would go ${where}.` : undefined;
+      return where ? wouldGo(nameOf(parseDragId(active.id)), where) : undefined;
     },
     onDragEnd: ({ active, over }) => {
       const where = describe(active, over?.id);
-      return where ? `${nameOf(parseDragId(active.id))} dropped ${where}.` : 'Nothing moved.';
+      return where ? dropped(nameOf(parseDragId(active.id)), where) : t('Nothing moved.');
     },
-    onDragCancel: () => 'Drag cancelled. Nothing moved.',
+    onDragCancel: () => t('Drag cancelled. Nothing moved.'),
   };
 
   const clear = () => {

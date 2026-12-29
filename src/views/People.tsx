@@ -82,6 +82,7 @@ import {
   isSkipLevelPerson,
   teamPeople,
 } from '../model';
+import { displayLocale, t, tc, tn } from '../lib/i18n';
 
 const RichTextEditor = lazy(() =>
   import('../components/ui/RichTextEditor').then((m) => ({ default: m.RichTextEditor })),
@@ -154,12 +155,21 @@ function goalStatusLabel(gs?: GoalStatus): string {
 }
 
 function feedbackLabel(fk?: FeedbackKind): string {
-  return FEEDBACK_KIND_OPTIONS.find((o) => o.value === fk)?.label ?? 'Feedback';
+  return FEEDBACK_KIND_OPTIONS.find((o) => o.value === fk)?.label ?? t('Feedback');
 }
 
 function feedbackTone(fk?: FeedbackKind): string {
   return FEEDBACK_KIND_OPTIONS.find((o) => o.value === fk)?.tone ?? 'info';
 }
+
+/** "No … yet." as a whole sentence for each section. */
+const EMPTY_KIND_TEXT: Record<ItemKind, string> = {
+  task: t('No tasks yet.'),
+  goal: t('No goals yet.'),
+  note: t('No notes (structured) yet.'),
+  feedback: t('No feedback log yet.'),
+  document: t('No documents yet.'),
+};
 
 function personInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -169,17 +179,17 @@ function personInitials(name: string): string {
 }
 
 function personRoleBadge(isSelf: boolean, isLeader: boolean, isSkipLevel: boolean): string | null {
-  if (isSelf) return 'You';
-  if (isLeader) return 'Leader';
-  if (isSkipLevel) return 'Skip-level';
+  if (isSelf) return t('You');
+  if (isLeader) return t('Leader');
+  if (isSkipLevel) return t('Skip-level');
   return null;
 }
 
 function workspaceSubtitle(isSelf: boolean, isLeader: boolean, isSkipLevel: boolean): string {
-  if (isSkipLevel) return 'Skip-level follow-ups and career themes';
-  if (isLeader) return 'Manager relationship — goals, feedback, talking points';
-  if (isSelf) return 'Your workspace in this team';
-  return 'Follow-ups, goals and 1:1 notes';
+  if (isSkipLevel) return t('Skip-level follow-ups and career themes');
+  if (isLeader) return t('Manager relationship — goals, feedback, talking points');
+  if (isSelf) return t('Your workspace in this team');
+  return t('Follow-ups, goals and 1:1 notes');
 }
 
 /**
@@ -243,13 +253,13 @@ function ItemBodyField({
 
   return (
     <>
-    <Suspense fallback={<div className="muted small">Loading editor…</div>}>
+    <Suspense fallback={<div className="muted small">{t('Loading editor…')}</div>}>
       <RichTextEditor
         value={fields.body}
         valueFormat={fields.bodyFormat ?? 'auto'}
         onChange={(payload) => applyFields(richBodyFieldsFromPayload(payload))}
         onBlur={commitPending}
-        placeholder="Write details — paste screenshots with ⌘V, add tables, dates…"
+        placeholder={t('Write details — paste screenshots with ⌘V, add tables, dates…')}
         minHeight={160}
         attachmentScope={{ documentKind: 'item', documentId: itemId }}
         attachmentUserId={attachmentUserId}
@@ -307,7 +317,7 @@ export function People() {
   const allItems = useAppDataSelector((d) => d.items);
   const teamBundle = useAppDataSelector((d) => {
     if (!teamId) return null;
-    const team = d.teams.find((t) => t.id === teamId);
+    const team = d.teams.find((tm) => tm.id === teamId);
     if (!team) return null;
     return {
       team,
@@ -329,47 +339,50 @@ export function People() {
   return (
     <div className="page page--wide">
       <header className="page-head">
-        <h1>Team members · {team.name}</h1>
-        <p className="muted">Each person has their own workspace with tasks, goals, structured notes and a free-form scratchpad.</p>
+        <h1>{t('Team members · {team}', { team: team.name })}</h1>
+        <p className="muted">
+          {t('Each person has their own workspace with tasks, goals, structured notes and a free-form scratchpad.')}
+        </p>
       </header>
 
       <section className="card">
-        <h2 className="card__title">Team members</h2>
+        <h2 className="card__title">{t('Team members')}</h2>
         <p className="muted small">
-          Your personal &quot;Me&quot; space, your leader and skip-level leader, plus everyone you added. Open a card to
-          jump into that person&apos;s workspace.
+          {t(
+            'Your personal "Me" space, your leader and skip-level leader, plus everyone you added. Open a card to jump into that person\'s workspace.',
+          )}
         </p>
         <div className="tiles" style={{ marginTop: 12 }}>
           <div className="tile member-tile">
-            <Link className="tile__link" to={teamMe(resolvedTeamId)} title="Open Me workspace">
+            <Link className="tile__link" to={teamMe(resolvedTeamId)} title={t('Open Me workspace')}>
               <div className="tile__name">
                 {self.name}
-                <span className="pill" style={{ marginLeft: 6 }}>You</span>
+                <span className="pill" style={{ marginLeft: 6 }}>{t('You')}</span>
               </div>
-              <div className="muted small">{self.title || 'Your personal workspace'}</div>
+              <div className="muted small">{self.title || t('Your personal workspace')}</div>
             </Link>
           </div>
 
           {leader ? (
             <div className="tile member-tile">
-              <Link className="tile__link" to={teamLeader(resolvedTeamId)} title="Open My leader workspace">
+              <Link className="tile__link" to={teamLeader(resolvedTeamId)} title={t('Open My leader workspace')}>
                 <div className="tile__name">
                   {leader.name}
-                  <span className="pill" style={{ marginLeft: 6 }}>Leader</span>
+                  <span className="pill" style={{ marginLeft: 6 }}>{t('Leader')}</span>
                 </div>
-                <div className="muted small">{leader.title || 'Your manager'}</div>
+                <div className="muted small">{leader.title || t('Your manager')}</div>
               </Link>
             </div>
           ) : null}
 
           {skipLevel ? (
             <div className="tile member-tile">
-              <Link className="tile__link" to={teamSkipLevel(resolvedTeamId)} title="Open Skip-level leader workspace">
+              <Link className="tile__link" to={teamSkipLevel(resolvedTeamId)} title={t('Open Skip-level leader workspace')}>
                 <div className="tile__name">
                   {skipLevel.name}
-                  <span className="pill" style={{ marginLeft: 6 }}>Skip-level</span>
+                  <span className="pill" style={{ marginLeft: 6 }}>{t('Skip-level')}</span>
                 </div>
-                <div className="muted small">{skipLevel.title || 'Your skip-level leader'}</div>
+                <div className="muted small">{skipLevel.title || t('Your skip-level leader')}</div>
               </Link>
             </div>
           ) : null}
@@ -379,10 +392,10 @@ export function People() {
               <Link
                 to={`${teamPeoplePath(resolvedTeamId)}/${p.id}`}
                 className="tile__link"
-                title={`Open ${p.name}'s workspace`}
+                title={t("Open {name}'s workspace", { name: p.name })}
               >
                 <div className="tile__name">{p.name}</div>
-                <div className="muted small">{p.title || 'Open workspace'}</div>
+                <div className="muted small">{p.title || t('Open workspace')}</div>
               </Link>
               <div className="member-tile__actions row" style={{ marginTop: 8 }}>
                 <RemovePersonButton person={p} items={allItems} onRemove={removePerson} />
@@ -393,7 +406,7 @@ export function People() {
       </section>
 
       <section className="card">
-        <h2 className="card__title">Add person</h2>
+        <h2 className="card__title">{t('Add person')}</h2>
         <form
           className="row"
           onSubmit={(e: FormEvent) => {
@@ -404,15 +417,15 @@ export function People() {
             setTitle('');
           }}
         >
-          <input className="input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="input" placeholder={t('Name')} value={name} onChange={(e) => setName(e.target.value)} />
           <input
             className="input input--grow"
-            placeholder="Role (optional)"
+            placeholder={t('Role (optional)')}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
           <Button type="submit" variant="primary" icon={<IcPlus size={18} />}>
-            Add
+            {t('Add')}
           </Button>
         </form>
       </section>
@@ -577,8 +590,8 @@ export function PersonWorkspace({ personId }: { personId: string }) {
   if (!teamId) {
     return (
       <div className="page">
-        <p className="muted">No team context.</p>
-        <Link to={PATH_TEAMS}>Back to Teams</Link>
+        <p className="muted">{t('No team context.')}</p>
+        <Link to={PATH_TEAMS}>{t('Back to Teams')}</Link>
       </div>
     );
   }
@@ -586,8 +599,8 @@ export function PersonWorkspace({ personId }: { personId: string }) {
   if (!person) {
     return (
       <div className="page">
-        <p>Person not found.</p>
-        <Link to={teamPeoplePath(teamId)}>Back to team members</Link>
+        <p>{t('Person not found.')}</p>
+        <Link to={teamPeoplePath(teamId)}>{t('Back to team members')}</Link>
       </div>
     );
   }
@@ -619,16 +632,16 @@ export function PersonWorkspace({ personId }: { personId: string }) {
               <p className="person-workspace__role">
                 {displayTitle || workspaceSubtitle(isSelf, isLeader, isSkipLevel)}
               </p>
-              <div className="person-workspace__stats" aria-label="Workspace summary">
+              <div className="person-workspace__stats" aria-label={t('Workspace summary')}>
                 <span className="person-workspace__stat">
-                  {openTasks} open {openTasks === 1 ? 'task' : 'tasks'}
+                  {tn(openTasks, '{n} open task', '{n} open tasks')}
                 </span>
                 <span className="person-workspace__stat">
-                  {openGoals} {openGoals === 1 ? 'goal' : 'goals'}
+                  {tn(openGoals, '{n} goal', '{n} goals')}
                 </span>
                 {overdueCount > 0 ? (
                   <span className="person-workspace__stat person-workspace__stat--warn">
-                    {overdueCount} overdue
+                    {t('{n} overdue', { n: overdueCount })}
                   </span>
                 ) : null}
               </div>
@@ -637,43 +650,43 @@ export function PersonWorkspace({ personId }: { personId: string }) {
           <div className="person-workspace__head-actions">
             {isLeader || isSkipLevel ? <UpwardUpdateButton /> : null}
             <Button type="button" variant="secondary" size="sm" onClick={() => setTab('meeting')}>
-              1:1 Mode
+              {t('1:1 Mode')}
             </Button>
             <Link className="btn btn--ghost btn--small" to={teamPeoplePath(teamId)}>
-              Members
+              {t('Members')}
             </Link>
           </div>
         </div>
-        <nav className="tabs" role="tablist" aria-label="Person workspace tabs">
+        <nav className="tabs" role="tablist" aria-label={t('Person workspace tabs')}>
           <button
             type="button"
             className={`tabs__tab${tab === 'workspace' ? ' tabs__tab--active' : ''}`}
             role="tab"
             aria-selected={tab === 'workspace'}
-            title="Workspace"
+            title={t('Workspace')}
             onClick={() => setTab('workspace')}
           >
-            Workspace
+            {t('Workspace')}
           </button>
           <button
             type="button"
             className={`tabs__tab${tab === 'timeline' ? ' tabs__tab--active' : ''}`}
             role="tab"
             aria-selected={tab === 'timeline'}
-            title="Timeline"
+            title={t('Timeline')}
             onClick={() => setTab('timeline')}
           >
-            Timeline
+            {t('Timeline')}
           </button>
           <button
             type="button"
             className={`tabs__tab${tab === 'meeting' ? ' tabs__tab--active' : ''}`}
             role="tab"
             aria-selected={tab === 'meeting'}
-            title="1:1 Mode"
+            title={t('1:1 Mode')}
             onClick={() => setTab('meeting')}
           >
-            1:1 Mode
+            {t('1:1 Mode')}
           </button>
         </nav>
       </header>
@@ -783,7 +796,7 @@ function PersonWorkspaceTabContent(props: {
     <>
       <section className="card">
         <div className="person-card__head">
-          <h2 className="card__title">Profile</h2>
+          <h2 className="card__title">{t('Profile')}</h2>
           <Button
             type="button"
             variant="ghost"
@@ -791,7 +804,7 @@ function PersonWorkspaceTabContent(props: {
             icon={<IcPencil size={15} />}
             onClick={() => setProfileOpen((v) => !v)}
           >
-            {profileOpen ? 'Done' : 'Edit'}
+            {profileOpen ? t('Done') : t('Edit')}
           </Button>
         </div>
         {profileOpen ? (
@@ -823,8 +836,8 @@ function PersonWorkspaceTabContent(props: {
                 className="input"
                 name="name"
                 defaultValue={name}
-                placeholder="Name"
-                aria-label="Name"
+                placeholder={t('Name')}
+                aria-label={t('Name')}
                 onChange={(e) => setName(e.target.value)}
               />
               <input
@@ -832,21 +845,21 @@ function PersonWorkspaceTabContent(props: {
                 className="input input--grow"
                 name="title"
                 defaultValue={title}
-                placeholder="Role / title"
-                aria-label="Role / title"
+                placeholder={t('Role / title')}
+                aria-label={t('Role / title')}
                 onChange={(e) => setTitle(e.target.value)}
               />
               <Button type="submit" variant="primary" size="sm" icon={<IcSave size={16} />}>
-                Save
+                {t('Save')}
               </Button>
             </form>
             {isSelf || isLeader || isSkipLevel ? (
               <p className="muted small person-card__hint" style={{ marginTop: 8 }}>
                 {isSelf
-                  ? 'Rename the Me label for this team if you like.'
+                  ? t('Rename the Me label for this team if you like.')
                   : isLeader
-                    ? 'Replace "My leader" with your manager\'s real name — entries stay on this workspace.'
-                    : 'Replace "Skip-level leader" with their real name — entries stay on this workspace.'}
+                    ? t('Replace "My leader" with your manager\'s real name — entries stay on this workspace.')
+                    : t('Replace "Skip-level leader" with their real name — entries stay on this workspace.')}
               </p>
             ) : null}
           </>
@@ -855,8 +868,8 @@ function PersonWorkspaceTabContent(props: {
             {person.title?.trim()
               ? person.title
               : isSelf || isLeader || isSkipLevel
-                ? 'Tap Edit to set a display name or role.'
-                : 'No role set — tap Edit to add one.'}
+                ? t('Tap Edit to set a display name or role.')
+                : t('No role set — tap Edit to add one.')}
           </p>
         )}
       </section>
@@ -864,8 +877,8 @@ function PersonWorkspaceTabContent(props: {
       <section className="card person-scratchpad">
         <div className="person-card__head">
           <h2 className="card__title">
-            Scratchpad{' '}
-            {scratchPreview.trim() ? <span className="pill">notes</span> : null}
+            {t('Scratchpad')}{' '}
+            {scratchPreview.trim() ? <span className="pill">{t('notes')}</span> : null}
           </h2>
           <Button
             type="button"
@@ -875,7 +888,7 @@ function PersonWorkspaceTabContent(props: {
             onClick={() => setScratchOpen((v) => !v)}
             aria-expanded={scratchOpen}
           >
-            {scratchOpen ? 'Collapse' : 'Expand'}
+            {scratchOpen ? t('Collapse') : t('Expand')}
           </Button>
         </div>
         {!scratchOpen ? (
@@ -883,18 +896,18 @@ function PersonWorkspaceTabContent(props: {
             {scratchPreview.trim()
               ? scratchPreview.trim().split('\n')[0]!.slice(0, 120) +
                 (scratchPreview.trim().length > 120 ? '…' : '')
-              : 'Quick notes and talking points — expands when you need them.'}
+              : t('Quick notes and talking points — expands when you need them.')}
           </p>
         ) : (
           <>
-            <p className="muted small person-card__hint">Autosaves as you type.</p>
-            <Suspense fallback={<div className="muted small">Loading editor…</div>}>
+            <p className="muted small person-card__hint">{t('Autosaves as you type.')}</p>
+            <Suspense fallback={<div className="muted small">{t('Loading editor…')}</div>}>
               <RichTextEditor
                 value={scratchpad.body}
                 valueFormat={scratchpad.bodyFormat ?? 'auto'}
                 onChange={(payload) => setScratchpad(richBodyFieldsFromPayload(payload))}
                 onBlur={flushScratchpad}
-                placeholder="Talking points, drafts, reminders…"
+                placeholder={t('Talking points, drafts, reminders…')}
                 minHeight={140}
                 attachmentScope={{ documentKind: 'person', documentId: `${person.id}-scratchpad` }}
                 attachmentUserId={attachmentUserId}
@@ -909,7 +922,7 @@ function PersonWorkspaceTabContent(props: {
                   icon={<IcSave size={15} />}
                   onClick={flushScratchpad}
                 >
-                  Save now
+                  {t('Save now')}
                 </Button>
               </div>
             ) : null}
@@ -918,7 +931,7 @@ function PersonWorkspaceTabContent(props: {
       </section>
 
       <KindSection
-        title="Tasks"
+        title={t('Tasks')}
         kind="task"
         categoryHints={categoryHints}
         teamId={teamId}
@@ -932,7 +945,7 @@ function PersonWorkspaceTabContent(props: {
         attachmentUserId={attachmentUserId}
       />
       <KindSection
-        title="Goals"
+        title={t('Goals')}
         kind="goal"
         categoryHints={categoryHints}
         teamId={teamId}
@@ -946,7 +959,7 @@ function PersonWorkspaceTabContent(props: {
         attachmentUserId={attachmentUserId}
       />
       <KindSection
-        title="Notes (structured)"
+        title={t('Notes (structured)')}
         kind="note"
         categoryHints={categoryHints}
         teamId={teamId}
@@ -960,7 +973,7 @@ function PersonWorkspaceTabContent(props: {
         attachmentUserId={attachmentUserId}
       />
       <KindSection
-        title="Feedback log"
+        title={t('Feedback log')}
         kind="feedback"
         categoryHints={categoryHints}
         teamId={teamId}
@@ -974,7 +987,7 @@ function PersonWorkspaceTabContent(props: {
         attachmentUserId={attachmentUserId}
       />
       <KindSection
-        title="Documents"
+        title={t('Documents')}
         kind="document"
         categoryHints={categoryHints}
         teamId={teamId}
@@ -1022,10 +1035,16 @@ function ItemScheduleField({
         aria-expanded={open}
         title={
           item.dueAt
-            ? `Scheduled for ${formatDateShort(item.dueAt)} ${formatTimeOnly(item.dueAt)}${
-                reminderArmed ? ' · reminder set' : ''
-              } — click to change`
-            : 'Schedule a due date and optional desktop reminder'
+            ? reminderArmed
+              ? t('Scheduled for {date} {time} · reminder set — click to change', {
+                  date: formatDateShort(item.dueAt),
+                  time: formatTimeOnly(item.dueAt),
+                })
+              : t('Scheduled for {date} {time} — click to change', {
+                  date: formatDateShort(item.dueAt),
+                  time: formatTimeOnly(item.dueAt),
+                })
+            : t('Schedule a due date and optional desktop reminder')
         }
         onClick={() => setOpen((v) => !v)}
       >
@@ -1039,13 +1058,13 @@ function ItemScheduleField({
               {formatTimeOnly(item.dueAt) ? ` · ${formatTimeOnly(item.dueAt)}` : ''}
             </span>
             {reminderArmed ? (
-              <span className="people-item-sched__ic people-item-sched__ic--muted" aria-hidden title="Reminder set">
+              <span className="people-item-sched__ic people-item-sched__ic--muted" aria-hidden title={t('Reminder set')}>
                 <IcClock size={13} />
               </span>
             ) : null}
           </>
         ) : (
-          <span>{compact ? 'Date' : 'Schedule'}</span>
+          <span>{compact ? t('Date') : t('Schedule')}</span>
         )}
       </button>
       {open ? (
@@ -1066,9 +1085,9 @@ function ItemScheduleField({
 
   return (
     <div className="field">
-      <span>{label ?? 'Due date & reminder'}</span>
+      <span>{label ?? t('Due date & reminder')}</span>
       {trigger}
-      <span className="muted small">Due dates appear on Agenda. Reminders fire a desktop notification.</span>
+      <span className="muted small">{t('Due dates appear on Agenda. Reminders fire a desktop notification.')}</span>
     </div>
   );
 }
@@ -1228,7 +1247,7 @@ function KindSection({
             }
           }}
         >
-          {composerOpen ? 'Cancel' : 'Add'}
+          {composerOpen ? t('Cancel') : t('Add')}
         </Button>
       </div>
 
@@ -1239,27 +1258,27 @@ function KindSection({
         >
           {kind === 'goal' ? (
             <label className="field" style={{ marginTop: 0 }}>
-              <span>Goal</span>
+              <span>{t('Goal')}</span>
               <textarea
                 ref={titleInputRef as RefObject<HTMLTextAreaElement>}
                 className="textarea textarea--goal-title"
                 rows={3}
-                placeholder="Describe the goal…"
+                placeholder={t('Describe the goal…')}
                 value={draftTitle}
                 onChange={(e) => setDraftTitle(e.target.value)}
               />
             </label>
           ) : kind === 'task' ? (
             <label className="field" style={{ marginTop: 0 }}>
-              <span>Task</span>
+              <span>{t('Task')}</span>
               <AutoResizeTextarea
                 className="textarea textarea--task-title"
                 minRows={2}
                 maxRows={8}
-                placeholder="What needs to be done?"
+                placeholder={t('What needs to be done?')}
                 value={draftTitle}
                 onChange={setDraftTitle}
-                ariaLabel="Task title"
+                ariaLabel={t('Task title')}
                 autoFocus
               />
             </label>
@@ -1267,7 +1286,7 @@ function KindSection({
             <input
               ref={titleInputRef as RefObject<HTMLInputElement>}
               className="input input--grow"
-              placeholder={kind === 'document' ? 'Title (optional)' : 'Title'}
+              placeholder={kind === 'document' ? t('Title (optional)') : t('Title')}
               value={draftTitle}
               onChange={(e) => setDraftTitle(e.target.value)}
             />
@@ -1276,7 +1295,7 @@ function KindSection({
             <input
               className="input"
               style={{ minWidth: 130 }}
-              placeholder="Category"
+              placeholder={t('Category')}
               value={draftCategory}
               onChange={(e) => setDraftCategory(e.target.value)}
               list={listId}
@@ -1289,15 +1308,15 @@ function KindSection({
             {kind === 'goal' ? (
               <>
                 <label className="field" style={{ minWidth: 180, marginTop: 0 }}>
-                  <span className="small">Start</span>
+                  <span className="small">{t('Start')}</span>
                   <input type="datetime-local" className="input" value={draftStartAt} onChange={(e) => setDraftStartAt(e.target.value)} />
                 </label>
                 <label className="field" style={{ minWidth: 180, marginTop: 0 }}>
-                  <span className="small">Deadline</span>
+                  <span className="small">{t('Deadline')}</span>
                   <input type="datetime-local" className="input" value={draftDueAt} onChange={(e) => setDraftDueAt(e.target.value)} />
                 </label>
                 <label className="field" style={{ minWidth: 140, marginTop: 0 }}>
-                  <span className="small">Status</span>
+                  <span className="small">{t('Status')}</span>
                   <select className="select" value={draftGoalStatus} onChange={(e) => setDraftGoalStatus(e.target.value as GoalStatus)}>
                     {GOAL_STATUS_OPTIONS.map((o) => (
                       <option key={o.value} value={o.value}>
@@ -1310,7 +1329,7 @@ function KindSection({
             ) : null}
             {kind === 'feedback' ? (
               <label className="field" style={{ minWidth: 140, marginTop: 0 }}>
-                <span className="small">Type</span>
+                <span className="small">{t('Type')}</span>
                 <select
                   className="select"
                   value={draftFeedbackKind}
@@ -1328,7 +1347,7 @@ function KindSection({
               <input className="input input--grow" placeholder="https://…" value={draftUrl} onChange={(e) => setDraftUrl(e.target.value)} />
             ) : null}
             <Button type="submit" variant="primary" size="sm" icon={<IcPlus size={16} />}>
-              Add
+              {t('Add')}
             </Button>
           </div>
         </form>
@@ -1337,11 +1356,11 @@ function KindSection({
       {list.length === 0 ? (
         <div className="person-kind__empty">
           <p className="muted" style={{ margin: 0 }}>
-            No {title.toLowerCase()} yet.
+            {EMPTY_KIND_TEXT[kind]}
           </p>
           {!composerOpen ? (
             <Button type="button" variant="ghost" size="sm" icon={<IcPlus size={15} />} onClick={() => setComposerOpen(true)}>
-              Add first
+              {t('Add first')}
             </Button>
           ) : null}
         </div>
@@ -1359,7 +1378,7 @@ function KindSection({
                     ) : (
                       it.title || it.url || ''
                     )}{' '}
-                    {it.done ? <span className="pill pill--ok">done</span> : null}
+                    {it.done ? <span className="pill pill--ok">{tc('item state', 'done')}</span> : null}
                     {it.kind === 'goal' ? <span className="pill">{goalStatusLabel(it.goalStatus)}</span> : null}
                     {it.kind === 'feedback' ? (
                       <span className={`pill pill--${feedbackTone(it.feedbackKind)}`}>
@@ -1370,12 +1389,12 @@ function KindSection({
                   <div className="person-item__meta">
                     <span className="person-item__meta-text">
                       {it.category ? it.category : kindLabel(it.kind)}
-                      {it.kind === 'goal' && it.startAt ? ` · start ${formatShort(it.startAt)}` : ''}
-                      {it.dueAt ? ` · due ${formatShort(it.dueAt)}` : ''}
-                      {it.remindAt ? ` · reminder ${formatShort(it.remindAt)}` : ''}
+                      {it.kind === 'goal' && it.startAt ? ` · ${t('start {date}', { date: formatShort(it.startAt) })}` : ''}
+                      {it.dueAt ? ` · ${t('due {date}', { date: formatShort(it.dueAt) })}` : ''}
+                      {it.remindAt ? ` · ${t('reminder {date}', { date: formatShort(it.remindAt) })}` : ''}
                     </span>
                     {it.dueAt && isPast(it.dueAt) && !it.done ? (
-                      <span className="person-item__overdue">overdue</span>
+                      <span className="person-item__overdue">{t('overdue')}</span>
                     ) : null}
                     {(it.kind === 'task' || it.kind === 'goal') && openId !== it.id ? (
                       <ItemScheduleField item={it} onUpdate={onUpdate} compact />
@@ -1390,7 +1409,7 @@ function KindSection({
                     icon={openId === it.id ? <IcX size={16} /> : <IcPencil size={16} />}
                     onClick={() => setOpenId(openId === it.id ? null : it.id)}
                   >
-                    {openId === it.id ? 'Close' : 'Edit'}
+                    {openId === it.id ? t('Close') : t('Edit')}
                   </Button>
                   {aiEnabled && (it.kind === 'task' || it.kind === 'goal') ? (
                     <Button
@@ -1398,10 +1417,10 @@ function KindSection({
                       variant="ghost"
                       size="icon"
                       icon={<IcSparkles size={16} />}
-                      title="Ask AI"
+                      title={t('Ask AI')}
                       onClick={() => setAiTarget(it)}
                     >
-                      Ask AI
+                      {t('Ask AI')}
                     </Button>
                   ) : null}
                   {it.kind === 'task' || it.kind === 'goal' ? (
@@ -1412,7 +1431,7 @@ function KindSection({
                       icon={it.done ? <IcUndo size={16} /> : <IcCheck size={16} />}
                       onClick={() => onToggle(it.id)}
                     >
-                      {it.done ? 'Reopen' : 'Done'}
+                      {it.done ? t('Reopen') : t('Done')}
                     </Button>
                   ) : null}
                   {/* Not the 1:1 agenda's "Archive meeting": this hides the record, reversibly. */}
@@ -1421,10 +1440,10 @@ function KindSection({
                     variant="ghost"
                     size="icon"
                     icon={<IcArchive size={16} />}
-                    title="Move to archive"
+                    title={t('Move to archive')}
                     onClick={() => void archiveItem(it)}
                   >
-                    Move to archive
+                    {t('Move to archive')}
                   </Button>
                   <Button
                     type="button"
@@ -1433,7 +1452,7 @@ function KindSection({
                     icon={<IcTrash size={16} />}
                     onClick={() => onRemove(it.id)}
                   >
-                    Delete
+                    {t('Delete')}
                   </Button>
                 </div>
               </div>
@@ -1441,7 +1460,7 @@ function KindSection({
               {openId === it.id ? (
                 <div className="editor">
                   <label className="field">
-                    <span>{it.kind === 'goal' ? 'Goal description' : it.kind === 'task' ? 'Task' : 'Title'}</span>
+                    <span>{it.kind === 'goal' ? t('Goal description') : it.kind === 'task' ? t('Task') : t('Title')}</span>
                     {it.kind === 'goal' ? (
                       <textarea
                         className="textarea textarea--goal-title"
@@ -1478,7 +1497,7 @@ function KindSection({
                   </label>
                   {it.kind === 'document' ? (
                     <label className="field">
-                      <span>URL</span>
+                      <span>{t('URL')}</span>
                       <input
                         className="input"
                         defaultValue={it.url ?? ''}
@@ -1491,7 +1510,7 @@ function KindSection({
                     </label>
                   ) : null}
                   <label className="field">
-                    <span>Category (optional)</span>
+                    <span>{t('Category (optional)')}</span>
                     <input
                       className="input"
                       defaultValue={it.category ?? ''}
@@ -1510,7 +1529,7 @@ function KindSection({
                   </label>
                   {it.kind === 'goal' ? (
                     <label className="field">
-                      <span>Status</span>
+                      <span>{t('Status')}</span>
                       <select
                         className="select"
                         defaultValue={it.goalStatus ?? 'planned'}
@@ -1527,7 +1546,7 @@ function KindSection({
                   ) : null}
                   {it.kind === 'feedback' ? (
                     <label className="field">
-                      <span>Feedback type</span>
+                      <span>{t('Feedback type')}</span>
                       <select
                         className="select"
                         defaultValue={it.feedbackKind ?? 'coaching'}
@@ -1543,7 +1562,7 @@ function KindSection({
                     </label>
                   ) : null}
                   <div className="field">
-                    <span>Content</span>
+                    <span>{t('Content')}</span>
                     <ItemBodyField
                       key={`b-${it.id}-${it.updatedAt}`}
                       initial={{
@@ -1567,7 +1586,7 @@ function KindSection({
                   </div>
                   {it.kind === 'goal' ? (
                     <label className="field">
-                      <span>Start</span>
+                      <span>{t('Start')}</span>
                       <input
                         type="datetime-local"
                         className="input"
@@ -1584,14 +1603,14 @@ function KindSection({
                   {it.kind === 'task' || it.kind === 'goal' ? (
                     <ItemScheduleField
                       item={it}
-                      label={it.kind === 'goal' ? 'Deadline & reminder' : 'Due date & reminder'}
+                      label={it.kind === 'goal' ? t('Deadline & reminder') : t('Due date & reminder')}
                       onUpdate={onUpdate}
                     />
                   ) : null}
                 </div>
               ) : itemHasRichBody(it) ? (
                 <div className="list__body-preview">
-                  <Suspense fallback={<div className="muted small">Loading preview…</div>}>
+                  <Suspense fallback={<div className="muted small">{t('Loading preview…')}</div>}>
                     <RichTextEditor
                       value={it.body}
                       valueFormat={it.bodyFormat ?? 'auto'}
@@ -1622,17 +1641,17 @@ function KindSection({
             }}
             onAppendToBody={(markdown) => {
               // Append to the item as it is now, not as it was when the dialog opened.
-              const t = items.find((i) => i.id === aiTarget.id);
-              if (!t) return false;
+              const target = items.find((i) => i.id === aiTarget.id);
+              if (!target) return false;
               const next = appendPlainTextToBodyFields(
                 {
-                  body: t.body,
-                  bodyFormat: t.bodyFormat,
-                  bodyPlainText: t.bodyPlainText,
+                  body: target.body,
+                  bodyFormat: target.bodyFormat,
+                  bodyPlainText: target.bodyPlainText,
                 },
                 markdown,
               );
-              if (onUpdate(t.id, itemBodyPatchFromFields(next)) === false) return false;
+              if (onUpdate(target.id, itemBodyPatchFromFields(next)) === false) return false;
               setAiTarget(null);
               return true;
             }}
@@ -1652,12 +1671,12 @@ function KindSection({
 type TimelineFilter = 'all' | ItemKind;
 
 const TIMELINE_FILTERS: { value: TimelineFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'task', label: 'Tasks' },
-  { value: 'goal', label: 'Goals' },
-  { value: 'note', label: 'Notes' },
-  { value: 'feedback', label: 'Feedback' },
-  { value: 'document', label: 'Documents' },
+  { value: 'all', label: t('All') },
+  { value: 'task', label: t('Tasks') },
+  { value: 'goal', label: t('Goals') },
+  { value: 'note', label: t('Notes') },
+  { value: 'feedback', label: t('Feedback') },
+  { value: 'document', label: t('Documents') },
 ];
 
 function PersonTimeline({
@@ -1678,10 +1697,12 @@ function PersonTimeline({
 
   return (
     <section className="card">
-      <h2 className="card__title">Timeline</h2>
-      <p className="muted small">A chronological feed of every interaction. Useful for performance reviews and growth conversations.</p>
+      <h2 className="card__title">{t('Timeline')}</h2>
+      <p className="muted small">
+        {t('A chronological feed of every interaction. Useful for performance reviews and growth conversations.')}
+      </p>
 
-      <div className="timeline__filters" role="tablist" aria-label="Timeline filters">
+      <div className="timeline__filters" role="tablist" aria-label={t('Timeline filters')}>
         {TIMELINE_FILTERS.map((f) => (
           <button
             key={f.value}
@@ -1696,7 +1717,7 @@ function PersonTimeline({
       </div>
 
       {groups.length === 0 ? (
-        <div className="timeline__empty">No matching entries.</div>
+        <div className="timeline__empty">{t('No matching entries.')}</div>
       ) : (
         <div className="timeline">
           {groups.map((g) => (
@@ -1705,9 +1726,9 @@ function PersonTimeline({
               {g.items.map((it) => (
                 <article className="timeline__entry" key={it.id} data-kind={it.kind}>
                   <div className="timeline__head">
-                    <span className="timeline__title">{it.title || '(untitled)'}</span>
+                    <span className="timeline__title">{it.title || t('(untitled)')}</span>
                     <span className="pill">{kindLabel(it.kind)}</span>
-                    {it.done ? <span className="pill pill--ok">done</span> : null}
+                    {it.done ? <span className="pill pill--ok">{tc('item state', 'done')}</span> : null}
                     {it.kind === 'goal' ? <span className="pill">{goalStatusLabel(it.goalStatus)}</span> : null}
                     {it.kind === 'feedback' ? (
                       <span className={`pill pill--${feedbackTone(it.feedbackKind)}`}>
@@ -1717,12 +1738,12 @@ function PersonTimeline({
                     {it.category ? <span className="pill">{it.category}</span> : null}
                   </div>
                   <div className="timeline__meta">
-                    Updated {formatShort(it.updatedAt)}
-                    {it.dueAt ? ` · due ${formatShort(it.dueAt)}` : ''}
+                    {t('Updated {date}', { date: formatShort(it.updatedAt) })}
+                    {it.dueAt ? ` · ${t('due {date}', { date: formatShort(it.dueAt) })}` : ''}
                   </div>
                   {itemHasRichBody(it) ? (
                     <div className="timeline__body">
-                      <Suspense fallback={<div className="muted small">Loading preview…</div>}>
+                      <Suspense fallback={<div className="muted small">{t('Loading preview…')}</div>}>
                         <RichTextEditor
                           value={it.body}
                           valueFormat={it.bodyFormat ?? 'auto'}
@@ -1774,7 +1795,7 @@ function groupByDay(items: Item[]): { key: string; label: string; items: Item[] 
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([key, list]) => ({
       key,
-      label: key === todayKey ? 'Today' : key === yKey ? 'Yesterday' : friendlyDay(key),
+      label: key === todayKey ? t('Today') : key === yKey ? t('Yesterday') : friendlyDay(key),
       items: list,
     }));
 }
@@ -1782,7 +1803,7 @@ function groupByDay(items: Item[]): { key: string; label: string; items: Item[] 
 function friendlyDay(key: string): string {
   const [y, m, d] = key.split('-').map((n) => parseInt(n, 10));
   const date = new Date(y, m - 1, d);
-  return date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return date.toLocaleDateString(displayLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 /* ============================================================
@@ -1900,10 +1921,10 @@ function PersonMeetingMode({
     };
     if (plainTextFromBodyFields(agendaRef.current).trim()) {
       const ok = await confirm({
-        title: lang === 'tr' ? 'Şablonu uygula?' : 'Apply starter template?',
+        title: lang === 'tr' ? 'Şablon uygulansın mı?' : 'Apply starter template?',
         description:
           lang === 'tr'
-            ? 'Mevcut gündem metninin üzerine yazılır. Arşivlenmemiş içerik kaybolur.'
+            ? 'Şu anki gündem metninin yerine şablon gelir. Arşivlemediğiniz içerik kaybolur.'
             : 'This replaces the current agenda text. Unarchived content will be lost.',
         confirmLabel: lang === 'tr' ? 'Şablonu uygula' : 'Apply template',
         danger: true,
@@ -1946,9 +1967,9 @@ function PersonMeetingMode({
     <>
       <section className="card">
         <div className="one-on-one-agenda__head">
-          <h2 className="card__title">Current 1:1 agenda</h2>
+          <h2 className="card__title">{t('Current 1:1 agenda')}</h2>
           <div className="one-on-one-agenda__head-actions">
-            <div className="one-on-one-agenda__lang" role="group" aria-label="Template language">
+            <div className="one-on-one-agenda__lang" role="group" aria-label={t('Template language')}>
               <button
                 type="button"
                 className={`one-on-one-agenda__lang-btn${lang === 'en' ? ' is-active' : ''}`}
@@ -1980,7 +2001,7 @@ function PersonMeetingMode({
         </div>
         <p className="muted small">
           {lang === 'tr'
-            ? 'Bir sonraki 1:1 için ortak gündem. Aksiyonlar için görev listesi kullanın — arşivde işaretlenmeyenler taşınır.'
+            ? 'Bir sonraki 1:1 için ortak gündem. Aksiyonlar için onay kutulu liste kullanın — arşivlediğinizde işaretlenmemiş maddeler sonraki gündeme taşınır.'
             : 'Shared agenda for the next 1:1. Use task checkboxes for actions — unchecked items carry over when you archive.'}
         </p>
         <p className="muted small person-card__hint">
@@ -1989,7 +2010,7 @@ function PersonMeetingMode({
             : 'Autosaves as you type — safe to switch tabs or leave this screen.'}
         </p>
         <div className="one-on-one-agenda__editor">
-          <Suspense fallback={<div className="muted small">Loading editor…</div>}>
+          <Suspense fallback={<div className="muted small">{t('Loading editor…')}</div>}>
             <RichTextEditor
               value={agenda.body}
               valueFormat={agenda.bodyFormat ?? 'auto'}
@@ -2033,11 +2054,11 @@ function PersonMeetingMode({
               <li key={m.id} className="list__block">
                 <div className="list__title">{m.title}</div>
                 <div className="muted small">
-                  {lang === 'tr' ? 'Arşiv' : 'Archived'} {formatShort(m.createdAt)}
+                  {lang === 'tr' ? 'Arşivlendi' : 'Archived'} {formatShort(m.createdAt)}
                 </div>
                 {itemHasRichBody(m) ? (
                   <div className="list__body-preview">
-                    <Suspense fallback={<div className="muted small">Loading preview…</div>}>
+                    <Suspense fallback={<div className="muted small">{t('Loading preview…')}</div>}>
                       <RichTextEditor
                         value={m.body}
                         valueFormat={m.bodyFormat ?? 'auto'}

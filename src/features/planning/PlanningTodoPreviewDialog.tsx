@@ -7,6 +7,7 @@ import { plainTextFromBodyFields, richTextPayloadToBodyFields, type RichTextBody
 import { PATH_TODOS } from '../../lib/routes';
 import { PRIORITY_OPTIONS, TODO_STATUS_OPTIONS, isTodoOpen, type Priority, type TodoGroup, type TodoItem, type TodoStatus } from '../../model';
 import { registerTodoEditorBusy } from '../../lib/todoEditorBusy';
+import { t, tc, tn } from '../../lib/i18n';
 import { PlanningSubtaskSection } from './PlanningSubtaskSection';
 import { itemToBodyFields, todoBodyPatchFromFields } from '../todos/todoBody';
 
@@ -161,10 +162,10 @@ export function PlanningTodoPreviewDialog({
     if (confirming.current) return;
     confirming.current = true;
     void confirm({
-      title: 'Discard your changes?',
-      description: 'Your edits to this task have not been saved.',
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
+      title: t('Discard your changes?'),
+      description: t('Your edits to this task have not been saved.'),
+      confirmLabel: tc('leaveUnsaved', 'Discard'),
+      cancelLabel: t('Keep editing'),
       danger: true,
     }).then((discard) => {
       confirming.current = false;
@@ -181,7 +182,7 @@ export function PlanningTodoPreviewDialog({
       onClose={() => requestClose()}
       onEscape={() => requestClose()}
       closeOnBackdrop={!dirty}
-      title="Edit task"
+      title={t('Edit task')}
       size="lg"
       layout="flex"
       bodyClassName="planning-todo-preview__body"
@@ -199,20 +200,20 @@ export function PlanningTodoPreviewDialog({
               requestClose(() => navigate(todosHref));
             }}
           >
-            Open in To-dos
+            {t('Open in To-dos')}
           </Link>
           <button type="button" className="btn btn--ghost" onClick={() => requestClose()}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button type="button" className="btn btn--primary" onClick={save} disabled={titleMissing || choiceMissing}>
-            {dirty ? 'Save' : 'Done'}
+            {dirty ? t('Save') : tc('close', 'Done')}
           </button>
         </div>
       }
     >
       <form
         className="planning-edit"
-        aria-label="Edit task"
+        aria-label={t('Edit task')}
         onSubmit={(e) => {
           e.preventDefault();
           save();
@@ -225,7 +226,7 @@ export function PlanningTodoPreviewDialog({
         }}
       >
         <label className="planning-edit__field planning-edit__field--title">
-          <span className="planning-edit__label">Title</span>
+          <span className="planning-edit__label">{t('Title')}</span>
           <input
             value={draft.title}
             onChange={(e) => set('title', e.target.value)}
@@ -236,7 +237,7 @@ export function PlanningTodoPreviewDialog({
         </label>
         <div className="planning-edit__row">
           <label className="planning-edit__field">
-            <span className="planning-edit__label">Status</span>
+            <span className="planning-edit__label">{t('Status')}</span>
             <select value={draft.status} onChange={(e) => set('status', e.target.value as TodoStatus)}>
               {TODO_STATUS_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -246,9 +247,9 @@ export function PlanningTodoPreviewDialog({
             </select>
           </label>
           <label className="planning-edit__field">
-            <span className="planning-edit__label">Priority</span>
+            <span className="planning-edit__label">{t('Priority')}</span>
             <select value={draft.priority} onChange={(e) => set('priority', e.target.value as Priority | '')}>
-              <option value="">None</option>
+              <option value="">{t('None')}</option>
               {PRIORITY_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -257,9 +258,9 @@ export function PlanningTodoPreviewDialog({
             </select>
           </label>
           <label className="planning-edit__field">
-            <span className="planning-edit__label">List</span>
+            <span className="planning-edit__label">{t('List')}</span>
             <select value={draft.groupId} onChange={(e) => set('groupId', e.target.value)}>
-              {groups.some((g) => g.id === draft.groupId) ? null : <option value={draft.groupId}>List</option>}
+              {groups.some((g) => g.id === draft.groupId) ? null : <option value={draft.groupId}>{t('List')}</option>}
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}
@@ -268,26 +269,26 @@ export function PlanningTodoPreviewDialog({
             </select>
           </label>
           <label className="planning-edit__field">
-            <span className="planning-edit__label">Due</span>
+            <span className="planning-edit__label">{t('Due')}</span>
             <span className="planning-edit__due">
               <input type="datetime-local" value={draft.due} onChange={(e) => set('due', e.target.value)} />
               {draft.due ? (
                 <button type="button" className="btn btn--ghost btn--small" onClick={() => set('due', '')}>
-                  Clear
+                  {t('Clear')}
                 </button>
               ) : null}
             </span>
           </label>
         </div>
         <div className="planning-edit__field">
-          <span className="planning-edit__label">Notes</span>
+          <span className="planning-edit__label">{tc('todoBody', 'Notes')}</span>
           <div className="planning-todo-preview__editor">
             <RichTextEditor
               value={draft.body.body}
               valueFormat={draft.body.bodyFormat ?? 'auto'}
               onChange={(payload) => setDraft((d) => ({ ...d, body: richTextPayloadToBodyFields(payload), bodyTouched: true }))}
               onChangeDebounceMs={0}
-              placeholder="Details…"
+              placeholder={t('Details…')}
               minHeight={160}
               attachmentScope={{ documentKind: 'todo', documentId: opened.id }}
               attachmentUserId={attachmentUserId}
@@ -297,21 +298,21 @@ export function PlanningTodoPreviewDialog({
         {asksSubtasks ? (
           <fieldset className="planning-edit__finish">
             <legend className="planning-edit__label">
-              {openSubtasks} {openSubtasks === 1 ? 'sub-task is' : 'sub-tasks are'} still open
+              {tn(openSubtasks, '{n} sub-task is still open', '{n} sub-tasks are still open')}
             </legend>
             <label>
               <input type="radio" name="planning-finish" checked={subtaskChoice === 'all'} onChange={() => setSubtaskChoice('all')} />
-              {draft.status === 'cancelled' ? 'Cancel those too' : 'Finish those too'}
+              {draft.status === 'cancelled' ? t('Cancel those too') : t('Finish those too')}
             </label>
             <label>
               <input type="radio" name="planning-finish" checked={subtaskChoice === 'one'} onChange={() => setSubtaskChoice('one')} />
-              Only this one
+              {t('Only this one')}
             </label>
           </fieldset>
         ) : null}
         {parent ? (
           <p className="planning-edit__field">
-            <span className="planning-edit__label">Sub-task of</span>
+            <span className="planning-edit__label">{t('Sub-task of')}</span>
             {onOpenTask ? (
               <button type="button" className="planning-subtasks__parent" onClick={() => requestClose(() => onOpenTask(parent.id))}>
                 ↳ {parent.title}
@@ -324,7 +325,7 @@ export function PlanningTodoPreviewDialog({
           <PlanningSubtaskSection subtasks={subtasks} onStatus={onSubtaskStatus} onAdd={onAddSubtask} />
         ) : null}
         {opened.status !== draft.status && (draft.status === 'done' || draft.status === 'cancelled') ? (
-          <p className="planning-edit__note muted small">Done and cancelled tasks leave Planning when you save.</p>
+          <p className="planning-edit__note muted small">{t('Done and cancelled tasks leave Planning when you save.')}</p>
         ) : null}
       </form>
     </AppModal>
@@ -333,5 +334,5 @@ export function PlanningTodoPreviewDialog({
 
 /** Resolve list name for a todo (shared by matrix + focus strip). */
 export function planningGroupNameForItem(item: TodoItem, groups: TodoGroup[]): string {
-  return groups.find((g) => g.id === item.groupId)?.name ?? 'List';
+  return groups.find((g) => g.id === item.groupId)?.name ?? t('List');
 }

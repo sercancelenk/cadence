@@ -7,6 +7,7 @@ import {
   type ResolvedShortcut,
   type ShortcutsEnvironment,
 } from './shortcutsState';
+import { t } from '../../lib/i18n';
 
 export type ShortcutsApplyResult = { ok: true } | { ok: false; error: string };
 
@@ -21,17 +22,17 @@ export type UseShortcuts = {
   resetAll: () => Promise<ShortcutsApplyResult>;
 };
 
-const SAVE_FAILED = 'Could not save this shortcut.';
+const SAVE_FAILED = t('Could not save this shortcut.');
 
 /** Main's `shortcuts:set` error codes (electron/shortcuts/), in words. */
 const MAIN_ERRORS: Record<string, string> = {
-  'needs-command-or-control': 'Use ⌘ or ⌃ in the shortcut.',
-  'needs-two-modifiers': 'Use at least two modifier keys, one of them ⌘ or ⌃ (for example ⌃⌥⌘N).',
-  locked: 'Unlock Cadence to change shortcuts.',
-  reserved: 'This shortcut is reserved by the system or a Cadence menu.',
-  duplicate: 'Another Cadence shortcut already uses these keys.',
-  'invalid-accelerator': 'Cadence cannot use this key combination.',
-  'missing-key': 'Add a key besides ⌘, ⌃, ⌥ and ⇧.',
+  'needs-command-or-control': t('Use ⌘ or ⌃ in the shortcut.'),
+  'needs-two-modifiers': t('Use at least two modifier keys, one of them ⌘ or ⌃ (for example ⌃⌥⌘N).'),
+  locked: t('Unlock Cadence to change shortcuts.'),
+  reserved: t('This shortcut is reserved by the system or a Cadence menu.'),
+  duplicate: t('Another Cadence shortcut already uses these keys.'),
+  'invalid-accelerator': t('Cadence cannot use this key combination.'),
+  'missing-key': t('Add a key besides ⌘, ⌃, ⌥ and ⇧.'),
 };
 
 export function shortcutErrorText(code: unknown): string {

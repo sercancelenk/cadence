@@ -1,9 +1,27 @@
+import { ai } from './ai';
+import { common } from './common';
+import { editor } from './editor';
+import { notes } from './notes';
+import { people } from './people';
+import { settings } from './settings';
 import { shell } from './shell';
+import { tasks } from './tasks';
+import { tools } from './tools';
 
 /**
  * Turkish interface texts, one file per area. The key is the English text in the code. A text used in several areas
- * lives in one file only; `catalog.test.ts` fails when two files hold the same key.
+ * lives in `common.ts`; `catalog.test.ts` fails when two files hold the same key.
  */
-export const CATALOG_FILES: Readonly<Record<string, Readonly<Record<string, string>>>> = { shell };
+export const CATALOG_FILES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  ai,
+  common,
+  editor,
+  notes,
+  people,
+  settings,
+  shell,
+  tasks,
+  tools,
+};
 
 export const TURKISH: Readonly<Record<string, string>> = Object.assign({}, ...Object.values(CATALOG_FILES));

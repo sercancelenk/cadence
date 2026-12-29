@@ -24,14 +24,15 @@ import {
   type Point,
   type Viewport,
 } from '../../lib/sketch/sketchConnect';
+import { t } from '../../lib/i18n';
 
-const DIRECTION_LABEL: Record<ConnectDirection, string> = {
-  top: 'above',
-  right: 'on the right',
-  bottom: 'below',
-  left: 'on the left',
+const CONNECT_LABEL: Record<ConnectDirection, string> = {
+  top: t('Connect to a new shape above'),
+  right: t('Connect to a new shape on the right'),
+  bottom: t('Connect to a new shape below'),
+  left: t('Connect to a new shape on the left'),
 };
-const HANDLE_TITLE = 'Click to add a connected shape · drag to connect to another shape';
+const HANDLE_TITLE = t('Click to add a connected shape · drag to connect to another shape');
 /** Pointer travel (px) before a press on a handle counts as a drag instead of a click. */
 const DRAG_THRESHOLD_PX = 4;
 /** Extra pixels around a shape that still count as "over" it while dragging. */
@@ -368,7 +369,7 @@ export function SketchConnectHandles({ api }: { api: ExcalidrawImperativeAPI | n
       }}
       className="sketch-connect"
       role="group"
-      aria-label="Connect shapes"
+      aria-label={t('Connect shapes')}
     >
       {drag ? (
         <svg className="sketch-connect__overlay" aria-hidden focusable="false">
@@ -392,7 +393,7 @@ export function SketchConnectHandles({ api }: { api: ExcalidrawImperativeAPI | n
           tabIndex={-1}
           className={`sketch-connect__handle sketch-connect__handle--${dir}${drag?.dir === dir ? ' is-dragging' : ''}`}
           style={{ left: layout.positions[dir].x, top: layout.positions[dir].y }}
-          aria-label={`Connect to a new shape ${DIRECTION_LABEL[dir]}`}
+          aria-label={CONNECT_LABEL[dir]}
           title={HANDLE_TITLE}
           onPointerDown={(e) => onPointerDown(e, dir)}
           onPointerMove={onPointerMove}

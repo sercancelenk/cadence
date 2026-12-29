@@ -16,6 +16,7 @@ import { sbiTask, type SbiOut } from '../lib/ai/prompts/sbi';
 import { runAiTask, type RunTaskResult } from '../lib/ai/runTask';
 import { useFeatures } from '../lib/features';
 import { PATH_SETTINGS } from '../lib/routes';
+import { displayLocale, t } from '../lib/i18n';
 import type { FeedbackKind } from '../model';
 import { AiResultPanel } from './ai/AiResultPanel';
 import type { AiContextChip } from './ai/AiContextChips';
@@ -39,17 +40,28 @@ const MAX_TEXT_CHARS = 8_000;
 
 type Framework = 'sbi' | 'candor' | 'review';
 const FRAMEWORKS: Array<{ id: Framework; radio: string; action: string; version: string }> = [
-  { id: 'sbi', radio: 'SBI', action: 'Rewrite as SBI', version: 'SBI version' },
-  { id: 'candor', radio: 'Radical Candor', action: 'Rewrite as Radical Candor', version: 'Radical Candor version' },
-  { id: 'review', radio: 'Review draft', action: 'Draft a review', version: 'Review draft version' },
+  { id: 'sbi', radio: 'SBI', action: t('Rewrite as SBI'), version: t('SBI version') },
+  { id: 'candor', radio: 'Radical Candor', action: t('Rewrite as Radical Candor'), version: t('Radical Candor version') },
+  { id: 'review', radio: t('Review draft'), action: t('Draft a review'), version: t('Review draft version') },
 ];
+
+/** Part labels are written into the feedback text too, so they follow the interface language (keyed by part). */
+const PART_LABELS: Readonly<Record<string, string>> = {
+  care: t('Care personally'),
+  challenge: t('Challenge directly'),
+  summary: t('Summary'),
+  strengths: t('Strengths'),
+  growth: t('Growth areas'),
+};
+const withScreenLabel = (p: FeedbackPart): FeedbackPart =>
+  Object.hasOwn(PART_LABELS, p.key) ? { ...p, label: PART_LABELS[p.key]! } : p;
 
 const sbiParts = (out: SbiOut): FeedbackPart[] =>
   (
     [
-      ['situation', 'Situation'],
-      ['behavior', 'Behavior'],
-      ['impact', 'Impact'],
+      ['situation', t('Situation')],
+      ['behavior', t('Behavior')],
+      ['impact', t('Impact')],
     ] as const
   )
     .filter(([key]) => out[key])
@@ -95,7 +107,7 @@ export function AISbiDialog({ open, onClose, text, kind, target, beforeApply }: 
 
   const rewrite = async () => {
     if (!trimmed) {
-      setError({ message: 'There is no feedback text to rewrite.' });
+      setError({ message: t('There is no feedback text to rewrite.') });
       return;
     }
     setBusy(true);
@@ -136,7 +148,7 @@ export function AISbiDialog({ open, onClose, text, kind, target, beforeApply }: 
       setModelLabel(run.model);
       setFellBack(run.fellBack);
       setTruncated(run.stopReason === 'length');
-      setResult(run.value);
+      setResult(run.value.map(withScreenLabel));
     } finally {
       // Only the newest request may clear the busy flag and the abort handle.
       if (abortRef.current === ctrl) {
@@ -156,30 +168,31 @@ export function AISbiDialog({ open, onClose, text, kind, target, beforeApply }: 
     if (!target.replaceSelection(chosenText)) {
       setStale(true);
       setError({
-        message:
+        message: t(
           'Nothing was replaced: the text changed while this was open, or the selection holds images or formatting that would be lost. You can copy the result and paste it where you want it.',
+        ),
       });
       return;
     }
     if (typeof commitRestorePoint === 'function') commitRestorePoint();
-    toast.showSuccess('Feedback rewritten', 'Press ⌘Z to get your original text back.');
+    toast.showSuccess(t('Feedback rewritten'), t('Press ⌘Z to get your original text back.'));
     onClose();
   };
 
   const copy = async () => {
     if (!result || !chosenText) return;
-    if (await copyText(chosenText)) toast.showSuccess('Copied', `The ${current.radio} version is on your clipboard.`);
-    else toast.showWarning('Could not copy', 'Select the text above and copy it by hand.');
+    if (await copyText(chosenText)) toast.showSuccess(t('Copied'), t('The {name} version is on your clipboard.', { name: current.radio }));
+    else toast.showWarning(t('Could not copy'), t('Select the text above and copy it by hand.'));
   };
 
   const chips: AiContextChip[] = [
     {
-      label: 'Feedback text',
-      detail: `${Math.min(trimmed.length, MAX_TEXT_CHARS)} characters`,
+      label: t('Feedback text'),
+      detail: t('{n} characters', { n: Math.min(trimmed.length, MAX_TEXT_CHARS) }),
       sent: trimmed.slice(0, MAX_TEXT_CHARS) || undefined,
     },
-    ...(kind ? [{ label: 'Type', detail: kind }] : []),
-    { label: 'People data', detail: 'feedback text only, no names; sent only to a connection you allowed for it' },
+    ...(kind ? [{ label: t('Type'), detail: kind }] : []),
+    { label: t('People data'), detail: t('feedback text only, no names; sent only to a connection you allowed for it') },
   ];
 
   const blockedView =
@@ -187,7 +200,7 @@ export function AISbiDialog({ open, onClose, text, kind, target, beforeApply }: 
     (!configured
       ? {
           message:
-            "AI is not connected yet. Open Settings → AI Assistant to set it up.",
+            t("AI is not connected yet. Open Settings → AI Assistant to set it up."),
           canOpenSettings: true,
         }
       : null);
@@ -209,7 +222,7 @@ export function AISbiDialog({ open, onClose, text, kind, target, beforeApply }: 
       blockedAction={
         blockedView?.canOpenSettings
           ? {
-              label: 'Open AI settings',
+              label: t('Open AI settings'),
               onClick: () => {
                 onClose();
                 navigate(`${PATH_SETTINGS}#ai`);
@@ -218,7 +231,7 @@ export function AISbiDialog({ open, onClose, text, kind, target, beforeApply }: 
           : undefined
       }
       truncated={truncated}
-      applyLabel="Replace selection"
+      applyLabel={t('Replace selection')}
       onApply={result ? replace : undefined}
       applyDisabled={truncated || stale || tooLong || !chosenText}
       onCopy={result && chosenText ? () => void copy() : undefined}
@@ -227,15 +240,14 @@ export function AISbiDialog({ open, onClose, text, kind, target, beforeApply }: 
     >
       {fellBack && connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
-        Your feedback, restated using only what you wrote. Your text is replaced only when you press Replace
-        selection.
+        {t('Your feedback, restated using only what you wrote. Your text is replaced only when you press Replace selection.')}
       </p>
       <fieldset className="field" style={{ border: 0, padding: 0 }}>
-        <legend className="muted small">Framework</legend>
+        <legend className="muted small">{t('Framework')}</legend>
         {FRAMEWORKS.map((f) => (
           <label key={f.id} style={{ marginRight: 12 }}>
             <input
@@ -258,7 +270,9 @@ export function AISbiDialog({ open, onClose, text, kind, target, beforeApply }: 
       </fieldset>
       {tooLong ? (
         <p className="muted small" role="status">
-          {`Only the first ${MAX_TEXT_CHARS.toLocaleString('en-US')} characters are sent. Select less text to replace it; with this much you can still read the result and copy it.`}
+          {t('Only the first {n} characters are sent. Select less text to replace it; with this much you can still read the result and copy it.', {
+            n: MAX_TEXT_CHARS.toLocaleString(displayLocale() ?? 'en-US'),
+          })}
         </p>
       ) : null}
       {!result ? (
@@ -282,7 +296,7 @@ export function AISbiDialog({ open, onClose, text, kind, target, beforeApply }: 
           </div>
           {error.diagnostic ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{error.diagnostic}</pre>
             </details>
           ) : null}
@@ -293,7 +307,7 @@ export function AISbiDialog({ open, onClose, text, kind, target, beforeApply }: 
         <>
           <div className="ai-sbi__cols">
             <section>
-              <h4 className="ai-challenge__title">Your text</h4>
+              <h4 className="ai-challenge__title">{t('Your text')}</h4>
               <p className="ai-sbi__text">{trimmed}</p>
             </section>
             <section>
@@ -319,9 +333,11 @@ export function AISbiDialog({ open, onClose, text, kind, target, beforeApply }: 
           </div>
           {missing.length > 0 ? (
             <p className="muted small">
-              {`No ${missing.join(' or ')} is stated in your text, so it was left out. Consider adding ${
-                missing.length > 1 ? 'them' : 'it'
-              }.`}
+              {missing.length > 1
+                ? t('No situation or impact is stated in your text, so it was left out. Consider adding them.')
+                : missing[0] === 'situation'
+                  ? t('No situation is stated in your text, so it was left out. Consider adding it.')
+                  : t('No impact is stated in your text, so it was left out. Consider adding it.')}
             </p>
           ) : null}
         </>

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { validateSketchSceneForSave } from '../utilityDiagrams';
 import type { SketchEdge, SketchNode } from './sketchGraph';
 
@@ -178,14 +179,14 @@ export type SceneResult = { ok: true; json: string } | { ok: false; error: strin
  */
 export async function graphToSceneJson(graph: { nodes: SketchNode[]; edges: SketchEdge[] }): Promise<SceneResult> {
   const elements = layoutBoxes(graph);
-  if (elements.length === 0) return { ok: false, error: 'There is nothing to draw.' };
+  if (elements.length === 0) return { ok: false, error: t('There is nothing to draw.') };
   let json: string;
   try {
     await import('../../features/sketch/excalidrawAssets');
     const { convertToExcalidrawElements } = await import('@excalidraw/excalidraw');
     json = buildSceneJson(convertToExcalidrawElements(elements));
   } catch {
-    return { ok: false, error: 'The sketch could not build from this result. Try again.' };
+    return { ok: false, error: t('The sketch could not build from this result. Try again.') };
   }
   const check = validateSketchSceneForSave(json);
   return check.ok ? { ok: true, json } : { ok: false, error: check.error };

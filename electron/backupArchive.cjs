@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { createZipWriter } = require('./persistence/zipWriter.cjs');
 const { openZip, resolveBundleRoot } = require('./persistence/zipReader.cjs');
+const { t } = require('./i18n/index.cjs');
 
 const BUNDLE_FORMAT = 'cadence-bundle-v2';
 const ATTACHMENT_ID_RE = /^[a-zA-Z0-9_-]{8,128}$/;
@@ -171,14 +172,14 @@ async function inspectBackupFile(deps) {
     let raw;
     try {
       const stat = await fs.promises.stat(deps.filePath);
-      if (stat.size > MAX_JSON_BYTES) return { ok: false, error: 'That file is too large to be a Cadence workspace.' };
+      if (stat.size > MAX_JSON_BYTES) return { ok: false, error: t('That file is too large to be a Cadence workspace.') };
       raw = parseJsonText(await fs.promises.readFile(deps.filePath, 'utf8'));
     } catch {
-      return { ok: false, error: 'File is not valid JSON.' };
+      return { ok: false, error: t('File is not valid JSON.') };
     }
     const workspace = workspaceCandidate(raw);
     if (!looksLikeWorkspace(workspace)) {
-      return { ok: false, error: 'That file does not look like a Cadence workspace export (no recognised collections).' };
+      return { ok: false, error: t('That file does not look like a Cadence workspace export (no recognised collections).') };
     }
     return {
       ok: true,
@@ -190,7 +191,7 @@ async function inspectBackupFile(deps) {
       history: { notes: 0, revisions: 0 },
     };
   }
-  if (!lower.endsWith('.zip')) return { ok: false, error: 'Choose a .zip backup or a .json workspace file.' };
+  if (!lower.endsWith('.zip')) return { ok: false, error: t('Choose a .zip backup or a .json workspace file.') };
 
   let zip;
   try {
@@ -206,22 +207,22 @@ async function inspectBackupFile(deps) {
       return {
         ok: false,
         error: nested
-          ? 'Backup ZIP has multiple folders — export again or zip only the inner backup folder (must contain data.json at the top level).'
-          : 'Backup is missing data.json.',
+          ? t('Backup ZIP has multiple folders — export again or zip only the inner backup folder (must contain data.json at the top level).')
+          : t('Backup is missing data.json.'),
       };
     }
     const dataEntry = zip.entries.find((e) => e.name === `${root}data.json`);
     if (dataEntry && dataEntry.size > maxDataJson) {
-      return { ok: false, error: 'That backup is too large to be a Cadence workspace.' };
+      return { ok: false, error: t('That backup is too large to be a Cadence workspace.') };
     }
     let workspace;
     try {
       workspace = workspaceCandidate(parseJsonText((await zip.read(`${root}data.json`)).toString('utf8')));
     } catch (err) {
-      return { ok: false, error: err instanceof Error && /checksum|size|truncated/i.test(err.message) ? err.message : 'data.json is not valid JSON.' };
+      return { ok: false, error: err instanceof Error && /checksum|size|truncated/i.test(err.message) ? err.message : t('data.json is not valid JSON.') };
     }
     if (!looksLikeWorkspace(workspace)) {
-      return { ok: false, error: 'That backup does not look like a Cadence workspace export (no recognised collections).' };
+      return { ok: false, error: t('That backup does not look like a Cadence workspace export (no recognised collections).') };
     }
     let manifest = null;
     if (names.includes(`${root}manifest.json`)) {

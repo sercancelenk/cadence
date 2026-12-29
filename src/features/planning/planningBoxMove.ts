@@ -1,5 +1,6 @@
 import type { Active } from '@dnd-kit/core';
 import type { PlanningQuadrant } from '../../lib/planningMatrix';
+import { t } from '../../lib/i18n';
 
 /**
  * Moving and resizing Planning boxes with the pointer.
@@ -57,7 +58,7 @@ export function planningTravelLimits(
 export const clampPlanningTravel = (x: number, limits: PlanningTravelLimits | null | undefined) =>
   limits ? Math.min(Math.max(x, limits.min), limits.max) : x;
 
-export const planningBoxGripLabel = (title: string) => `Move or resize ${title} box`;
+export const planningBoxGripLabel = (title: string) => t('Move or resize {title} box', { title });
 
 export type PlanningArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 

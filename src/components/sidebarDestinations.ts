@@ -31,6 +31,7 @@ import {
   PATH_UTILITIES_TOOLS_SKETCH,
   PATH_UTILITIES_TOOLS_TIME,
 } from '../lib/routes';
+import { t, tc } from '../lib/i18n';
 
 export type SidebarTone = 'amber' | 'coral' | 'orange' | 'green' | 'blue' | 'pink' | 'violet' | 'teal' | 'slate' | 'ai';
 
@@ -80,29 +81,29 @@ export const OWN_TOOL_PATHS = [PATH_UTILITIES_TOOLS_TIME, PATH_UTILITIES_TOOLS_E
  * order the sidebar shows them; `topbar` and `page` entries follow.
  */
 export const SIDEBAR_DESTINATIONS: readonly SidebarDestination[] = [
-  { id: 'home', placement: 'sidebar', to: PATH_HOME, end: true, label: 'Home', Icon: IcHome, tone: 'amber', mobileWeb: false, matches: (p) => p === PATH_HOME },
-  { id: 'agenda', placement: 'sidebar', to: PATH_AGENDA, label: 'Agenda', Icon: IcCalendar, tone: 'coral', mobileWeb: true, matches: (p) => underPath(p, PATH_AGENDA) },
-  { id: 'planning', placement: 'sidebar', to: PATH_PLANNING, label: 'Planning', Icon: IcTarget, tone: 'orange', mobileWeb: true, matches: (p) => underPath(p, PATH_PLANNING) },
-  { id: 'todos', placement: 'sidebar', to: PATH_TODOS, label: 'To-dos', Icon: IcListTodo, tone: 'green', mobileWeb: true, matches: (p) => underPath(p, PATH_TODOS) },
-  { id: 'notes', placement: 'sidebar', to: PATH_NOTES, label: 'Notes', Icon: IcStickyNote, tone: 'blue', mobileWeb: true, matches: (p) => underPath(p, PATH_NOTES) },
-  { id: 'sketch', placement: 'sidebar', to: PATH_UTILITIES_TOOLS_SKETCH, label: 'Sketch', Icon: IcPencil, tone: 'violet', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_TOOLS_SKETCH) },
-  { id: 'document', placement: 'sidebar', to: PATH_UTILITIES_DOCUMENT, label: 'Document', Icon: IcFileText, tone: 'blue', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_DOCUMENT) },
+  { id: 'home', placement: 'sidebar', to: PATH_HOME, end: true, label: t('Home'), Icon: IcHome, tone: 'amber', mobileWeb: false, matches: (p) => p === PATH_HOME },
+  { id: 'agenda', placement: 'sidebar', to: PATH_AGENDA, label: t('Agenda'), Icon: IcCalendar, tone: 'coral', mobileWeb: true, matches: (p) => underPath(p, PATH_AGENDA) },
+  { id: 'planning', placement: 'sidebar', to: PATH_PLANNING, label: t('Planning'), Icon: IcTarget, tone: 'orange', mobileWeb: true, matches: (p) => underPath(p, PATH_PLANNING) },
+  { id: 'todos', placement: 'sidebar', to: PATH_TODOS, label: t('To-dos'), Icon: IcListTodo, tone: 'green', mobileWeb: true, matches: (p) => underPath(p, PATH_TODOS) },
+  { id: 'notes', placement: 'sidebar', to: PATH_NOTES, label: t('Notes'), Icon: IcStickyNote, tone: 'blue', mobileWeb: true, matches: (p) => underPath(p, PATH_NOTES) },
+  { id: 'sketch', placement: 'sidebar', to: PATH_UTILITIES_TOOLS_SKETCH, label: t('Sketch'), Icon: IcPencil, tone: 'violet', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_TOOLS_SKETCH) },
+  { id: 'document', placement: 'sidebar', to: PATH_UTILITIES_DOCUMENT, label: t('Document'), Icon: IcFileText, tone: 'blue', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_DOCUMENT) },
   { id: 'structured', placement: 'sidebar', to: PATH_UTILITIES_STRUCTURED, label: 'JSON / YAML', Icon: IcBraces, tone: 'amber', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_STRUCTURED) },
-  { id: 'teams', placement: 'sidebar', to: PATH_TEAMS, end: true, label: 'Teams', Icon: IcFolder, tone: 'violet', mobileWeb: false, matches: (p) => underPath(p, PATH_TEAMS) },
+  { id: 'teams', placement: 'sidebar', to: PATH_TEAMS, end: true, label: t('Teams'), Icon: IcFolder, tone: 'violet', mobileWeb: false, matches: (p) => underPath(p, PATH_TEAMS) },
   {
     id: 'others',
     placement: 'topbar',
     to: PATH_UTILITIES_TOOLS,
-    label: 'Utilities',
+    label: t('Utilities'),
     Icon: IcSliders,
     tone: 'slate',
     mobileWeb: false,
     matches: (p) => underPath(p, PATH_UTILITIES_TOOLS) && !OWN_TOOL_PATHS.some((own) => underPath(p, own)),
   },
-  { id: 'analytics', placement: 'topbar', to: PATH_ANALYTICS, label: 'Analytics', Icon: IcChartBar, tone: 'pink', mobileWeb: false, matches: (p) => underPath(p, PATH_ANALYTICS) },
-  { id: 'games', placement: 'topbar', to: PATH_GAMES, label: 'Games', Icon: IcGamepad, tone: 'teal', mobileWeb: false, matches: (p) => underPath(p, PATH_GAMES) },
-  { id: 'time', placement: 'page', to: PATH_UTILITIES_TOOLS_TIME, label: 'Time', Icon: IcClock, tone: 'teal', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_TOOLS_TIME) },
-  { id: 'erd', placement: 'page', to: PATH_UTILITIES_TOOLS_ERD, label: 'ER diagram', Icon: IcLayoutGrid, tone: 'green', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_TOOLS_ERD) },
+  { id: 'analytics', placement: 'topbar', to: PATH_ANALYTICS, label: t('Analytics'), Icon: IcChartBar, tone: 'pink', mobileWeb: false, matches: (p) => underPath(p, PATH_ANALYTICS) },
+  { id: 'games', placement: 'topbar', to: PATH_GAMES, label: t('Games'), Icon: IcGamepad, tone: 'teal', mobileWeb: false, matches: (p) => underPath(p, PATH_GAMES) },
+  { id: 'time', placement: 'page', to: PATH_UTILITIES_TOOLS_TIME, label: tc('nav', 'Time'), Icon: IcClock, tone: 'teal', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_TOOLS_TIME) },
+  { id: 'erd', placement: 'page', to: PATH_UTILITIES_TOOLS_ERD, label: t('ER diagram'), Icon: IcLayoutGrid, tone: 'green', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_TOOLS_ERD) },
 ];
 
 /**

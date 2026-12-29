@@ -5,6 +5,7 @@ import type { AppData } from '../../model';
 import { NotesDialog } from './NotesDialog';
 import type { useNotesLock } from './useNotesLock';
 import { MIN_NOTES_PASSPHRASE_LENGTH } from './noteLockTypes';
+import { t, tx } from '../../lib/i18n';
 import {
   unlockDialogBody,
   unlockDialogButton,
@@ -78,7 +79,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
     <>
       {setupOpen ? (
         <NotesDialog
-          title="Set a Notes passphrase"
+          title={t('Set a Notes passphrase')}
           icon={<IcLock size={18} />}
           onClose={() => {
             setSetupOpen(false);
@@ -101,19 +102,20 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
                   setSetupErr(null);
                 }}
                 onConfirm={() => void submitSetup()}
-                confirmLabel="Save passphrase"
+                confirmLabel={t('Save passphrase')}
                 busy={busy}
               />
             </div>
           }
         >
           <p>
-            This passphrase is required to lock and unlock notes. It's <strong>different from your account
-            password</strong> and is <strong>never stored on disk</strong> — only a verifier blob is saved, used to
-            check whether the passphrase you type later is correct.
+            {tx(
+              "This passphrase is required to lock and unlock notes. It's <b>different from your account password</b> and is <b>never stored on disk</b> — only a verifier blob is saved, used to check whether the passphrase you type later is correct.",
+              { b: (c) => <strong>{c}</strong> },
+            )}
           </p>
           <label className="field">
-            <span>Passphrase</span>
+            <span>{t('Passphrase')}</span>
             <input
               type="password"
               className="input"
@@ -124,11 +126,13 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
               minLength={MIN_NOTES_PASSPHRASE_LENGTH}
             />
             <span className="muted small">
-              At least {MIN_NOTES_PASSPHRASE_LENGTH} characters — separate from your account login password.
+              {t('At least {n} characters — separate from your account login password.', {
+                n: MIN_NOTES_PASSPHRASE_LENGTH,
+              })}
             </span>
           </label>
           <label className="field">
-            <span>Confirm passphrase</span>
+            <span>{t('Confirm passphrase')}</span>
             <input
               type="password"
               className="input"
@@ -146,17 +150,17 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
               checked={setupEnableRecovery}
               onChange={(e) => setSetupEnableRecovery(e.target.checked)}
             />
-            <span>Enable recovery using my account password (recommended)</span>
+            <span>{t('Enable recovery using my account password (recommended)')}</span>
           </label>
           {setupEnableRecovery ? (
             <>
               <p style={{ fontSize: 12, opacity: 0.8 }}>
-                We'll wrap this passphrase with a key derived from your account password and store the encrypted
-                blob alongside the verifier. If you forget the Notes passphrase, you can recover by entering your
-                account password. The strongest of the two passwords is what protects your notes at rest.
+                {t(
+                  "We'll wrap this passphrase with a key derived from your account password and store the encrypted blob alongside the verifier. If you forget the Notes passphrase, you can recover by entering your account password. The strongest of the two passwords is what protects your notes at rest.",
+                )}
               </p>
               <label className="field">
-                <span>Account password</span>
+                <span>{t('Account password')}</span>
                 <input
                   type="password"
                   className="input"
@@ -171,7 +175,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
             </>
           ) : (
             <p className="text-warn">
-              Without recovery: if you forget this passphrase, locked notes <strong>cannot be recovered</strong>.
+              {tx('Without recovery: if you forget this passphrase, locked notes <b>cannot be recovered</b>.', { b: (c) => <strong>{c}</strong> })}
             </p>
           )}
         </NotesDialog>
@@ -203,7 +207,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
         >
           <p>{unlockDialogBody(pendingIntent)}</p>
           <label className="field">
-            <span>Passphrase</span>
+            <span>{t('Passphrase')}</span>
             <input
               type="password"
               className="input"
@@ -231,7 +235,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
                 }
               }}
             >
-              Forgot passphrase?
+              {t('Forgot passphrase?')}
             </button>
           </p>
         </NotesDialog>
@@ -239,7 +243,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
 
       {recoverOpen ? (
         <NotesDialog
-          title="Recover with your account password"
+          title={t('Recover with your account password')}
           icon={<IcLock size={18} />}
           onClose={() => {
             setRecoverOpen(false);
@@ -254,20 +258,20 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
                 setRecoverErr(null);
               }}
               onConfirm={() => void submitRecover()}
-              confirmLabel="Recover & unlock"
+              confirmLabel={t('Recover & unlock')}
               confirmDisabled={!recoverPw}
               busy={busy}
             />
           }
         >
           <p>
-            Enter your <strong>account password</strong> (the one you log in with). We'll use it to decrypt the
-            Notes passphrase that was stored at setup time, then unlock the workspace. If these notes came from a
-            backup of <strong>another account</strong>, enter that account's password; you can then tie the recovery
-            to this account.
+            {tx(
+              "Enter your <b>account password</b> (the one you log in with). We'll use it to decrypt the Notes passphrase that was stored at setup time, then unlock the workspace. If these notes came from a backup of <b>another account</b>, enter that account's password; you can then tie the recovery to this account.",
+              { b: (c) => <strong>{c}</strong> },
+            )}
           </p>
           <label className="field">
-            <span>Account password</span>
+            <span>{t('Account password')}</span>
             <input
               type="password"
               className="input"
@@ -292,7 +296,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
                 setForceResetOpen(true);
               }}
             >
-              Account password also lost? Delete locked notes &amp; reset
+              {t('Account password also lost? Delete locked notes & reset')}
             </button>
           </p>
         </NotesDialog>
@@ -300,7 +304,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
 
       {addRecoveryOpen ? (
         <NotesDialog
-          title="Add account-password recovery"
+          title={t('Add account-password recovery')}
           icon={<IcLock size={18} />}
           onClose={() => {
             setAddRecoveryOpen(false);
@@ -317,19 +321,19 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
                 setAddRecoveryErr(null);
               }}
               onConfirm={() => void submitAddRecovery()}
-              confirmLabel="Enable recovery"
+              confirmLabel={t('Enable recovery')}
               confirmDisabled={!addRecoveryNotesPw || !addRecoveryAccountPw}
               busy={busy}
             />
           }
         >
           <p>
-            Add a recovery path so a forgotten Notes passphrase can be recovered using your account password.
-            We need both the current Notes passphrase (to confirm it's you) and your account password (so the
-            wrap actually works).
+            {t(
+              "Add a recovery path so a forgotten Notes passphrase can be recovered using your account password. We need both the current Notes passphrase (to confirm it's you) and your account password (so the wrap actually works).",
+            )}
           </p>
           <label className="field">
-            <span>Current Notes passphrase</span>
+            <span>{t('Current Notes passphrase')}</span>
             <input
               type="password"
               className="input"
@@ -340,7 +344,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
             />
           </label>
           <label className="field">
-            <span>Account password</span>
+            <span>{t('Account password')}</span>
             <input
               type="password"
               className="input"
@@ -358,7 +362,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
 
       {forceResetOpen ? (
         <NotesDialog
-          title="Forgot the Notes passphrase?"
+          title={t('Forgot the Notes passphrase?')}
           icon={<IcLock size={18} />}
           onClose={() => {
             setForceResetOpen(false);
@@ -371,26 +375,29 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
                 setForceResetInput('');
               }}
               onConfirm={forceReset}
-              confirmLabel="Delete locked notes & reset"
+              confirmLabel={t('Delete locked notes & reset')}
               confirmVariant="danger"
               confirmDisabled={forceResetInput !== FORCE_RESET_PHRASE}
             />
           }
         >
           <p>
-            There is no recovery path for the Notes passphrase — that's the whole point of at-rest encryption.
-            If you proceed, we will:
+            {t(
+              "There is no recovery path for the Notes passphrase — that's the whole point of at-rest encryption. If you proceed, we will:",
+            )}
           </p>
           <ul>
-            <li>Permanently delete every note that's currently locked (ciphertext gone, unrecoverable).</li>
-            <li>Remove the workspace passphrase so you can start fresh.</li>
-            <li>Leave every plaintext note untouched.</li>
+            <li>{t("Permanently delete every note that's currently locked (ciphertext gone, unrecoverable).")}</li>
+            <li>{t('Remove the workspace passphrase so you can start fresh.')}</li>
+            <li>{t('Leave every plaintext note untouched.')}</li>
           </ul>
           <p className="text-warn">
-            This cannot be undone. Type <code>{FORCE_RESET_PHRASE}</code> below to confirm.
+            {tx('This cannot be undone. Type {phrase} below to confirm.', {
+              phrase: <code>{FORCE_RESET_PHRASE}</code>,
+            })}
           </p>
           <label className="field">
-            <span>Confirmation</span>
+            <span>{t('Confirmation')}</span>
             <input
               type="text"
               className="input"
@@ -405,13 +412,13 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
 
       {confirmRemoveId ? (
         <NotesDialog
-          title="Delete note?"
+          title={t('Delete note?')}
           onClose={() => setConfirmRemoveId(null)}
           footer={
             <AppModalActions
               onCancel={() => setConfirmRemoveId(null)}
               onConfirm={confirmDelete}
-              confirmLabel="Delete"
+              confirmLabel={t('Delete')}
               confirmVariant="danger"
             />
           }
@@ -419,8 +426,8 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
           <p>
             {(() => {
               const n = notes.find((x) => x.id === confirmRemoveId);
-              if (!n) return 'This note will be removed permanently.';
-              return 'This note will be removed permanently. There is no undo.';
+              if (!n) return t('This note will be removed permanently.');
+              return t('This note will be removed permanently. There is no undo.');
             })()}
           </p>
         </NotesDialog>
@@ -428,7 +435,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
 
       {confirmDisableLock ? (
         <NotesDialog
-          title="Remove the Notes passphrase?"
+          title={t('Remove the Notes passphrase?')}
           icon={<IcLock size={18} />}
           onClose={() => {
             setConfirmDisableLock(false);
@@ -441,18 +448,19 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
                 setDisableErr(null);
               }}
               onConfirm={confirmDisableLockAction}
-              confirmLabel="Remove passphrase"
+              confirmLabel={t('Remove passphrase')}
               confirmVariant="danger"
               busy={busy}
             />
           }
         >
           <p>
-            This will decrypt every locked note back to plain text on disk and remove the workspace passphrase.
-            After that, anyone who can open this file can read your notes.
+            {t(
+              'This will decrypt every locked note back to plain text on disk and remove the workspace passphrase. After that, anyone who can open this file can read your notes.',
+            )}
           </p>
           <p className="text-warn">
-            We will refuse to proceed if even one locked note fails to decrypt — your data will be left unchanged.
+            {t('We will refuse to proceed if even one locked note fails to decrypt — your data will be left unchanged.')}
           </p>
           {disableErr ? (
             <>
@@ -463,7 +471,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
                   className="btn btn--ghost btn--sm"
                   onClick={() => setForceResetOpen(true)}
                 >
-                  Can't recover? Delete locked notes &amp; reset
+                  {t("Can't recover? Delete locked notes & reset")}
                 </button>
               </p>
             </>

@@ -3,6 +3,7 @@ import { useAppData } from '../AppDataContext';
 import { hasUsableConnection } from '../lib/ai/connections';
 import { peopleAiAvailable } from '../lib/ai/entryPoints';
 import { useFeatures } from '../lib/features';
+import { t } from '../lib/i18n';
 import { IcSparkles } from './icons';
 import { Button } from './ui/Button';
 
@@ -19,7 +20,7 @@ export function PersonPrepButton({ personId, addItem }: { personId: string; addI
   return (
     <>
       <Button type="button" variant="secondary" icon={<IcSparkles size={17} />} onClick={() => setOpen(true)}>
-        Prepare with AI
+        {t('Prepare with AI')}
       </Button>
       {open ? (
         <Suspense fallback={null}>

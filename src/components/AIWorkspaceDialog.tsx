@@ -7,6 +7,7 @@ import { workspaceTask } from '../lib/ai/prompts/workspace';
 import { checkCitations, rerankWithEmbeddings, retrieve, type Source } from '../lib/ai/retrieve';
 import { useAiRun } from '../lib/ai/useAiRun';
 import { useFeatures } from '../lib/features';
+import { t } from '../lib/i18n';
 import { AiResultPanel } from './ai/AiResultPanel';
 import type { AiContextChip } from './ai/AiContextChips';
 import { IcRefresh, IcSparkles } from './icons';
@@ -18,7 +19,7 @@ type Props = { open: boolean; onClose: () => void };
 
 const LIMIT = 8;
 const CANDIDATES = 24;
-const KIND_LABEL: Record<Source['kind'], string> = { note: 'Note', task: 'Task', person: 'Person record' };
+const KIND_LABEL: Record<Source['kind'], string> = { note: t('Note'), task: t('Task'), person: t('Person record') };
 
 /**
  * "Ask your workspace": the most relevant notes and tasks are picked on this computer, and only
@@ -78,16 +79,16 @@ export function AIWorkspaceDialog({ open, onClose }: Props) {
   };
   const copy = async () => {
     if (!answer) return;
-    if (await copyText(answer)) toast.showSuccess('Copied', 'The answer is on your clipboard.');
-    else toast.showWarning('Could not copy', 'Select the text above and copy it by hand.');
+    if (await copyText(answer)) toast.showSuccess(t('Copied'), t('The answer is on your clipboard.'));
+    else toast.showWarning(t('Could not copy'), t('Select the text above and copy it by hand.'));
   };
 
   const busy = run.busy || searching;
   const chips: AiContextChip[] = [
-    { label: 'Question', detail: `${Math.min(question.trim().length, 1000)} characters`, sent: question.trim().slice(0, 1000) || undefined },
+    { label: t('Question'), detail: t('{n} characters', { n: Math.min(question.trim().length, 1000) }), sent: question.trim().slice(0, 1000) || undefined },
     {
-      label: 'Sources',
-      detail: sources ? `${sources.length} items` : 'picked when you ask',
+      label: t('Sources'),
+      detail: sources ? t('{n} items', { n: sources.length }) : t('picked when you ask'),
       sent: sources?.map((s) => `[${s.n}] ${s.title}\n${s.snippet}`).join('\n\n'),
     },
   ];
@@ -95,13 +96,13 @@ export function AIWorkspaceDialog({ open, onClose }: Props) {
   return (
     <AiResultPanel
       open
-      title="Ask your workspace"
+      title={t('Ask your workspace')}
       connectionLabel={run.connectionLabel || undefined}
       modelLabel={run.modelLabel || undefined}
       chips={chips}
       status={run.blockedView ? 'blocked' : busy ? 'running' : 'ready'}
       message={run.blockedView?.message}
-      blockedAction={run.blockedView?.canOpenSettings ? { label: 'Open AI settings', onClick: () => run.openSettings(onClose) } : undefined}
+      blockedAction={run.blockedView?.canOpenSettings ? { label: t('Open AI settings'), onClick: () => run.openSettings(onClose) } : undefined}
       truncated={run.truncated}
       streamText={run.streamText}
       onCopy={answer ? () => void copy() : undefined}
@@ -109,15 +110,16 @@ export function AIWorkspaceDialog({ open, onClose }: Props) {
     >
       {run.fellBack && run.connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${run.connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: run.connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
-        The best matches in your notes and tasks are found on this computer; only those short excerpts are sent with
-        your question. Locked and archived notes are never read.
+        {t(
+          'The best matches in your notes and tasks are found on this computer; only those short excerpts are sent with your question. Locked and archived notes are never read.',
+        )}
       </p>
       <label className="field" style={{ marginTop: 0 }}>
-        <span>Your question</span>
+        <span>{t('Your question')}</span>
         <AutoResizeTextarea
           className="textarea"
           value={question}
@@ -127,13 +129,13 @@ export function AIWorkspaceDialog({ open, onClose }: Props) {
           submitMode="mod"
           onSubmit={() => void ask()}
           disabled={busy}
-          ariaLabel="Your question"
+          ariaLabel={t('Your question')}
         />
       </label>
       {features.aiPeople ? (
         <label style={{ display: 'block', marginTop: 8 }}>
-          <input type="checkbox" checked={includePeople} onChange={(e) => setIncludePeople(e.target.checked)} disabled={busy} /> Include people
-          records (1:1 notes, goals, feedback). This sends them as people data.
+          <input type="checkbox" checked={includePeople} onChange={(e) => setIncludePeople(e.target.checked)} disabled={busy} />{' '}
+          {t('Include people records (1:1 notes, goals, feedback). This sends them as people data.')}
         </label>
       ) : null}
       <div className="row" style={{ marginTop: 10, marginBottom: 12 }}>
@@ -144,10 +146,10 @@ export function AIWorkspaceDialog({ open, onClose }: Props) {
           onClick={() => void ask()}
           disabled={busy || !question.trim()}
         >
-          Ask
+          {t('Ask')}
         </Button>
       </div>
-      {nothing ? <p>Nothing in your notes and tasks matches that question, so there is nothing to answer from.</p> : null}
+      {nothing ? <p>{t('Nothing in your notes and tasks matches that question, so there is nothing to answer from.')}</p> : null}
       {run.error ? (
         <>
           <div className="ai-dialog__error" role="alert" style={{ marginBottom: 12 }}>
@@ -155,7 +157,7 @@ export function AIWorkspaceDialog({ open, onClose }: Props) {
           </div>
           {run.error.diagnostic ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{run.error.diagnostic}</pre>
             </details>
           ) : null}
@@ -164,12 +166,14 @@ export function AIWorkspaceDialog({ open, onClose }: Props) {
       {answer ? <pre className="ai-digest__text">{answer}</pre> : null}
       {citations && citations.unknown.length > 0 ? (
         <p className="muted small" role="status">
-          {`The answer cites a source that was not given: ${citations.unknown.map((n) => `[${n}]`).join(' ')}. Check it before relying on it.`}
+          {t('The answer cites a source that was not given: {list}. Check it before relying on it.', {
+            list: citations.unknown.map((n) => `[${n}]`).join(' '),
+          })}
         </p>
       ) : null}
       {answer && sources && sources.length > 0 ? (
-        <section aria-label="Sources">
-          <h4 className="ai-challenge__title">Sources</h4>
+        <section aria-label={t('Sources')}>
+          <h4 className="ai-challenge__title">{t('Sources')}</h4>
           <ul className="ai-challenge__list">
             {sources.map((s) => (
               <li key={`${s.kind}-${s.id}`}>

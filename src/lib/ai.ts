@@ -8,6 +8,7 @@ import { clip } from './ai/prompts/shared';
 import { createSseParser } from './ai/sse';
 import { validateAiImages, type AiImage } from './ai/images';
 import { createStreamDecoder, type StreamResult } from './ai/streams';
+import { t } from './i18n';
 
 /**
  * Tiny provider abstraction for the BYO-key AI assistant. We keep this
@@ -116,12 +117,12 @@ const NEUTRAL_SYSTEM = 'Reply briefly and plainly.';
 export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   const { settings, messages } = input;
   if (!isAIConfigured(settings)) {
-    throw new AIError('AI is not configured. Add a provider and API key in Settings.', {
+    throw new AIError(t('AI is not configured. Add a provider and API key in Settings.'), {
       provider: settings?.provider,
     });
   }
   if (messages.length === 0) {
-    throw new AIError('Nothing to ask — the conversation is empty.', { provider: settings.provider });
+    throw new AIError(t('Nothing to ask — the conversation is empty.'), { provider: settings.provider });
   }
   for (const m of messages) {
     if ('images' in m && m.images?.length) {
@@ -152,7 +153,7 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   if (Object.hasOwn(HOSTED_CONNECTIONS, provider)) {
     return callGateway(args, HOSTED_CONNECTIONS[provider as HostedProvider], provider);
   }
-  throw new AIError(`Unknown AI provider: ${String(provider)}`);
+  throw new AIError(t('Unknown AI provider: {provider}', { provider: String(provider) }));
 }
 
 type ProviderArgs = {
@@ -267,11 +268,11 @@ function parseJsonBody<T>(raw: string, provider: AIProvider): T {
   try {
     value = JSON.parse(raw);
   } catch {
-    throw new AIError(`${providerName(provider)} returned a response that is not JSON.`, { provider });
+    throw new AIError(t('{name} returned a response that is not JSON.', { name: providerName(provider) }), { provider });
   }
   // `null`, a number, a string or an array are valid JSON but not a reply we can read.
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    throw new AIError(`${providerName(provider)} returned a response in an unexpected shape.`, { provider });
+    throw new AIError(t('{name} returned a response in an unexpected shape.', { name: providerName(provider) }), { provider });
   }
   return value as T;
 }
@@ -291,7 +292,7 @@ function chatContentText(content: unknown): string {
 /** The model used its whole token budget before writing visible text (hidden reasoning). */
 function tokenLimitBeforeAnswer(provider: AIProvider): AIError {
   return new AIError(
-    `${providerName(provider)} stopped at the token limit before writing an answer. Try again, or use a model that does not spend tokens on hidden reasoning.`,
+    t('{name} stopped at the token limit before writing an answer. Try again, or use a model that does not spend tokens on hidden reasoning.', { name: providerName(provider) }),
     { provider },
   );
 }
@@ -299,7 +300,9 @@ function tokenLimitBeforeAnswer(provider: AIProvider): AIError {
 /** The model answered with a refusal instead of text. */
 function declined(provider: AIProvider, words?: string): AIError {
   return new AIError(
-    `${providerName(provider)} declined to answer${words ? `: ${words}` : '. Rephrase the text or try another model.'}`,
+    words
+      ? t('{name} declined to answer: {words}', { name: providerName(provider), words })
+      : t('{name} declined to answer. Rephrase the text or try another model.', { name: providerName(provider) }),
     { provider },
   );
 }
@@ -357,7 +360,7 @@ function streamingConnection(format: GatewayFormat, conn: GatewayConnection): Ga
 }
 
 function emptyResponse(provider: AIProvider): AIError {
-  return new AIError(`${providerName(provider)} returned an empty response.`, { provider });
+  return new AIError(t('{name} returned an empty response.', { name: providerName(provider) }), { provider });
 }
 
 /** Parses an OpenAI `chat/completions` body. */
@@ -466,10 +469,10 @@ function parseGemini(raw: string, provider: AIProvider): AskAIResult {
   if (!text) {
     const blocked = typeof json.promptFeedback?.blockReason === 'string' ? json.promptFeedback.blockReason : '';
     if (blocked) {
-      throw new AIError(`${providerName(provider)} blocked the request (${blocked}). Rephrase the text or try another model.`, { provider });
+      throw new AIError(t('{name} blocked the request ({reason}). Rephrase the text or try another model.', { name: providerName(provider), reason: blocked }), { provider });
     }
     if (finishReason && finishReason !== 'STOP') {
-      throw new AIError(`${providerName(provider)} stopped without an answer (${finishReason}).`, { provider });
+      throw new AIError(t('{name} stopped without an answer ({reason}).', { name: providerName(provider), reason: finishReason }), { provider });
     }
     throw emptyResponse(provider);
   }
@@ -568,7 +571,7 @@ function connectionKindOf(provider: AIProvider): 'hosted' | 'gateway' {
 /** Hosted providers this install does not allow are refused before anything is sent (in the web app this is the only check). */
 function assertProviderAllowed(provider: AIProvider): void {
   if (isProviderTurnedOff(provider)) {
-    throw new AIError(`${providerName(provider)} is turned off. Set up your own gateway in Settings → AI Assistant.`, { provider });
+    throw new AIError(t('{name} is turned off. Set up your own gateway in Settings → AI Assistant.', { name: providerName(provider) }), { provider });
   }
 }
 
@@ -673,7 +676,7 @@ async function callGateway(
           : undefined,
       );
       if (capped === null) {
-        throw new AIError(`${provider === 'gateway' ? 'The gateway' : providerName(provider)} sent a reply that was too large to read.`, {
+        throw new AIError(t('{name} sent a reply that was too large to read.', { name: providerName(provider) }), {
           provider,
           diagnostic: diag({ error: 'response too large' }),
         });
@@ -683,16 +686,16 @@ async function callGateway(
       if (err instanceof AIError) throw err;
       if (a.signal?.aborted) throw err;
       if (timeout.signal.aborted) {
-        throw new AIError(`${provider === 'gateway' ? 'The gateway' : providerName(provider)} did not answer within ${WEB_REQUEST_TIMEOUT_MS / 1000} seconds.`, {
+        throw new AIError(t('{name} did not answer within {n} seconds.', { name: providerName(provider), n: WEB_REQUEST_TIMEOUT_MS / 1000 }), {
           provider,
           diagnostic: diag({ error: 'timeout' }),
         });
       }
       if ((err as DOMException)?.name === 'AbortError') throw err;
       throw new AIError(
-        `Could not reach ${provider === 'gateway' ? 'the gateway' : providerName(provider)}. Check the address and your connection${
-          provider === 'gateway' ? ', and that the gateway allows browser (CORS) requests' : ''
-        }.`,
+        provider === 'gateway'
+          ? t('Could not reach the gateway. Check the address and your connection, and that the gateway allows browser (CORS) requests.')
+          : t('Could not reach {name}. Check the address and your connection.', { name: providerName(provider) }),
         { provider, cause: err, diagnostic: diag({ error: (err as Error)?.message ?? String(err) }) },
       );
     } finally {
@@ -707,8 +710,10 @@ async function callGateway(
     // the fix is a model rename rather than something with their key.
     if (provider === 'gemini' && status === 404 && /^gemini-(1\.|2\.0)/i.test(a.model)) {
       throw new AIError(
-        `The model "${a.model}" is no longer served by Google's Gemini API (it was retired). ` +
-          `Open Settings → AI Assistant and switch to "${defaultModel('gemini')}" (recommended) or another current Gemini model.`,
+        t(
+          'The model "{model}" is no longer served by Google\'s Gemini API (it was retired). Open Settings → AI Assistant and switch to "{recommended}" (recommended) or another current Gemini model.',
+          { model: a.model, recommended: defaultModel('gemini') },
+        ),
         { status: 404, provider, diagnostic: diag({ status, body: text }) },
       );
     }
@@ -733,7 +738,7 @@ async function callGateway(
     const failure =
       err instanceof AIError
         ? err
-        : new AIError(`${providerName(provider)} returned a response in an unexpected shape.`, { provider, cause: err });
+        : new AIError(t('{name} returned a response in an unexpected shape.', { name: providerName(provider) }), { provider, cause: err });
     failure.diagnostic = diag({ status, body: text });
     throw failure;
   }
@@ -767,7 +772,7 @@ export async function postConnectionJson(opts: {
   const secrets = collectSecrets(apiKey, target.headers);
   const diagnostic = (extra: { status?: number; body?: string; error?: string } = {}) =>
     exchangeDiagnostic({ format, url: target.url, headers: target.headers, secrets, via, ...extra });
-  const name = provider === 'gateway' ? 'The gateway' : providerName(provider);
+  const name = providerName(provider);
 
   if (signal?.aborted) throw new DOMException('Request cancelled.', 'AbortError');
   if (bridge?.aiGatewayChat) {
@@ -807,17 +812,17 @@ export async function postConnectionJson(opts: {
     });
     const text = await readCappedText(res, MAX_RESPONSE_CHARS);
     if (text === null) {
-      throw new AIError(`${name} sent a reply that was too large to read.`, { provider, diagnostic: diagnostic({ error: 'response too large' }) });
+      throw new AIError(t('{name} sent a reply that was too large to read.', { name }), { provider, diagnostic: diagnostic({ error: 'response too large' }) });
     }
     return { status: res.status, text, secrets, diagnostic: (e) => diagnostic({ status: res.status, body: text, ...e }) };
   } catch (err) {
     if (err instanceof AIError) throw err;
     if (signal?.aborted) throw err;
     if (timeout.signal.aborted) {
-      throw new AIError(`${name} did not answer within ${WEB_REQUEST_TIMEOUT_MS / 1000} seconds.`, { provider, diagnostic: diagnostic({ error: 'timeout' }) });
+      throw new AIError(t('{name} did not answer within {n} seconds.', { name, n: WEB_REQUEST_TIMEOUT_MS / 1000 }), { provider, diagnostic: diagnostic({ error: 'timeout' }) });
     }
     if ((err as DOMException)?.name === 'AbortError') throw err;
-    throw new AIError(`Could not reach ${name}. Check the address and your connection.`, {
+    throw new AIError(t('Could not reach {name}. Check the address and your connection.', { name }), {
       provider,
       cause: err,
       diagnostic: diagnostic({ error: (err as Error)?.message ?? String(err) }),
@@ -857,7 +862,7 @@ function providerName(provider: AIProvider): string {
     : provider === 'openai'
       ? 'OpenAI'
       : provider === 'gateway'
-        ? 'The gateway'
+        ? t('The gateway')
         : 'Gemini';
 }
 
@@ -867,22 +872,22 @@ function friendlyStatus(status: number, provider: AIProvider): string {
     // A gateway forwards to other providers, so the rejection may come from the
     // provider behind the chosen model rather than from the gateway key.
     if (provider === 'gateway') {
-      return `The gateway answered HTTP ${status}: either its API key or the provider behind this model refused the request. Try another model.`;
+      return t('The gateway answered HTTP {status}: either its API key or the provider behind this model refused the request. Try another model.', { status });
     }
-    return `${name} rejected the API key (HTTP ${status}).`;
+    return t('{name} rejected the API key (HTTP {status}).', { name, status });
   }
   if (status === 404) {
     if (provider === 'gateway') {
-      return 'The gateway answered HTTP 404: the model or the request path was not found. Check the model name, the gateway address, the API format and the request path.';
+      return t('The gateway answered HTTP 404: the model or the request path was not found. Check the model name, the gateway address, the API format and the request path.');
     }
-    return `${name} could not find that model (HTTP 404). Check the model name in Settings.`;
+    return t('{name} could not find that model (HTTP 404). Check the model name in Settings.', { name });
   }
   if (status === 405 && provider === 'gateway') {
-    return 'The gateway answered HTTP 405: it does not accept this request at this address. Check the API format, the gateway address and the request path.';
+    return t('The gateway answered HTTP 405: it does not accept this request at this address. Check the API format, the gateway address and the request path.');
   }
-  if (status === 429) return `${name} rate-limited the request (HTTP 429). Try again in a moment.`;
-  if (status >= 500) return `${name} is having trouble (HTTP ${status}). Try again later.`;
-  return `${name} request failed (HTTP ${status}).`;
+  if (status === 429) return t('{name} rate-limited the request (HTTP 429). Try again in a moment.', { name });
+  if (status >= 500) return t('{name} is having trouble (HTTP {status}). Try again later.', { name, status });
+  return t('{name} request failed (HTTP {status}).', { name, status });
 }
 
 function truncate(s: string, n: number): string {

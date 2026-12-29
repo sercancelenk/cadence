@@ -3,6 +3,7 @@ import remarkGfm from 'remark-gfm';
 import guideMd from '../../docs/USER-GUIDE.md?raw';
 import { isElectronApp } from '../lib/runtime';
 import { README_URL, webGuideHref } from '../lib/webEdition';
+import { t } from '../lib/i18n';
 
 /** The guide links the README relatively (`../README.md`); the web app does not serve it, so point at GitHub. */
 const WEB_LINKS: Components = {
@@ -28,9 +29,9 @@ export function UserGuidePage() {
   return (
     <div className="page guide-page">
       <header className="page-head guide-page__head">
-        <h1>User guide</h1>
+        <h1>{t('User guide')}</h1>
         <p className="muted">
-          Daily workflow, backups, and recovery codes — everything stays on your device unless you export a backup.
+          {t('Daily workflow, backups, and recovery codes — everything stays on your device unless you export a backup.')}
         </p>
       </header>
       <article className="guide-page__body markdown-body">

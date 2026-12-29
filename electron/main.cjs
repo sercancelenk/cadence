@@ -515,14 +515,15 @@ function pinStatus() {
 function refuseIfSessionMoved() {
   pinStatus();
   if (pinGuard.isBoundTo(readSessionFile())) return null;
-  return { ok: false, error: 'The signed-in account changed outside Cadence. Quit and reopen Cadence, then try again.' };
+  return { ok: false, error: t('The signed-in account changed outside Cadence. Quit and reopen Cadence, then try again.') };
 }
 
-const PIN_UNREADABLE_REPLY = {
+/** A function, not a constant: the error is read in the language of the moment. */
+const pinUnreadableReply = () => ({
   ok: false,
   needsAccountPassword: true,
-  error: 'The PIN saved on this device cannot be read. Remove it with your account password.',
-};
+  error: t('The PIN saved on this device cannot be read. Remove it with your account password.'),
+});
 const trayFocusSummary = createFocusSummaryStore(lockGate);
 /** Whether the signed-in account's notes are encrypted (reported by the main renderer), for a quick capture hint. */
 let quickCaptureNotesEncrypted = false;
@@ -726,7 +727,7 @@ async function askAboutAgent(question, signal) {
     type: 'question',
     message: question.title,
     detail: question.detail,
-    buttons: ["Don't allow", question.yes],
+    buttons: [t("Don't allow"), question.yes],
     defaultId: 0,
     cancelId: 0,
     noLink: true,
@@ -747,7 +748,7 @@ function verifyPinForAgentAccess(pin) {
   const moved = refuseIfSessionMoved();
   if (moved) return moved;
   const saved = pinGuard.currentPin();
-  if (!saved || saved === PIN_UNREADABLE) return { ok: false, error: PIN_UNREADABLE_REPLY.error };
+  if (!saved || saved === PIN_UNREADABLE) return { ok: false, error: pinUnreadableReply().error };
   const safe = normalizePin(pin);
   let matches = false;
   try {
@@ -759,7 +760,7 @@ function verifyPinForAgentAccess(pin) {
   }
   if (!matches) {
     recordAuthFailure('pin');
-    return { ok: false, error: 'Incorrect PIN.' };
+    return { ok: false, error: t('Incorrect PIN.') };
   }
   clearAuthFailures('pin');
   return { ok: true };
@@ -1243,7 +1244,7 @@ function discardKeyHistory(userId) {
  */
 function readParsedFile(userId, filePath, { tryPreviousKeys = false } = {}) {
   if (!fs.existsSync(filePath)) {
-    return { ok: false, reason: 'missing', error: 'File not found.' };
+    return { ok: false, reason: 'missing', error: t('File not found.') };
   }
   let text;
   try {
@@ -1966,9 +1967,9 @@ function authLockoutMessage(retryAfterMs) {
   const secs = Math.ceil(retryAfterMs / 1000);
   if (secs >= 60) {
     const mins = Math.ceil(secs / 60);
-    return `Too many attempts. Try again in about ${mins} minute${mins === 1 ? '' : 's'}.`;
+    return tn(mins, 'Too many attempts. Try again in about {n} minute.', 'Too many attempts. Try again in about {n} minutes.');
   }
-  return `Too many attempts. Try again in ${secs} second${secs === 1 ? '' : 's'}.`;
+  return tn(secs, 'Too many attempts. Try again in {n} second.', 'Too many attempts. Try again in {n} seconds.');
 }
 
 // ---------- Auth helpers -------------------------------------------------------
@@ -2080,10 +2081,10 @@ function writeAttachmentBytes(userId, attachmentId, buffer, mimeType) {
   const key = dataKeys.get(userId);
   if (key) rememberKeySalt(userId);
   const filePath = attachmentPathForUser(userId, attachmentId, !!key);
-  if (!filePath) return { ok: false, error: 'Invalid attachment id.' };
+  if (!filePath) return { ok: false, error: t('Invalid attachment id.') };
   const out = key ? Buffer.from(encryptBuffer(buffer, key), 'utf8') : buffer;
   const ok = writeBinaryFile(filePath, out);
-  if (!ok) return { ok: false, error: 'Could not write attachment file.' };
+  if (!ok) return { ok: false, error: t('Could not write attachment file.') };
   return { ok: true, mimeType: mimeType || 'application/octet-stream' };
 }
 
@@ -2338,9 +2339,10 @@ function readUserData(userId) {
  * The renderer holds an empty scaffold in that state; writing it out as the user's data
  * would produce a backup that looks real (images and history still come from disk).
  */
-const WORKSPACE_UNREADABLE_EXPORT_ERROR =
-  'Your workspace could not be opened, so nothing was exported or backed up. Your data file on disk was not changed. ' +
-  'Open Settings → Backup & recovery to restore a snapshot.';
+const workspaceUnreadableExportError = () =>
+  t(
+    'Your workspace could not be opened, so nothing was exported or backed up. Your data file on disk was not changed. Open Settings → Backup & recovery to restore a snapshot.',
+  );
 
 /**
  * Defence in depth for every handler that would write a renderer-supplied workspace into a
@@ -2355,7 +2357,7 @@ function refuseWhenWorkspaceUnreadable(userId) {
   // A file written by a newer build is read (`ok`) but this build cannot open it, so the renderer holds a
   // scaffold for it as well.
   if (r.ok && !isFutureDataVersion(r.data)) return null;
-  return { ok: false, error: WORKSPACE_UNREADABLE_EXPORT_ERROR, code: 'workspace-unreadable' };
+  return { ok: false, error: workspaceUnreadableExportError(), code: 'workspace-unreadable' };
 }
 
 /**
@@ -2465,7 +2467,7 @@ function snapshotBeforeReplace(userId, label, contentBytes = null, options = {})
   if (hadData && !made) {
     return {
       ok: false,
-      error: 'Could not save a safety copy of your current data first, so nothing was changed. Free some disk space and try again.',
+      error: t('Could not save a safety copy of your current data first, so nothing was changed. Free some disk space and try again.'),
     };
   }
   return { ok: true, path: made };
@@ -2622,7 +2624,7 @@ async function writeUserDataAsync(userId, payload, options = {}) {
       // no value to resync to, so every later edit is dropped until relaunch.
       writeGeneration: currentWriteGeneration(userId),
       error:
-        'Another save updated your data file before this one finished (for example cloud sync or a second app instance). Reload from disk or pull the latest snapshot, then retry your edits.',
+        t('Another save updated your data file before this one finished (for example cloud sync or a second app instance). Reload from disk or pull the latest snapshot, then retry your edits.'),
     };
   }
 
@@ -2708,7 +2710,7 @@ function prepareUserDataWrite(
       ok: false,
       reason: 'unsupported-version',
       error:
-        'This workspace was saved by a newer version of Cadence. Update the app before saving changes.',
+        t('This workspace was saved by a newer version of Cadence. Update the app before saving changes.'),
     });
   }
 
@@ -2734,8 +2736,8 @@ function prepareUserDataWrite(
           ok: false,
           error:
             existing.reason === 'no-key' || existing.reason === 'bad-key'
-              ? 'A data file already exists for this account but cannot be decrypted with the current session key. Refusing to overwrite. Use Settings → Backups & Recovery to inspect or restore your data.'
-              : 'A data file already exists for this account but cannot be read. Refusing to overwrite. Use Settings → Backups & Recovery to inspect or restore your data.',
+              ? t('A data file already exists for this account but cannot be decrypted with the current session key. Refusing to overwrite. Use Settings → Backups & Recovery to inspect or restore your data.')
+              : t('A data file already exists for this account but cannot be read. Refusing to overwrite. Use Settings → Backups & Recovery to inspect or restore your data.'),
           reason: existing.reason ?? 'unreadable',
         });
       }
@@ -2747,7 +2749,7 @@ function prepareUserDataWrite(
         ok: false,
         reason: 'unsupported-version',
         error:
-          'This workspace was saved by a newer version of Cadence. Update the app before saving changes.',
+          t('This workspace was saved by a newer version of Cadence. Update the app before saving changes.'),
       });
     }
   }
@@ -2771,7 +2773,7 @@ function prepareUserDataWrite(
         ok: false,
         reason: 'no-key',
         error:
-          'Your session is locked: the encryption key is no longer in memory. Please sign in again and retry.',
+          t('Your session is locked: the encryption key is no longer in memory. Please sign in again and retry.'),
       });
     }
   }
@@ -2819,7 +2821,7 @@ function prepareUserDataWrite(
     return reject({
       ok: false,
       reason: 'too-large',
-      error: 'Workspace exceeds 25 MB. Compact attachments or archive old items before saving.',
+      error: t('Workspace exceeds 25 MB. Compact attachments or archive old items before saving.'),
     });
   }
 
@@ -2834,7 +2836,7 @@ function prepareUserDataWrite(
       ok: false,
       reason: 'verify-failed',
       error:
-        'Save verification failed: the monthly split did not account for every note or task, so nothing on disk was changed. Retry the save, or open Settings → Backups & Recovery if it keeps happening.',
+        t('Save verification failed: the monthly split did not account for every note or task, so nothing on disk was changed. Retry the save, or open Settings → Backups & Recovery if it keeps happening.'),
     });
   }
   saveTimer?.stage('serialize');
@@ -2950,6 +2952,32 @@ function prepareUserDataWrite(
 }
 
 /**
+ * The staging code also runs in the persistence worker, whose texts are always English; the window shows them in the
+ * interface language. Unknown texts pass through unchanged.
+ * @param {unknown} text
+ */
+function persistFailureText(text) {
+  switch (text) {
+    case 'I/O error while writing data file.':
+      return t('I/O error while writing data file.');
+    case 'Could not confirm your data reached durable storage. Retry the save; your previous file is unchanged.':
+      return t('Could not confirm your data reached durable storage. Retry the save; your previous file is unchanged.');
+    case 'Could not encrypt your workspace. Nothing was written.':
+      return t('Could not encrypt your workspace. Nothing was written.');
+    case 'Save verification failed: the re-read workspace does not match what was written. Nothing was changed on disk.':
+      return t('Save verification failed: the re-read workspace does not match what was written. Nothing was changed on disk.');
+    case 'The persistence worker received an unusable encryption key.':
+      return t('The persistence worker received an unusable encryption key.');
+    case 'The persistence worker failed. Nothing was written.':
+      return t('The persistence worker failed. Nothing was written.');
+    case 'The persistence worker failed.':
+      return t('The persistence worker failed.');
+    default:
+      return text;
+  }
+}
+
+/**
  * Make a staged batch visible and confirm the save as a whole.
  *
  * Verification is two independent guarantees, and neither one needs the whole
@@ -2998,8 +3026,8 @@ function finishUserDataWrite(plan, staged) {
       reason: failure.reason ?? 'io',
       error:
         failure.reason === 'verify-failed'
-          ? 'Save verification failed: the bytes written did not read back as written, so nothing on disk was changed. Retry the save, or open Settings → Backups & Recovery if it keeps happening.'
-          : failure.error || 'I/O error while writing data file.',
+          ? t('Save verification failed: the bytes written did not read back as written, so nothing on disk was changed. Retry the save, or open Settings → Backups & Recovery if it keeps happening.')
+          : persistFailureText(failure.error) || t('I/O error while writing data file.'),
     };
   }
 
@@ -3018,7 +3046,7 @@ function finishUserDataWrite(plan, staged) {
     return {
       ok: false,
       reason: committed.failure.reason ?? 'io',
-      error: 'I/O error while writing data file.',
+      error: t('I/O error while writing data file.'),
     };
   }
 
@@ -3054,7 +3082,7 @@ function finishUserDataWrite(plan, staged) {
       ok: false,
       reason: 'verify-failed',
       error:
-        'Save verification failed: an archived month could not be cleared, so deleted items would come back on the next load. Your previous files were snapshotted — use Settings → Backups & Recovery to restore.',
+        t('Save verification failed: an archived month could not be cleared, so deleted items would come back on the next load. Your previous files were snapshotted — use Settings → Backups & Recovery to restore.'),
     };
   }
 
@@ -3323,7 +3351,16 @@ function createWindow(options = {}) {
   externalFiles.guardWindowClose(mainWindow, () => appQuittingConfirmed || isBackgroundQuitting());
 }
 
-// ---------- Application menu (English) -----------------------------------------
+// ---------- Application menu ---------------------------------------------------
+
+/**
+ * A menu item that keeps its English label as it is (a `role` item: Electron's own label); in Turkish it gets the
+ * label Turkish macOS uses. English menus stay exactly as they were.
+ * @param {Record<string, unknown>} item @param {() => string} turkishLabel
+ */
+function roleItem(item, turkishLabel) {
+  return i18n.getLanguage() === 'tr' ? { ...item, label: turkishLabel() } : item;
+}
 
 function buildMenu() {
   const isMac = process.platform === 'darwin';
@@ -3338,10 +3375,10 @@ function buildMenu() {
           {
             label: appName,
             submenu: [
-              { role: 'about', label: `About ${appName}` },
+              { role: 'about', label: t('About {app}', { app: appName }) },
               { type: 'separator' },
               {
-                label: 'Check for Updates…',
+                label: t('Check for Updates…'),
                 click: () => {
                   // Funnel through `runUpdateCheck` so the policy guard
                   // applies here too — otherwise an enterprise build with
@@ -3353,102 +3390,105 @@ function buildMenu() {
               { type: 'separator' },
               commands.settings,
               { type: 'separator' },
-              { role: 'services' },
+              roleItem({ role: 'services' }, () => tc('menu', 'Services')),
               { type: 'separator' },
-              { role: 'hide', label: `Hide ${appName}` },
-              { role: 'hideOthers' },
-              { role: 'unhide' },
+              { role: 'hide', label: t('Hide {app}', { app: appName }) },
+              roleItem({ role: 'hideOthers' }, () => tc('menu', 'Hide Others')),
+              roleItem({ role: 'unhide' }, () => tc('menu', 'Show All')),
               { type: 'separator' },
-              { role: 'quit', label: `Quit ${appName}` },
+              { role: 'quit', label: t('Quit {app}', { app: appName }) },
             ],
           },
         ]
       : []),
     {
-      label: 'File',
+      label: tc('menu', 'File'),
       submenu: [
         ...commands.file,
         { type: 'separator' },
         ...(isMac ? [] : [commands.settings, { type: 'separator' }]),
-        isMac ? { role: 'close', label: 'Close Window' } : { role: 'quit' },
+        isMac ? { role: 'close', label: t('Close Window') } : roleItem({ role: 'quit' }, () => tc('menu', 'Exit')),
       ],
     },
     {
-      label: 'Edit',
+      label: tc('menu', 'Edit'),
       submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
+        roleItem({ role: 'undo' }, () => tc('menu', 'Undo')),
+        roleItem({ role: 'redo' }, () => tc('menu', 'Redo')),
         { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
+        roleItem({ role: 'cut' }, () => tc('menu', 'Cut')),
+        roleItem({ role: 'copy' }, () => tc('menu', 'Copy')),
+        roleItem({ role: 'paste' }, () => tc('menu', 'Paste')),
         ...(isMac
           ? [
-              { role: 'pasteAndMatchStyle' },
-              { role: 'delete' },
-              { role: 'selectAll' },
+              roleItem({ role: 'pasteAndMatchStyle' }, () => tc('menu', 'Paste and Match Style')),
+              roleItem({ role: 'delete' }, () => tc('menu', 'Delete')),
+              roleItem({ role: 'selectAll' }, () => tc('menu', 'Select All')),
             ]
           : [
-              { role: 'delete' },
+              roleItem({ role: 'delete' }, () => tc('menu', 'Delete')),
               { type: 'separator' },
-              { role: 'selectAll' },
+              roleItem({ role: 'selectAll' }, () => tc('menu', 'Select All')),
             ]),
       ],
     },
     {
-      label: 'View',
+      label: tc('menu', 'View'),
       submenu: [
         ...commands.view,
         { type: 'separator' },
-        { role: 'reload' },
-        { role: 'forceReload' },
-        ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }]),
+        roleItem({ role: 'reload' }, () => tc('menu', 'Reload')),
+        roleItem({ role: 'forceReload' }, () => tc('menu', 'Force Reload')),
+        ...(app.isPackaged ? [] : [roleItem({ role: 'toggleDevTools' }, () => tc('menu', 'Toggle Developer Tools'))]),
         { type: 'separator' },
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
+        roleItem({ role: 'resetZoom' }, () => tc('menu', 'Actual Size')),
+        roleItem({ role: 'zoomIn' }, () => tc('menu', 'Zoom In')),
+        roleItem({ role: 'zoomOut' }, () => tc('menu', 'Zoom Out')),
         { type: 'separator' },
-        { role: 'togglefullscreen' },
+        roleItem({ role: 'togglefullscreen' }, () => tc('menu', 'Toggle Full Screen')),
       ],
     },
     {
-      label: 'Window',
+      label: tc('menu', 'Window'),
       submenu: [
-        { role: 'minimize' },
-        { role: 'zoom' },
+        roleItem({ role: 'minimize' }, () => tc('menu', 'Minimize')),
+        roleItem({ role: 'zoom' }, () => tc('menu', 'Zoom')),
         ...(isMac
           ? [
               { type: 'separator' },
-              { role: 'front' },
+              roleItem({ role: 'front' }, () => tc('menu', 'Bring All to Front')),
               { type: 'separator' },
-              { role: 'window' },
+              roleItem({ role: 'window' }, () => tc('menu', 'Window')),
             ]
-          : [{ role: 'close' }]),
+          : [roleItem({ role: 'close' }, () => tc('menu', 'Close'))]),
       ],
     },
     {
-      role: 'help',
+      ...roleItem({ role: 'help' }, () => tc('menu', 'Help')),
       submenu: [
         ...commands.help,
-        {
-          label: 'User guide',
-          click: () => {
-            // The main window only: a focused sticky note (or the quick note window) must never load the app.
-            const win = mainWindow;
-            if (!win || win.isDestroyed()) return;
-            const url = win.webContents.getURL();
-            const base = url.split('#')[0];
-            void win.loadURL(`${base}#/guide`);
+        roleItem(
+          {
+            label: 'User guide',
+            click: () => {
+              // The main window only: a focused sticky note (or the quick note window) must never load the app.
+              const win = mainWindow;
+              if (!win || win.isDestroyed()) return;
+              const url = win.webContents.getURL();
+              const base = url.split('#')[0];
+              void win.loadURL(`${base}#/guide`);
+            },
           },
-        },
+          () => t('User guide'),
+        ),
         {
-          label: 'Project on GitHub',
+          label: t('Project on GitHub'),
           click: () => {
             openExternalSafe('https://github.com/sercancelenk/cadence');
           },
         },
         {
-          label: 'Report an Issue',
+          label: t('Report an Issue'),
           click: () => {
             openExternalSafe('https://github.com/sercancelenk/cadence/issues/new');
           },
@@ -3720,10 +3760,10 @@ const importJournal = createImportJournal({
   writeFile: (file, text) => writeJsonText(file, text),
 });
 
-const IMPORT_NOT_NOTED = {
+const importNotNoted = () => ({
   ok: false,
-  error: 'Could not prepare the import, so nothing was changed. Free some disk space and try again.',
-};
+  error: t('Could not prepare the import, so nothing was changed. Free some disk space and try again.'),
+});
 
 /** What identifies a backup on disk: the file, or the `data.json` of a folder. Null when it is not there. */
 function importSource(kind, sourcePath) {
@@ -3989,7 +4029,7 @@ function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRende
       ok: false,
       reason: 'invalid-payload',
       error:
-        'The workspace snapshot was malformed and was not saved. Your existing data on disk is unchanged.',
+        t('The workspace snapshot was malformed and was not saved. Your existing data on disk is unchanged.'),
     });
   }
 
@@ -4006,7 +4046,7 @@ function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRende
       ok: false,
       reason: 'session-changed',
       error:
-        'Your save was discarded because the active session changed between when you typed and when the save was committed. The data was NOT written under the wrong account.',
+        t('Your save was discarded because the active session changed between when you typed and when the save was committed. The data was NOT written under the wrong account.'),
     };
     if (notifyRenderer && mainWindow) {
       try { mainWindow.webContents.send('data:saveError', rejected); } catch { /* ignore */ }
@@ -4044,7 +4084,7 @@ function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRende
       ok: false,
       reason: 'write-conflict',
       error:
-        'Another save updated your data file before this one finished (for example cloud sync or a second app instance). Reload from disk or pull the latest snapshot, then retry your edits.',
+        t('Another save updated your data file before this one finished (for example cloud sync or a second app instance). Reload from disk or pull the latest snapshot, then retry your edits.'),
       writeGeneration: resolvedGeneration,
     };
     // Stale renderer saves lose the race quietly — the IPC response carries
@@ -4074,7 +4114,7 @@ function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRende
         ok: false,
         reason: existingResult.reason ?? 'unreadable',
         error:
-          'Autosave refused: the on-disk workspace could not be read. Open Backups & Recovery to restore.',
+          t('Autosave refused: the on-disk workspace could not be read. Open Backups & Recovery to restore.'),
         writeGeneration: resolvedGeneration,
       };
       if (notifyRenderer && mainWindow) {
@@ -4098,7 +4138,7 @@ function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRende
         ok: false,
         reason: 'suspicious-empty-overwrite',
         error:
-          'Autosave refused: the in-memory workspace is empty but your on-disk file still has notes or tasks. Restart Cadence to continue from that file, or open Backups & Recovery to restore an earlier copy.',
+          t('Autosave refused: the in-memory workspace is empty but your on-disk file still has notes or tasks. Restart Cadence to continue from that file, or open Backups & Recovery to restore an earlier copy.'),
         writeGeneration: resolvedGeneration,
       };
       if (notifyRenderer && mainWindow) {
@@ -4113,7 +4153,7 @@ function prepareDataSave(payload, expectedUid, expectedGeneration, { notifyRende
       ok: false,
       reason: 'integrity-guard-failed',
       error:
-        'Autosave refused: the empty-overwrite integrity check failed. Your on-disk file was not modified. Try again or restore from Backups & Recovery.',
+        t('Autosave refused: the empty-overwrite integrity check failed. Your on-disk file was not modified. Try again or restore from Backups & Recovery.'),
       writeGeneration: resolvedGeneration,
     };
     if (notifyRenderer && mainWindow) {
@@ -4259,7 +4299,7 @@ ipcMain.handle('backupMirror:ensureToday', () => ensureDailyBackupToday());
 
 function getDailyBackupMirrorStatus(userId) {
   if (!userId) {
-    return { ok: false, error: 'Not signed in.', prefs: normalizeDailyBackupPrefs(null) };
+    return { ok: false, error: t('Not signed in.'), prefs: normalizeDailyBackupPrefs(null) };
   }
   const prefs = readDailyBackupPrefs(dailyBackupMirrorDeps(userId));
   return {
@@ -4275,7 +4315,7 @@ ipcMain.handle('backupMirror:get', () => {
 
 ipcMain.handle('backupRetention:get', () => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   return { ok: true, state: getRetentionState(retentionDeps(uid)) };
 });
 
@@ -4283,7 +4323,7 @@ ipcMain.handle('backupRetention:get', () => {
 // `needsConfirm` + the counts until the renderer repeats it with `confirmed: true`.
 ipcMain.handle('backupRetention:set', (_evt, request) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   try {
     return changeRetention(retentionDeps(uid), request && typeof request === 'object' ? request : {});
   } catch (err) {
@@ -4295,10 +4335,10 @@ ipcMain.handle('backupMirror:chooseDir', async () => {
   const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
   if (blocked) return blocked;
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   const win = BrowserWindow.getFocusedWindow() || mainWindow;
   const pick = await dialog.showOpenDialog(win, {
-    title: 'Choose folder for daily full backups',
+    title: t('Choose folder for daily full backups'),
     properties: ['openDirectory', 'createDirectory'],
   });
   if (pick.canceled || !pick.filePaths?.[0]) return { ok: false, canceled: true };
@@ -4316,7 +4356,7 @@ ipcMain.handle('backupMirror:chooseDir', async () => {
   const next = prefsAfterChoosingMirrorDir(prefs, mirrorDir, existingFolderCount);
   const written = writeDailyBackupPrefs(deps, next);
   if (!written.ok) {
-    return { ok: false, error: written.error || 'Could not save backup folder preference.' };
+    return { ok: false, error: written.error || t('Could not save backup folder preference.') };
   }
   // The first backup is made now, not whenever the next window focus or timer tick happens to come.
   ensureDailyBackupToday();
@@ -4325,7 +4365,7 @@ ipcMain.handle('backupMirror:chooseDir', async () => {
 
 ipcMain.handle('backupMirror:clearDir', () => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   const deps = dailyBackupMirrorDeps(uid);
   const prefs = readDailyBackupPrefs(deps);
   const next = {
@@ -4337,7 +4377,7 @@ ipcMain.handle('backupMirror:clearDir', () => {
   };
   const written = writeDailyBackupPrefs(deps, next);
   if (!written.ok) {
-    return { ok: false, error: written.error || 'Could not clear backup folder preference.' };
+    return { ok: false, error: written.error || t('Could not clear backup folder preference.') };
   }
   return { ok: true, prefs: normalizeDailyBackupPrefs(next) };
 });
@@ -4346,12 +4386,12 @@ ipcMain.handle('backupMirror:runNow', async (_evt, { data: payload } = {}) => {
   const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
   if (blocked) return blocked;
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   try {
     const deps = dailyBackupMirrorDeps(uid);
     const prefs = readDailyBackupPrefs(deps);
     if (!prefs.mirrorDir) {
-      return { ok: false, error: 'Choose a daily backup folder first.' };
+      return { ok: false, error: t('Choose a daily backup folder first.') };
     }
     // Prefer on-disk workspace (post-flush) over the renderer snapshot so a
     // stale/empty client payload cannot clobber today's good daily folder.
@@ -4360,7 +4400,7 @@ ipcMain.handle('backupMirror:runNow', async (_evt, { data: payload } = {}) => {
     // of the retention window).
     const diskRead = readUserDataResult(uid);
     if (!diskRead.ok) {
-      return { ok: false, error: WORKSPACE_UNREADABLE_EXPORT_ERROR, code: 'workspace-unreadable' };
+      return { ok: false, error: workspaceUnreadableExportError(), code: 'workspace-unreadable' };
     }
     const disk = diskRead.data;
     // A file that exists, reads, and decodes to something that is not a workspace (null, a string, a commit
@@ -4370,7 +4410,7 @@ ipcMain.handle('backupMirror:runNow', async (_evt, { data: payload } = {}) => {
       !(disk && typeof disk === 'object') &&
       (fs.existsSync(dataPathForUser(uid)) || listMonthlyShardPathsForUser(uid).length > 0)
     ) {
-      return { ok: false, error: WORKSPACE_UNREADABLE_EXPORT_ERROR, code: 'workspace-unreadable' };
+      return { ok: false, error: workspaceUnreadableExportError(), code: 'workspace-unreadable' };
     }
     const workspacePayload =
       disk && typeof disk === 'object'
@@ -4379,7 +4419,7 @@ ipcMain.handle('backupMirror:runNow', async (_evt, { data: payload } = {}) => {
           ? payload
           : null;
     if (!workspacePayload) {
-      return { ok: false, error: 'No workspace data available to back up.' };
+      return { ok: false, error: t('No workspace data available to back up.') };
     }
     // Force rewrite via .partial → rename (never delete today's final first).
     const result = await maybeRunDailyBackupMirror({
@@ -4395,12 +4435,12 @@ ipcMain.handle('backupMirror:runNow', async (_evt, { data: payload } = {}) => {
         ok: false,
         error:
           result.skipped === 'in-flight'
-            ? 'A daily backup is already running. Try again in a moment.'
-            : 'Daily backup did not run.',
+            ? t('A daily backup is already running. Try again in a moment.')
+            : t('Daily backup did not run.'),
       };
     }
     if (!result.ok) {
-      return { ...status, ok: false, error: result.error || 'Daily backup failed.' };
+      return { ...status, ok: false, error: result.error || t('Daily backup failed.') };
     }
     return { ...status, ok: true, path: result.path };
   } catch (err) {
@@ -4618,7 +4658,10 @@ function loadWorkspaceFromBackupSet(uid, backupPath) {
       return {
         ok: false,
         reason: 'incomplete-backup',
-        error: `This backup is incomplete: a monthly data file ("${name}") could not be read (${sr.reason || 'unknown error'}). Restoring it would silently drop part of your notes and tasks. Choose a different backup, or repair this one before restoring.`,
+        error: t(
+          'This backup is incomplete: a monthly data file ("{name}") could not be read ({reason}). Restoring it would silently drop part of your notes and tasks. Choose a different backup, or repair this one before restoring.',
+          { name, reason: sr.reason || 'unknown error' },
+        ),
       };
     }
     shardPartials.push(unwrapShardPayload(sr.parsed));
@@ -4758,11 +4801,11 @@ ipcMain.handle('data:previewSource', (_evt, { filePath } = {}) => {
   const userData = app.getPath('userData');
   const resolved = path.resolve(filePath);
   if (!isPathInside(userData, resolved)) {
-    return { ok: false, error: 'Refusing to read outside userData.' };
+    return { ok: false, error: t('Refusing to read outside userData.') };
   }
   const uid = readSessionUserId();
   const info = inspectDataFile(resolved, uid);
-  if (!info) return { ok: false, error: 'File not found.' };
+  if (!info) return { ok: false, error: t('File not found.') };
   return { ok: true, info };
 });
 
@@ -4779,29 +4822,29 @@ ipcMain.handle('data:previewSource', (_evt, { filePath } = {}) => {
  */
 ipcMain.handle('data:restoreFromSource', (_evt, { filePath } = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   if (typeof filePath !== 'string' || !filePath) return { ok: false, error: 'filePath required' };
 
   const userData = app.getPath('userData');
   const resolved = path.resolve(filePath);
   if (!isPathInside(userData, resolved)) {
-    return { ok: false, error: 'Refusing to read outside userData.' };
+    return { ok: false, error: t('Refusing to read outside userData.') };
   }
-  if (!fs.existsSync(resolved)) return { ok: false, error: 'File no longer exists.' };
+  if (!fs.existsSync(resolved)) return { ok: false, error: t('File no longer exists.') };
 
   let payload;
   const loaded = loadWorkspaceFromBackupSet(uid, resolved);
   if (!loaded.ok) {
     if (loaded.reason === 'no-key') {
-      return { ok: false, error: 'Session key missing. Please sign in again and retry.' };
+      return { ok: false, error: t('Session key missing. Please sign in again and retry.') };
     }
     if (loaded.reason === 'bad-key') {
       return {
         ok: false,
-        error: 'This backup is encrypted but cannot be decrypted with your current password. It probably belongs to a different account.',
+        error: t('This backup is encrypted but cannot be decrypted with your current password. It probably belongs to a different account.'),
       };
     }
-    return { ok: false, error: loaded.error || 'Could not read backup.' };
+    return { ok: false, error: loaded.error || t('Could not read backup.') };
   }
   payload = loaded.workspace;
 
@@ -4812,7 +4855,7 @@ ipcMain.handle('data:restoreFromSource', (_evt, { filePath } = {}) => {
   const safety = snapshotBeforeReplace(uid, 'pre-restore', null, { protectSetKey: backupSnapshotKey(path.basename(resolved)) });
   if (!safety.ok) return safety;
   const noted = beginImport(uid, 'snapshot', resolved);
-  if (!noted) return IMPORT_NOT_NOTED;
+  if (!noted) return importNotNoted();
   workspaceImportLockUid = uid;
   try {
     // Commit the workspace FIRST. `writeUserData` preflights the data version
@@ -4858,9 +4901,9 @@ ipcMain.handle('data:revealInOS', (_evt, { filePath } = {}) => {
   const userData = app.getPath('userData');
   const resolved = path.resolve(filePath);
   if (!isPathInside(userData, resolved)) {
-    return { ok: false, error: 'Refusing to reveal paths outside the app data folder.' };
+    return { ok: false, error: t('Refusing to reveal paths outside the app data folder.') };
   }
-  if (!fs.existsSync(resolved)) return { ok: false, error: 'File no longer exists.' };
+  if (!fs.existsSync(resolved)) return { ok: false, error: t('File no longer exists.') };
   try {
     shell.showItemInFolder(resolved);
     return { ok: true };
@@ -5056,34 +5099,34 @@ ipcMain.handle('app:userDataPath', () => app.getPath('userData'));
 
 ipcMain.handle('attachment:write', (_evt, payload = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   if (payload.userId && payload.userId !== uid) {
-    return { ok: false, error: 'Session mismatch.' };
+    return { ok: false, error: t('Session mismatch.') };
   }
   const attachmentId = sanitizeAttachmentId(payload.attachmentId);
-  if (!attachmentId) return { ok: false, error: 'Invalid attachment id.' };
+  if (!attachmentId) return { ok: false, error: t('Invalid attachment id.') };
   const dataBase64 = typeof payload.dataBase64 === 'string' ? payload.dataBase64 : '';
-  if (!dataBase64) return { ok: false, error: 'Empty attachment payload.' };
+  if (!dataBase64) return { ok: false, error: t('Empty attachment payload.') };
   let buffer;
   try {
     buffer = Buffer.from(dataBase64, 'base64');
   } catch {
-    return { ok: false, error: 'Invalid attachment encoding.' };
+    return { ok: false, error: t('Invalid attachment encoding.') };
   }
-  if (!buffer.length) return { ok: false, error: 'Empty attachment payload.' };
+  if (!buffer.length) return { ok: false, error: t('Empty attachment payload.') };
   if (buffer.length > 3 * 1024 * 1024) {
-    return { ok: false, error: 'Attachment exceeds size limit.' };
+    return { ok: false, error: t('Attachment exceeds size limit.') };
   }
   return writeAttachmentBytes(uid, attachmentId, buffer, payload.mimeType || 'image/webp');
 });
 
 ipcMain.handle('attachment:read', (_evt, payload = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   const attachmentId = sanitizeAttachmentId(payload.attachmentId);
-  if (!attachmentId) return { ok: false, error: 'Invalid attachment id.' };
+  if (!attachmentId) return { ok: false, error: t('Invalid attachment id.') };
   const bytes = readAttachmentBytes(uid, attachmentId);
-  if (!bytes?.length) return { ok: false, error: 'Attachment not found.' };
+  if (!bytes?.length) return { ok: false, error: t('Attachment not found.') };
   return {
     ok: true,
     dataBase64: bytes.toString('base64'),
@@ -5094,34 +5137,34 @@ ipcMain.handle('attachment:read', (_evt, payload = {}) => {
 /** Import one attachment from a portable backup (plaintext or legacy encrypted sidecar). */
 ipcMain.handle('attachment:importPortable', (_evt, payload = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   const attachmentId = sanitizeAttachmentId(payload.attachmentId);
-  if (!attachmentId) return { ok: false, error: 'Invalid attachment id.' };
+  if (!attachmentId) return { ok: false, error: t('Invalid attachment id.') };
   const dataBase64 = typeof payload.dataBase64 === 'string' ? payload.dataBase64 : '';
-  if (!dataBase64) return { ok: false, error: 'Empty attachment payload.' };
+  if (!dataBase64) return { ok: false, error: t('Empty attachment payload.') };
   let buffer;
   try {
     buffer = Buffer.from(dataBase64, 'base64');
   } catch {
-    return { ok: false, error: 'Invalid attachment encoding.' };
+    return { ok: false, error: t('Invalid attachment encoding.') };
   }
-  if (!buffer.length) return { ok: false, error: 'Empty attachment payload.' };
+  if (!buffer.length) return { ok: false, error: t('Empty attachment payload.') };
   // A sealed copy is text (base64), so a third larger than the file inside it.
   if (buffer.length > (isFileAttachmentId(attachmentId) ? FILE_MAX_BYTES * 1.5 : 3 * 1024 * 1024)) {
-    return { ok: false, error: 'Attachment exceeds size limit.' };
+    return { ok: false, error: t('Attachment exceeds size limit.') };
   }
 
   let plain = buffer;
   if (payload.encrypted === true) {
     const key = dataKeys.get(uid);
-    if (!key) return { ok: false, error: 'Session expired. Sign in again and retry import.' };
+    if (!key) return { ok: false, error: t('Session expired. Sign in again and retry import.') };
     try {
       const text = buffer.toString('utf8');
       const decrypted = decryptBuffer(text, key);
-      if (!decrypted?.length) return { ok: false, error: 'Could not decrypt attachment (wrong account key).' };
+      if (!decrypted?.length) return { ok: false, error: t('Could not decrypt attachment (wrong account key).') };
       plain = decrypted;
     } catch {
-      return { ok: false, error: 'Could not decrypt attachment.' };
+      return { ok: false, error: t('Could not decrypt attachment.') };
     }
   }
 
@@ -5159,9 +5202,9 @@ function attachedFileRequest(payload) {
   const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
   if (blocked) return { refused: blocked };
   const uid = readSessionUserId();
-  if (!uid) return { refused: { ok: false, error: 'Not signed in.' } };
+  if (!uid) return { refused: { ok: false, error: t('Not signed in.') } };
   const attachmentId = sanitizeAttachmentId(payload?.attachmentId);
-  if (!attachmentId || !isFileAttachmentId(attachmentId)) return { refused: { ok: false, error: 'Invalid attachment id.' } };
+  if (!attachmentId || !isFileAttachmentId(attachmentId)) return { refused: { ok: false, error: t('Invalid attachment id.') } };
   return { uid, attachmentId, name: safeFileName(payload.name) };
 }
 
@@ -5231,23 +5274,23 @@ ipcMain.handle('plainImageCopies:settle', (_evt, { userId, attachmentId, bytes }
   }
 });
 
-const FILE_NOT_ON_DEVICE = 'This file is not on this device. A full backup from the device it was added on brings it back.';
+const fileNotOnDevice = () => t('This file is not on this device. A full backup from the device it was added on brings it back.');
 
 ipcMain.handle('attachedFile:write', (_evt, payload = {}) => {
   const { refused, uid, attachmentId } = attachedFileRequest(payload);
   if (refused) return refused;
-  if (!ArrayBuffer.isView(payload.bytes)) return { ok: false, error: 'Empty attachment payload.' };
+  if (!ArrayBuffer.isView(payload.bytes)) return { ok: false, error: t('Empty attachment payload.') };
   const bytes = Buffer.from(payload.bytes.buffer, payload.bytes.byteOffset, payload.bytes.byteLength);
-  if (!bytes.length) return { ok: false, error: 'This file is empty, so it was not added.' };
-  if (bytes.length > FILE_MAX_BYTES) return { ok: false, error: 'Files can be at most 25 MB.' };
+  if (!bytes.length) return { ok: false, error: t('This file is empty, so it was not added.') };
+  if (bytes.length > FILE_MAX_BYTES) return { ok: false, error: t('Files can be at most 25 MB.') };
   if (mayBeSealed(bytes) && isEncryptedEnvelope(bytes.toString('utf8'))) {
-    return { ok: false, error: 'This is an encrypted Cadence data file. It cannot be attached to a note.' };
+    return { ok: false, error: t('This is an encrypted Cadence data file. It cannot be attached to a note.') };
   }
   if (attachedFilesBytes(uid) + bytes.length > FILES_TOTAL_MAX_BYTES) {
-    return { ok: false, error: 'Attached files can take 500 MB together. Remove some first; removed files free their space after about a week.' };
+    return { ok: false, error: t('Attached files can take 500 MB together. Remove some first; removed files free their space after about a week.') };
   }
   const written = writeAttachmentBytes(uid, attachmentId, bytes, 'application/octet-stream');
-  return written.ok ? { ok: true } : { ok: false, error: 'The file could not be saved on this device, so it was not added.' };
+  return written.ok ? { ok: true } : { ok: false, error: t('The file could not be saved on this device, so it was not added.') };
 });
 
 ipcMain.handle('attachedFile:status', (_evt, payload = {}) => {
@@ -5261,15 +5304,15 @@ ipcMain.handle('attachedFile:status', (_evt, payload = {}) => {
 ipcMain.handle('attachedFile:open', async (_evt, payload = {}) => {
   const { refused, uid, attachmentId, name } = attachedFileRequest(payload);
   if (refused) return refused;
-  if (!isOpenable(name)) return { ok: false, error: 'Cadence does not open this kind of file. Save a copy instead.' };
+  if (!isOpenable(name)) return { ok: false, error: t('Cadence does not open this kind of file. Save a copy instead.') };
   const bytes = readAttachmentBytes(uid, attachmentId);
-  if (!bytes?.length) return { ok: false, error: FILE_NOT_ON_DEVICE };
+  if (!bytes?.length) return { ok: false, error: fileNotOnDevice() };
   try {
     const failed = await shell.openPath(await fileCopies.makeOpenedCopy(name, bytes));
-    return failed ? { ok: false, error: 'No program on this computer could open it. Save a copy instead.' } : { ok: true };
+    return failed ? { ok: false, error: t('No program on this computer could open it. Save a copy instead.') } : { ok: true };
   } catch (err) {
     console.warn('[cadence] could not open an attached file', err?.code || err?.message);
-    return { ok: false, error: 'The file could not be opened. Save a copy instead.' };
+    return { ok: false, error: t('The file could not be opened. Save a copy instead.') };
   }
 });
 
@@ -5277,50 +5320,50 @@ ipcMain.handle('attachedFile:save', async (_evt, payload = {}) => {
   const { refused, uid, attachmentId, name } = attachedFileRequest(payload);
   if (refused) return refused;
   // Before the dialog: nobody should pick a place for a file that is not here.
-  if (!readAttachmentBytes(uid, attachmentId)?.length) return { ok: false, error: FILE_NOT_ON_DEVICE };
+  if (!readAttachmentBytes(uid, attachmentId)?.length) return { ok: false, error: fileNotOnDevice() };
   const win = BrowserWindow.getFocusedWindow() || mainWindow;
-  const pick = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: path.join(app.getPath('downloads'), name) });
+  const pick = await dialog.showSaveDialog(win, { title: t('Save a copy'), defaultPath: path.join(app.getPath('downloads'), name) });
   if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
   // The dialog can stay open across a sign-out.
   const bytes = readSessionUserId() === uid ? readAttachmentBytes(uid, attachmentId) : null;
-  if (!bytes?.length) return { ok: false, error: FILE_NOT_ON_DEVICE };
+  if (!bytes?.length) return { ok: false, error: fileNotOnDevice() };
   const saved = await fileCopies.saveTo(pick.filePath, bytes);
   return saved.ok ? { ok: true, path: pick.filePath } : saved;
 });
 
 ipcMain.handle('attachment:gc', (_evt, payload = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   const data = readUserData(uid);
-  if (!data) return { ok: false, error: 'No workspace loaded.' };
+  if (!data) return { ok: false, error: t('No workspace loaded.') };
   return pruneOrphanAttachments(uid, data);
 });
 
 ipcMain.handle('noteHistory:list', (_evt, { noteId } = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.', revisions: [] };
+  if (!uid) return { ok: false, error: t('Not signed in.'), revisions: [] };
   return listNoteRevisions(uid, noteId);
 });
 
 ipcMain.handle('noteHistory:read', (_evt, { noteId, revisionId } = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   return readNoteRevision(uid, noteId, revisionId);
 });
 
 ipcMain.handle('noteHistory:append', (_evt, payload = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   return appendNoteRevision(uid, payload);
 });
 
 ipcMain.handle('noteHistory:purge', (_evt, { noteId } = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   // Erased for good, so only for a note that is gone from disk: a delete that was not saved brings the note back.
   const stored = (committedStateIfUnchanged(uid)?.workspace ?? readUserData(uid))?.notes;
   if (!Array.isArray(stored) || stored.some((note) => note?.id === noteId)) {
-    return { ok: false, error: 'This note is still in your workspace, so its history was kept.' };
+    return { ok: false, error: t('This note is still in your workspace, so its history was kept.') };
   }
   return purgeNoteHistory(uid, noteId);
 });
@@ -5333,13 +5376,13 @@ ipcMain.handle('data:exportBundle', async (_evt, { data: payload } = {}) => {
   const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
   if (blocked) return blocked;
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   if (!payload || typeof payload !== 'object') return { ok: false, error: 'data required' };
   const unreadable = refuseWhenWorkspaceUnreadable(uid);
   if (unreadable) return unreadable;
   const win = BrowserWindow.getFocusedWindow() || mainWindow;
   const pick = await dialog.showOpenDialog(win, {
-    title: 'Choose folder for full backup',
+    title: t('Choose folder for full backup'),
     properties: ['openDirectory', 'createDirectory'],
   });
   if (pick.canceled || !pick.filePaths?.[0]) return { ok: false, canceled: true };
@@ -5352,7 +5395,7 @@ ipcMain.handle('data:exportBundle', async (_evt, { data: payload } = {}) => {
     // refuses to leave a half-written file if fsync cannot be confirmed.
     const dataWrite = writeJsonText(path.join(folder, 'data.json'), JSON.stringify(payload, null, 2));
     if (!dataWrite.ok) {
-      return { ok: false, error: dataWrite.error || 'Could not write backup durably.' };
+      return { ok: false, error: dataWrite.error || t('Could not write backup durably.') };
     }
     const attDest = path.join(folder, 'attachments');
     const { count: attachmentCount, skipped: attachmentsSkipped } = exportAttachmentsPortableToDir(uid, attDest);
@@ -5372,7 +5415,7 @@ ipcMain.handle('data:exportBundle', async (_evt, { data: payload } = {}) => {
       ),
     );
     if (!manifestWrite.ok) {
-      return { ok: false, error: manifestWrite.error || 'Could not write backup manifest durably.' };
+      return { ok: false, error: manifestWrite.error || t('Could not write backup manifest durably.') };
     }
     exportNoteHistoryToDir(uid, folder);
     if (!attachmentsSkipped) wayBack.exported(uid);
@@ -5390,16 +5433,16 @@ ipcMain.handle('backupArchive:export', async (_evt, { data: payload } = {}) => {
   const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
   if (blocked) return blocked;
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   if (!payload || typeof payload !== 'object') return { ok: false, error: 'data required' };
   const unreadable = refuseWhenWorkspaceUnreadable(uid);
   if (unreadable) return unreadable;
   const win = BrowserWindow.getFocusedWindow() || mainWindow;
   const stamp = new Date().toISOString().slice(0, 10);
   const pick = await dialog.showSaveDialog(win, {
-    title: 'Save backup',
+    title: t('Save backup'),
     defaultPath: path.join(app.getPath('documents'), `${APP_SLUG}-backup-${stamp}.zip`),
-    filters: [{ name: 'Cadence backup', extensions: ['zip'] }],
+    filters: [{ name: t('Cadence backup'), extensions: ['zip'] }],
   });
   if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
   const account = readAccounts().users.find((x) => x.id === uid);
@@ -5413,7 +5456,7 @@ ipcMain.handle('backupArchive:export', async (_evt, { data: payload } = {}) => {
     exportNoteHistory: (dest) => exportNoteHistoryToDirAsync(uid, dest),
     countNoteHistoryRevisions: () => countNoteHistoryRevisions(uid),
     assertStillSignedIn: () => {
-      if (sealed && !dataKeys.has(uid)) throw new Error('Signed out during the backup.');
+      if (sealed && !dataKeys.has(uid)) throw new Error(t('Signed out during the backup.'));
     },
   });
   // Only a whole backup counts as a way back.
@@ -5442,14 +5485,14 @@ ipcMain.handle('backupArchive:open', async () => {
   const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
   if (blocked) return blocked;
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   const win = BrowserWindow.getFocusedWindow() || mainWindow;
   const pick = await dialog.showOpenDialog(win, {
-    title: 'Choose a backup to import',
+    title: t('Choose a backup to import'),
     properties: ['openFile'],
     filters: [
-      { name: 'Cadence backup', extensions: ['zip', 'json'] },
-      { name: 'All files', extensions: ['*'] },
+      { name: t('Cadence backup'), extensions: ['zip', 'json'] },
+      { name: t('All files'), extensions: ['*'] },
     ],
   });
   if (pick.canceled || !pick.filePaths?.[0]) return { ok: false, canceled: true };
@@ -5457,7 +5500,7 @@ ipcMain.handle('backupArchive:open', async () => {
   let stat;
   try {
     stat = fs.statSync(filePath);
-    if (!stat.isFile()) return { ok: false, error: 'Not a file.' };
+    if (!stat.isFile()) return { ok: false, error: t('Not a file.') };
   } catch (err) {
     return { ok: false, error: String(err?.message || err) };
   }
@@ -5475,50 +5518,50 @@ ipcMain.handle('backupArchive:apply', async (_evt, { token, workspace: payload, 
   const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
   if (blocked) return blocked;
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   const opened = typeof token === 'string' ? openedBackups.get(token) : undefined;
   if (!opened || opened.uid !== uid || opened.expiresAt < Date.now()) {
-    return { ok: false, error: 'This backup was not opened (or the page was open too long). Choose the file again.' };
+    return { ok: false, error: t('This backup was not opened (or the page was open too long). Choose the file again.') };
   }
   try {
     const stat = fs.statSync(opened.filePath);
     if (stat.size !== opened.size || stat.mtimeMs !== opened.mtimeMs) {
-      return { ok: false, error: 'The backup file changed after it was opened. Choose it again.' };
+      return { ok: false, error: t('The backup file changed after it was opened. Choose it again.') };
     }
   } catch {
-    return { ok: false, error: 'The backup file is no longer there.' };
+    return { ok: false, error: t('The backup file is no longer there.') };
   }
-  if (mode !== 'merge' && mode !== 'replace') return { ok: false, error: 'Unknown import mode.' };
+  if (mode !== 'merge' && mode !== 'replace') return { ok: false, error: t('Unknown import mode.') };
   // "Add" is built from the workspace as the renderer saw it. It is only safe if nothing was written since,
   // so the generation it was built on must be given, and must still be the current one (checked below).
   if (mode === 'merge' && typeof expectedGeneration !== 'number') {
-    return { ok: false, error: 'The workspace changed or could not be checked while the import was open. Nothing was changed — try again.' };
+    return { ok: false, error: t('The workspace changed or could not be checked while the import was open. Nothing was changed — try again.') };
   }
   if (!looksLikeWorkspace(payload)) {
-    return { ok: false, error: 'The workspace to import does not look like a Cadence workspace (no recognised collections).' };
+    return { ok: false, error: t('The workspace to import does not look like a Cadence workspace (no recognised collections).') };
   }
   if (measurePayloadBytes(payload) > MAX_SAVE_PAYLOAD_BYTES) {
-    return { ok: false, error: 'Workspace exceeds 25 MB. Compact attachments or archive old items before importing.' };
+    return { ok: false, error: t('Workspace exceeds 25 MB. Compact attachments or archive old items before importing.') };
   }
   // From here to the commit nothing awaits, so no other save can slip in between the checks and the write.
   if (typeof expectedGeneration === 'number' && expectedGeneration !== currentWriteGeneration(uid)) {
     return {
       ok: false,
       reason: 'write-conflict',
-      error: 'Your workspace changed while this import was open. Nothing was changed — try again.',
+      error: t('Your workspace changed while this import was open. Nothing was changed — try again.'),
     };
   }
   // Adding to data that cannot be read would replace it with the backup plus an empty scaffold.
   if (mode === 'merge' && !readUserDataResult(uid).ok) {
     return {
       ok: false,
-      error: 'Your current data could not be read, so the backup cannot be added to it. Nothing was changed. Choose Replace, or restore a snapshot first.',
+      error: t('Your current data could not be read, so the backup cannot be added to it. Nothing was changed. Choose Replace, or restore a snapshot first.'),
     };
   }
   const safety = snapshotBeforeReplace(uid, 'pre-import');
   if (!safety.ok) return safety;
   const noted = beginImport(uid, 'zip', opened.filePath);
-  if (!noted) return IMPORT_NOT_NOTED;
+  if (!noted) return importNotNoted();
   workspaceImportLockUid = uid;
   try {
     const w = commitUserData(uid, payload, { allowOverwriteUnreadable: true });
@@ -5557,14 +5600,14 @@ ipcMain.handle('backupImport:unfinished', () => {
  */
 ipcMain.handle('backupImport:finish', async (_evt, { id, choose } = {}) => {
   const uid = readSessionUserId();
-  if (!uid || !lockGate.contentAllowed()) return { ok: false, error: 'Unlock Cadence first.' };
-  if (importsRunning) return { ok: false, error: 'Another import is still running.' };
+  if (!uid || !lockGate.contentAllowed()) return { ok: false, error: t('Unlock Cadence first.') };
+  if (importsRunning) return { ok: false, error: t('Another import is still running.') };
   const entry = importJournal.unfinished(uid).find((e) => e.id === id);
-  if (!entry) return { ok: false, error: 'There is nothing left to finish.' };
+  if (!entry) return { ok: false, error: t('There is nothing left to finish.') };
   const { kind } = entry;
   if (kind === 'snapshot') {
     if (!isPathInside(app.getPath('userData'), entry.path) || !fs.existsSync(entry.path)) {
-      return { ok: false, reason: 'gone', error: 'The snapshot is no longer there. Choose another one under Settings → Backup & recovery.' };
+      return { ok: false, reason: 'gone', error: t('The snapshot is no longer there. Choose another one under Settings → Backup & recovery.') };
     }
     const sidecars = bringSnapshotSidecars(uid, entry.path);
     importJournal.end(uid, id);
@@ -5575,9 +5618,9 @@ ipcMain.handle('backupImport:finish', async (_evt, { id, choose } = {}) => {
   let from = entry.path;
   if (choose === true) {
     const pick = await dialog.showOpenDialog(mainWindow, {
-      title: `Choose ${path.basename(entry.path)}`,
+      title: t('Choose {name}', { name: path.basename(entry.path) }),
       properties: [kind === 'folder' ? 'openDirectory' : 'openFile'],
-      ...(kind === 'zip' ? { filters: [{ name: 'Cadence backup', extensions: ['zip'] }] } : {}),
+      ...(kind === 'zip' ? { filters: [{ name: t('Cadence backup'), extensions: ['zip'] }] } : {}),
     });
     if (pick.canceled || !pick.filePaths?.[0]) return { ok: false, canceled: true };
     from = pick.filePaths[0];
@@ -5589,11 +5632,11 @@ ipcMain.handle('backupImport:finish', async (_evt, { id, choose } = {}) => {
     return {
       ok: false,
       reason: 'file',
-      error: choose === true ? 'This is not the backup the import started from. Nothing was changed.' : 'The backup is no longer where it was, or it has changed.',
+      error: choose === true ? t('This is not the backup the import started from. Nothing was changed.') : t('The backup is no longer where it was, or it has changed.'),
     };
   }
   // The dialog was open for a while.
-  if (!canStillImport(uid) || !lockGate.contentAllowed()) return { ok: false, error: 'Unlock Cadence first.' };
+  if (!canStillImport(uid) || !lockGate.contentAllowed()) return { ok: false, error: t('Unlock Cadence first.') };
   const { sidecars, signedOut } = await whileImporting(async () =>
     kind === 'folder' ? { sidecars: bringFolderSidecars(uid, from, true), signedOut: false } : bringArchiveSidecars(uid, source, true),
   );
@@ -5616,12 +5659,12 @@ ipcMain.handle('backupImport:forget', (_evt, { id } = {}) => {
 ipcMain.handle('tools:saveAs', async (_evt, payload) => {
   const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
   if (blocked) return blocked;
-  if (!readSessionUserId()) return { ok: false, error: 'Not signed in.' };
+  if (!readSessionUserId()) return { ok: false, error: t('Not signed in.') };
   const checked = validateToolSavePayload(payload);
   if (!checked.ok) return checked;
   const win = BrowserWindow.getFocusedWindow() || mainWindow;
   const pick = await dialog.showSaveDialog(win, {
-    title: 'Save document',
+    title: t('Save document'),
     defaultPath: path.join(app.getPath('documents'), checked.suggestedName),
     filters: checked.filters,
   });
@@ -5630,7 +5673,7 @@ ipcMain.handle('tools:saveAs', async (_evt, payload) => {
   if (!free.ok) return free;
   const content = pickSaveVariant(checked.variants, pick.filePath, checked.defaultExt);
   const write = writeJsonText(pick.filePath, content);
-  if (!write.ok) return { ok: false, error: write.error || 'Could not write the file.' };
+  if (!write.ok) return { ok: false, error: write.error || t('Could not write the file.') };
   return { ok: true, path: pick.filePath };
 });
 
@@ -5641,22 +5684,22 @@ ipcMain.handle('tools:saveAs', async (_evt, payload) => {
 ipcMain.handle('note:openFile', async () => {
   const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
   if (blocked) return blocked;
-  if (!readSessionUserId()) return { ok: false, error: 'Not signed in.' };
+  if (!readSessionUserId()) return { ok: false, error: t('Not signed in.') };
   // The path comes only from the native dialog, never from the renderer.
   const win = BrowserWindow.getFocusedWindow() || mainWindow;
   const pick = await dialog.showOpenDialog(win, {
-    title: 'Open document as a new note',
+    title: t('Open document as a new note'),
     properties: ['openFile'],
     filters: [
-      { name: 'Documents', extensions: ['md', 'markdown', 'txt', 'html', 'htm'] },
-      { name: 'All files', extensions: ['*'] },
+      { name: t('Documents'), extensions: ['md', 'markdown', 'txt', 'html', 'htm'] },
+      { name: t('All files'), extensions: ['*'] },
     ],
   });
   if (pick.canceled || !pick.filePaths?.[0]) return { ok: false, canceled: true };
   const filePath = pick.filePaths[0];
   try {
     const stat = fs.statSync(filePath);
-    if (!stat.isFile()) return { ok: false, error: 'Not a file.' };
+    if (!stat.isFile()) return { ok: false, error: t('Not a file.') };
     const name = path.basename(filePath);
     const checked = checkOpenableNoteFile(name, stat.size);
     if (!checked.ok) return checked;
@@ -5680,40 +5723,40 @@ ipcMain.handle('data:importBundle', async () => {
   const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
   if (blocked) return blocked;
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   const win = BrowserWindow.getFocusedWindow() || mainWindow;
   const pick = await dialog.showOpenDialog(win, {
-    title: 'Choose backup folder to import',
+    title: t('Choose backup folder to import'),
     properties: ['openDirectory'],
   });
   if (pick.canceled || !pick.filePaths?.[0]) return { ok: false, canceled: true };
   const folder = pick.filePaths[0];
   const dataPath = path.join(folder, 'data.json');
   if (!fs.existsSync(dataPath)) {
-    return { ok: false, error: 'No data.json found in that folder.' };
+    return { ok: false, error: t('No data.json found in that folder.') };
   }
   let raw;
   try {
     raw = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
   } catch (err) {
-    return { ok: false, error: `Invalid data.json: ${err.message ?? err}` };
+    return { ok: false, error: t('Invalid data.json: {reason}', { reason: err.message ?? err }) };
   }
   const { workspace } = unwrapStoredWorkspace(raw);
   const payload =
     workspace && typeof workspace === 'object' ? workspace : raw;
   if (!payload || typeof payload !== 'object') {
-    return { ok: false, error: 'data.json does not contain a workspace object.' };
+    return { ok: false, error: t('data.json does not contain a workspace object.') };
   }
   if (!plausibilityCheckWorkspacePayload(payload)) {
     return {
       ok: false,
-      error: 'data.json does not look like a Cadence workspace export (no recognised collections).',
+      error: t('data.json does not look like a Cadence workspace export (no recognised collections).'),
     };
   }
   const safety = snapshotBeforeReplace(uid, 'pre-import');
   if (!safety.ok) return safety;
   const noted = beginImport(uid, 'folder', folder);
-  if (!noted) return IMPORT_NOT_NOTED;
+  if (!noted) return importNotNoted();
   workspaceImportLockUid = uid;
   try {
     // Commit the workspace FIRST (version-preflighted + atomic). Only after it
@@ -5743,11 +5786,11 @@ ipcMain.handle('data:importWorkspace', (_evt, payload) => {
   const blocked = requirePolicyFeature('dataExport', isFeatureAllowed);
   if (blocked) return blocked;
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   if (!plausibilityCheckWorkspacePayload(payload)) {
     return {
       ok: false,
-      error: 'The JSON does not look like a Cadence workspace export (no recognised collections).',
+      error: t('The JSON does not look like a Cadence workspace export (no recognised collections).'),
     };
   }
   // Mirror the `data:save` ceiling so a malformed / hostile import can't OOM the
@@ -5755,7 +5798,7 @@ ipcMain.handle('data:importWorkspace', (_evt, payload) => {
   if (measurePayloadBytes(payload) > MAX_SAVE_PAYLOAD_BYTES) {
     return {
       ok: false,
-      error: 'Workspace exceeds 25 MB. Compact attachments or archive old items before importing.',
+      error: t('Workspace exceeds 25 MB. Compact attachments or archive old items before importing.'),
     };
   }
   const safety = snapshotBeforeReplace(uid, 'pre-import');
@@ -5831,7 +5874,7 @@ ipcMain.handle('app:checkUpdates', async () => {
   const blocked = requirePolicyFeature('updateCheck', isFeatureAllowed);
   if (blocked) return blocked;
   const u = getAutoUpdater();
-  if (!u) return { ok: false, error: 'updater unavailable' };
+  if (!u) return { ok: false, error: t('updater unavailable') };
 
   // If a launch-time check already discovered an update, replay the latest
   // event so a freshly opened modal can render the right state instantly.
@@ -5848,11 +5891,11 @@ ipcMain.handle('app:checkUpdates', async () => {
   const r = await runUpdateCheck('manual', { force: true });
   if (!r.ok) {
     const errorByCode = {
-      'in-flight':  'Another update check is already running. Please wait a moment and try again.',
-      'no-updater': 'Auto-updater is not available in this build.',
-      'error':      'Update check failed. Please check your internet connection and try again.',
+      'in-flight':  t('Another update check is already running. Please wait a moment and try again.'),
+      'no-updater': t('Auto-updater is not available in this build.'),
+      'error':      t('Update check failed. Please check your internet connection and try again.'),
     };
-    return { ok: false, error: errorByCode[r.skipped] || `Update check skipped: ${r.skipped || 'unknown'}` };
+    return { ok: false, error: errorByCode[r.skipped] || t('Update check skipped: {reason}', { reason: r.skipped || 'unknown' }) };
   }
   return { ok: true };
 });
@@ -5862,16 +5905,16 @@ ipcMain.handle('app:installUpdate', async () => {
   const blocked = requirePolicyFeature('updateCheck', isFeatureAllowed);
   if (blocked) return blocked;
   const u = getAutoUpdater();
-  if (!u) return { ok: false, error: 'updater unavailable' };
+  if (!u) return { ok: false, error: t('updater unavailable') };
   // quitAndInstall closes every window before `before-quit` (Electron autoUpdater docs), so nothing could be held or
   // asked there: an import would be cut off and the quick capture window's text lost. The user finishes them first.
   const unfinished = () => {
-    if (importsRunning) return { ok: false, error: 'A backup is still being imported. Install the update when it is done.' };
+    if (importsRunning) return { ok: false, error: t('A backup is still being imported. Install the update when it is done.') };
     if (!quickCapture.hasUnsavedText()) return null;
     quickCapture.bringToFront();
     return {
       ok: false,
-      error: 'The quick capture window has text that is not saved. Save or discard it, then install the update.',
+      error: t('The quick capture window has text that is not saved. Save or discard it, then install the update.'),
     };
   };
   const before = unfinished();
@@ -5881,7 +5924,7 @@ ipcMain.handle('app:installUpdate', async () => {
   if (!(await externalFiles.confirmBeforeExit())) {
     return {
       ok: false,
-      error: 'A file open in Cadence has changes that are not saved. Nothing was installed yet; save or discard them, then install the update.',
+      error: t('A file open in Cadence has changes that are not saved. Nothing was installed yet; save or discard them, then install the update.'),
     };
   }
   // That question may have been open for a while.
@@ -6216,13 +6259,13 @@ ipcMain.handle('auth:status', () => {
 ipcMain.handle('auth:setPin', (_evt, { pin, currentPin, accountPassword } = {}) => {
   const safe = normalizePin(pin);
   if (safe.length < 4) {
-    return { ok: false, error: 'PIN must be at least 4 characters.' };
+    return { ok: false, error: t('PIN must be at least 4 characters.') };
   }
   const moved = refuseIfSessionMoved();
   if (moved) return moved;
   // Replacing a PIN is as sensitive as removing one: it needs the current PIN.
   const existing = pinGuard.currentPin();
-  if (existing === PIN_UNREADABLE) return PIN_UNREADABLE_REPLY;
+  if (existing === PIN_UNREADABLE) return pinUnreadableReply();
   if (existing) {
     const gate = checkAuthThrottle('pin');
     if (!gate.allowed) return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
@@ -6237,7 +6280,7 @@ ipcMain.handle('auth:setPin', (_evt, { pin, currentPin, accountPassword } = {}) 
     }
     if (!matches) {
       recordAuthFailure('pin');
-      return { ok: false, error: 'The current PIN is required to set a new one.' };
+      return { ok: false, error: t('The current PIN is required to set a new one.') };
     }
     clearAuthFailures('pin');
   } else {
@@ -6252,7 +6295,7 @@ ipcMain.handle('auth:setPin', (_evt, { pin, currentPin, accountPassword } = {}) 
   // half-baked PIN. Better to fail loudly here than to greet them with "incorrect PIN" on the first unlock.
   if (hashWithSalt(safe, salt).toString('hex') !== hash || !pinGuard.setPin({ salt, hash })) {
     console.error('[cadence] auth:setPin could not be saved and read back');
-    return { ok: false, error: 'PIN could not be saved reliably on this device. Please try again.' };
+    return { ok: false, error: t('PIN could not be saved reliably on this device. Please try again.') };
   }
   // A new PIN starts with a clean slate; failures against the old one say nothing about it.
   clearAuthFailures('pin');
@@ -6264,7 +6307,7 @@ ipcMain.handle('auth:verify', (_evt, { pin } = {}) => {
   const moved = refuseIfSessionMoved();
   if (moved) return moved;
   const d = pinGuard.currentPin();
-  if (d === PIN_UNREADABLE) return PIN_UNREADABLE_REPLY;
+  if (d === PIN_UNREADABLE) return pinUnreadableReply();
   if (!d) {
     lockGate.onPinRemoved();
     return { ok: true };
@@ -6305,7 +6348,7 @@ ipcMain.handle('auth:clear', (_evt, { pin } = {}) => {
   const moved = refuseIfSessionMoved();
   if (moved) return moved;
   const d = pinGuard.currentPin();
-  if (d === PIN_UNREADABLE) return PIN_UNREADABLE_REPLY;
+  if (d === PIN_UNREADABLE) return pinUnreadableReply();
   if (!d) {
     lockGate.onPinRemoved();
     return { ok: true };
@@ -6316,16 +6359,16 @@ ipcMain.handle('auth:clear', (_evt, { pin } = {}) => {
     return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
   }
   const safe = normalizePin(pin);
-  if (!safe) return { ok: false, error: 'PIN required.' };
+  if (!safe) return { ok: false, error: t('PIN required.') };
   try {
     const got = hashWithSalt(safe, d.salt);
     const exp = Buffer.from(d.hash, 'hex');
     if (got.length !== exp.length || !crypto.timingSafeEqual(got, exp)) {
       recordAuthFailure('pin');
-      return { ok: false, error: 'Incorrect PIN.' };
+      return { ok: false, error: t('Incorrect PIN.') };
     }
     clearAuthFailures('pin');
-    if (!pinGuard.removePin()) return { ok: false, error: 'Could not remove the PIN from this device. It is still set.' };
+    if (!pinGuard.removePin()) return { ok: false, error: t('Could not remove the PIN from this device. It is still set.') };
     lockGate.onPinRemoved();
     return { ok: true };
   } catch (e) {
@@ -6379,18 +6422,18 @@ function checkAccountPassword(password, bucketOf) {
     const gate = checkAuthThrottle(bucketOf(uid));
     if (!gate.allowed) return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
   }
-  if (typeof password !== 'string' || !password) return { ok: false, error: 'Account password is required.' };
-  if (!uid) return { ok: false, error: 'No active account session on this device.' };
+  if (typeof password !== 'string' || !password) return { ok: false, error: t('Account password is required.') };
+  if (!uid) return { ok: false, error: t('No active account session on this device.') };
   const u = readAccounts().users.find((x) => x.id === uid);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
-    return { ok: false, error: 'Account record is missing or corrupt.' };
+    return { ok: false, error: t('Account record is missing or corrupt.') };
   }
   try {
     const got = hashWithSalt(password, u.salt);
     const exp = Buffer.from(u.hash, 'hex');
     if (got.length !== exp.length || !crypto.timingSafeEqual(got, exp) || !passwordOpensAccountData(u, password)) {
       recordAuthFailure(bucketOf(uid));
-      return { ok: false, error: 'Incorrect account password.' };
+      return { ok: false, error: t('Incorrect account password.') };
     }
   } catch (e) {
     return { ok: false, error: String(e) };
@@ -6408,7 +6451,7 @@ ipcMain.handle('auth:resetWithAccountPassword', (_evt, { password } = {}) => {
     // Proving the account password also lifts a PIN lockout: the old PIN is being thrown away.
     clearAuthFailures('pin');
     if (!pinGuard.removePin({ passwordKnown: true })) {
-      return { ok: false, error: 'Could not remove the PIN from this device. It is still set.' };
+      return { ok: false, error: t('Could not remove the PIN from this device. It is still set.') };
     }
     lockGate.onPinRemoved();
     return { ok: true };
@@ -6440,7 +6483,7 @@ ipcMain.on('quick-capture:listening', (event, listening) => {
 // Agent access: the settings screen's calls, and the main window's answers to what agents ask.
 for (const [name, call] of Object.entries(agentAccess.calls)) {
   ipcMain.handle(`agentAccess:${name}`, (event, payload) =>
-    isMainWindowSender(event.sender) ? call(payload) : { ok: false, error: 'Not available here.' },
+    isMainWindowSender(event.sender) ? call(payload) : { ok: false, error: t('Not available here.') },
   );
 }
 ipcMain.on('agent-access:listening', (event, listening) => {
@@ -6614,14 +6657,14 @@ ipcMain.handle('account:session', () => {
 
 ipcMain.handle('account:register', (_evt, { email, password, migrateLegacy, displayName } = {}) => {
   const em = normalizeEmail(email);
-  if (!em || !em.includes('@')) return { ok: false, error: 'Please enter a valid email.' };
+  if (!em || !em.includes('@')) return { ok: false, error: t('Please enter a valid email.') };
   if (typeof password !== 'string' || password.length < 8) {
-    return { ok: false, error: 'Password must be at least 8 characters.' };
+    return { ok: false, error: t('Password must be at least 8 characters.') };
   }
 
   const accounts = readAccounts();
   if (accounts.users.some((u) => u.email === em)) {
-    return { ok: false, error: 'An account already exists for this email.' };
+    return { ok: false, error: t('An account already exists for this email.') };
   }
 
   const id = crypto.randomUUID();
@@ -6642,10 +6685,10 @@ ipcMain.handle('account:register', (_evt, { email, password, migrateLegacy, disp
     displayName: typeof displayName === 'string' && displayName.trim() ? displayName.trim() : undefined,
   });
   if (!writeAccounts(accounts)) {
-    return { ok: false, error: 'Could not save account to disk.' };
+    return { ok: false, error: t('Could not save account to disk.') };
   }
   if (!writeSession(id)) {
-    return { ok: false, error: 'Account was created but the session could not start. Try signing in.' };
+    return { ok: false, error: t('Account was created but the session could not start. Try signing in.') };
   }
   flushPendingDeepLink();
   pinGuard.onAccountPasswordAccepted(id);
@@ -6713,7 +6756,7 @@ ipcMain.handle('account:register', (_evt, { email, password, migrateLegacy, disp
 
 ipcMain.handle('account:login', (_evt, { email, password } = {}) => {
   const em = normalizeEmail(email);
-  if (!em || typeof password !== 'string') return { ok: false, error: 'Email and password are required.' };
+  if (!em || typeof password !== 'string') return { ok: false, error: t('Email and password are required.') };
   const bucket = `acct:${em}`;
   const gate = checkAuthThrottle(bucket);
   if (!gate.allowed) {
@@ -6729,14 +6772,14 @@ ipcMain.handle('account:login', (_evt, { email, password } = {}) => {
       /* timing only */
     }
     recordAuthFailure(bucket);
-    return { ok: false, error: 'Incorrect email or password.' };
+    return { ok: false, error: t('Incorrect email or password.') };
   }
   try {
     const got = hashWithSalt(password, u.salt);
     const exp = Buffer.from(u.hash, 'hex');
     if (got.length !== exp.length || !crypto.timingSafeEqual(got, exp)) {
       recordAuthFailure(bucket);
-      return { ok: false, error: 'Incorrect email or password.' };
+      return { ok: false, error: t('Incorrect email or password.') };
     }
     clearAuthFailures(bucket);
     // Backfill encSalt + encrypt-on-first-save for accounts created before encryption support.
@@ -6826,7 +6869,7 @@ ipcMain.handle('account:login', (_evt, { email, password } = {}) => {
       user: { id: u.id, email: u.email, displayName: typeof u.displayName === 'string' ? u.displayName : undefined },
     };
   } catch {
-    return { ok: false, error: 'Incorrect email or password.' };
+    return { ok: false, error: t('Incorrect email or password.') };
   }
 });
 
@@ -6855,21 +6898,21 @@ ipcMain.handle('account:logout', () => {
  */
 ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   if (typeof oldPassword !== 'string' || typeof newPassword !== 'string') {
-    return { ok: false, error: 'Both passwords are required.' };
+    return { ok: false, error: t('Both passwords are required.') };
   }
   if (newPassword.length < 8) {
-    return { ok: false, error: 'New password must be at least 8 characters.' };
+    return { ok: false, error: t('New password must be at least 8 characters.') };
   }
   if (oldPassword === newPassword) {
-    return { ok: false, error: 'New password must be different from the current one.' };
+    return { ok: false, error: t('New password must be different from the current one.') };
   }
 
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
-    return { ok: false, error: 'Account not found.' };
+    return { ok: false, error: t('Account not found.') };
   }
 
   const changeGate = checkAuthThrottle(sessionPasswordBucket(uid));
@@ -6881,10 +6924,10 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
     const exp = Buffer.from(u.hash, 'hex');
     if (got.length !== exp.length || !crypto.timingSafeEqual(got, exp)) {
       recordAuthFailure(sessionPasswordBucket(uid));
-      return { ok: false, error: 'Current password is incorrect.' };
+      return { ok: false, error: t('Current password is incorrect.') };
     }
   } catch {
-    return { ok: false, error: 'Current password is incorrect.' };
+    return { ok: false, error: t('Current password is incorrect.') };
   }
   clearAuthFailures(sessionPasswordBucket(uid));
 
@@ -6893,12 +6936,12 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
   const loaded = readUserDataResult(uid);
   if (!loaded.ok) {
     if (loaded.reason === 'no-key') {
-      return { ok: false, error: 'Session expired. Please sign in again.' };
+      return { ok: false, error: t('Session expired. Please sign in again.') };
     }
     if (loaded.reason === 'bad-key') {
-      return { ok: false, error: 'Could not decrypt your data with the current password.' };
+      return { ok: false, error: t('Could not decrypt your data with the current password.') };
     }
-    return { ok: false, error: loaded.error ?? 'Could not read workspace.' };
+    return { ok: false, error: loaded.error ?? t('Could not read workspace.') };
   }
   const workspacePayload = loaded.data;
 
@@ -6920,7 +6963,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
       discardUserSidecars(uid);
       return {
         ok: false,
-        error: 'Could not prepare your images and note history for the new password. Nothing was changed.',
+        error: t('Could not prepare your images and note history for the new password. Nothing was changed.'),
       };
     }
   }
@@ -6929,7 +6972,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
     discardUserSidecars(uid);
     return {
       ok: false,
-      error: 'Could not prepare your older backups for the new password. Nothing was changed.',
+      error: t('Could not prepare your older backups for the new password. Nothing was changed.'),
     };
   }
   dataKeys.set(uid, newKey);
@@ -6942,7 +6985,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
       else dataKeys.delete(uid);
       return {
         ok: false,
-        error: commitResult?.error ?? 'Could not re-encrypt workspace with the new password.',
+        error: commitResult?.error ?? t('Could not re-encrypt workspace with the new password.'),
       };
     }
   }
@@ -6966,8 +7009,8 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
     return {
       ok: false,
       error: restoredOk
-        ? 'Could not save your new password to disk. Your workspace was restored to the previous password — try again.'
-        : 'Could not save your new password to disk and automatic restore failed. Use Settings → Backups & Recovery to restore from a snapshot.',
+        ? t('Could not save your new password to disk. Your workspace was restored to the previous password — try again.')
+        : t('Could not save your new password to disk and automatic restore failed. Use Settings → Backups & Recovery to restore from a snapshot.'),
     };
   }
 
@@ -7001,28 +7044,28 @@ ipcMain.handle('account:hasLegacyData', () => {
 // since the brute-force surface is the same.
 ipcMain.handle('account:verifyPassword', (_evt, { password } = {}) => {
   if (typeof password !== 'string' || !password) {
-    return { ok: false, error: 'Account password is required.' };
+    return { ok: false, error: t('Account password is required.') };
   }
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'No active account session on this device.' };
+  if (!uid) return { ok: false, error: t('No active account session on this device.') };
   const gate = checkAuthThrottle(sessionPasswordBucket(uid));
   if (!gate.allowed) return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
-    return { ok: false, error: 'Account record is missing or corrupt.' };
+    return { ok: false, error: t('Account record is missing or corrupt.') };
   }
   try {
     const got = hashWithSalt(password, u.salt);
     const exp = Buffer.from(u.hash, 'hex');
     if (got.length !== exp.length || !crypto.timingSafeEqual(got, exp)) {
       recordAuthFailure(sessionPasswordBucket(uid));
-      return { ok: false, error: 'Incorrect account password.' };
+      return { ok: false, error: t('Incorrect account password.') };
     }
     clearAuthFailures(sessionPasswordBucket(uid));
     return { ok: true };
   } catch {
-    return { ok: false, error: 'Could not verify account password.' };
+    return { ok: false, error: t('Could not verify account password.') };
   }
 });
 
@@ -7049,10 +7092,10 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
 
   const em = normalizeEmail(email);
   if (!em || !Array.isArray(codes) || codes.length !== RECOVERY_CODE_COUNT) {
-    return { ok: false, error: 'Email and all recovery codes are required.' };
+    return { ok: false, error: t('Email and all recovery codes are required.') };
   }
   if (typeof newPassword !== 'string' || newPassword.length < 8) {
-    return { ok: false, error: 'New password must be at least 8 characters.' };
+    return { ok: false, error: t('New password must be at least 8 characters.') };
   }
 
   const accounts = readAccounts();
@@ -7060,7 +7103,7 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
   if (!u || !isRecoveryEnvelope(u.recoveryEnvelope)) {
     // Counted like a wrong guess, so asking which emails have recovery set up is limited the same way.
     recordAuthFailure(recoverBucket(em));
-    return { ok: false, error: 'Recovery is not available for this account on this device.' };
+    return { ok: false, error: t('Recovery is not available for this account on this device.') };
   }
 
   let dataKey;
@@ -7071,7 +7114,7 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
   }
   if (!dataKey) {
     recordAuthFailure(recoverBucket(em));
-    return { ok: false, error: 'Recovery codes are incorrect.' };
+    return { ok: false, error: t('Recovery codes are incorrect.') };
   }
   clearAuthFailures(recoverBucket(em));
 
@@ -7091,10 +7134,10 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
       return {
         ok: false,
         error:
-          'Recovery codes no longer match your data (for example after a password change). Restore from a backup export or sign in with your current password.',
+          t('Recovery codes no longer match your data (for example after a password change). Restore from a backup export or sign in with your current password.'),
       };
     }
-    return { ok: false, error: loaded.error ?? 'Could not read workspace.' };
+    return { ok: false, error: loaded.error ?? t('Could not read workspace.') };
   }
   const workspacePayload = loaded.data;
 
@@ -7115,7 +7158,7 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
     abandonRecoveryKey();
     return {
       ok: false,
-      error: 'Could not prepare your images and note history for the new password. Nothing was changed.',
+      error: t('Could not prepare your images and note history for the new password. Nothing was changed.'),
     };
   }
   const recoveryKeyHistory = stageKeyHistory(u.id, dataKey, newKey);
@@ -7124,7 +7167,7 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
     abandonRecoveryKey();
     return {
       ok: false,
-      error: 'Could not prepare your older backups for the new password. Nothing was changed.',
+      error: t('Could not prepare your older backups for the new password. Nothing was changed.'),
     };
   }
   dataKeys.set(u.id, newKey);
@@ -7136,7 +7179,7 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
       dataKeys.set(u.id, dataKey);
       return {
         ok: false,
-        error: commitResult?.error ?? 'Could not re-encrypt workspace with the new password.',
+        error: commitResult?.error ?? t('Could not re-encrypt workspace with the new password.'),
       };
     }
   }
@@ -7157,8 +7200,8 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
     return {
       ok: false,
       error: restoredOk
-        ? 'Could not save your new password to disk. Your workspace was restored — try again or restore from backup.'
-        : 'Could not save your new password to disk and automatic restore failed. Use Settings → Backups & Recovery to restore from a snapshot.',
+        ? t('Could not save your new password to disk. Your workspace was restored — try again or restore from backup.')
+        : t('Could not save your new password to disk and automatic restore failed. Use Settings → Backups & Recovery to restore from a snapshot.'),
     };
   }
 
@@ -7178,7 +7221,7 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
   if (!writeSession(u.id)) {
     return {
       ok: false,
-      error: 'Password was reset but the session could not be saved. Sign in with your new password.',
+      error: t('Password was reset but the session could not be saved. Sign in with your new password.'),
     };
   }
   flushPendingDeepLink();
@@ -7191,13 +7234,13 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
 }
 
 /** One reply for "no such account", "no codes kept" and "kept codes are out of date", so it tells nobody which. */
-const NO_KEPT_CODES = 'This Mac keeps no recovery codes for this account.';
+const noKeptCodes = () => t('This Mac keeps no recovery codes for this account.');
 
 /** What to say when macOS did not hand the codes over. `nothing`: what stays as it was. */
 function keptCodesError(reason, nothing) {
-  if (reason === 'busy') return 'This Mac is already asking. Answer that question first.';
-  if (reason === 'unavailable') return 'This Mac cannot keep recovery codes behind Touch ID or its password.';
-  return `Touch ID or your Mac password was not confirmed. ${nothing}`;
+  if (reason === 'busy') return t('This Mac is already asking. Answer that question first.');
+  if (reason === 'unavailable') return t('This Mac cannot keep recovery codes behind Touch ID or its password.');
+  return t('Touch ID or your Mac password was not confirmed. {nothing}', { nothing });
 }
 
 /** The same reset as with typed codes. The codes go from the Secure Enclave to the reset, never to the renderer. */
@@ -7209,22 +7252,22 @@ ipcMain.handle('account:recoverWithKeptCodes', async (_evt, { email, newPassword
   }
   // Checked before macOS asks anything, so nobody confirms for a reset that then fails.
   if (typeof newPassword !== 'string' || newPassword.length < 8) {
-    return { ok: false, error: 'New password must be at least 8 characters.' };
+    return { ok: false, error: t('New password must be at least 8 characters.') };
   }
   const u = readAccounts().users.find((x) => x.email === em);
   if (!u || !isRecoveryEnvelope(u.recoveryEnvelope) || !codeSafe.has(u.id, u.recoveryEnvelope)) {
     recordAuthFailure(recoverBucket(em));
-    return { ok: false, error: NO_KEPT_CODES };
+    return { ok: false, error: noKeptCodes() };
   }
   // Cadence stays usable while macOS asks. A reset replaces the open session and re-seals the workspace, so it goes
   // ahead only if nobody signed in, unlocked or saved meanwhile: their newer edits would be refused afterwards.
   const situation = () =>
     JSON.stringify([readSessionFile(), dataKeys.has(u.id), lockGate.getState().unlocked, readWriteMeta(writeMetaPathForUser(u.id), fs).generation]);
   const before = situation();
-  const kept = await codeSafe.open(u.id, u.recoveryEnvelope, `reset the Cadence password of ${em}`);
-  if (!kept.ok) return { ok: false, error: keptCodesError(kept.reason, 'Nothing was changed.') };
+  const kept = await codeSafe.open(u.id, u.recoveryEnvelope, t('reset the Cadence password of {email}', { email: em }));
+  if (!kept.ok) return { ok: false, error: keptCodesError(kept.reason, t('Nothing was changed.')) };
   if (situation() !== before) {
-    return { ok: false, error: 'Cadence was used while this Mac was asking, so nothing was changed. Try again.' };
+    return { ok: false, error: t('Cadence was used while this Mac was asking, so nothing was changed. Try again.') };
   }
   return recoverAccountWithCodes({ email: em, codes: kept.codes, newPassword });
 });
@@ -7245,16 +7288,16 @@ const keptForPending = new WeakMap();
 
 ipcMain.handle('account:keepCodes', async (_evt, { codes } = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   if (!Array.isArray(codes) || codes.length !== RECOVERY_CODE_COUNT || codes.some((c) => typeof c !== 'string')) {
-    return { ok: false, error: 'All recovery codes are required.' };
+    return { ok: false, error: t('All recovery codes are required.') };
   }
   const account = () => readAccounts().users.find((x) => x.id === uid);
   const envelope = [pendingRecoveryEnvelope(account()), account()?.recoveryEnvelope].find((e) => isRecoveryEnvelope(e) && unwrapRecoverySecret(e, codes));
-  if (!envelope) return { ok: false, error: 'These are not the current recovery codes. Create a new set and try again.' };
+  if (!envelope) return { ok: false, error: t('These are not the current recovery codes. Create a new set and try again.') };
 
   const sealed = await codeSafe.prepare(uid, codes, envelope);
-  if (!sealed.ok) return { ok: false, error: keptCodesError(sealed.reason, 'The codes were not kept on this Mac.') };
+  if (!sealed.ok) return { ok: false, error: keptCodesError(sealed.reason, t('The codes were not kept on this Mac.')) };
   // macOS may have asked for a while: the account and its codes can have changed meanwhile.
   if (pendingRecoveryEnvelope(account()) === envelope) {
     keptForPending.set(envelope, sealed.record);
@@ -7262,16 +7305,16 @@ ipcMain.handle('account:keepCodes', async (_evt, { codes } = {}) => {
   }
   // Codes that were waiting and got confirmed while macOS asked are the current ones now.
   if (readSessionUserId() !== uid || account()?.recoveryEnvelope?.ctB64 !== envelope.ctB64) {
-    return { ok: false, error: 'These codes were replaced meanwhile.' };
+    return { ok: false, error: t('These codes were replaced meanwhile.') };
   }
-  return codeSafe.store(uid, sealed.record) ? { ok: true } : { ok: false, error: 'Could not save to this Mac. Try again.' };
+  return codeSafe.store(uid, sealed.record) ? { ok: true } : { ok: false, error: t('Could not save to this Mac. Try again.') };
 });
 
 /** Stop keeping them here. The codes themselves go on working. */
 ipcMain.handle('account:forgetKeptCodes', () => {
   const uid = readSessionUserId();
-  if (!uid || !lockGate.contentAllowed()) return { ok: false, error: 'Unlock Cadence first.' };
-  return codeSafe.remove(uid) ? { ok: true } : { ok: false, error: 'Could not remove the codes from this Mac. Try again.' };
+  if (!uid || !lockGate.contentAllowed()) return { ok: false, error: t('Unlock Cadence first.') };
+  return codeSafe.remove(uid) ? { ok: true } : { ok: false, error: t('Could not remove the codes from this Mac. Try again.') };
 });
 
 /** The user confirmed that the codes shown at sign-up are saved. */
@@ -7295,10 +7338,10 @@ ipcMain.handle('account:earlierPassword', async () => {
 let earlierAnswers = Promise.resolve();
 ipcMain.handle('account:openWithEarlierPassword', async (_evt, { password, codes } = {}) => {
   const uid = readSessionUserId();
-  if (!uid || !lockGate.contentAllowed()) return { ok: false, error: 'Unlock Cadence first.' };
+  if (!uid || !lockGate.contentAllowed()) return { ok: false, error: t('Unlock Cadence first.') };
   const withCodes = Array.isArray(codes);
   if (withCodes ? codes.length !== RECOVERY_CODE_COUNT || !codes.every((c) => typeof c === 'string') : typeof password !== 'string' || !password) {
-    return { ok: false, error: withCodes ? 'All recovery codes are required.' : 'The earlier password is required.' };
+    return { ok: false, error: withCodes ? t('All recovery codes are required.') : t('The earlier password is required.') };
   }
   // One after the other, the count included: guesses sent together must not all pass the same check.
   const answer = earlierAnswers.then(async () => {
@@ -7319,10 +7362,10 @@ ipcMain.handle('account:openWithEarlierPassword', async (_evt, { password, codes
   const r = await answer;
   if (r.ok || r.lockedOut) return r;
   const error = {
-    wrong: withCodes ? 'These codes do not open them. Nothing was changed.' : 'This password does not open them. Nothing was changed.',
-    session: 'The account changed meanwhile. Nothing was lost; please try again.',
+    wrong: withCodes ? t('These codes do not open them. Nothing was changed.') : t('This password does not open them. Nothing was changed.'),
+    session: t('The account changed meanwhile. Nothing was lost; please try again.'),
   }[r.reason];
-  return { ok: false, error: error ?? 'Could not save on this computer. Nothing was lost; please try again.' };
+  return { ok: false, error: error ?? t('Could not save on this computer. Nothing was lost; please try again.') };
 });
 
 /** See electron/wayBack.cjs. Reads small files only; no notes, tasks or codes are in the answer. */
@@ -7345,15 +7388,15 @@ ipcMain.handle('account:wayBack', () => {
 
 ipcMain.handle('account:setupRecovery', (_evt, { password } = {}) => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   if (typeof password !== 'string' || !password) {
-    return { ok: false, error: 'Account password is required.' };
+    return { ok: false, error: t('Account password is required.') };
   }
 
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
-    return { ok: false, error: 'Account not found.' };
+    return { ok: false, error: t('Account not found.') };
   }
 
   const setupGate = checkAuthThrottle(sessionPasswordBucket(uid));
@@ -7365,17 +7408,17 @@ ipcMain.handle('account:setupRecovery', (_evt, { password } = {}) => {
     const exp = Buffer.from(u.hash, 'hex');
     if (got.length !== exp.length || !crypto.timingSafeEqual(got, exp)) {
       recordAuthFailure(sessionPasswordBucket(uid));
-      return { ok: false, error: 'Incorrect account password.' };
+      return { ok: false, error: t('Incorrect account password.') };
     }
   } catch {
-    return { ok: false, error: 'Incorrect account password.' };
+    return { ok: false, error: t('Incorrect account password.') };
   }
   clearAuthFailures(sessionPasswordBucket(uid));
 
   let dataKey = dataKeys.get(uid);
   if (!dataKey) {
     if (typeof u.encSalt !== 'string' || !u.encSalt) {
-      return { ok: false, error: 'Session expired. Please sign in again.' };
+      return { ok: false, error: t('Session expired. Please sign in again.') };
     }
     dataKey = deriveDataKey(password, u.encSalt);
     dataKeys.set(uid, dataKey);
@@ -7387,28 +7430,28 @@ ipcMain.handle('account:setupRecovery', (_evt, { password } = {}) => {
     pendingRecoveryEnvelopes.set(uid, { envelope, encSalt: u.encSalt });
     return { ok: true, recoveryCodes: codes };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Could not create recovery codes.' };
+    return { ok: false, error: err instanceof Error ? err.message : t('Could not create recovery codes.') };
   }
 });
 
 ipcMain.handle('account:confirmRecoverySetup', () => {
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.' };
+  if (!uid) return { ok: false, error: t('Not signed in.') };
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
-  if (!u) return { ok: false, error: 'Account not found.' };
+  if (!u) return { ok: false, error: t('Account not found.') };
   const envelope = pendingRecoveryEnvelope(u);
   if (!envelope && pendingRecoveryEnvelopes.delete(uid)) {
-    return { ok: false, outdated: true, error: 'Your password changed after these codes were made, so they do not work. Create a new set.' };
+    return { ok: false, outdated: true, error: t('Your password changed after these codes were made, so they do not work. Create a new set.') };
   }
   if (!envelope || !isRecoveryEnvelope(envelope)) {
-    return { ok: false, error: 'No pending recovery setup. Generate codes again.' };
+    return { ok: false, error: t('No pending recovery setup. Generate codes again.') };
   }
 
   u.recoveryEnvelope = envelope;
   u.recoveryConfiguredAt = new Date().toISOString();
   if (!writeAccounts(accounts)) {
-    return { ok: false, error: 'Could not save recovery codes to disk. Try again.' };
+    return { ok: false, error: t('Could not save recovery codes to disk. Try again.') };
   }
   pendingRecoveryEnvelopes.delete(uid);
   // The codes before these must not open anything any more, in the key salt record either.
@@ -7472,10 +7515,10 @@ ipcMain.handle('account:getRememberMe', () => {
 ipcMain.handle('account:setRememberMe', (_evt, { value } = {}) => {
   const desired = value !== false;
   const uid = readSessionUserId();
-  if (!uid) return { ok: false, error: 'Not signed in.', available: isKeyCacheAvailable() };
+  if (!uid) return { ok: false, error: t('Not signed in.'), available: isKeyCacheAvailable() };
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
-  if (!u) return { ok: false, error: 'Account not found.', available: isKeyCacheAvailable() };
+  if (!u) return { ok: false, error: t('Account not found.'), available: isKeyCacheAvailable() };
 
   const available = isKeyCacheAvailable();
   if (desired) {
@@ -7484,7 +7527,7 @@ ipcMain.handle('account:setRememberMe', (_evt, { value } = {}) => {
         ok: false,
         available: false,
         enabled: false,
-        error: 'This system does not provide a secure keychain. Cadence will keep asking for your password on every launch.',
+        error: t('This system does not provide a secure keychain. Cadence will keep asking for your password on every launch.'),
       };
     }
     const key = dataKeys.get(uid);
@@ -7494,14 +7537,14 @@ ipcMain.handle('account:setRememberMe', (_evt, { value } = {}) => {
       // practice that means the user is in the "needs re-auth" branch
       // already, so we surface a clear error instead of writing a
       // preference that points at nothing.
-      return { ok: false, available, enabled: false, error: 'Session expired. Please sign in again.' };
+      return { ok: false, available, enabled: false, error: t('Session expired. Please sign in again.') };
     }
     if (!persistDataKey(uid, key)) {
       return {
         ok: false,
         available,
         enabled: false,
-        error: 'Could not store the session key in your OS keychain. Try unlocking your login keyring and retry.',
+        error: t('Could not store the session key in your OS keychain. Try unlocking your login keyring and retry.'),
       };
     }
     if (u.rememberMe !== true) {
@@ -7563,15 +7606,15 @@ ipcMain.handle('gdrive:beginAuth', async (_evt, payload = {}) => {
       ok: false,
       reason: 'policy-disabled',
       detail:
-        'Cloud sync is disabled by your organization policy. Contact your IT administrator if you need this enabled.',
+        t('Cloud sync is disabled by your organization policy. Contact your IT administrator if you need this enabled.'),
     };
   }
   const { clientId, scopes } = payload;
   if (typeof clientId !== 'string' || !clientId) {
-    return { ok: false, reason: 'no-client-id', detail: 'Client ID is required.' };
+    return { ok: false, reason: 'no-client-id', detail: t('Client ID is required.') };
   }
   if (!Array.isArray(scopes) || scopes.length === 0) {
-    return { ok: false, reason: 'unexpected', detail: 'At least one scope is required.' };
+    return { ok: false, reason: 'unexpected', detail: t('At least one scope is required.') };
   }
 
   // PKCE helpers — equivalent to the renderer-side versions in
@@ -7666,7 +7709,7 @@ ipcMain.handle('gdrive:beginAuth', async (_evt, payload = {}) => {
           settle({
             ok: false,
             reason: 'user-cancelled',
-            detail: 'OAuth flow timed out — no callback received in 5 minutes.',
+            detail: t('OAuth flow timed out — no callback received in 5 minutes.'),
           });
         }, GDRIVE_AUTH_TIMEOUT_MS);
       });
@@ -7686,12 +7729,14 @@ function base64url(buf) {
 }
 
 function buildLoopbackResponseHtml(success, errorDetail) {
-  const title = success ? 'Cadence — Signed in' : 'Cadence — Sign-in failed';
+  const title = success ? t('Cadence — Signed in') : t('Cadence — Sign-in failed');
   const body = success
-    ? 'You\'re signed in. You can close this tab and return to Cadence.'
-    : `Sign-in did not complete${errorDetail ? ` (${errorDetail})` : ''}. You can close this tab and try again from Cadence.`;
+    ? t("You're signed in. You can close this tab and return to Cadence.")
+    : errorDetail
+      ? t('Sign-in did not complete ({reason}). You can close this tab and try again from Cadence.', { reason: errorDetail })
+      : t('Sign-in did not complete. You can close this tab and try again from Cadence.');
   return `<!doctype html>
-<html lang="en"><head>
+<html lang="${i18n.getLanguage()}"><head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${escapeHtml(title)}</title>

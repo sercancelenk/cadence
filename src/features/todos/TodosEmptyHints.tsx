@@ -1,5 +1,6 @@
 import type { DragEvent } from 'react';
 import type { TodoGroup, TodoItem } from '../../model';
+import { t, tx } from '../../lib/i18n';
 
 type Props = {
   allGroupsSorted: TodoGroup[];
@@ -27,17 +28,22 @@ export function TodosFilteredEmptyHint({
     >
       <h3 className="todos-empty-hint__title">
         {allArchived
-          ? `⚠ Your data is safe — all ${archived} of your lists are archived (${itemsInArchived} items inside).`
-          : 'No lists match the current filters.'}
+          ? t('⚠ Your data is safe — all {n} of your lists are archived ({items} items inside).', {
+              n: archived,
+              items: itemsInArchived,
+            })
+          : t('No lists match the current filters.')}
       </h3>
       <p className="muted small todos-empty-hint__body">
         {allArchived
-          ? 'Your todos are still on disk. Click below to bring them back, or pick "Unarchive" from each list\'s menu to permanently restore it. (You can also restore an earlier snapshot from Settings → Backups & Recovery.)'
-          : 'Adjust the status filter or search box above, or create a new list below.'}
+          ? t(
+              'Your todos are still on disk. Click below to bring them back, or pick "Unarchive" from each list\'s menu to permanently restore it. (You can also restore an earlier snapshot from Settings → Backups & Recovery.)',
+            )
+          : t('Adjust the status filter or search box above, or create a new list below.')}
       </p>
       {allArchived && !showArchived ? (
         <button type="button" className="btn btn--primary" onClick={onShowArchived}>
-          Show archived lists
+          {t('Show archived lists')}
         </button>
       ) : null}
     </section>
@@ -47,10 +53,12 @@ export function TodosFilteredEmptyHint({
 export function TodosArchivedEmptyHint() {
   return (
     <section className="card todos-empty-hint">
-      <h3 className="todos-empty-hint__title">No archived tasks</h3>
+      <h3 className="todos-empty-hint__title">{t('No archived tasks')}</h3>
       <p className="muted small todos-empty-hint__body">
-        Archive a task from the <strong>Active</strong> view using the archive icon on its row. Archived
-        tasks stay on disk and can be restored anytime.
+        {tx(
+          'Archive a task from the <b>Active</b> view using the archive icon on its row. Archived tasks stay on disk and can be restored anytime.',
+          { b: (c) => <strong>{c}</strong> },
+        )}
       </p>
     </section>
   );
@@ -59,9 +67,9 @@ export function TodosArchivedEmptyHint() {
 export function TodosNoListsHint() {
   return (
     <section className="card todos-empty-hint">
-      <h3 className="todos-empty-hint__title">No lists yet</h3>
+      <h3 className="todos-empty-hint__title">{t('No lists yet')}</h3>
       <p className="muted small todos-empty-hint__body">
-        Use <strong>Add list</strong> at the top of the page to create your first list.
+        {tx('Use <b>Add list</b> at the top of the page to create your first list.', { b: (c) => <strong>{c}</strong> })}
       </p>
     </section>
   );
@@ -88,7 +96,7 @@ export function TodosGroupDropTail({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      Drop here to move to the end
+      {t('Drop here to move to the end')}
     </div>
   );
 }

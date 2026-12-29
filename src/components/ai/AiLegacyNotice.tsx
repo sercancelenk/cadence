@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '../ui/Button';
+import { t } from '../../lib/i18n';
 
 const STORAGE_KEY = 'cadence.ai.legacyNotice.v1';
 
@@ -22,8 +23,9 @@ export function AiLegacyNotice({ active }: { active: boolean }) {
   return (
     <div className="ai-legacy-notice" role="note">
       <p className="small" style={{ margin: 0 }}>
-        Your earlier instructions are still applied as a short focus note (plain text, up to 200 characters). You can
-        see, copy or remove them in Settings → AI Assistant → Previous instructions.
+        {t(
+          'Your earlier instructions are still applied as a short focus note (plain text, up to 200 characters). You can see, copy or remove them in Settings → AI Assistant → Previous instructions.',
+        )}
       </p>
       <Button
         type="button"
@@ -37,7 +39,7 @@ export function AiLegacyNotice({ active }: { active: boolean }) {
           }
         }}
       >
-        Got it
+        {t('Got it')}
       </Button>
     </div>
   );

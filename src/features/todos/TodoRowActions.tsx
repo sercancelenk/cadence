@@ -10,6 +10,7 @@ import {
   IcTrash,
 } from '../../components/icons';
 import { TODO_STATUS_OPTIONS, type TodoItem } from '../../model';
+import { t, tc } from '../../lib/i18n';
 import { isShown } from './TodoMenu';
 
 /** Which menu of a row is open, and where it hangs: on the actions or on the value shown on the second line. */
@@ -68,7 +69,7 @@ export function TodoRowActions({
   // Tab enters at the first button; arrows move the stop along until focus leaves the group. It is not remembered: the
   // button could be hidden at the next width.
   const [last, setLast] = useState(entryButton);
-  const status = TODO_STATUS_OPTIONS.find((o) => o.value === item.status)?.label ?? 'To do';
+  const status = TODO_STATUS_OPTIONS.find((o) => o.value === item.status)?.label ?? t('To do');
   const rove = (id: string) => ({ tabIndex: last === id ? 0 : -1, onFocus: () => setLast(id) });
   const inBar = (kind: 'priority' | 'status' | 'more') => menu?.kind === kind && menu.at === 'bar';
 
@@ -117,7 +118,7 @@ export function TodoRowActions({
     <div
       className={`todos-row__when${item.dueAt || scheduleOpen ? '' : ' todos-row__when--unset'}`}
       role="toolbar"
-      aria-label={`Actions for ${item.title}`}
+      aria-label={t('Actions for {title}', { title: item.title })}
       onKeyDown={onKeyDown}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setLast(entryButton());
@@ -129,8 +130,8 @@ export function TodoRowActions({
             type="button"
             data-row-action="edit"
             className="todos-row__icon-btn todos-row__action-edit"
-            aria-label={`Restore ${item.title}`}
-            title="Restore to active list"
+            aria-label={tc('archive', 'Restore {title}', { title: item.title })}
+            title={t('Restore to active list')}
             {...rove('edit')}
             onClick={onRestore}
           >
@@ -141,9 +142,9 @@ export function TodoRowActions({
             type="button"
             data-row-action="edit"
             className="todos-row__icon-btn todos-row__action-edit"
-            aria-label={`Edit ${item.title}`}
+            aria-label={t('Edit {title}', { title: item.title })}
             aria-keyshortcuts="E F2"
-            title="Edit (E)"
+            title={t('Edit (E)')}
             {...rove('edit')}
             onClick={onEdit}
           >
@@ -157,15 +158,15 @@ export function TodoRowActions({
               {menuButton(
                 'priority',
                 <IcFlag size={15} />,
-                item.priority ? `Priority: ${item.priority}` : 'Priority',
-                'Priority (P)',
+                item.priority ? t('Priority: {priority}', { priority: item.priority }) : t('Priority'),
+                t('Priority (P)'),
                 'P',
                 item.priority ? ` todos-row__icon-btn--${item.priority}` : '',
               )}
               {inBar('priority') ? menuContent : null}
             </span>
             <span className="todos-row__menu-wrap todos-row__action-medium">
-              {menuButton('status', <IcHalfCircle size={15} />, `Status: ${status}`, 'Status (S)', 'S')}
+              {menuButton('status', <IcHalfCircle size={15} />, t('Status: {status}', { status }), t('Status (S)'), 'S')}
               {inBar('status') ? menuContent : null}
             </span>
             {onAddSubtask || onLinkNote ? <span className="todos-row__sep todos-row__action-wide" aria-hidden /> : null}
@@ -174,9 +175,9 @@ export function TodoRowActions({
                 type="button"
                 data-row-action="subtask"
                 className="todos-row__icon-btn todos-row__action-wide"
-                aria-label="Add sub-task"
+                aria-label={t('Add sub-task')}
                 aria-keyshortcuts="A"
-                title="Add sub-task (A)"
+                title={t('Add sub-task (A)')}
                 {...rove('subtask')}
                 onClick={onAddSubtask}
               >
@@ -188,9 +189,9 @@ export function TodoRowActions({
                 type="button"
                 data-row-action="note"
                 className="todos-row__icon-btn todos-row__action-wide"
-                aria-label="Link a note"
+                aria-label={t('Link a note')}
                 aria-keyshortcuts="L"
-                title="Link a note (L)"
+                title={t('Link a note (L)')}
                 {...rove('note')}
                 onClick={onLinkNote}
               >
@@ -201,15 +202,15 @@ export function TodoRowActions({
         )}
         <span className="todos-row__sep todos-row__action-medium" aria-hidden />
         <span className="todos-row__menu-wrap todos-row__action-more">
-          {menuButton('more', <IcMoreHorizontal size={16} />, `More actions for ${item.title}`, 'More')}
+          {menuButton('more', <IcMoreHorizontal size={16} />, t('More actions for {title}', { title: item.title }), t('More'))}
           {inBar('more') ? menuContent : null}
         </span>
         <button
           type="button"
           data-row-action="delete"
           className={`todos-row__icon-btn todos-row__icon-btn--delete todos-row__action-medium`}
-          title={confirmDelete ? 'Click again to confirm delete' : 'Delete (Del)'}
-          aria-label={confirmDelete ? 'Click again to confirm delete' : 'Delete'}
+          title={confirmDelete ? t('Click again to confirm delete') : t('Delete (Del)')}
+          aria-label={confirmDelete ? t('Click again to confirm delete') : t('Delete')}
           aria-keyshortcuts="Delete"
           tabIndex={last === 'delete' ? 0 : -1}
           onFocus={() => setLast('delete')}
@@ -217,7 +218,7 @@ export function TodoRowActions({
           onBlur={onDeleteBlur}
         >
           <IcTrash size={15} />
-          {confirmDelete ? <span className="todos-row__icon-btn-label">Sure?</span> : null}
+          {confirmDelete ? <span className="todos-row__icon-btn-label">{t('Sure?')}</span> : null}
         </button>
       </div>
       {children(rove('date'))}

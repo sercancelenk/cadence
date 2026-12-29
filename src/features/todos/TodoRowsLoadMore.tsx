@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { t, tn } from '../../lib/i18n';
 
 function scrollParent(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
@@ -59,8 +60,8 @@ export function TodoRowsLoadMore({
         className="btn btn--ghost todos-list__more-btn"
         onClick={onActivate}
       >
-        Show {next} more {next === 1 ? 'task' : 'tasks'}
-        <span className="muted"> ({hidden} not shown yet)</span>
+        {tn(next, 'Show {n} more task', 'Show {n} more tasks')}
+        <span className="muted"> {t('({n} not shown yet)', { n: hidden })}</span>
       </button>
     </li>
   );

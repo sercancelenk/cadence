@@ -1,3 +1,4 @@
+import { displayLocale, t } from './i18n';
 import {
   isTodoOpen,
   isTodoItemArchived,
@@ -200,11 +201,11 @@ export function buildAgendaWeekStrip(entries: AgendaEntry[], ref = new Date()): 
       key: dayKey(dayStart),
       label:
         offset === 0
-          ? 'Today'
+          ? t('Today')
           : offset === 1
-            ? 'Tomorrow'
-            : dayStart.toLocaleDateString(undefined, { weekday: 'long' }),
-      subtitle: dayStart.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
+            ? t('Tomorrow')
+            : dayStart.toLocaleDateString(displayLocale(), { weekday: 'long' }),
+      subtitle: dayStart.toLocaleDateString(displayLocale(), { day: 'numeric', month: 'short' }),
       isToday: offset === 0,
       entries: bucket,
     });
@@ -214,13 +215,13 @@ export function buildAgendaWeekStrip(entries: AgendaEntry[], ref = new Date()): 
 
 export function agendaEntryTitle(entry: AgendaEntry): string {
   if (entry.kind === 'item') {
-    return entry.item.title || '(untitled)';
+    return entry.item.title || t('(untitled)');
   }
-  return entry.todo.title || '(untitled)';
+  return entry.todo.title || t('(untitled)');
 }
 
 export function agendaScheduleKindLabel(scheduleKind: AgendaItemScheduleKind): string {
-  return scheduleKind === 'reminder' ? 'Reminder' : 'Due';
+  return scheduleKind === 'reminder' ? t('Reminder') : t('Due');
 }
 
 export function agendaEntryHref(entry: AgendaEntry): string {

@@ -13,6 +13,7 @@ import {
 import { IcLock } from '../components/icons';
 import { Button } from '../components/ui/Button';
 import { flushPendingSaveGlobal } from '../lib/pendingSaveFlush';
+import { t, tn, tx } from '../lib/i18n';
 
 export type AuthPhase = 'loading' | 'open' | 'locked';
 
@@ -159,7 +160,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
     if (result.lockedOut) {
       // Not a wrong guess: the lock did not look at the PIN, so it does not count toward opening the reset form.
-      setErr(result.error || 'Too many attempts. Try again in a little while.');
+      setErr(result.error || t('Too many attempts. Try again in a little while.'));
       return;
     }
     const next = attempts + 1;
@@ -169,12 +170,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
       // almost always means the user has forgotten it. Later tries stay on the PIN form (the
       // "Forgot PIN?" link below is always there), so someone who does know it can keep trying
       // and, in the end, sees the lockout message instead of being sent away each time.
-      setErr('Incorrect PIN. Reset it with your account password below.');
+      setErr(t('Incorrect PIN. Reset it with your account password below.'));
       setRecovering(true);
     } else if (next < 3) {
-      setErr(`Incorrect PIN. ${3 - next} more attempt${3 - next === 1 ? '' : 's'} before recovery opens.`);
+      setErr(
+        tn(
+          3 - next,
+          'Incorrect PIN. {n} more attempt before recovery opens.',
+          'Incorrect PIN. {n} more attempts before recovery opens.',
+        ),
+      );
     } else {
-      setErr('Incorrect PIN. Forgot it? Use “Forgot PIN?” below to reset it with your account password.');
+      setErr(t('Incorrect PIN. Forgot it? Use “Forgot PIN?” below to reset it with your account password.'));
     }
   };
 
@@ -184,7 +191,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     try {
       await flushPendingSaveGlobal();
     } catch {
-      setRecoveryErr('Your latest changes could not be saved yet, so this screen stays open. Try again in a moment.');
+      setRecoveryErr(t('Your latest changes could not be saved yet, so this screen stays open. Try again in a moment.'));
       return;
     }
     // The desktop app routes by hash, and this gate needs no router of its own.
@@ -198,7 +205,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     try {
       const r = await window.cadence?.authResetWithAccountPassword?.({ password: recoveryPwd });
       if (!r) {
-        setRecoveryErr('Recovery is only available in the desktop app.');
+        setRecoveryErr(t('Recovery is only available in the desktop app.'));
         return;
       }
       if (r.ok) {
@@ -209,7 +216,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         // boot, so without this the lock screen stays up and accepts anything.
         openSession();
       } else {
-        setRecoveryErr(r.error || 'Could not reset PIN.');
+        setRecoveryErr(r.error || t('Could not reset PIN.'));
       }
     } finally {
       setRecoveryBusy(false);
@@ -219,7 +226,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (phase === 'loading') {
     return (
       <div className="boot">
-        <div className="boot__card">Checking lock status…</div>
+        <div className="boot__card">{t('Checking lock status…')}</div>
       </div>
     );
   }
@@ -231,11 +238,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <h1 className="auth-card__title">Cadence</h1>
           {!recovering ? (
             <>
-              <p className="muted">PIN protection is enabled on this device. Enter your PIN to continue.</p>
+              <p className="muted">{t('PIN protection is enabled on this device. Enter your PIN to continue.')}</p>
               {lockNotice === 'pin-file-changed' ? (
                 <p className="muted small" role="status">
-                  The PIN file on this device was changed or removed outside this version of Cadence. Use the PIN you last
-                  set in this version, or reset it with your account password.
+                  {t(
+                    'The PIN file on this device was changed or removed outside this version of Cadence. Use the PIN you last set in this version, or reset it with your account password.',
+                  )}
                 </p>
               ) : null}
               <form onSubmit={submit}>
@@ -255,7 +263,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
                 />
                 {err ? <p className="auth-err">{err}</p> : null}
                 <Button variant="primary" className="auth-form__submit auth-unlock-submit" type="submit" icon={<IcLock size={18} />}>
-                  Unlock
+                  {t('Unlock')}
                 </Button>
               </form>
               <button
@@ -263,7 +271,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
                 className="auth-link"
                 onClick={() => { setErr(''); setRecovering(true); }}
               >
-                Forgot PIN? Reset with account password
+                {t('Forgot PIN? Reset with account password')}
               </button>
               <button
                 type="button"
@@ -273,20 +281,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
                   if (!showDiag) void loadDiag();
                 }}
               >
-                {showDiag ? 'Hide diagnostics' : 'Diagnostics'}
+                {showDiag ? t('Hide diagnostics') : t('Diagnostics')}
               </button>
               {showDiag ? (
-                <pre className="auth-diag" aria-live="polite">{diag || 'Loading…'}</pre>
+                <pre className="auth-diag" aria-live="polite">{diag || t('Loading…')}</pre>
               ) : null}
             </>
           ) : (
             <>
               {pinUnusable ? (
-                <p className="muted" role="status">The PIN saved on this device can't be read.</p>
+                <p className="muted" role="status">{t("The PIN saved on this device can't be read.")}</p>
               ) : null}
               <p className="muted">
-                Enter your <strong>account password</strong> to remove the PIN. Your data is already
-                encrypted with this password, so resetting the PIN doesn't grant any new access.
+                {tx(
+                  "Enter your <b>account password</b> to remove the PIN. Your data is already encrypted with this password, so resetting the PIN doesn't grant any new access.",
+                  { b: (c) => <strong>{c}</strong> },
+                )}
               </p>
               <form onSubmit={submitRecovery}>
                 <input
@@ -294,7 +304,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
                   style={{ width: '100%', marginTop: 12 }}
                   type="password"
                   autoComplete="current-password"
-                  placeholder="Account password"
+                  placeholder={t('Account password')}
                   value={recoveryPwd}
                   onChange={(e) => setRecoveryPwd(e.target.value)}
                   disabled={recoveryBusy}
@@ -307,11 +317,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
                   icon={<IcLock size={18} />}
                   disabled={recoveryBusy}
                 >
-                  {recoveryBusy ? 'Resetting…' : 'Remove PIN'}
+                  {recoveryBusy ? t('Resetting…') : t('Remove PIN')}
                 </Button>
               </form>
               <button type="button" className="auth-link" onClick={() => void openCodeRecovery()}>
-                Forgot the password too? Set a new one with your recovery codes
+                {t('Forgot the password too? Set a new one with your recovery codes')}
               </button>
               {pinUnusable ? null : (
                 <button
@@ -319,7 +329,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
                   className="auth-link"
                   onClick={() => { setRecoveryErr(''); setRecovering(false); }}
                 >
-                  Back to PIN entry
+                  {t('Back to PIN entry')}
                 </button>
               )}
             </>

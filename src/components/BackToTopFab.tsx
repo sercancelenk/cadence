@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { IcArrowUp } from './icons';
+import { t } from '../lib/i18n';
 
 /**
  * Floating "back to top" affordance for the main scroll container.
@@ -75,8 +76,8 @@ export function BackToTopFab() {
     <button
       type="button"
       className="back-to-top-fab"
-      title="Back to top"
-      aria-label="Scroll to top of page"
+      title={t('Back to top')}
+      aria-label={t('Scroll to top of page')}
       onClick={() => {
         const target = document.querySelector<HTMLElement>('main.main--scroll');
         if (!target) return;

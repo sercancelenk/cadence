@@ -2,6 +2,7 @@ import { useAppData } from '../AppDataContext';
 import { hasUsableConnection } from '../lib/ai/connections';
 import { openAiTool } from '../lib/ai/launcher';
 import { useFeatures } from '../lib/features';
+import { t } from '../lib/i18n';
 import { IcSparkles } from './icons';
 import { Button } from './ui/Button';
 
@@ -19,10 +20,10 @@ export function UpwardUpdateButton() {
       variant="secondary"
       size="sm"
       icon={<IcSparkles size={15} />}
-      title="Write a status update from your own recent work (AI)"
+      title={t('Write a status update from your own recent work (AI)')}
       onClick={() => openAiTool('weekly-digest', { mode: 'upward' })}
     >
-      Prepare an update
+      {t('Prepare an update')}
     </Button>
   );
 }

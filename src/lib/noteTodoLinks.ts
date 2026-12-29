@@ -1,4 +1,5 @@
 import type { NoteTodoLink } from '../core/model';
+import { t } from './i18n';
 
 export function noteTodoLinksOf(links: NoteTodoLink[] | undefined): NoteTodoLink[] {
   return links ?? [];
@@ -34,9 +35,9 @@ export function noteIdsLinkedToTodo(
 
 /** Truncate pill labels — parent controls content; this is a shared helper. */
 export function truncateEntityLinkLabel(label: string, max = 28): string {
-  const t = label.trim() || 'Untitled';
-  if (t.length <= max) return t;
-  return `${t.slice(0, Math.max(1, max - 1))}…`;
+  const text = label.trim() || t('Untitled');
+  if (text.length <= max) return text;
+  return `${text.slice(0, Math.max(1, max - 1))}…`;
 }
 
 /**

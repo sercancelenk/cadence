@@ -48,6 +48,7 @@ import {
   publishSyncEvent,
 } from './syncEvents';
 import type { SyncBackend, SyncBackendId, SyncPullOutcome, SyncPushOutcome } from './syncBackends/types';
+import { t } from './i18n';
 
 const MIN_GAP_MS = 30_000;
 const STARTUP_DELAY_MS = 500;
@@ -166,8 +167,9 @@ async function maybeSyncAttachments(
         kind: 'info',
         backendId: backend.id,
         code: 'attachments-not-synced',
-        text:
+        text: t(
           'Google Drive sync covers your text and structure, but note images and files are not uploaded. Use Settings → portable backup (ZIP) to keep a complete copy that includes them.',
+        ),
       });
     }
   }
@@ -263,7 +265,7 @@ export async function runSyncCycle(args: {
         kind: 'info',
         backendId,
         code: 'local-edits',
-        text: 'Skipped remote pull — you have unsaved local changes.',
+        text: t('Skipped remote pull — you have unsaved local changes.'),
       });
       return 'local-changed-during-pull';
     }
@@ -276,7 +278,7 @@ export async function runSyncCycle(args: {
         backendId,
         code: 'remote-without-notes',
         text:
-          'Skipped sync — the remote copy comes from an older Cadence version that has no notes. Update Cadence on that device so your notes are not lost.',
+          t('Skipped sync — the remote copy comes from an older Cadence version that has no notes. Update Cadence on that device so your notes are not lost.'),
       });
       return 'remote-without-notes-skipped';
     }
@@ -292,7 +294,7 @@ export async function runSyncCycle(args: {
         backendId,
         code: 'empty-remote',
         text:
-          'Skipped sync — the remote snapshot is empty but this device still has data. Resolve in Settings before syncing.',
+          t('Skipped sync — the remote snapshot is empty but this device still has data. Resolve in Settings before syncing.'),
       });
       return 'empty-remote-skipped';
     }
@@ -335,7 +337,7 @@ export async function runSyncCycle(args: {
         localFingerprint: fp,
         lastSyncedAt: new Date().toISOString(),
       });
-      publishSyncEvent({ kind: 'success', backendId, text: 'Synced baseline from remote.' });
+      publishSyncEvent({ kind: 'success', backendId, text: t('Synced baseline from remote.') });
       await maybeSyncAttachments(backend, parsed.data, userId, 'baseline-pulled');
       return 'baseline-pulled';
     }
@@ -346,7 +348,7 @@ export async function runSyncCycle(args: {
         kind: 'error',
         backendId,
         code: 'corrupt',
-        text: 'Remote snapshot is damaged. Resolve in Settings before syncing.',
+        text: t('Remote snapshot is damaged. Resolve in Settings before syncing.'),
       });
       return 'corrupt-remote';
     }
@@ -363,7 +365,7 @@ export async function runSyncCycle(args: {
           localFingerprint: fp,
           lastSyncedAt: new Date().toISOString(),
         });
-        publishSyncEvent({ kind: 'success', backendId, text: 'Seeded remote with current workspace.' });
+        publishSyncEvent({ kind: 'success', backendId, text: t('Seeded remote with current workspace.') });
         await maybeSyncAttachments(backend, freshLocal, userId, 'baseline-seeded');
         return 'baseline-seeded';
       }

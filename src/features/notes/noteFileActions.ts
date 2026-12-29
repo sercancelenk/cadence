@@ -10,6 +10,7 @@ import {
   noteImportExtension,
   titleFromFileName,
 } from '../../lib/noteImport';
+import { t } from '../../lib/i18n';
 
 export type SaveNoteResult = { ok: boolean; path?: string; canceled?: boolean; error?: string };
 
@@ -65,8 +66,8 @@ export async function saveNoteToDisk(deps: SaveNoteDeps): Promise<SaveNoteOutcom
     // below still holds what is on screen; only the write to disk failed. Writing
     // the file is a way to rescue the text, so tell the user and carry on.
     deps.notify.error(
-      'Changes not saved to your workspace',
-      'The note is still being written to the file you choose, but your latest changes could not be saved to Cadence.',
+      t('Changes not saved to your workspace'),
+      t('The note is still being written to the file you choose, but your latest changes could not be saved to Cadence.'),
     );
   }
   const note = deps.getNote();
@@ -76,7 +77,7 @@ export async function saveNoteToDisk(deps: SaveNoteDeps): Promise<SaveNoteOutcom
   if (note.locked) {
     const unlocked = deps.getLockedBody(note.id);
     if (!unlocked) {
-      deps.notify.error('Note is locked', 'Unlock this note before saving it to a file.');
+      deps.notify.error(t('Note is locked'), t('Unlock this note before saving it to a file.'));
       return 'locked';
     }
     fields = unlocked;
@@ -85,7 +86,7 @@ export async function saveNoteToDisk(deps: SaveNoteDeps): Promise<SaveNoteOutcom
   }
 
   if (!deps.saveFile) {
-    deps.notify.error('Saving files needs the desktop app');
+    deps.notify.error(t('Saving files needs the desktop app'));
     return 'error';
   }
 
@@ -93,11 +94,11 @@ export async function saveNoteToDisk(deps: SaveNoteDeps): Promise<SaveNoteOutcom
   const result = await deps.saveFile(documentTabFile({ title: note.title, body: fields.body, bodyFormat: fields.bodyFormat }));
 
   if (result.ok) {
-    deps.notify.success('Note saved', result.path);
+    deps.notify.success(t('Note saved'), result.path);
     return 'saved';
   }
   if (result.canceled) return 'canceled';
-  deps.notify.error('Could not save note', result.error ?? 'Unknown error');
+  deps.notify.error(t('Could not save note'), result.error ?? t('Unknown error'));
   return 'error';
 }
 
@@ -147,23 +148,23 @@ export function createNoteFromText(
     bodyPlainText: fields.bodyPlainText,
   });
   if (!created) {
-    deps.notify.error('Could not import note', 'Your workspace is not writable right now.');
+    deps.notify.error(t('Could not import note'), t('Your workspace is not writable right now.'));
     return 'error';
   }
-  deps.notify.success('Note imported', title || name);
+  deps.notify.success(t('Note imported'), title || name);
   return 'imported';
 }
 
 /** "Open file…": pick a document and import it as a NEW note. */
 export async function importFileAsNote(deps: ImportNoteDeps): Promise<ImportNoteOutcome> {
   if (!deps.openFile) {
-    deps.notify.error('Opening files needs the desktop app');
+    deps.notify.error(t('Opening files needs the desktop app'));
     return 'error';
   }
   const result = await deps.openFile();
   if (result.canceled) return 'canceled';
   if (!result.ok || typeof result.text !== 'string') {
-    deps.notify.error('Could not open file', result.error ?? 'Unknown error');
+    deps.notify.error(t('Could not open file'), result.error ?? t('Unknown error'));
     return 'error';
   }
   return createNoteFromText(result.name ?? '', result.ext ?? 'txt', result.text, deps);
@@ -176,11 +177,11 @@ export async function importDroppedFile(
 ): Promise<ImportNoteOutcome> {
   const ext = noteImportExtension(file.name);
   if (!ext) {
-    deps.notify.error('Unsupported file', 'Only .md, .markdown, .txt and .html files can be opened.');
+    deps.notify.error(t('Unsupported file'), t('Only .md, .markdown, .txt and .html files can be opened.'));
     return 'error';
   }
   if (file.size > NOTE_IMPORT_MAX_BYTES) {
-    deps.notify.error('File too large', 'Notes can be imported from files up to 5 MB.');
+    deps.notify.error(t('File too large'), t('Notes can be imported from files up to 5 MB.'));
     return 'error';
   }
   // The note is created only after the file is read: a sign-out waits for it.

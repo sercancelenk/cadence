@@ -1,4 +1,5 @@
 import type { GameInfoContent } from './GameInfo';
+import { t } from '../../lib/i18n';
 
 /** Tiny decorative illustrations for the how-to-play dialogs. The rules text carries the meaning. */
 
@@ -16,7 +17,7 @@ const PW_DISCS: readonly (readonly [number, number, number])[] = [
 
 function PathwayExample() {
   return (
-    <svg className="games-ex games-ex--pathway" viewBox="0 0 3 3" role="img" aria-label="A path from 1 through 2 and 3 to 4 covering all nine cells of a 3 by 3 board" focusable="false">
+    <svg className="games-ex games-ex--pathway" viewBox="0 0 3 3" role="img" aria-label={t('A path from 1 through 2 and 3 to 4 covering all nine cells of a 3 by 3 board')} focusable="false">
       <defs>
         <linearGradient id="games-ex-pw" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" style={{ stopColor: 'var(--games-pathway-a)' }} />
@@ -47,7 +48,7 @@ const SU_ROWS: readonly (readonly number[])[] = [
 
 function SudokuExample() {
   return (
-    <div className="games-ex games-ex--sudoku" role="img" aria-label="A 3 by 3 example where the empty cell must be 1, because its row and column already hold 2 and 3">
+    <div className="games-ex games-ex--sudoku" role="img" aria-label={t('A 3 by 3 example where the empty cell must be 1, because its row and column already hold 2 and 3')}>
       {SU_ROWS.flatMap((row, r) =>
         row.map((v, c) => (
           <span key={`${r}${c}`} className={`games-ex__su${v === 0 ? ' games-ex__su--entry' : ''}`} aria-hidden>
@@ -61,7 +62,7 @@ function SudokuExample() {
 
 function Example2048() {
   return (
-    <div className="games-ex games-ex--2048" role="img" aria-label="Two tiles of 2 slide together and merge into one tile of 4">
+    <div className="games-ex games-ex--2048" role="img" aria-label={t('Two tiles of 2 slide together and merge into one tile of 4')}>
       <span className="games-tile games-ex__tile" data-v="2" aria-hidden>2</span>
       <span className="games-ex__plus" aria-hidden>+</span>
       <span className="games-tile games-ex__tile" data-v="2" aria-hidden>2</span>
@@ -73,34 +74,40 @@ function Example2048() {
 
 export const PATHWAY_INFO: GameInfoContent = {
   rules: [
-    'Start on the number 1 and draw one path through the numbers in order: 1, 2, 3 and on.',
-    'Move up, down, left or right, one cell at a time. Diagonals do not count.',
-    'The path must cover every cell exactly once and cannot cross itself. Reaching the last number is not enough: every cell has to be filled.',
-    'The line above the board shows the next number and how many cells are left. A refused step says why, for example "Reach 3 before 4".',
-    'Click or drag to draw, arrow keys to extend. Backspace or a click on an earlier cell of the path undoes steps, back to that cell.',
-    'End game leaves this puzzle and returns to Games. Your solved count and best time stay.',
+    t('Start on the number 1 and draw one path through the numbers in order: 1, 2, 3 and on.'),
+    t('Move up, down, left or right, one cell at a time. Diagonals do not count.'),
+    t(
+      'The path must cover every cell exactly once and cannot cross itself. Reaching the last number is not enough: every cell has to be filled.',
+    ),
+    t(
+      'The line above the board shows the next number and how many cells are left. A refused step says why, for example "Reach 3 before 4".',
+    ),
+    t(
+      'Click or drag to draw, arrow keys to extend. Backspace or a click on an earlier cell of the path undoes steps, back to that cell.',
+    ),
+    t('End game leaves this puzzle and returns to Games. Your solved count and best time stay.'),
   ],
   example: <PathwayExample />,
 };
 
 export const SUDOKU_INFO: GameInfoContent = {
   rules: [
-    'Fill every cell so each row, column and box holds each digit once.',
-    'Bold digits are fixed. The digits you enter appear in colour.',
-    'Notes writes small pencil marks for digits you are unsure about.',
-    'A clash is flagged with a wavy underline and a ! mark.',
-    'End game leaves this puzzle and returns to Games. Your solved count and best time stay.',
+    t('Fill every cell so each row, column and box holds each digit once.'),
+    t('Bold digits are fixed. The digits you enter appear in colour.'),
+    t('Notes writes small pencil marks for digits you are unsure about.'),
+    t('A clash is flagged with a wavy underline and a ! mark.'),
+    t('End game leaves this puzzle and returns to Games. Your solved count and best time stay.'),
   ],
   example: <SudokuExample />,
 };
 
 export const INFO_2048: GameInfoContent = {
   rules: [
-    'Slide every tile with the arrow keys or W A S D, or swipe on touch.',
-    'Two tiles with the same number merge into one with their sum.',
-    'A new tile appears after every move.',
-    'Reach the 2048 tile. The game ends when no move is left.',
-    'End game leaves this game and returns to Games. Your best score stays.',
+    t('Slide every tile with the arrow keys or W A S D, or swipe on touch.'),
+    t('Two tiles with the same number merge into one with their sum.'),
+    t('A new tile appears after every move.'),
+    t('Reach the 2048 tile. The game ends when no move is left.'),
+    t('End game leaves this game and returns to Games. Your best score stays.'),
   ],
   example: <Example2048 />,
 };

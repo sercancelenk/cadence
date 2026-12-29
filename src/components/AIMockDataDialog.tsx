@@ -3,6 +3,7 @@ import { copyText } from '../lib/clipboard';
 import { MAX_MOCK_RECORDS, parseSampleRecords, validateMockRecords } from '../lib/ai/mockData';
 import { mockDataTask } from '../lib/ai/prompts/mockdata';
 import { useAiRun } from '../lib/ai/useAiRun';
+import { t, tn } from '../lib/i18n';
 import { AiResultPanel } from './ai/AiResultPanel';
 import type { AiContextChip } from './ai/AiContextChips';
 import { IcRefresh, IcSparkles } from './icons';
@@ -49,7 +50,7 @@ export function AIMockDataDialog({ open, onClose, tabTitle, sampleText, onApply 
     if (!result?.ok) return;
     const checked = validateMockRecords(sample.records, result.value);
     if (checked.records.length === 0) {
-      setProblem('None of the records matched the shape of your sample. Try again, or use a smaller, simpler sample.');
+      setProblem(t('None of the records matched the shape of your sample. Try again, or use a smaller, simpler sample.'));
       return;
     }
     setKept(checked);
@@ -58,35 +59,35 @@ export function AIMockDataDialog({ open, onClose, tabTitle, sampleText, onApply 
   const content = kept ? JSON.stringify(kept.records, null, 2) : '';
   const add = () => {
     if (!kept || run.truncated) return;
-    if (onApply(`Mock: ${tabTitle}`, content) === null) {
-      setProblem('The new tab could not be saved (saving is blocked right now). Nothing was changed.');
+    if (onApply(t('Mock: {title}', { title: tabTitle }), content) === null) {
+      setProblem(t('The new tab could not be saved (saving is blocked right now). Nothing was changed.'));
       return;
     }
-    toast.showSuccess('Mock data added', 'It is a new JSON tab; your sample tab is unchanged.');
+    toast.showSuccess(t('Mock data added'), t('It is a new JSON tab; your sample tab is unchanged.'));
     onClose();
   };
   const copy = async () => {
     if (!kept) return;
-    if (await copyText(content)) toast.showSuccess('Copied', 'The records are on your clipboard.');
-    else toast.showWarning('Could not copy', 'Select the text above and copy it by hand.');
+    if (await copyText(content)) toast.showSuccess(t('Copied'), t('The records are on your clipboard.'));
+    else toast.showWarning(t('Could not copy'), t('Select the text above and copy it by hand.'));
   };
 
   const chips: AiContextChip[] = [
-    { label: 'JSON sample', detail: `${sampleText.trim().length} characters`, sent: sampleText.trim().slice(0, 8000) || undefined },
+    { label: t('JSON sample'), detail: t('{n} characters', { n: sampleText.trim().length }), sent: sampleText.trim().slice(0, 8000) || undefined },
   ];
 
   return (
     <AiResultPanel
       open
-      title="Generate mock data"
+      title={t('Generate mock data')}
       connectionLabel={run.connectionLabel || undefined}
       modelLabel={run.modelLabel || undefined}
       chips={chips}
       status={run.blockedView ? 'blocked' : run.busy ? 'running' : 'ready'}
       message={run.blockedView?.message}
-      blockedAction={run.blockedView?.canOpenSettings ? { label: 'Open AI settings', onClick: () => run.openSettings(onClose) } : undefined}
+      blockedAction={run.blockedView?.canOpenSettings ? { label: t('Open AI settings'), onClick: () => run.openSettings(onClose) } : undefined}
       truncated={run.truncated}
-      applyLabel="Add as a new tab"
+      applyLabel={t('Add as a new tab')}
       onApply={kept ? add : undefined}
       applyDisabled={run.truncated}
       onCopy={kept ? () => void copy() : undefined}
@@ -95,12 +96,13 @@ export function AIMockDataDialog({ open, onClose, tabTitle, sampleText, onApply 
     >
       {run.fellBack && run.connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${run.connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: run.connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
-        More records with the same keys and kinds of values as your sample, using invented data. Your tab is not changed;
-        the records become a new JSON tab when you press Add.
+        {t(
+          'More records with the same keys and kinds of values as your sample, using invented data. Your tab is not changed; the records become a new JSON tab when you press Add.',
+        )}
       </p>
       {!sample.ok ? (
         <div className="ai-dialog__error" role="alert">
@@ -110,7 +112,7 @@ export function AIMockDataDialog({ open, onClose, tabTitle, sampleText, onApply 
       {!kept ? (
         <div className="row" style={{ marginTop: 10, marginBottom: 12, gap: 12, alignItems: 'end', flexWrap: 'wrap' }}>
           <label className="field" style={{ margin: 0 }}>
-            <span>How many records</span>
+            <span>{t('How many records')}</span>
             <input
               className="input"
               type="number"
@@ -129,7 +131,7 @@ export function AIMockDataDialog({ open, onClose, tabTitle, sampleText, onApply 
             onClick={() => void generate()}
             disabled={run.busy || !sample.ok}
           >
-            Generate
+            {t('Generate')}
           </Button>
         </div>
       ) : null}
@@ -140,7 +142,7 @@ export function AIMockDataDialog({ open, onClose, tabTitle, sampleText, onApply 
           </div>
           {run.error?.diagnostic && !problem ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{run.error.diagnostic}</pre>
             </details>
           ) : null}
@@ -149,8 +151,8 @@ export function AIMockDataDialog({ open, onClose, tabTitle, sampleText, onApply 
       {kept ? (
         <>
           <p className="small">
-            {`${kept.records.length} ${kept.records.length === 1 ? 'record' : 'records'}`}
-            {kept.dropped > 0 ? ` · ${kept.dropped} left out because they did not match your sample` : ''}
+            {tn(kept.records.length, '{n} record', '{n} records')}
+            {kept.dropped > 0 ? ` · ${t('{n} left out because they did not match your sample', { n: kept.dropped })}` : ''}
           </p>
           <pre className="ai-diagram__source">{content.length > 4000 ? `${content.slice(0, 4000)}\n…` : content}</pre>
         </>

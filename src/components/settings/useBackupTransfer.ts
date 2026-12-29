@@ -17,6 +17,7 @@ import { isElectronApp } from '../../lib/runtime';
 import { replacingWorkspace } from '../../lib/agentAccess/hold';
 import { recordBackupExport } from '../../lib/storageDurability';
 import type { BackupImportMode } from './BackupImportDialog';
+import { t, tn } from '../../lib/i18n';
 
 type ApplyOutcome = { ok: true; counts: RestoreCounts } | { ok: false; error: string };
 
@@ -37,7 +38,15 @@ export type BackupImportDialogState = {
   hasSafetyCopy: boolean;
 };
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Images or files the export could not find on this device. */
+function notFoundHere(n: number): string {
+  return tn(
+    n,
+    '{n} image or file could not be found on this device, so they are not in it.',
+    '{n} images or files could not be found on this device, so they are not in it.',
+  );
+}
 
 /**
  * Settings → Backup & recovery: the one export and the one import, on the desktop app (a single file, with
@@ -69,13 +78,13 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
       }
       await prepareForRemoteApply();
     } catch {
-      throw new Error('Your latest changes could not be saved, so nothing was started. Try again in a moment.');
+      throw new Error(t('Your latest changes could not be saved, so nothing was started. Try again in a moment.'));
     }
   }, [flushPendingSave]);
 
   const exportBackup = useCallback(async () => {
     if (!user) {
-      toast.showError('Not signed in', 'Sign in before exporting a backup.');
+      toast.showError(t('Not signed in'), t('Sign in before exporting a backup.'));
       return;
     }
     // The workspace in memory is an empty scaffold when it could not be opened: never write it as a backup.
@@ -108,53 +117,56 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
         if (r.canceled) return;
         if (!r.ok) {
           const tooBig = /too many files|too large/i.test(r.error ?? '');
+          const reason = r.error ?? t('Could not write the backup.');
           toast.showError(
-            'Export failed',
-            `${r.error ?? 'Could not write the backup.'}${tooBig ? ' Use “Export as a folder” under Advanced instead.' : ''}`,
+            t('Export failed'),
+            tooBig ? t('{reason} Use “Export as a folder” under Advanced instead.', { reason }) : reason,
           );
           return;
         }
-        const parts = [`Saved to ${r.path}.`];
-        if (r.attachmentCount != null) parts.push(plural(r.attachmentCount, 'image or file', 'images or files') + '.');
-        if (r.noteHistoryRevisionCount) parts.push(plural(r.noteHistoryRevisionCount, 'version', 'versions') + ' of note history.');
+        const parts = [t('Saved to {path}.', { path: String(r.path) })];
+        if (r.attachmentCount != null) parts.push(tn(r.attachmentCount, '{n} image or file.', '{n} images or files.'));
+        if (r.noteHistoryRevisionCount) {
+          parts.push(tn(r.noteHistoryRevisionCount, '{n} version of note history.', '{n} versions of note history.'));
+        }
         const missed = skippedImagesNote(r.attachmentsSkipped);
         if (missed) {
-          toast.showWarning('Backup saved, but incomplete', backupSavedDetail(`${parts.join(' ')} ${missed}`));
+          toast.showWarning(t('Backup saved, but incomplete'), backupSavedDetail(`${parts.join(' ')} ${missed}`));
         } else {
-          toast.showSuccess('Backup saved', backupSavedDetail(parts.join(' ')));
+          toast.showSuccess(t('Backup saved'), backupSavedDetail(parts.join(' ')));
         }
         return;
       }
       const r = await exportPortableBackupZip(user.id, getLatestSnapshot());
       // The file was written: Settings → Data & backup shows how old the newest copy outside the browser is.
       if (!isElectronApp()) recordBackupExport(user.id);
-      const detail = plural(r.attachmentCount, 'image or file', 'images or files') + ' included.';
+      const detail = tn(r.attachmentCount, '{n} image or file included.', '{n} images or files included.');
       if (browserCopyBehind) {
         const missing =
           r.attachmentMissing > 0
-            ? ` ${plural(r.attachmentMissing, 'image or file', 'images or files')} could not be found on this device, so they are not in it.`
+            ? ` ${notFoundHere(r.attachmentMissing)}`
             : '';
         toast.showWarning(
-          'Backup saved, but not in this browser',
+          t('Backup saved, but not in this browser'),
           backupSavedDetail(
-            `The file has your latest changes; this browser's copy does not have them yet.${missing} ${detail}`,
+            `${t("The file has your latest changes; this browser's copy does not have them yet.")}${missing} ${detail}`,
           ),
         );
       } else if (r.attachmentMissing > 0) {
         toast.showWarning(
-          'Backup saved, but incomplete',
-          backupSavedDetail(`${detail} ${plural(r.attachmentMissing, 'image or file', 'images or files')} could not be found on this device, so they are not in it.`),
+          t('Backup saved, but incomplete'),
+          backupSavedDetail(`${detail} ${notFoundHere(r.attachmentMissing)}`),
         );
       } else if (r.desktopImportOnly) {
         toast.showWarning(
-          'Backup saved, for the desktop app',
-          backupSavedDetail(`${detail} It is larger than 250 MB, so only the desktop app can import it.`),
+          t('Backup saved, for the desktop app'),
+          backupSavedDetail(`${detail} ${t('It is larger than 250 MB, so only the desktop app can import it.')}`),
         );
       } else {
-        toast.showSuccess('Backup saved', backupSavedDetail(detail));
+        toast.showSuccess(t('Backup saved'), backupSavedDetail(detail));
       }
     } catch (err) {
-      toast.showError('Export failed', err instanceof Error ? err.message : 'Could not build the backup.');
+      toast.showError(t('Export failed'), err instanceof Error ? err.message : t('Could not build the backup.'));
     }
   }, [flush, flushPendingSave, getLatestSnapshot, isPersistBlocked, isWorkspaceUnreadable, toast, user]);
 
@@ -171,7 +183,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
     async (file?: File) => {
       if (busyRef.current) return;
       if (!user) {
-        toast.showError('Not signed in', 'Sign in before importing a backup.');
+        toast.showError(t('Not signed in'), t('Sign in before importing a backup.'));
         return;
       }
       busyRef.current = true;
@@ -182,12 +194,12 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
           const r = await window.cadence.backupArchiveOpen();
           if (r.canceled) return;
           if (!r.ok || !r.token) {
-            toast.showError('Import failed', r.error ?? 'Could not read the backup.');
+            toast.showError(t('Import failed'), r.error ?? t('Could not read the backup.'));
             return;
           }
           const parsed = parseRemoteSnapshot(r.workspace);
           if (parsed.kind !== 'ok') {
-            toast.showError('Import failed', snapshotParseErrorMessage(parsed));
+            toast.showError(t('Import failed'), snapshotParseErrorMessage(parsed));
             return;
           }
           const token = r.token;
@@ -201,7 +213,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
                 mode: ctx.mode,
                 expectedGeneration: ctx.expectedGeneration,
               });
-              if (!a.ok) return { ok: false, error: a.error ?? 'Could not import the backup.' };
+              if (!a.ok) return { ok: false, error: a.error ?? t('Could not import the backup.') };
               return {
                 ok: true,
                 counts: {
@@ -218,7 +230,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
         if (!file) return;
         const o = await openPortableBackupFile(file, user.id);
         if (!o.ok) {
-          toast.showError('Import failed', o.error);
+          toast.showError(t('Import failed'), o.error);
           return;
         }
         remember({
@@ -227,7 +239,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
           apply: async (workspace) => {
             const r = await o.apply(workspace, async (next) => {
               const imported = await importWorkspace(next);
-              return imported.ok ? { ok: true as const } : { ok: false as const, error: imported.error ?? 'Could not import the workspace.' };
+              return imported.ok ? { ok: true as const } : { ok: false as const, error: imported.error ?? t('Could not import the workspace.') };
             });
             if (!r.ok) return { ok: false, error: r.error };
             return {
@@ -241,7 +253,7 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
           },
         });
       } catch (err) {
-        toast.showError('Import failed', err instanceof Error ? err.message : 'Could not read the backup.');
+        toast.showError(t('Import failed'), err instanceof Error ? err.message : t('Could not read the backup.'));
       } finally {
         busyRef.current = false;
         setBusy(false);
@@ -281,8 +293,10 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
         const here = await readCurrent();
         if (mode === 'merge' && here.unreadable) {
           toast.showError(
-            'Import failed',
-            'Your current data could not be read, so the backup cannot be added to it. Nothing was changed. Choose Replace, or restore a snapshot first.',
+            t('Import failed'),
+            t(
+              'Your current data could not be read, so the backup cannot be added to it. Nothing was changed. Choose Replace, or restore a snapshot first.',
+            ),
           );
           return;
         }
@@ -298,29 +312,30 @@ export function useBackupTransfer({ onReplaced }: { onReplaced?: () => void } = 
         }
         const r = await current.apply(next, { mode, expectedGeneration: here.generation });
         if (!r.ok) {
-          toast.showError('Import failed', r.error);
+          toast.showError(t('Import failed'), r.error);
           return;
         }
         // From here the import has happened. A problem refreshing the screen is not a failed import.
         setOpened(null);
         const outcome = describeRestoreOutcome(r.counts, 'import');
-        const lead = summary ? describeMergeSummary(summary) : 'Your workspace now matches the backup.';
+        const lead = summary ? describeMergeSummary(summary) : t('Your workspace now matches the backup.');
         const detail = `${lead} ${outcome.detail}`.trim();
         try {
           await syncFromDisk({ afterExternalReplace: true });
         } catch {
           toast.showWarning(
-            'Backup imported',
-            `${detail} The screen could not refresh by itself — restart Cadence to see everything.`,
+            t('Backup imported'),
+            `${detail} ${t('The screen could not refresh by itself — restart Cadence to see everything.')}`,
           );
           return;
         }
         if (mode === 'replace') onReplaced?.();
-        if (outcome.incomplete) toast.showWarning('Backup imported, but incomplete', detail);
-        else if (summary && summary.skippedLockedNotes > 0) toast.showWarning('Backup imported, some locked notes left out', detail);
-        else toast.showSuccess('Backup imported', detail);
+        if (outcome.incomplete) toast.showWarning(t('Backup imported, but incomplete'), detail);
+        else if (summary && summary.skippedLockedNotes > 0) {
+          toast.showWarning(t('Backup imported, some locked notes left out'), detail);
+        } else toast.showSuccess(t('Backup imported'), detail);
       } catch (err) {
-        toast.showError('Import failed', err instanceof Error ? err.message : 'Could not import the backup.');
+        toast.showError(t('Import failed'), err instanceof Error ? err.message : t('Could not import the backup.'));
       } finally {
         busyRef.current = false;
         setBusy(false);

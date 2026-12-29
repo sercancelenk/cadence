@@ -3,6 +3,7 @@ import { useOptionalToast } from '../../components/ui/Toast';
 import { DRAFT_UNSAVED, registerBeforeFlushHook } from '../../lib/pendingSaveFlush';
 import { plainTextFromBodyFields, type RichTextBodyFields } from '../../lib/richTextBody';
 import { registerTodoEditorBusy } from '../../lib/todoEditorBusy';
+import { t } from '../../lib/i18n';
 import type { TodoItem } from '../../model';
 import { itemToBodyFields, todoBodyPatchFromFields } from './todoBody';
 import type { TodoRowPatch } from './TodoTaskRow';
@@ -214,9 +215,9 @@ export function useTodoRowEdit({
         if (document.querySelector('.auth-screen')) return;
         latest.current.toast?.show({
           kind: 'success',
-          title: 'Your changes to the task were saved',
+          title: t('Your changes to the task were saved'),
           durationMs: UNDO_MS,
-          action: { label: 'Undo', onClick: () => put(draft, before, fields.filter((f) => !changedElsewhere(draft, f)), false) },
+          action: { label: t('Undo'), onClick: () => put(draft, before, fields.filter((f) => !changedElsewhere(draft, f)), false) },
         });
       }, 0);
     };
@@ -276,9 +277,9 @@ export function useTodoRowEdit({
   const offerUndo = (draft: EditDraft) => {
     const toastId = latest.current.toast?.show({
       kind: 'info',
-      title: 'Changes discarded',
+      title: t('Changes discarded'),
       durationMs: UNDO_MS,
-      action: { label: 'Undo', onClick: undoCancel },
+      action: { label: t('Undo'), onClick: undoCancel },
     });
     discarded.current = { draft: { ...draft, field: 'title' }, toastId, until: Date.now() + UNDO_MS };
   };

@@ -13,6 +13,7 @@ import {
   isoToEpochMs,
   parseEpochInput,
 } from '../../lib/utilityTools/epochConvert';
+import { t } from '../../lib/i18n';
 
 export function UtilitiesToolsTimePage() {
   const [epochIn, setEpochIn] = useState(() => String(Math.trunc(Date.now() / 1000)));
@@ -37,15 +38,16 @@ export function UtilitiesToolsTimePage() {
     <div className="utilities-tools-panels">
       <section className="utilities-tools-panel">
         <header className="utilities-tools-panel__head">
-          <h2>Duration converter</h2>
+          <h2>{t('Duration converter')}</h2>
           <p className="muted small">
-            Convert between ms, seconds, minutes, hours, days, weeks, months, and years. Month and
-            year use mean Gregorian lengths (≈30.44 d / 365.2425 d) — not calendar months.
+            {t(
+              'Convert between ms, seconds, minutes, hours, days, weeks, months, and years. Month and year use mean Gregorian lengths (≈30.44 d / 365.2425 d) — not calendar months.',
+            )}
           </p>
         </header>
         <div className="utilities-tools-inline">
           <label className="utilities-tools-field utilities-tools-field--grow">
-            <span>Amount</span>
+            <span>{t('Amount')}</span>
             <input
               className="utilities-tools-input"
               value={durationAmount}
@@ -55,7 +57,7 @@ export function UtilitiesToolsTimePage() {
             />
           </label>
           <label className="utilities-tools-field utilities-tools-field--narrow">
-            <span>Unit</span>
+            <span>{t('Unit')}</span>
             <select
               className="utilities-tools-input"
               value={durationUnit}
@@ -66,8 +68,7 @@ export function UtilitiesToolsTimePage() {
             >
               {DURATION_UNITS.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.label}
-                  {u.approximate ? ' (approx.)' : ''}
+                  {u.approximate ? t('{unit} (approx.)', { unit: u.label }) : u.label}
                 </option>
               ))}
             </select>
@@ -83,8 +84,7 @@ export function UtilitiesToolsTimePage() {
               <li key={row.unit}>
                 <div className="utilities-tools-panel__actions">
                   <span className="small muted">
-                    {row.label}
-                    {row.approximate ? ' · approx.' : ''}
+                    {row.approximate ? t('{unit} · approx.', { unit: row.label }) : row.label}
                   </span>
                   <CopyButton text={row.display} />
                 </div>
@@ -99,11 +99,11 @@ export function UtilitiesToolsTimePage() {
 
       <section className="utilities-tools-panel">
         <header className="utilities-tools-panel__head">
-          <h2>Unix epoch converter</h2>
-          <p className="muted small">Accepts 10-digit seconds or 13-digit milliseconds.</p>
+          <h2>{t('Unix epoch converter')}</h2>
+          <p className="muted small">{t('Accepts 10-digit seconds or 13-digit milliseconds.')}</p>
         </header>
         <label className="utilities-tools-field">
-          <span>Timestamp</span>
+          <span>{t('Timestamp')}</span>
           <input
             className="utilities-tools-input"
             value={epochIn}
@@ -117,14 +117,14 @@ export function UtilitiesToolsTimePage() {
             className="btn btn--ghost btn--small"
             onClick={() => setEpochIn(String(Math.trunc(Date.now() / 1000)))}
           >
-            Now (seconds)
+            {t('Now (seconds)')}
           </button>
           <button
             type="button"
             className="btn btn--ghost btn--small"
             onClick={() => setEpochIn(String(Date.now()))}
           >
-            Now (ms)
+            {t('Now (ms)')}
           </button>
         </div>
         {!fromEpoch.ok ? (
@@ -134,12 +134,12 @@ export function UtilitiesToolsTimePage() {
         ) : epochViews ? (
           <ul className="utilities-tools-kv">
             <li>
-              <span className="small muted">Detected</span>
-              <strong>{fromEpoch.unit === 'ms' ? 'milliseconds' : 'seconds'}</strong>
+              <span className="small muted">{t('Detected')}</span>
+              <strong>{fromEpoch.unit === 'ms' ? t('milliseconds') : t('seconds')}</strong>
             </li>
             <li>
               <div className="utilities-tools-panel__actions">
-                <span className="small muted">Local</span>
+                <span className="small muted">{t('Local')}</span>
                 <CopyButton text={epochViews.local} />
               </div>
               <pre className="utilities-tools-pre">{epochViews.local}</pre>
@@ -177,20 +177,20 @@ export function UtilitiesToolsTimePage() {
         ) : isoViews ? (
           <div className="utilities-tools-panel__actions">
             <pre className="utilities-tools-pre">
-              {isoViews.seconds} s · {isoViews.millis} ms
+              {t('{seconds} s · {ms} ms', { seconds: isoViews.seconds, ms: isoViews.millis })}
             </pre>
-            <CopyButton text={String(isoViews.millis)} label="Copy ms" />
+            <CopyButton text={String(isoViews.millis)} label={t('Copy ms')} />
           </div>
         ) : null}
       </section>
 
       <section className="utilities-tools-panel">
         <header className="utilities-tools-panel__head">
-          <h2>Cron explainer</h2>
-          <p className="muted small">Classic 5-field cron: minute hour day-of-month month day-of-week.</p>
+          <h2>{t('Cron explainer')}</h2>
+          <p className="muted small">{t('Classic 5-field cron: minute hour day-of-month month day-of-week.')}</p>
         </header>
         <label className="utilities-tools-field">
-          <span>Expression</span>
+          <span>{t('Expression')}</span>
           <input
             className="utilities-tools-input"
             value={cronIn}

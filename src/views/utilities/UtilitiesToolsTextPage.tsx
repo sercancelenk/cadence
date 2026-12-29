@@ -4,6 +4,7 @@ import { RegexFlagsField } from '../../features/utilityTools/RegexFlagsField';
 import { convertAllCases } from '../../lib/utilityTools/stringCase';
 import { generateUuids, MAX_UUID_BATCH } from '../../lib/utilityTools/uuidBatch';
 import { testRegex } from '../../lib/utilityTools/regexTester';
+import { t, tn } from '../../lib/i18n';
 
 export function UtilitiesToolsTextPage() {
   const [uuidCount, setUuidCount] = useState(5);
@@ -33,11 +34,11 @@ export function UtilitiesToolsTextPage() {
     <div className="utilities-tools-panels">
       <section className="utilities-tools-panel">
         <header className="utilities-tools-panel__head">
-          <h2>UUID generator</h2>
+          <h2>{t('UUID generator')}</h2>
         </header>
         <div className="utilities-tools-inline">
           <label className="utilities-tools-field utilities-tools-field--inline">
-            <span>Count (max {MAX_UUID_BATCH})</span>
+            <span>{t('Count (max {max})', { max: MAX_UUID_BATCH })}</span>
             <input
               type="number"
               min={1}
@@ -51,19 +52,19 @@ export function UtilitiesToolsTextPage() {
             className="btn btn--primary btn--small"
             onClick={() => setUuids(generateUuids(uuidCount))}
           >
-            Generate
+            {t('Generate')}
           </button>
-          <CopyButton text={uuids.join('\n')} label="Copy all" />
+          <CopyButton text={uuids.join('\n')} label={t('Copy all')} />
         </div>
         <pre className="utilities-tools-pre">{uuids.length ? uuids.join('\n') : '—'}</pre>
       </section>
 
       <section className="utilities-tools-panel">
         <header className="utilities-tools-panel__head">
-          <h2>String case converter</h2>
+          <h2>{t('String case converter')}</h2>
         </header>
         <label className="utilities-tools-field">
-          <span>Input</span>
+          <span>{t('Input')}</span>
           <input
             className="utilities-tools-input"
             value={caseIn}
@@ -94,12 +95,12 @@ export function UtilitiesToolsTextPage() {
 
       <section className="utilities-tools-panel">
         <header className="utilities-tools-panel__head">
-          <h2>Regex tester</h2>
-          <p className="muted small">Matches are highlighted below. Pattern and input length are capped.</p>
+          <h2>{t('Regex tester')}</h2>
+          <p className="muted small">{t('Matches are highlighted below. Pattern and input length are capped.')}</p>
         </header>
         <div className="utilities-tools-inline">
           <label className="utilities-tools-field utilities-tools-field--grow">
-            <span>Pattern</span>
+            <span>{t('Pattern')}</span>
             <input
               className="utilities-tools-input"
               value={pattern}
@@ -110,7 +111,7 @@ export function UtilitiesToolsTextPage() {
         </div>
         <RegexFlagsField value={flags} onChange={setFlags} />
         <label className="utilities-tools-field">
-          <span>Test string</span>
+          <span>{t('Test string')}</span>
           <textarea
             className="utilities-tools-textarea"
             rows={4}
@@ -126,8 +127,11 @@ export function UtilitiesToolsTextPage() {
         ) : (
           <>
             <p className="muted small">
-              {regex.matches.length} match{regex.matches.length === 1 ? '' : 'es'}
-              {regex.truncated ? ' (truncated)' : ''} · flags {regex.flags}
+              {regex.truncated
+                ? tn(regex.matches.length, '{n} match (truncated) · flags {flags}', '{n} matches (truncated) · flags {flags}', {
+                    flags: regex.flags,
+                  })
+                : tn(regex.matches.length, '{n} match · flags {flags}', '{n} matches · flags {flags}', { flags: regex.flags })}
             </p>
             <pre className="utilities-tools-pre utilities-tools-pre--highlight">
               {highlighted

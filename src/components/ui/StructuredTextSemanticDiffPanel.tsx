@@ -18,6 +18,7 @@ import {
 } from '../../lib/structuredTextSemanticSummary';
 import { useVariableVirtualList } from '../../hooks/useVariableVirtualList';
 import type { StructuredTextLanguage } from '../../lib/structuredText';
+import { t } from '../../lib/i18n';
 
 export type StructuredTextSemanticDiffPanelProps = {
   valueA: string;
@@ -32,8 +33,8 @@ export function StructuredTextSemanticDiffPanel({
   valueA,
   valueB,
   language,
-  leftLabel = 'Left',
-  rightLabel = 'Right',
+  leftLabel = t('Left'),
+  rightLabel = t('Right'),
   onJumpToPath,
 }: StructuredTextSemanticDiffPanelProps) {
   const [filter, setFilter] = useState<StructuredSemanticDiffFilter>('all');
@@ -61,7 +62,7 @@ export function StructuredTextSemanticDiffPanel({
   if (!result.ok) {
     return (
       <div className="structured-text-semantic-diff structured-text-semantic-diff--err" role="status">
-        <p className="structured-text-semantic-diff__title">Summary unavailable</p>
+        <p className="structured-text-semantic-diff__title">{t('Summary unavailable')}</p>
         <p className="muted small">{result.error}</p>
       </div>
     );
@@ -72,9 +73,9 @@ export function StructuredTextSemanticDiffPanel({
   if (counts.total === 0) {
     return (
       <div className="structured-text-semantic-diff structured-text-semantic-diff--empty" role="status">
-        <p className="structured-text-semantic-diff__title">Summary</p>
+        <p className="structured-text-semantic-diff__title">{t('Summary')}</p>
         <p className="muted small">
-          {leftLabel} and {rightLabel} match — no field or value differences.
+          {t('{left} and {right} match — no field or value differences.', { left: leftLabel, right: rightLabel })}
         </p>
       </div>
     );
@@ -84,27 +85,27 @@ export function StructuredTextSemanticDiffPanel({
     <div className="structured-text-semantic-diff">
       <div className="structured-text-semantic-diff__head">
         <div className="structured-text-semantic-diff__head-text">
-          <p className="structured-text-semantic-diff__title">Summary</p>
+          <p className="structured-text-semantic-diff__title">{t('Summary')}</p>
           <p className="structured-text-semantic-diff__lead muted small">
-            {leftLabel} ↔ {rightLabel} — compare by field path, not line number
+            {t('{left} ↔ {right} — compare by field path, not line number', { left: leftLabel, right: rightLabel })}
           </p>
         </div>
-        <div className="structured-text-semantic-diff__filters" role="tablist" aria-label="Summary filter">
+        <div className="structured-text-semantic-diff__filters" role="tablist" aria-label={t('Summary filter')}>
           <FilterTab
             active={filter === 'all'}
-            label="All"
+            label={t('All')}
             count={counts.total}
             onClick={() => setFilter('all')}
           />
           <FilterTab
             active={filter === 'keys'}
-            label="Keys"
+            label={t('Keys')}
             count={counts.keys}
             onClick={() => setFilter('keys')}
           />
           <FilterTab
             active={filter === 'values'}
-            label="Values"
+            label={t('Values')}
             count={counts.values}
             onClick={() => setFilter('values')}
           />
@@ -118,7 +119,7 @@ export function StructuredTextSemanticDiffPanel({
         {useVirtual ? (
           <>
             <div className="structured-text-semantic-diff__table-head structured-text-semantic-diff__table-head--sticky" role="row">
-              <span role="columnheader">Field</span>
+              <span role="columnheader">{t('Field')}</span>
               <span role="columnheader">{leftLabel}</span>
               <span role="columnheader">{rightLabel}</span>
             </div>
@@ -217,10 +218,10 @@ function CompareSection({
       <div
         className="structured-text-semantic-diff__table"
         role="table"
-        aria-label={`${section.title}: ${leftLabel} vs ${rightLabel}`}
+        aria-label={t('{title}: {left} vs {right}', { title: section.title, left: leftLabel, right: rightLabel })}
       >
         <div className="structured-text-semantic-diff__table-head" role="row">
-          <span role="columnheader">Field</span>
+          <span role="columnheader">{t('Field')}</span>
           <span role="columnheader">{leftLabel}</span>
           <span role="columnheader">{rightLabel}</span>
         </div>
@@ -335,7 +336,7 @@ function SideCell({
         type="button"
         role="cell"
         className={className}
-        title={`Jump to this field on ${side === 'a' ? 'left' : 'right'}`}
+        title={side === 'a' ? t('Jump to this field on left') : t('Jump to this field on right')}
         onClick={() => onJump?.(side, jumpPath)}
       >
         <code>{value}</code>

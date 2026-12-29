@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppModal } from '../../components/ui/AppModal';
+import { t, tn } from '../../lib/i18n';
 import type { TodoGroup, TodoItem } from '../../model';
 
 export type FinishChoice = 'all' | 'one';
@@ -22,19 +23,19 @@ export function FinishSubtasksDialog({
   return (
     <AppModal
       size="sm"
-      title={cancelled ? 'Cancel the sub-tasks too?' : 'Finish the sub-tasks too?'}
-      description={`${openCount} ${openCount === 1 ? 'sub-task' : 'sub-tasks'} of “${title}” ${openCount === 1 ? 'is' : 'are'} still open.`}
+      title={cancelled ? t('Cancel the sub-tasks too?') : t('Finish the sub-tasks too?')}
+      description={tn(openCount, '{n} sub-task of “{title}” is still open.', '{n} sub-tasks of “{title}” are still open.', { title })}
       onClose={() => onChoose(null)}
       footer={
         <div className="app-modal__actions todo-choice__actions">
           <button ref={back} type="button" className="app-modal__btn-cancel" onClick={() => onChoose(null)}>
-            {cancelled ? 'Go back' : 'Cancel'}
+            {cancelled ? t('Go back') : t('Cancel')}
           </button>
           <button type="button" className="app-modal__btn-cancel" onClick={() => onChoose('one')}>
-            Only this one
+            {t('Only this one')}
           </button>
           <button type="button" className="app-modal__btn-confirm" onClick={() => onChoose('all')}>
-            {cancelled ? 'Cancel those too' : 'Finish those too'}
+            {cancelled ? t('Cancel those too') : t('Finish those too')}
           </button>
         </div>
       }
@@ -61,27 +62,45 @@ export function DeleteParentDialog({
   useEffect(() => cancel.current?.focus(), []);
   const n = subtasks.length;
   const open = subtasks.filter((t) => t.status === 'todo' || t.status === 'in_progress').length;
-  const word = n === 1 ? 'sub-task' : 'sub-tasks';
+  const description =
+    open === 0
+      ? tn(
+          n,
+          'It has {n} sub-task, none of them open. Delete them with it, or keep them as separate tasks.',
+          'It has {n} sub-tasks, none of them open. Delete them with it, or keep them as separate tasks.',
+        )
+      : open === n
+        ? tn(
+            n,
+            'It has {n} sub-task, still open. Delete them with it, or keep them as separate tasks.',
+            'It has {n} sub-tasks, all {n} still open. Delete them with it, or keep them as separate tasks.',
+          )
+        : tn(
+            n,
+            'It has {n} sub-task, {open} of them still open. Delete them with it, or keep them as separate tasks.',
+            'It has {n} sub-tasks, {open} of them still open. Delete them with it, or keep them as separate tasks.',
+            { open },
+          );
   return (
     <AppModal
       size="sm"
-      title={`Delete “${item.title}”?`}
-      description={`It has ${n} ${word}${open === 0 ? ', none of them open' : open === n ? (n === 1 ? ', still open' : `, all ${n} still open`) : `, ${open} of them still open`}. Delete them with it, or keep them as separate tasks.`}
+      title={t('Delete “{title}”?', { title: item.title })}
+      description={description}
       onClose={() => onChoose(null)}
       footer={
         <div className="app-modal__actions todo-choice__actions">
           <button ref={cancel} type="button" className="app-modal__btn-cancel" onClick={() => onChoose(null)}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button type="button" className="app-modal__btn-cancel" onClick={() => onChoose('one')}>
-            Delete only this task
+            {t('Delete only this task')}
           </button>
           <button
             type="button"
             className="app-modal__btn-confirm app-modal__btn-confirm--danger"
             onClick={() => onChoose('all')}
           >
-            Delete with {n} {word}
+            {tn(n, 'Delete with {n} sub-task', 'Delete with {n} sub-tasks')}
           </button>
         </div>
       }
@@ -99,7 +118,7 @@ function byList(choices: readonly TaskChoice[], firstGroupId: string) {
     const key = c.item.groupId;
     const at = groups.get(key);
     if (at) at.items.push(c.item);
-    else groups.set(key, { name: c.group?.name ?? 'Other list', items: [c.item] });
+    else groups.set(key, { name: c.group?.name ?? t('Other list'), items: [c.item] });
   }
   return [...groups.entries()];
 }
@@ -127,17 +146,23 @@ export function MoveUnderDialog({
   useEffect(() => search.current?.focus(), []);
   const lists = useMemo(() => byList(choices.filter((c) => matchesQuery(c.item, q)), item.groupId), [choices, item.groupId, q]);
   return (
-    <AppModal size="md" title="Move under…" description={`“${item.title}” becomes a sub-task of the task you pick.`} onClose={onClose} showCloseButton>
+    <AppModal
+      size="md"
+      title={t('Move under…')}
+      description={t('“{title}” becomes a sub-task of the task you pick.', { title: item.title })}
+      onClose={onClose}
+      showCloseButton
+    >
       <input
         className="input todo-pick__search"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         ref={search}
-        placeholder="Search tasks…"
-        aria-label="Search tasks"
+        placeholder={t('Search tasks…')}
+        aria-label={t('Search tasks')}
       />
       {lists.length === 0 ? (
-        <p className="muted small">{choices.length === 0 ? 'No open task can take it.' : 'No matching task.'}</p>
+        <p className="muted small">{choices.length === 0 ? t('No open task can take it.') : t('No matching task.')}</p>
       ) : (
         lists.map(([groupId, g]) => (
           <section key={groupId} className="todo-pick__list" aria-label={g.name}>
@@ -182,14 +207,14 @@ export function AddExistingTasksDialog({
   return (
     <AppModal
       size="md"
-      title="Add existing tasks"
-      description={`They become sub-tasks of “${parent.title}”. A task from another list moves to this one.`}
+      title={t('Add existing tasks')}
+      description={t('They become sub-tasks of “{title}”. A task from another list moves to this one.', { title: parent.title })}
       onClose={onClose}
       showCloseButton
       footer={
         <div className="app-modal__actions">
           <button type="button" className="app-modal__btn-cancel" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button
             type="button"
@@ -197,7 +222,7 @@ export function AddExistingTasksDialog({
             disabled={picked.size === 0}
             onClick={() => onAdd(choices.map((c) => c.item.id).filter((id) => picked.has(id)))}
           >
-            {picked.size > 1 ? `Add ${picked.size} tasks` : 'Add selected'}
+            {picked.size > 1 ? t('Add {n} tasks', { n: picked.size }) : t('Add selected')}
           </button>
         </div>
       }
@@ -207,11 +232,11 @@ export function AddExistingTasksDialog({
         value={q}
         onChange={(e) => setQ(e.target.value)}
         ref={search}
-        placeholder="Search tasks…"
-        aria-label="Search tasks"
+        placeholder={t('Search tasks…')}
+        aria-label={t('Search tasks')}
       />
       {lists.length === 0 ? (
-        <p className="muted small">{choices.length === 0 ? 'No other open task can become a sub-task.' : 'No matching task.'}</p>
+        <p className="muted small">{choices.length === 0 ? t('No other open task can become a sub-task.') : t('No matching task.')}</p>
       ) : (
         lists.map(([groupId, g]) => (
           <fieldset key={groupId} className="todo-pick__list">

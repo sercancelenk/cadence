@@ -9,6 +9,7 @@ import {
   type StructuredTextLanguage,
 } from './structuredText';
 import type { StructuredTextLoss } from './structuredTextLossless';
+import { t } from './i18n';
 
 export type StructuredTextLanguageSwitch =
   | {
@@ -65,8 +66,15 @@ export function describeLanguageSwitch(
   target: StructuredTextLanguage,
 ): string {
   const name = target.toUpperCase();
-  if (plan.kind === 'converted') return `Converted to ${name}${plan.notice ? `. ${plan.notice}` : ''}`;
+  if (plan.kind === 'converted') {
+    return plan.notice
+      ? t('Converted to {name}. {notice}', { name, notice: plan.notice })
+      : t('Converted to {name}', { name });
+  }
   return validateStructuredText(plan.text, target).valid
-    ? `The text already was ${name}, so only the label changed`
-    : `The text does not look like ${target === 'json' ? 'YAML' : 'JSON'}, so only the label changed to ${name}`;
+    ? t('The text already was {name}, so only the label changed', { name })
+    : t('The text does not look like {other}, so only the label changed to {name}', {
+        other: target === 'json' ? 'YAML' : 'JSON',
+        name,
+      });
 }

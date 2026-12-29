@@ -1,4 +1,5 @@
 import { formatDateShort } from '../../lib/datetime';
+import { t } from '../../lib/i18n';
 import type { TodoProgress } from '../../model';
 
 /** "2/5" with a bar; on a closed group also the next date among the open sub-tasks. The pill toggles the group. */
@@ -17,7 +18,7 @@ export function TodoProgressPill({
 }) {
   const { done, total, nextDueAt } = progress;
   const share = total > 0 ? Math.round((done / total) * 100) : 0;
-  const label = `${done} of ${total} sub-tasks of ${title} done`;
+  const label = t('{done} of {total} sub-tasks of {title} done', { done, total, title });
   const body = (
     <>
       <span className="todo-progress__bar" aria-hidden>
@@ -34,9 +35,9 @@ export function TodoProgressPill({
         <button
           type="button"
           className="todo-progress"
-          aria-label={`${label}. ${expanded ? 'Hide' : 'Show'} sub-tasks`}
+          aria-label={`${label}. ${expanded ? t('Hide sub-tasks') : t('Show sub-tasks')}`}
           aria-expanded={expanded}
-          title={expanded ? 'Hide sub-tasks' : 'Show sub-tasks'}
+          title={expanded ? t('Hide sub-tasks') : t('Show sub-tasks')}
           onClick={onToggle}
         >
           {body}
@@ -46,7 +47,7 @@ export function TodoProgressPill({
           {body}
         </span>
       )}
-      {showNext && nextDueAt ? <span className="todo-progress__next">Next: {formatDateShort(nextDueAt)}</span> : null}
+      {showNext && nextDueAt ? <span className="todo-progress__next">{t('Next: {date}', { date: formatDateShort(nextDueAt) })}</span> : null}
     </>
   );
 }

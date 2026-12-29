@@ -10,6 +10,7 @@
  */
 import { extractPlainText, parseRichDoc, type RichTextDoc } from '../../lib/richText';
 import type { Note } from '../../model';
+import { t } from '../../lib/i18n';
 
 /** About how much text a sticky shows; main refuses more than 6000 characters in any case. */
 export const STICKY_TEXT_MAX = 4000;
@@ -87,7 +88,7 @@ export function stickyTitle(note: Pick<Note, 'title'>, plainText: string): strin
     .split('\n')
     .map((l) => l.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim())
     .find((l) => l.length > 0);
-  return (own || firstLine || 'Untitled').slice(0, STICKY_TITLE_MAX);
+  return (own || firstLine || t('Untitled')).slice(0, STICKY_TITLE_MAX);
 }
 
 type Budget = { left: number; truncated: boolean };

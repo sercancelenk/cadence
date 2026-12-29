@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CollapsibleCard } from '../ui/CollapsibleCard';
 import { useToast } from '../ui/Toast';
+import { t } from '../../lib/i18n';
 import type { ReminderSyncStatus } from '../../lib/reminderDelivery/types';
 import type { BackgroundDockMode, BackgroundSettings, BackgroundSettingsPatch } from '../../vite-env';
 
@@ -26,9 +27,9 @@ export function backgroundSettingsPlatform(): BackgroundSettingsPlatform | null 
 }
 
 const DOCK_MODE_OPTIONS: ReadonlyArray<{ value: BackgroundDockMode; label: string }> = [
-  { value: 'dockAndMenuBar', label: 'Dock and menu bar' },
-  { value: 'menuBarOnly', label: 'Menu bar only' },
-  { value: 'dockOnly', label: 'Dock only' },
+  { value: 'dockAndMenuBar', label: t('Dock and menu bar') },
+  { value: 'menuBarOnly', label: t('Menu bar only') },
+  { value: 'dockOnly', label: t('Dock only') },
 ];
 
 function ToggleRow({
@@ -99,7 +100,7 @@ function MacBackgroundSettings() {
         (r) => {
           if (!alive.current) return;
           if (!r?.ok) {
-            toast.showError('Background settings', 'Could not save this change.');
+            toast.showError(t('Background settings'), t('Could not save this change.'));
             load();
             return;
           }
@@ -107,7 +108,7 @@ function MacBackgroundSettings() {
         },
         () => {
           if (!alive.current) return;
-          toast.showError('Background settings', 'Could not save this change.');
+          toast.showError(t('Background settings'), t('Could not save this change.'));
           load();
         },
       )
@@ -116,10 +117,10 @@ function MacBackgroundSettings() {
       });
   };
 
-  if (loadFailed) return <p className="muted">Could not read the background settings.</p>;
-  if (!settings) return <p className="muted">Loading…</p>;
+  if (loadFailed) return <p className="muted">{t('Could not read the background settings.')}</p>;
+  if (!settings) return <p className="muted">{t('Loading…')}</p>;
   if (!settings.supported) {
-    return <p className="muted">Running in the background is not available in this build of Cadence.</p>;
+    return <p className="muted">{t('Running in the background is not available in this build of Cadence.')}</p>;
   }
 
   const dockOnly = settings.dockMode === 'dockOnly';
@@ -127,22 +128,23 @@ function MacBackgroundSettings() {
   return (
     <>
       <p className="muted">
-        Keep Cadence one click away: a menu bar icon with Quick note, New task and your Today focus, and the app keeps
-        running (reminders included) after you close its window.
+        {t(
+          'Keep Cadence one click away: a menu bar icon with Quick note, New task and your Today focus, and the app keeps running (reminders included) after you close its window.',
+        )}
       </p>
       <div className="stack" style={{ marginTop: 12, gap: 14 }}>
         <div className="appearance-settings__block">
           <div className="appearance-settings__block-head">
-            <span className="appearance-settings__label">Show Cadence in</span>
+            <span className="appearance-settings__label">{t('Show Cadence in')}</span>
             <span className="appearance-settings__hint muted small">
               {settings.dockMode === 'menuBarOnly'
-                ? 'The Dock icon shows only while a Cadence window is open.'
+                ? t('The Dock icon shows only while a Cadence window is open.')
                 : dockOnly
-                  ? 'No menu bar icon; closing the window works as before.'
-                  : 'Dock icon and menu bar icon.'}
+                  ? t('No menu bar icon; closing the window works as before.')
+                  : t('Dock icon and menu bar icon.')}
             </span>
           </div>
-          <div className="seg" role="group" aria-label="Show Cadence in">
+          <div className="seg" role="group" aria-label={t('Show Cadence in')}>
             {DOCK_MODE_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -164,11 +166,11 @@ function MacBackgroundSettings() {
           checked={settings.keepRunningOnClose}
           disabled={busy || dockOnly}
           onChange={(v) => update({ keepRunningOnClose: v })}
-          label="Keep running in the background when the window is closed"
+          label={t('Keep running in the background when the window is closed')}
           hint={
             dockOnly
-              ? 'Needs the menu bar icon: choose “Dock and menu bar” or “Menu bar only”.'
-              : 'Quit Cadence from the menu bar icon or with ⌘Q.'
+              ? t('Needs the menu bar icon: choose “Dock and menu bar” or “Menu bar only”.')
+              : t('Quit Cadence from the menu bar icon or with ⌘Q.')
           }
         />
 
@@ -176,10 +178,10 @@ function MacBackgroundSettings() {
           checked={settings.launchAtLogin}
           disabled={busy}
           onChange={(v) => update({ launchAtLogin: v })}
-          label="Open Cadence at login"
+          label={t('Open Cadence at login')}
           hint={
             settings.loginItemNeedsApproval
-              ? 'macOS is waiting for your approval: open System Settings → General → Login Items and allow Cadence.'
+              ? t('macOS is waiting for your approval: open System Settings → General → Login Items and allow Cadence.')
               : undefined
           }
         />
@@ -188,8 +190,8 @@ function MacBackgroundSettings() {
           checked={settings.showFocusInMenu}
           disabled={busy || dockOnly}
           onChange={(v) => update({ showFocusInMenu: v })}
-          label="Show today’s focus in the menu"
-          hint="Up to 5 tasks from Planning, and only while Cadence is unlocked."
+          label={t('Show today’s focus in the menu')}
+          hint={t('Up to 5 tasks from Planning, and only while Cadence is unlocked.')}
         />
       </div>
     </>
@@ -220,20 +222,21 @@ function LinuxBackgroundSettings() {
     void window.cadence?.setReminderBackgroundSettings?.(patch).then((r) => {
       if (!alive.current) return;
       if (!r?.ok) {
-        toast.showError('Background settings', r?.error || 'Could not save');
+        toast.showError(t('Background settings'), r?.error || t('Could not save'));
         return;
       }
       refreshStatus();
     });
   };
 
-  if (!status) return <p className="muted">Loading…</p>;
+  if (!status) return <p className="muted">{t('Loading…')}</p>;
 
   return (
     <>
       <p className="muted">
-        Reminders fire while the Cadence process is running. Keep it in the system tray and launch it at login so it
-        stays available in the background.
+        {t(
+          'Reminders fire while the Cadence process is running. Keep it in the system tray and launch it at login so it stays available in the background.',
+        )}
       </p>
       <div className="stack" style={{ marginTop: 12, gap: 10 }}>
         <label className="row" style={{ gap: 8, alignItems: 'center' }}>
@@ -242,7 +245,7 @@ function LinuxBackgroundSettings() {
             checked={status.launchAtLogin === true}
             onChange={(e) => updateBackground({ launchAtLogin: e.target.checked })}
           />
-          <span>Launch Cadence at login</span>
+          <span>{t('Launch Cadence at login')}</span>
         </label>
         <label className="row" style={{ gap: 8, alignItems: 'center' }}>
           <input
@@ -250,7 +253,7 @@ function LinuxBackgroundSettings() {
             checked={status.hideToTrayOnClose !== false}
             onChange={(e) => updateBackground({ hideToTrayOnClose: e.target.checked })}
           />
-          <span>Minimize to tray when closing the window (keeps reminders running)</span>
+          <span>{t('Minimize to tray when closing the window (keeps reminders running)')}</span>
         </label>
       </div>
     </>
@@ -259,7 +262,7 @@ function LinuxBackgroundSettings() {
 
 export function BackgroundSettingsSection({ platform }: { platform: BackgroundSettingsPlatform }) {
   return (
-    <CollapsibleCard id="background" title={platform === 'darwin' ? 'Background & menu bar' : 'Background & tray'}>
+    <CollapsibleCard id="background" title={platform === 'darwin' ? t('Background & menu bar') : t('Background & tray')}>
       {platform === 'darwin' ? <MacBackgroundSettings /> : <LinuxBackgroundSettings />}
     </CollapsibleCard>
   );

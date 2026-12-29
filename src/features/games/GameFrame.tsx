@@ -7,6 +7,7 @@ import { GameInfo, type GameInfoContent } from './GameInfo';
 import { useBoardKeyFallback } from './useBoardKeyFallback';
 import { useStageTilt } from './useStageTilt';
 import './games.css';
+import { t } from '../../lib/i18n';
 
 export type GameKind = 'sudoku' | 'pathway' | '2048';
 
@@ -72,7 +73,7 @@ export function GameFrame({
       <div className="games-frame__bar">
         <Link to={PATH_GAMES} className="games-frame__back">
           <IcChevronLeft size={16} />
-          <span>Games</span>
+          <span>{t('Games')}</span>
         </Link>
       </div>
       <section ref={surfaceRef} className="games-surface" data-game={game}>
@@ -85,7 +86,7 @@ export function GameFrame({
             <div className="games-frame__btns">
               <button type="button" className="games-btn games-btn--primary games-frame__new" onClick={onNewGame}>
                 <IcRefresh size={14} />
-                New game
+                {t('New game')}
               </button>
               {onEndGame ? (
                 <GameEnd

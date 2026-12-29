@@ -10,6 +10,7 @@ import {
   writeUtilityLibraryOpen,
   type UtilityLibrarySort,
 } from '../../lib/utilitySavedLibrary';
+import { t } from '../../lib/i18n';
 
 export type UtilitySavedDocListItem = {
   id: string;
@@ -79,8 +80,8 @@ function RowMenu({
     if (!open) return;
     const close = () => setStyle(null);
     const onPointerDown = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!btnRef.current?.contains(t) && !menuRef.current?.contains(t)) close();
+      const target = e.target as Node;
+      if (!btnRef.current?.contains(target) && !menuRef.current?.contains(target)) close();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -133,8 +134,8 @@ function RowMenu({
         className="utility-saved__menu-btn"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Actions for ${title}`}
-        title="More actions"
+        aria-label={t('Actions for {title}', { title })}
+        title={t('More actions')}
         onClick={() => setStyle(open || !btnRef.current ? null : menuPlacement(btnRef.current))}
       >
         <IcMoreVertical size={16} />
@@ -143,7 +144,7 @@ function RowMenu({
         ? createPortal(
             <div className="utility-saved__menu" role="menu" ref={menuRef} style={style} onKeyDown={onMenuKeyDown}>
               <button type="button" role="menuitem" className="utility-saved__menu-item" onClick={choose(onRename)}>
-                Rename
+                {t('Rename')}
               </button>
               <button
                 type="button"
@@ -151,7 +152,7 @@ function RowMenu({
                 className="utility-saved__menu-item utility-saved__menu-item--danger"
                 onClick={choose(onDelete)}
               >
-                Delete
+                {t('Delete')}
               </button>
             </div>,
             document.body,
@@ -223,9 +224,9 @@ export function UtilitySavedDocsPanel({
   useEffect(() => {
     if (!compact || !popoverOpen) return;
     const onPointerDown = (e: PointerEvent) => {
-      const t = e.target as Element | null;
-      if (!t) return;
-      if (rootRef.current?.contains(t) || t.closest('.utility-saved__menu')) return;
+      const target = e.target as Element | null;
+      if (!target) return;
+      if (rootRef.current?.contains(target) || target.closest('.utility-saved__menu')) return;
       setPopoverOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -253,7 +254,7 @@ export function UtilitySavedDocsPanel({
           onClick={onNew}
           disabled={busy}
         >
-          New
+          {t('New')}
         </button>
         <button
           type="button"
@@ -261,7 +262,7 @@ export function UtilitySavedDocsPanel({
           onClick={onSave}
           disabled={busy}
         >
-          {busy ? 'Saving…' : 'Save'}
+          {busy ? t('Saving…') : t('Save')}
         </button>
         <button
           type="button"
@@ -269,7 +270,7 @@ export function UtilitySavedDocsPanel({
           onClick={onSaveAs}
           disabled={busy}
         >
-          Save as…
+          {t('Save as…')}
         </button>
     </>
   );
@@ -278,7 +279,7 @@ export function UtilitySavedDocsPanel({
         <div className="utility-saved__body">
           {docs.length === 0 ? (
             <p className="muted small utility-saved__empty">
-              No saved {kindLabel} yet. Draw, then Save to keep a named copy in your workspace.
+              {t('No saved {kind} yet. Draw, then Save to keep a named copy in your workspace.', { kind: kindLabel })}
             </p>
           ) : (
             <>
@@ -287,24 +288,24 @@ export function UtilitySavedDocsPanel({
                   <IcSearch size={14} aria-hidden />
                   <input
                     type="search"
-                    placeholder={`Search ${kindLabel}…`}
+                    placeholder={t('Search {kind}…', { kind: kindLabel })}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    aria-label={`Search saved ${kindLabel}`}
+                    aria-label={t('Search saved {kind}', { kind: kindLabel })}
                   />
                 </label>
                 <select
                   className="utility-saved__sort"
                   value={sort}
-                  aria-label="Sort library"
+                  aria-label={t('Sort library')}
                   onChange={(e) => setSort(parseUtilityLibrarySort(e.target.value))}
                 >
-                  <option value="updated">Recent</option>
+                  <option value="updated">{t('Recent')}</option>
                   <option value="title">A–Z</option>
                 </select>
               </div>
               {visible.length === 0 ? (
-                <p className="muted small utility-saved__empty">No matches for “{query.trim()}”.</p>
+                <p className="muted small utility-saved__empty">{t('No matches for “{query}”.', { query: query.trim() })}</p>
               ) : (
                 <ul className="utility-saved__list">
                   {visible.map((d) => {
@@ -348,19 +349,19 @@ export function UtilitySavedDocsPanel({
       <section
         ref={rootRef}
         className="utility-saved utility-saved--compact"
-        aria-label={`Saved ${kindLabel}`}
+        aria-label={t('Saved {kind}', { kind: kindLabel })}
       >
-        <span className="utility-saved__active utility-saved__active--compact" title={activeDoc?.title ?? 'Untitled'}>
-          {activeDoc?.title ?? 'Untitled'}
+        <span className="utility-saved__active utility-saved__active--compact" title={activeDoc?.title ?? t('Untitled')}>
+          {activeDoc?.title ?? t('Untitled')}
         </span>
         {dirty ? (
           <span
             className="utility-saved__dirty"
-            title="Unsaved changes. Unsaved work is only kept on this screen until you Save."
-            aria-label="Unsaved changes. Unsaved work is only kept on this screen until you Save."
+            title={t('Unsaved changes. Unsaved work is only kept on this screen until you Save.')}
+            aria-label={t('Unsaved changes. Unsaved work is only kept on this screen until you Save.')}
             role="status"
           >
-            Unsaved
+            {t('Unsaved')}
           </span>
         ) : null}
         <button
@@ -368,10 +369,10 @@ export function UtilitySavedDocsPanel({
           className="btn btn--ghost btn--small utility-saved__library-btn"
           aria-expanded={popoverOpen}
           aria-haspopup="true"
-          title={popoverOpen ? 'Hide library' : 'Show library'}
+          title={popoverOpen ? t('Hide library') : t('Show library')}
           onClick={() => setPopoverOpen((o) => !o)}
         >
-          Library
+          {t('Library')}
           <span className="utility-saved__count">{docs.length}</span>
           <IcChevronDown size={14} className={`utility-saved__chevron${popoverOpen ? ' is-open' : ''}`} />
         </button>
@@ -386,7 +387,7 @@ export function UtilitySavedDocsPanel({
   return (
     <section
       className={`utility-saved${libraryOpen ? ' is-open' : ' is-collapsed'}`}
-      aria-label={`Saved ${kindLabel}`}
+      aria-label={t('Saved {kind}', { kind: kindLabel })}
     >
       <div className="utility-saved__head">
         <div className="utility-saved__identity">
@@ -395,25 +396,25 @@ export function UtilitySavedDocsPanel({
             className="utility-saved__toggle"
             aria-expanded={libraryOpen}
             onClick={() => setOpen(!libraryOpen)}
-            title={libraryOpen ? 'Hide library' : 'Show library'}
+            title={libraryOpen ? t('Hide library') : t('Show library')}
           >
             <IcChevronDown
               size={16}
               className={`utility-saved__chevron${libraryOpen ? ' is-open' : ''}`}
             />
             <span className="utility-saved__title">
-              Library
+              {t('Library')}
               <span className="utility-saved__count">{docs.length}</span>
             </span>
           </button>
-          {dirty ? <span className="utility-saved__dirty">Unsaved</span> : null}
+          {dirty ? <span className="utility-saved__dirty">{t('Unsaved')}</span> : null}
           {!libraryOpen && activeDoc ? (
             <span className="utility-saved__active muted small" title={activeDoc.title}>
               {activeDoc.title}
             </span>
           ) : null}
           {!libraryOpen && !activeDoc && docs.length > 0 ? (
-            <span className="utility-saved__active muted small">Untitled draft</span>
+            <span className="utility-saved__active muted small">{t('Untitled draft')}</span>
           ) : null}
         </div>
         <div className="utility-saved__actions">{actionButtons}</div>

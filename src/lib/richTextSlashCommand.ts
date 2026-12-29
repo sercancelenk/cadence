@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/core';
 import Suggestion, { type SuggestionOptions } from '@tiptap/suggestion';
 import tippy, { type Instance as TippyInstance, type Props as TippyProps } from 'tippy.js';
 import { filterSlashCommandItems, type SlashCommandItem } from './richTextSlashItems';
+import { t } from './i18n';
 
 const ZERO_RECT = () =>
   new DOMRect(0, 0, 0, 0);
@@ -29,7 +30,7 @@ export function createSlashSuggestionRender() {
     if (latest.items.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'rich-slash-menu__empty';
-      empty.textContent = 'No matching commands';
+      empty.textContent = t('No matching commands');
       root.appendChild(empty);
       return;
     }

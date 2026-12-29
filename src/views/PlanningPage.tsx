@@ -18,6 +18,7 @@ import {
 import { PlanningTreeContext, planningTreeInfo } from '../features/planning/planningTree';
 import { useFinishSubtasksAsk } from '../features/todos/useTodoSubtaskFlows';
 import { IcPlus, IcTarget } from '../components/icons';
+import { t, tn } from '../lib/i18n';
 import {
   AddToPlanningModal,
   PlanningFocusStrip,
@@ -95,7 +96,7 @@ export function PlanningPage() {
       const before = capturePlanningFields(getLatestSnapshot().todoItems, ids);
       const applied = update(mutate);
       if (!applied) {
-        toast.showWarning('Could not update planning', 'Saving is temporarily blocked.');
+        toast.showWarning(t('Could not update planning'), t('Saving is temporarily blocked.'));
         return;
       }
       if (!title) return;
@@ -105,7 +106,7 @@ export function PlanningPage() {
         title,
         durationMs: 8_000,
         action: {
-          label: 'Undo',
+          label: t('Undo'),
           onClick: () => {
             const { restore, skipped } = planningRestorePatches(getLatestSnapshot().todoItems, before, after);
             if (restore.length > 0) {
@@ -116,7 +117,10 @@ export function PlanningPage() {
               });
             }
             if (skipped > 0) {
-              toast.showWarning('Some tasks were left as they are', `${skipped} changed since, so Undo did not touch them.`);
+              toast.showWarning(
+                t('Some tasks were left as they are'),
+                t('{n} changed since, so Undo did not touch them.', { n: skipped }),
+              );
             }
           },
         },
@@ -135,7 +139,7 @@ export function PlanningPage() {
       applyPlanningChange(
         patches.map((p) => p.id),
         (data) => placeAllInPlanning(data, [itemId], quadrant, index),
-        changedQuadrant ? `Moved to ${quadrantTitle(quadrant)}` : null,
+        changedQuadrant ? t('Moved to {box}', { box: quadrantTitle(quadrant) }) : null,
       );
     },
     [applyPlanningChange, hubItems],
@@ -153,7 +157,7 @@ export function PlanningPage() {
       applyPlanningChange(
         [...touched],
         (data) => placeAllInPlanning(data, moving, quadrant),
-        `${moving.length === 1 ? 'Moved' : `Moved ${moving.length} tasks`} to ${quadrantTitle(quadrant)}`,
+        tn(moving.length, 'Moved to {box}', 'Moved {n} tasks to {box}', { box: quadrantTitle(quadrant) }),
       );
     },
     [applyPlanningChange, hubItems],
@@ -169,7 +173,7 @@ export function PlanningPage() {
           for (const id of ids) next = updateTodoItemFn(next, id, planningPatchForRemoveFromHub());
           return next;
         },
-        ids.length === 1 ? 'Removed from Planning' : `Removed ${ids.length} tasks from Planning`,
+        tn(ids.length, 'Removed from Planning', 'Removed {n} tasks from Planning'),
       );
     },
     [applyPlanningChange],
@@ -185,13 +189,16 @@ export function PlanningPage() {
         return result.data;
       });
       if (!applied) {
-        toast.showWarning('Could not update planning', 'Saving is temporarily blocked.');
+        toast.showWarning(t('Could not update planning'), t('Saving is temporarily blocked.'));
         return;
       }
       if (addedCount === 0) return;
       setAddOpen(false);
-      const where = quadrant === 'unsorted' ? 'planning hub' : quadrantTitle(quadrant);
-      toast.showSuccess(addedCount === 1 ? `Added to ${where}` : `Added ${addedCount} tasks to ${where}`);
+      toast.showSuccess(
+        quadrant === 'unsorted'
+          ? tn(addedCount, 'Added to planning hub', 'Added {n} tasks to planning hub')
+          : tn(addedCount, 'Added to {box}', 'Added {n} tasks to {box}', { box: quadrantTitle(quadrant) }),
+      );
     },
     [toast, update],
   );
@@ -204,10 +211,7 @@ export function PlanningPage() {
       if (!item?.planInHub) return;
       const focused = item.planFocusToday === true;
       if (!canToggleFocusToday(focusItems.length, focused)) {
-        toast.showWarning(
-          'Today focus is full',
-          `Unstar a task first (max ${PLANNING_FOCUS_MAX}).`,
-        );
+        toast.showWarning(t('Today focus is full'), t('Unstar a task first (max {n}).', { n: PLANNING_FOCUS_MAX }));
         return;
       }
       updateTodoItem(itemId, { planFocusToday: focused ? false : true });
@@ -229,7 +233,7 @@ export function PlanningPage() {
       return cleared > 0 ? next : data;
     });
     if (applied && cleared > 0) {
-      toast.showSuccess('Cleared today focus');
+      toast.showSuccess(t('Cleared today focus'));
     }
   }, [toast, update]);
 
@@ -274,11 +278,11 @@ export function PlanningPage() {
       if (!applied) return false;
       toast.show({
         kind: 'success',
-        title: `${assign.length} ${assign.length === 1 ? 'task' : 'tasks'} classified`,
-        description: 'Only importance and urgency were set.',
+        title: tn(assign.length, '{n} task classified', '{n} tasks classified'),
+        description: t('Only importance and urgency were set.'),
         durationMs: 10_000,
         action: {
-          label: 'Undo',
+          label: t('Undo'),
           onClick: () => {
             const { restore, skipped } = axesRestorePatches(getLatestSnapshot().todoItems, assign, previous);
             if (restore.length > 0) {
@@ -289,7 +293,10 @@ export function PlanningPage() {
               });
             }
             if (skipped > 0) {
-              toast.showWarning('Some tasks were left as they are', `${skipped} moved since, so Undo did not touch them.`);
+              toast.showWarning(
+                t('Some tasks were left as they are'),
+                t('{n} moved since, so Undo did not touch them.', { n: skipped }),
+              );
             }
           },
         },
@@ -320,7 +327,7 @@ export function PlanningPage() {
 
   const renameItem = useCallback(
     (itemId: string, title: string) => {
-      if (!updateTodoItem(itemId, { title })) toast.showWarning('Could not rename', 'Saving is temporarily blocked.');
+      if (!updateTodoItem(itemId, { title })) toast.showWarning(t('Could not rename'), t('Saving is temporarily blocked.'));
     },
     [toast, updateTodoItem],
   );
@@ -332,19 +339,22 @@ export function PlanningPage() {
       if (!item || !person) return;
       const result = assignTaskToPerson(getLatestSnapshot(), addItem, personId, item.title);
       if (result === 'exists') {
-        toast.showInfo(`Already in ${person.name}'s tasks`, 'Nothing was added. Their open task has the same title.');
+        toast.showInfo(
+          t("Already in {name}'s tasks", { name: person.name }),
+          t('Nothing was added. Their open task has the same title.'),
+        );
         return;
       }
       if (result === 'failed') {
-        toast.showWarning('Could not assign', `${person.name} is no longer on your teams, or saving is blocked.`);
+        toast.showWarning(t('Could not assign'), t('{name} is no longer on your teams, or saving is blocked.', { name: person.name }));
         return;
       }
       toast.show({
         kind: 'success',
-        title: `Added to ${person.name}'s tasks`,
-        description: 'Your to-do stays as it is.',
+        title: t("Added to {name}'s tasks", { name: person.name }),
+        description: t('Your to-do stays as it is.'),
         durationMs: 8_000,
-        action: { label: 'Remove from Planning', onClick: () => removeMany([itemId]) },
+        action: { label: t('Remove from Planning'), onClick: () => removeMany([itemId]) },
       });
     },
     [addItem, delegates, getLatestSnapshot, removeMany, todoItems, toast],
@@ -353,7 +363,7 @@ export function PlanningPage() {
   const saveEdit = useCallback(
     (itemId: string, patch: PlanningTodoPatch, options?: { withSubtasks: boolean }): boolean => {
       const ok = update((data) => applyPlanningEdit(data, itemId, patch, options?.withSubtasks === true));
-      if (!ok) toast.showWarning('Could not save', 'Saving is temporarily blocked.');
+      if (!ok) toast.showWarning(t('Could not save'), t('Saving is temporarily blocked.'));
       return ok;
     },
     [toast, update],
@@ -369,7 +379,7 @@ export function PlanningPage() {
   const addSubtaskToPreview = useCallback(
     (title: string) => {
       if (!previewId) return;
-      if (addSubTodoItem(previewId, title) === null) toast.showWarning('Could not add', 'Saving is temporarily blocked.');
+      if (addSubTodoItem(previewId, title) === null) toast.showWarning(t('Could not add'), t('Saving is temporarily blocked.'));
     },
     [addSubTodoItem, previewId, toast],
   );
@@ -397,10 +407,12 @@ export function PlanningPage() {
               <IcTarget size={22} />
             </span>
             <div>
-              <h1 className="planning-page__title">Planning</h1>
+              <h1 className="planning-page__title">{t('Planning')}</h1>
               <p className="planning-page__lead muted">
-                Personal Eisenhower matrix — separate from team to-do lists. Import open tasks,
-                classify by importance and urgency, pin up to {PLANNING_FOCUS_MAX} for today.
+                {t(
+                  'Personal Eisenhower matrix — separate from team to-do lists. Import open tasks, classify by importance and urgency, pin up to {n} for today.',
+                  { n: PLANNING_FOCUS_MAX },
+                )}
               </p>
             </div>
           </div>
@@ -410,13 +422,13 @@ export function PlanningPage() {
           className="btn btn--primary planning-page__add-btn"
           title={
             candidates.length === 0
-              ? 'All open to-dos are already in Planning — create or reopen a task in To-dos'
-              : 'Add open to-dos to the planning hub'
+              ? t('All open to-dos are already in Planning — create or reopen a task in To-dos')
+              : t('Add open to-dos to the planning hub')
           }
           onClick={() => setAddOpen(true)}
         >
           <IcPlus size={16} />
-          <span>Add from to-dos</span>
+          <span>{t('Add from to-dos')}</span>
         </button>
       </header>
 

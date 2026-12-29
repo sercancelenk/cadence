@@ -1,5 +1,6 @@
 import { FormEvent } from 'react';
 import { IcGrip, IcLayoutGrid, IcListTodo, IcPlus } from '../../components/icons';
+import { t, tc, tx } from '../../lib/i18n';
 
 type Props = {
   newListOpen: boolean;
@@ -26,14 +27,16 @@ export function TodosPageHeader({
     <>
       <header className="page-head todos-route__head">
         <div className="todos-route__head-main">
-          <h1>Today</h1>
+          <h1>{t('Today')}</h1>
           <p className="muted">
-            Your personal tasks, organised by lists. Drag the
-            <span className="todos-route__head-grip" aria-hidden>
-              {' '}
-              <IcGrip size={14} />{' '}
-            </span>
-            handle to reorder lists.
+            {tx('Your personal tasks, organised by lists. Drag the{grip}handle to reorder lists.', {
+              grip: (
+                <span className="todos-route__head-grip" aria-hidden>
+                  {' '}
+                  <IcGrip size={14} />{' '}
+                </span>
+              ),
+            })}
           </p>
         </div>
         <div className="todos-route__head-actions">
@@ -42,22 +45,22 @@ export function TodosPageHeader({
             className={`todos-route__display-btn todos-route__add-list-btn${
               newListOpen ? ' todos-route__add-list-btn--active' : ''
             }`}
-            title={newListOpen ? 'Close list creator' : 'Create a new list'}
+            title={newListOpen ? t('Close list creator') : t('Create a new list')}
             aria-expanded={newListOpen}
             onClick={onToggleNewList}
           >
             <IcPlus size={16} strokeWidth={2.5} />
-            <span>Add list</span>
+            <span>{t('Add list')}</span>
           </button>
           <button
             type="button"
             className="todos-route__display-btn"
-            title={compact ? 'Switch to comfortable spacing' : 'Switch to compact spacing'}
+            title={compact ? t('Switch to comfortable spacing') : t('Switch to compact spacing')}
             aria-pressed={compact}
             onClick={onToggleCompact}
           >
             {compact ? <IcLayoutGrid size={16} /> : <IcListTodo size={16} />}
-            <span>{compact ? 'Comfortable' : 'Compact'}</span>
+            <span>{compact ? t('Comfortable') : tc('list density', 'Compact')}</span>
           </button>
         </div>
       </header>
@@ -75,20 +78,20 @@ export function TodosPageHeader({
           >
             <input
               className="todos-new-list__input"
-              placeholder="New list name"
+              placeholder={t('New list name')}
               value={newGroupName}
               autoFocus
               onChange={(e) => onNewGroupNameChange(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') onCancelNewList();
               }}
-              aria-label="New list name"
+              aria-label={t('New list name')}
             />
             <button type="submit" className="todos-new-list__ok" disabled={!newGroupName.trim()}>
-              Create
+              {t('Create')}
             </button>
             <button type="button" className="todos-new-list__cancel" onClick={onCancelNewList}>
-              Cancel
+              {t('Cancel')}
             </button>
           </form>
         </section>

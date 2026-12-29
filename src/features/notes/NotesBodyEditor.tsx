@@ -13,6 +13,7 @@ import {
 } from '../../lib/noteTodoLinks';
 import type { NoteTodoLink, TodoGroup, TodoItem } from '../../model';
 import { isTodoItemArchived } from '../../model';
+import { t } from '../../lib/i18n';
 
 export type NotesBodyEditorProps = {
   noteId: string;
@@ -85,10 +86,10 @@ export const NotesBodyEditor = memo(function NotesBodyEditor({
 
   const pillItems = useMemo(() => {
     return linksForNote(noteTodoLinks, noteId).map((link) => {
-      const todo = todoItems.find((t) => t.id === link.todoId);
+      const todo = todoItems.find((item) => item.id === link.todoId);
       return {
         id: link.todoId,
-        label: truncateEntityLinkLabel(todo?.title ?? 'Deleted todo'),
+        label: truncateEntityLinkLabel(todo?.title ?? t('Deleted todo')),
         orphan: !todo,
       };
     });
@@ -96,11 +97,11 @@ export const NotesBodyEditor = memo(function NotesBodyEditor({
 
   const pickerOptions = useMemo(() => {
     return todoItems
-      .filter((t) => !isTodoItemArchived(t) && !linkedTodoIds.has(t.id))
-      .map((t) => ({
-        id: t.id,
-        label: t.title.trim() || 'Untitled task',
-        hint: todoGroups.find((g) => g.id === t.groupId)?.name,
+      .filter((item) => !isTodoItemArchived(item) && !linkedTodoIds.has(item.id))
+      .map((item) => ({
+        id: item.id,
+        label: item.title.trim() || t('Untitled task'),
+        hint: todoGroups.find((g) => g.id === item.groupId)?.name,
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [todoItems, todoGroups, linkedTodoIds]);
@@ -110,11 +111,11 @@ export const NotesBodyEditor = memo(function NotesBodyEditor({
       <div className="notes-entity-links">
         <EntityLinkPills
           items={pillItems}
-          ariaLabel="Linked todos"
+          ariaLabel={t('Linked todos')}
           onOpen={onOpenTask}
           onAdd={onLinkTodo ? () => setPickerOpen(true) : undefined}
           onRemove={onUnlinkTodo}
-          addLabel="Link todo"
+          addLabel={t('Link todo')}
           hideWhenEmpty={!onLinkTodo}
         />
       </div>
@@ -127,7 +128,7 @@ export const NotesBodyEditor = memo(function NotesBodyEditor({
         editable={editorReady}
         autoFocusEditor={editorAutoFocus}
         onEditorAutoFocusHandled={onEditorAutoFocusHandled}
-        placeholder="Write your note… or type / for blocks"
+        placeholder={t('Write your note… or type / for blocks')}
         minHeight={360}
         attachmentScope={{ documentKind: 'note', documentId: noteId }}
         attachmentUserId={attachmentUserId}
@@ -142,13 +143,13 @@ export const NotesBodyEditor = memo(function NotesBodyEditor({
       {onLinkTodo ? (
         <EntityLinkPicker
           open={pickerOpen}
-          title="Link a todo"
-          description="Choose a task to link with this note."
+          title={t('Link a todo')}
+          description={t('Choose a task to link with this note.')}
           options={pickerOptions}
           onClose={() => setPickerOpen(false)}
           onPick={(todoId) => onLinkTodo(todoId)}
-          searchPlaceholder="Search todos…"
-          emptyLabel="No more todos to link"
+          searchPlaceholder={t('Search todos…')}
+          emptyLabel={t('No more todos to link')}
         />
       ) : null}
     </div>

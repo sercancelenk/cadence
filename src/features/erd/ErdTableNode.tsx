@@ -12,6 +12,7 @@ import {
   type ErdColumnType,
   type ErdTable,
 } from '../../lib/erd/erdModel';
+import { t, tc } from '../../lib/i18n';
 
 export type ErdTableNodeData = {
   name: string;
@@ -59,7 +60,7 @@ export function ErdTableNodeView({ id, data, selected }: NodeProps<ErdTableNode>
           value={data.name}
           onChange={(e) => patch((d) => ({ ...d, name: e.target.value }))}
           spellCheck={false}
-          aria-label="Table name"
+          aria-label={t('Table name')}
         />
       </div>
       <ul className="erd-table-node__cols">
@@ -70,9 +71,9 @@ export function ErdTableNodeView({ id, data, selected }: NodeProps<ErdTableNode>
               id={col.id}
               position={Position.Left}
               className="erd-table-node__handle erd-table-node__handle--in"
-              title="Drop a relation here (FK target)"
+              title={t('Drop a relation here (FK target)')}
             />
-            <label className="erd-table-node__pk nodrag nopan" title="Primary key">
+            <label className="erd-table-node__pk nodrag nopan" title={t('Primary key')}>
               <input
                 type="checkbox"
                 className="nokey"
@@ -85,7 +86,7 @@ export function ErdTableNodeView({ id, data, selected }: NodeProps<ErdTableNode>
                     ),
                   }))
                 }
-                aria-label={`${col.name} primary key`}
+                aria-label={t('{name} primary key', { name: col.name })}
               />
               <span>PK</span>
             </label>
@@ -101,7 +102,7 @@ export function ErdTableNodeView({ id, data, selected }: NodeProps<ErdTableNode>
                 }))
               }
               spellCheck={false}
-              aria-label="Column name"
+              aria-label={t('Column name')}
             />
             <select
               className="erd-table-node__type nodrag nopan nokey"
@@ -114,19 +115,19 @@ export function ErdTableNodeView({ id, data, selected }: NodeProps<ErdTableNode>
                   ),
                 }))
               }
-              aria-label="Column type"
+              aria-label={t('Column type')}
             >
-              {ERD_COLUMN_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
+              {ERD_COLUMN_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type}
                 </option>
               ))}
             </select>
             <button
               type="button"
               className="erd-table-node__remove nodrag nopan nokey"
-              aria-label={`Remove ${col.name}`}
-              title="Remove column"
+              aria-label={tc('erd', 'Remove {name}', { name: col.name })}
+              title={t('Remove column')}
               onClick={() => removeColumn(col.id)}
             >
               ×
@@ -136,7 +137,7 @@ export function ErdTableNodeView({ id, data, selected }: NodeProps<ErdTableNode>
               id={col.id}
               position={Position.Right}
               className="erd-table-node__handle erd-table-node__handle--out"
-              title="Drag to another column to create a FK"
+              title={t('Drag to another column to create a FK')}
             />
           </li>
         ))}
@@ -151,7 +152,7 @@ export function ErdTableNodeView({ id, data, selected }: NodeProps<ErdTableNode>
           }))
         }
       >
-        + Column
+        {t('+ Column')}
       </button>
     </div>
   );

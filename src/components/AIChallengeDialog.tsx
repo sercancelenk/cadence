@@ -8,6 +8,7 @@ import type { AiEditorTarget } from '../lib/ai/editorTarget';
 import { challengeTask, type ChallengeOut } from '../lib/ai/prompts/challenge';
 import { runAiTask } from '../lib/ai/runTask';
 import { useFeatures } from '../lib/features';
+import { t } from '../lib/i18n';
 import { PATH_SETTINGS } from '../lib/routes';
 import { AiResultPanel } from './ai/AiResultPanel';
 import type { AiContextChip } from './ai/AiContextChips';
@@ -31,10 +32,10 @@ type Props = {
 const MAX_TEXT_CHARS = 16_000;
 
 const SECTIONS: Array<{ key: keyof ChallengeOut; label: string }> = [
-  { key: 'assumptions', label: 'Assumptions' },
-  { key: 'risks', label: 'Risks' },
-  { key: 'alternatives', label: 'Alternatives' },
-  { key: 'questions', label: 'Open questions' },
+  { key: 'assumptions', label: t('Assumptions') },
+  { key: 'risks', label: t('Risks') },
+  { key: 'alternatives', label: t('Alternatives') },
+  { key: 'questions', label: t('Open questions') },
 ];
 
 /**
@@ -66,7 +67,7 @@ export function AIChallengeDialog({ open, onClose, text, target, beforeApply, no
 
   const challenge = async () => {
     if (!trimmed) {
-      setError({ message: 'There is no text to challenge.' });
+      setError({ message: t('There is no text to challenge.') });
       return;
     }
     setBusy(true);
@@ -115,27 +116,27 @@ export function AIChallengeDialog({ open, onClose, text, target, beforeApply, no
     const commitRestorePoint = beforeApply?.();
     const placed = target.insertBlocks(challengeToBlocks(result), 'end');
     if (placed === null) {
-      setError({ message: 'The result could not be added. The note may be read-only.' });
+      setError({ message: t('The result could not be added. The note may be read-only.') });
       return;
     }
     if (typeof commitRestorePoint === 'function') commitRestorePoint();
-    toast.showSuccess('Added to your note', 'It is at the end of the note. Press ⌘Z to undo.');
+    toast.showSuccess(t('Added to your note'), t('It is at the end of the note. Press ⌘Z to undo.'));
     onClose();
   };
 
   const copy = async () => {
     if (!result) return;
-    if (await copyText(challengeToText(result))) toast.showSuccess('Copied', 'The points are on your clipboard.');
-    else toast.showWarning('Could not copy', 'Select the text above and copy it by hand.');
+    if (await copyText(challengeToText(result))) toast.showSuccess(t('Copied'), t('The points are on your clipboard.'));
+    else toast.showWarning(t('Could not copy'), t('Select the text above and copy it by hand.'));
   };
 
   const chips: AiContextChip[] = [
     {
-      label: 'Text',
-      detail: `${Math.min(trimmed.length, MAX_TEXT_CHARS)} characters`,
+      label: t('Text'),
+      detail: t('{n} characters', { n: Math.min(trimmed.length, MAX_TEXT_CHARS) }),
       sent: trimmed.slice(0, MAX_TEXT_CHARS) || undefined,
     },
-    ...(noteUnlocked ? [{ label: 'Note', detail: 'unlocked this session, so its text is included' }] : []),
+    ...(noteUnlocked ? [{ label: t('Note'), detail: t('unlocked this session, so its text is included') }] : []),
   ];
 
   const blockedView =
@@ -143,7 +144,7 @@ export function AIChallengeDialog({ open, onClose, text, target, beforeApply, no
     (!configured
       ? {
           message:
-            "AI is not connected yet. Open Settings → AI Assistant to set it up.",
+            t("AI is not connected yet. Open Settings → AI Assistant to set it up."),
           canOpenSettings: true,
         }
       : null);
@@ -151,7 +152,7 @@ export function AIChallengeDialog({ open, onClose, text, target, beforeApply, no
   return (
     <AiResultPanel
       open
-      title="Challenge my idea"
+      title={t('Challenge my idea')}
       connectionLabel={connectionLabel || undefined}
       modelLabel={modelLabel || undefined}
       chips={chips}
@@ -160,7 +161,7 @@ export function AIChallengeDialog({ open, onClose, text, target, beforeApply, no
       blockedAction={
         blockedView?.canOpenSettings
           ? {
-              label: 'Open AI settings',
+              label: t('Open AI settings'),
               onClick: () => {
                 onClose();
                 navigate(`${PATH_SETTINGS}#ai`);
@@ -169,7 +170,7 @@ export function AIChallengeDialog({ open, onClose, text, target, beforeApply, no
           : undefined
       }
       truncated={truncated}
-      applyLabel="Add to note"
+      applyLabel={t('Add to note')}
       onCopy={result ? () => void copy() : undefined}
       onApply={result ? add : undefined}
       applyDisabled={truncated}
@@ -178,12 +179,13 @@ export function AIChallengeDialog({ open, onClose, text, target, beforeApply, no
     >
       {fellBack && connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
-        A critical read of this text: assumptions, risks, alternatives and open questions. Your note is not changed
-        until you press Add to note, and then it is added as a separate block at the end.
+        {t(
+          'A critical read of this text: assumptions, risks, alternatives and open questions. Your note is not changed until you press Add to note, and then it is added as a separate block at the end.',
+        )}
       </p>
       {!result ? (
         <div className="row" style={{ marginTop: 10, marginBottom: 12 }}>
@@ -194,7 +196,7 @@ export function AIChallengeDialog({ open, onClose, text, target, beforeApply, no
             onClick={() => void challenge()}
             disabled={busy || !trimmed}
           >
-            Challenge this
+            {t('Challenge this')}
           </Button>
         </div>
       ) : null}
@@ -206,7 +208,7 @@ export function AIChallengeDialog({ open, onClose, text, target, beforeApply, no
           </div>
           {error.diagnostic ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{error.diagnostic}</pre>
             </details>
           ) : null}

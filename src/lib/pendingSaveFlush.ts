@@ -1,3 +1,4 @@
+import { t } from './i18n';
 /**
  * Global hook so AccountContext (outside AppDataProvider tree edge) can flush
  * debounced saves before tearing the session down.
@@ -15,7 +16,7 @@ export class PersistBlockedError extends Error {
   constructor(message?: string) {
     super(
       message ??
-        'Your latest changes were not saved because saving is blocked. Reload from disk to continue.',
+        t('Your latest changes were not saved because saving is blocked. Reload from disk to continue.'),
     );
     this.name = 'PersistBlockedError';
   }

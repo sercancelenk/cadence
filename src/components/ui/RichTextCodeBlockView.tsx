@@ -6,6 +6,7 @@ import {
 } from '../../lib/richTextLowlight';
 import { renderMermaidSvg } from '../../lib/richTextMermaid';
 import { IcChevronDown, IcChevronRight } from '../icons';
+import { t, tn } from '../../lib/i18n';
 
 type MermaidMode = 'preview' | 'source';
 
@@ -123,7 +124,7 @@ export function RichTextCodeBlockView({
 
   const lineCount = countSourceLines(source);
   const lineSummary =
-    lineCount === 0 ? 'Empty' : lineCount === 1 ? '1 line' : `${lineCount} lines`;
+    lineCount === 0 ? t('Empty') : tn(lineCount, '1 line', '{n} lines');
 
   return (
     <NodeViewWrapper
@@ -145,13 +146,13 @@ export function RichTextCodeBlockView({
             className="rich-editor-codeblock__fold"
             aria-expanded={!collapsed}
             aria-controls={bodyId}
-            aria-label={collapsed ? 'Expand code block' : 'Collapse code block'}
+            aria-label={collapsed ? t('Expand code block') : t('Collapse code block')}
             onClick={() => setCollapsed(!collapsed)}
           >
             {collapsed ? <IcChevronRight size={14} /> : <IcChevronDown size={14} />}
           </button>
           <label className="rich-editor-codeblock__lang" htmlFor={selectId}>
-            <span className="sr-only">Language</span>
+            <span className="sr-only">{t('Language')}</span>
             <select
               id={selectId}
               className="rich-editor-codeblock__lang-select"
@@ -162,7 +163,7 @@ export function RichTextCodeBlockView({
                 updateAttributes({ language: next === 'plaintext' ? null : next });
                 if (isMermaidLanguage(next)) setMode('source');
               }}
-              aria-label="Code language"
+              aria-label={t('Code language')}
             >
               {RICH_TEXT_CODE_LANGUAGES.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -181,20 +182,20 @@ export function RichTextCodeBlockView({
           ) : null}
         </div>
         {isMermaid && editable && !collapsed ? (
-          <div className="rich-editor-codeblock__modes" role="group" aria-label="Mermaid view">
+          <div className="rich-editor-codeblock__modes" role="group" aria-label={t('Mermaid view')}>
             <button
               type="button"
               className={`rich-editor-codeblock__mode${mode === 'preview' ? ' is-active' : ''}`}
               onClick={() => setMode('preview')}
             >
-              Preview
+              {t('Preview')}
             </button>
             <button
               type="button"
               className={`rich-editor-codeblock__mode${mode === 'source' ? ' is-active' : ''}`}
               onClick={() => setMode('source')}
             >
-              Source
+              {t('Source')}
             </button>
           </div>
         ) : null}
@@ -207,7 +208,7 @@ export function RichTextCodeBlockView({
         {showMermaidPreview ? (
           <div className="rich-editor-codeblock__mermaid" contentEditable={false}>
             {rendering && !svg ? (
-              <p className="rich-editor-codeblock__mermaid-status muted small">Rendering diagram…</p>
+              <p className="rich-editor-codeblock__mermaid-status muted small">{t('Rendering diagram…')}</p>
             ) : null}
             {error ? (
               <p className="rich-editor-codeblock__mermaid-error" role="alert">
@@ -224,7 +225,7 @@ export function RichTextCodeBlockView({
             ) : null}
             {!rendering && !error && !svg && !source.trim() ? (
               <p className="rich-editor-codeblock__mermaid-status muted small">
-                Add Mermaid syntax in Source, then switch to Preview.
+                {t('Add Mermaid syntax in Source, then switch to Preview.')}
               </p>
             ) : null}
           </div>

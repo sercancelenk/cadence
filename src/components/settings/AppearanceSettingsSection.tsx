@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAppearance } from '../../providers/ThemeContext';
+import { t, tc } from '../../lib/i18n';
 import { LanguageSetting } from './LanguageSetting';
 import { BreakReminderSetting } from '../../features/breakReminder/BreakReminderSetting';
 import {
@@ -34,6 +35,13 @@ function SegGroup({
   );
 }
 
+/** A theme value as the preview line names it ("dark", "light"). */
+function themeWord(mode: string): string {
+  if (mode === 'dark') return tc('theme-value', 'dark');
+  if (mode === 'light') return tc('theme-value', 'light');
+  return mode;
+}
+
 /**
  * Device-local look-and-feel controls. Persisted via AppearanceProvider
  * (localStorage) — never written into the workspace JSON.
@@ -50,20 +58,20 @@ export function AppearanceSettingsSection() {
   } = useAppearance();
 
   return (
-    <section id="appearance" className="appearance-settings-panel card" aria-label="Appearance">
+    <section id="appearance" className="appearance-settings-panel card" aria-label={t('Appearance')}>
       <p className="muted">
-        Look-and-feel on this device only — not included in backups or sync.{' '}
-        <span className="card__badge">This device</span>
+        {t('Look-and-feel on this device only — not included in backups or sync.')}{' '}
+        <span className="card__badge">{t('This device')}</span>
       </p>
 
       <div className="appearance-settings">
         <LanguageSetting />
         <SegGroup
-          label="Theme"
+          label={t('Theme')}
           hint={
             prefs.theme === 'system'
-              ? `Following OS (${resolvedTheme})`
-              : 'Light, dark, or match the operating system'
+              ? t('Following OS ({theme})', { theme: themeWord(resolvedTheme) })
+              : t('Light, dark, or match the operating system')
           }
         >
           {(['system', 'dark', 'light'] as const satisfies readonly ThemePreference[]).map((mode) => (
@@ -74,14 +82,14 @@ export function AppearanceSettingsSection() {
               aria-pressed={prefs.theme === mode}
               onClick={() => setTheme(mode)}
             >
-              {mode === 'system' ? 'System' : mode === 'dark' ? 'Dark' : 'Light'}
+              {mode === 'system' ? tc('theme', 'System') : mode === 'dark' ? tc('theme', 'Dark') : tc('theme', 'Light')}
             </button>
           ))}
         </SegGroup>
 
         <SegGroup
-          label="App & menus"
-          hint="Top bar, nav, notes/todos lists, toolbars — not the note body text"
+          label={t('App & menus')}
+          hint={t('Top bar, nav, notes/todos lists, toolbars — not the note body text')}
         >
           {UI_SCALE_OPTIONS.map((scale: UiScale) => (
             <button
@@ -91,14 +99,14 @@ export function AppearanceSettingsSection() {
               aria-pressed={prefs.uiScale === scale}
               onClick={() => setUiScale(scale)}
             >
-              {scale}%
+              {tc('ui-scale', '{scale}%', { scale })}
             </button>
           ))}
         </SegGroup>
 
         <SegGroup
-          label="Editor size"
-          hint="Only the note/document writing area (independent of App & menus)"
+          label={t('Editor size')}
+          hint={t('Only the note/document writing area (independent of App & menus)')}
         >
           {EDITOR_FONT_SIZE_OPTIONS.map((size: EditorFontSize) => (
             <button
@@ -113,7 +121,7 @@ export function AppearanceSettingsSection() {
           ))}
         </SegGroup>
 
-        <SegGroup label="Editor font" hint="Typeface for note and document bodies">
+        <SegGroup label={t('Editor font')} hint={t('Typeface for note and document bodies')}>
           {EDITOR_FONT_FAMILY_OPTIONS.map((opt) => (
             <button
               key={opt.value}
@@ -132,14 +140,14 @@ export function AppearanceSettingsSection() {
           aria-live="polite"
           style={{ fontFamily: 'var(--editor-font-family)', fontSize: 'var(--editor-font-size)' }}
         >
-          Menus {prefs.uiScale}% · editor {prefs.editorFontSize}px ·{' '}
+          {t('Menus {scale}% · editor {size}px', { scale: prefs.uiScale, size: prefs.editorFontSize })} ·{' '}
           {EDITOR_FONT_FAMILY_OPTIONS.find((o) => o.value === prefs.editorFontFamily)?.label} ·{' '}
-          {prefs.theme === 'system' ? `system → ${resolvedTheme}` : prefs.theme}
+          {prefs.theme === 'system' ? t('system → {theme}', { theme: themeWord(resolvedTheme) }) : themeWord(prefs.theme)}
         </p>
 
         <div className="row" style={{ marginTop: 4 }}>
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => resetAppearance()}>
-            Reset to defaults
+            {t('Reset to defaults')}
           </button>
         </div>
       </div>

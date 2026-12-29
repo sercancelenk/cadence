@@ -2,6 +2,7 @@ const { execFile, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
+const { t } = require('../../i18n/index.cjs');
 const { Notification } = require('electron');
 const { osNotificationId, slotKeyFromOsNotificationId, OS_ID_PREFIX } = require('../reminderNotify.cjs');
 const { reconcileOsReminderSlots } = require('../reconcileOsSlots.cjs');
@@ -201,8 +202,8 @@ async function requestElectronNotificationPermission() {
   }
   try {
     const n = new Notification({
-      title: 'Cadence reminders',
-      body: 'If you see this alert, reminders can fire while Cadence is open.',
+      title: t('Cadence reminders'),
+      body: t('If you see this alert, reminders can fire while Cadence is open.'),
     });
     n.show();
     return { ok: true, granted: true, error: null };

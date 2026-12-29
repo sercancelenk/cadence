@@ -42,6 +42,7 @@ import {
 import { uuid } from '../../lib/uuid';
 import { useTheme } from '../../providers/ThemeContext';
 import { ErdTableNodeView, tableToNode, type ErdTableNode } from './ErdTableNode';
+import { t } from '../../lib/i18n';
 
 const nodeTypes = { erdTable: ErdTableNodeView };
 
@@ -234,12 +235,12 @@ const ErdCanvasInner = forwardRef<ErdCanvasHandle, ErdCanvasProps>(function ErdC
   }, []);
 
   const addTable = () => {
-    const t = createTable({
+    const table = createTable({
       name: `table_${getNodes().length + 1}`,
       x: 120 + getNodes().length * 24,
       y: 120 + getNodes().length * 16,
     });
-    setNodes((ns) => [...ns, tableToNode(t)]);
+    setNodes((ns) => [...ns, tableToNode(table)]);
     markDirty();
   };
 
@@ -275,7 +276,7 @@ const ErdCanvasInner = forwardRef<ErdCanvasHandle, ErdCanvasProps>(function ErdC
       });
       downloadDataUrl(`cadence-erd-${Date.now()}.png`, dataUrl);
     } catch {
-      window.alert('Could not export PNG. Try zooming to fit, then export again.');
+      window.alert(t('Could not export PNG. Try zooming to fit, then export again.'));
     }
   };
 
@@ -304,12 +305,12 @@ const ErdCanvasInner = forwardRef<ErdCanvasHandle, ErdCanvasProps>(function ErdC
           applyDoc(parsed.doc);
           markDirty();
         } catch {
-          window.alert('Could not parse that JSON file.');
+          window.alert(t('Could not parse that JSON file.'));
         }
       })();
     };
     reader.onerror = () => {
-      if (importAlive.current) window.alert('Could not read that file.');
+      if (importAlive.current) window.alert(t('Could not read that file.'));
     };
     reader.readAsText(file);
   };
@@ -324,20 +325,20 @@ const ErdCanvasInner = forwardRef<ErdCanvasHandle, ErdCanvasProps>(function ErdC
     const type = e.dataTransfer.getData('application/cadence-erd');
     if (type !== 'table') return;
     const position = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    const t = createTable({
+    const table = createTable({
       name: `table_${getNodes().length + 1}`,
       x: position.x,
       y: position.y,
     });
-    setNodes((ns) => [...ns, tableToNode(t)]);
+    setNodes((ns) => [...ns, tableToNode(table)]);
     markDirty();
   };
 
   return (
     <div className="erd-workspace">
-      <div className="erd-toolbar" role="toolbar" aria-label="ERD tools">
+      <div className="erd-toolbar" role="toolbar" aria-label={t('ERD tools')}>
         <button type="button" className="btn btn--primary btn--small" onClick={addTable}>
-          Add table
+          {t('Add table')}
         </button>
         <button
           type="button"
@@ -347,22 +348,22 @@ const ErdCanvasInner = forwardRef<ErdCanvasHandle, ErdCanvasProps>(function ErdC
             e.dataTransfer.setData('application/cadence-erd', 'table');
             e.dataTransfer.effectAllowed = 'move';
           }}
-          title="Drag onto the canvas to place a table"
+          title={t('Drag onto the canvas to place a table')}
         >
-          Drag table
+          {t('Drag table')}
         </button>
         <button type="button" className="btn btn--ghost btn--small" onClick={deleteSelected}>
-          Delete selected
+          {t('Delete selected')}
         </button>
         <span className="erd-toolbar__sep" aria-hidden />
         <button type="button" className="btn btn--ghost btn--small" onClick={exportJson}>
-          Export JSON
+          {t('Export JSON')}
         </button>
         <button type="button" className="btn btn--ghost btn--small" onClick={() => void exportPng()}>
-          Export PNG
+          {t('Export PNG')}
         </button>
         <label className="btn btn--ghost btn--small erd-toolbar__file">
-          Import JSON
+          {t('Import JSON')}
           <input
             type="file"
             accept="application/json,.json"
@@ -385,12 +386,13 @@ const ErdCanvasInner = forwardRef<ErdCanvasHandle, ErdCanvasProps>(function ErdC
             })();
           }}
         >
-          Load sample
+          {t('Load sample')}
         </button>
       </div>
       <p className="muted small erd-hint">
-        Drag from a column’s right handle to another column’s left handle to create a foreign key.
-        Use Save above to keep a named copy in your workspace — Export for a file on disk.
+        {t(
+          'Drag from a column’s right handle to another column’s left handle to create a foreign key. Use Save above to keep a named copy in your workspace — Export for a file on disk.',
+        )}
       </p>
       <div className="erd-canvas" ref={wrapperRef} onDragOver={onDragOver} onDrop={onDrop}>
         <ReactFlow

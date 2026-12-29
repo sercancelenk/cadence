@@ -29,6 +29,7 @@ import { shellFallbackRoutes } from './views/NotFoundPage';
 import { FileModeHost } from './features/fileMode/FileModeHost';
 import { FileModeQuitGuard } from './features/fileMode/FileModeQuitGuard';
 import './app.css';
+import { t } from './lib/i18n';
 
 // Each route lives in its own JS chunk. The Markdown editor and `react-markdown`
 // only ship with the `People` chunk because that's the only place that needs
@@ -165,7 +166,7 @@ function ProtectedShell() {
   const { user, loading } = useAccount();
   const location = useLocation();
   usePersistentStorageRequest(user?.id);
-  if (loading) return <BootLoading label="Loading session…" />;
+  if (loading) return <BootLoading label={t('Loading session…')} />;
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
   return (
     <AppDataProvider key={user.id}>
@@ -222,7 +223,7 @@ export default function App() {
           <FileModeQuitGuard />
           <FeaturesProvider>
             <AccountProvider>
-              <Suspense fallback={<BootLoading label="Loading…" />}>
+              <Suspense fallback={<BootLoading label={t('Loading…')} />}>
                 <Routes>
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/register" element={<RegisterPage />} />
@@ -244,7 +245,7 @@ function Boot() {
   if (!ready) {
     return (
       <div className="boot">
-        <div className="boot__card">Loading data…</div>
+        <div className="boot__card">{t('Loading data…')}</div>
       </div>
     );
   }
@@ -267,7 +268,7 @@ function AppRoutes() {
       <BreakReminderCard />
       <ShortcutsCheatSheetHost />
       <FileModeHost />
-      <Suspense fallback={<BootLoading label="Loading…" />}>
+      <Suspense fallback={<BootLoading label={t('Loading…')} />}>
         <Routes>
           <Route element={<Layout />}>
             <Route

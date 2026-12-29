@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /** UTF-8 safe Base64 encode/decode (browser + Node). Supports standard and URL-safe alphabets. */
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -46,6 +47,6 @@ export function decodeBase64Utf8(input: string): Base64DecodeResult {
     const bytes = base64ToBytes(cleaned);
     return { ok: true, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
   } catch {
-    return { ok: false, error: 'Invalid Base64 or the decoded bytes are not valid UTF-8.' };
+    return { ok: false, error: t('Invalid Base64 or the decoded bytes are not valid UTF-8.') };
   }
 }

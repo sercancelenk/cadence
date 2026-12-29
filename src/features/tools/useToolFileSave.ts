@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ToolFilePayload } from '../../lib/toolFileExport';
 import { isSaveNoteShortcut } from '../notes/noteFileActions';
+import { t } from '../../lib/i18n';
 
 export type ToolFileSaveResult = { ok: boolean; path?: string; canceled?: boolean; error?: string };
 
@@ -35,14 +36,14 @@ export function useToolFileSave(args: UseToolFileSaveArgs): void {
           const file = getFile();
           if (!file) return;
           if (!saveFile) {
-            notify.error('Saving files needs the desktop app');
+            notify.error(t('Saving files needs the desktop app'));
             return;
           }
           const result = await saveFile(file);
-          if (result.ok) notify.success('File saved', result.path);
-          else if (!result.canceled) notify.error('Could not save file', result.error ?? 'Unknown error');
+          if (result.ok) notify.success(t('File saved'), result.path);
+          else if (!result.canceled) notify.error(t('Could not save file'), result.error ?? t('Unknown error'));
         } catch (err) {
-          latest.current.notify.error('Could not save file', err instanceof Error ? err.message : String(err));
+          latest.current.notify.error(t('Could not save file'), err instanceof Error ? err.message : String(err));
         } finally {
           busyRef.current = false;
         }

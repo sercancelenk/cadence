@@ -10,6 +10,7 @@ import {
 } from './externalFileBridge';
 import { backupKindLabel, backupTimeLabel, fileErrorText } from './fileModeText';
 import './fileModeBackups.css';
+import { t } from '../../lib/i18n';
 
 type ListState =
   | { status: 'loading' }
@@ -46,7 +47,7 @@ export function FileBackupsDialog({ id, fileName, onClose }: { id: string; fileN
       try {
         const res = await readExternalFileBackup(id, backup.backupId);
         if (res.ok) setSelected({ backup: res.backup, text: res.text });
-        else toast.showError('Could not open this backup', fileErrorText(res.error));
+        else toast.showError(t('Could not open this backup'), fileErrorText(res.error));
       } finally {
         setBusy(false);
       }
@@ -56,8 +57,8 @@ export function FileBackupsDialog({ id, fileName, onClose }: { id: string; fileN
 
   const onCopy = useCallback(async () => {
     if (!selected) return;
-    if (await copyText(selected.text)) toast.showSuccess('Backup copied');
-    else toast.showError('Could not copy the backup');
+    if (await copyText(selected.text)) toast.showSuccess(t('Backup copied'));
+    else toast.showError(t('Could not copy the backup'));
   }, [selected, toast]);
 
   const onSaveAs = useCallback(async () => {
@@ -65,8 +66,8 @@ export function FileBackupsDialog({ id, fileName, onClose }: { id: string; fileN
     setBusy(true);
     try {
       const res = await saveExternalFileBackupAs(id, selected.backup.backupId);
-      if (res.ok) toast.showSuccess('Backup saved as a new file', res.name || undefined);
-      else if (!res.canceled) toast.showError('Backup not saved', fileErrorText(res.error));
+      if (res.ok) toast.showSuccess(t('Backup saved as a new file'), res.name || undefined);
+      else if (!res.canceled) toast.showError(t('Backup not saved'), fileErrorText(res.error));
     } finally {
       setBusy(false);
     }
@@ -74,8 +75,10 @@ export function FileBackupsDialog({ id, fileName, onClose }: { id: string; fileN
 
   return (
     <AppModal
-      title={`Backups of ${fileName}`}
-      description="Cadence keeps a copy before each save, and keeps your text when you load the disk version. Backups are read-only."
+      title={t('Backups of {name}', { name: fileName })}
+      description={t(
+        'Cadence keeps a copy before each save, and keeps your text when you load the disk version. Backups are read-only.',
+      )}
       onClose={onClose}
       size="xl"
       showCloseButton
@@ -83,17 +86,17 @@ export function FileBackupsDialog({ id, fileName, onClose }: { id: string; fileN
     >
       {list.status === 'loading' ? (
         <p className="muted" role="status">
-          Loading backups…
+          {t('Loading backups…')}
         </p>
       ) : list.status === 'error' ? (
         <p className="file-mode-backups__error" role="alert">
           {fileErrorText(list.error)}
         </p>
       ) : list.backups.length === 0 ? (
-        <p className="muted">No backups of this file yet.</p>
+        <p className="muted">{t('No backups of this file yet.')}</p>
       ) : (
         <div className="file-mode-backups__layout">
-          <ul className="file-mode-backups__list" aria-label="Backups">
+          <ul className="file-mode-backups__list" aria-label={t('Backups')}>
             {list.backups.map((b) => (
               <li key={b.backupId}>
                 <button
@@ -114,22 +117,22 @@ export function FileBackupsDialog({ id, fileName, onClose }: { id: string; fileN
               <>
                 <div className="file-mode-backups__view-actions">
                   <button type="button" className="btn btn--secondary btn--small" onClick={() => void onCopy()}>
-                    Copy
+                    {t('Copy')}
                   </button>
                   <button type="button" className="btn btn--secondary btn--small" disabled={busy} onClick={() => void onSaveAs()}>
-                    Save as new file…
+                    {t('Save as new file…')}
                   </button>
                 </div>
                 <textarea
                   className="file-mode__editor file-mode-backups__text"
-                  aria-label={`Backup from ${backupTimeLabel(selected.backup.createdAt)}`}
+                  aria-label={t('Backup from {time}', { time: backupTimeLabel(selected.backup.createdAt) })}
                   value={selected.text}
                   readOnly
                   spellCheck={false}
                 />
               </>
             ) : (
-              <p className="muted">Choose a backup to see its text.</p>
+              <p className="muted">{t('Choose a backup to see its text.')}</p>
             )}
           </div>
         </div>

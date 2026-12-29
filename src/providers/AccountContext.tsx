@@ -27,6 +27,7 @@ import {
   readPendingRecoveryEnvelope,
   stashPendingRecoveryEnvelope,
 } from '../lib/pendingRecoveryEnvelope';
+import { t } from '../lib/i18n';
 
 export type AccountUser = { id: string; email: string; displayName?: string };
 
@@ -258,7 +259,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           primeRichTextAttachmentUserId(r.user.id);
           return { ok: true as const };
         }
-        return { ok: false as const, error: r?.error ?? 'Sign-in failed.' };
+        return { ok: false as const, error: r?.error ?? t('Sign-in failed.') };
       }
       const { users } = await readDevAccounts();
       const u = users.find((x) => x.email === em);
@@ -268,13 +269,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         console.warn('[cadence] login: no account for the typed address; stored accounts:', users.length);
         return {
           ok: false as const,
-          error: `No account is registered for ${em} on this device. Did you create the account in another browser, or in private/incognito mode?`,
+          error: t(
+            'No account is registered for {email} on this device. Did you create the account in another browser, or in private/incognito mode?',
+            { email: em },
+          ),
         };
       }
       const ok = await pbkdf2VerifyPassword(password, u.saltB64, u.hashB64);
       if (!ok) {
         console.warn('[cadence] login: password mismatch (stored hash length:', u.hashB64.length, ')');
-        return { ok: false as const, error: 'Incorrect password for this account.' };
+        return { ok: false as const, error: t('Incorrect password for this account.') };
       }
       writeDevSession(u.id);
       setUser({ id: u.id, email: u.email, displayName: u.displayName });
@@ -288,8 +292,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     async (opts: { email: string; password: string; displayName: string; migrateLegacy?: boolean }) => {
       const em = opts.email.trim().toLowerCase();
       const displayName = opts.displayName.trim();
-      if (opts.password.length < 8) return { ok: false as const, error: 'Password must be at least 8 characters.' };
-      if (!em.includes('@')) return { ok: false as const, error: 'Please enter a valid email.' };
+      if (opts.password.length < 8) return { ok: false as const, error: t('Password must be at least 8 characters.') };
+      if (!em.includes('@')) return { ok: false as const, error: t('Please enter a valid email.') };
 
       if (window.cadence?.accountRegister) {
         const r = await window.cadence.accountRegister({
@@ -303,11 +307,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           primeRichTextAttachmentUserId(r.user.id);
           return { ok: true as const, warn: r.warn, recoveryCodes: r.recoveryCodes };
         }
-        return { ok: false as const, error: r?.error ?? 'Sign-up failed.' };
+        return { ok: false as const, error: r?.error ?? t('Sign-up failed.') };
       }
 
       const { users } = await readDevAccounts();
-      if (users.some((u) => u.email === em)) return { ok: false as const, error: 'An account already exists for this email.' };
+      if (users.some((u) => u.email === em)) return { ok: false as const, error: t('An account already exists for this email.') };
       const { saltB64, hashB64 } = await pbkdf2HashPassword(opts.password);
       const id = crypto.randomUUID();
       let recoveryCodes: string[] | undefined;
@@ -341,7 +345,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         // an "I registered but can't log in" loop.
         return {
           ok: false as const,
-          error: `Could not store the new account on this device (${(err as Error)?.message ?? err}). Make sure you are not in private/incognito mode and try again.`,
+          error: t(
+            'Could not store the new account on this device ({error}). Make sure you are not in private/incognito mode and try again.',
+            { error: String((err as Error)?.message ?? err) },
+          ),
         };
       }
       // Sanity-check: read back what we wrote so a bug here surfaces at
@@ -350,7 +357,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       if (!verify.users.some((u) => u.email === em)) {
         return {
           ok: false as const,
-          error: 'The browser did not persist the new account (this can happen in private mode or with strict storage settings).',
+          error: t(
+            'The browser did not persist the new account (this can happen in private mode or with strict storage settings).',
+          ),
         };
       }
       setUser({ id, email: em, displayName: displayName || undefined });
@@ -438,30 +447,33 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const changePassword = useCallback(
     async ({ oldPassword, newPassword }: { oldPassword: string; newPassword: string }) => {
       if (typeof newPassword !== 'string' || newPassword.length < 8) {
-        return { ok: false as const, error: 'New password must be at least 8 characters.' };
+        return { ok: false as const, error: t('New password must be at least 8 characters.') };
       }
       if (oldPassword === newPassword) {
-        return { ok: false as const, error: 'New password must be different from the current one.' };
+        return { ok: false as const, error: t('New password must be different from the current one.') };
       }
       try {
         await flushPendingSaveGlobal();
       } catch {
         // Re-keying the workspace must not start over edits that are not on disk.
-        return { ok: false as const, error: 'Your latest changes could not be saved, so the password was not changed. Try again.' };
+        return {
+          ok: false as const,
+          error: t('Your latest changes could not be saved, so the password was not changed. Try again.'),
+        };
       }
       if (window.cadence?.accountChangePassword) {
         const r = await window.cadence.accountChangePassword({ oldPassword, newPassword });
         return r?.ok
           ? { ok: true as const, recoveryInvalidated: true }
-          : { ok: false as const, error: r?.error ?? 'Could not change password.' };
+          : { ok: false as const, error: r?.error ?? t('Could not change password.') };
       }
       // Browser dev fallback: verify against stored PBKDF2 hash, then rotate.
-      if (!user) return { ok: false as const, error: 'Not signed in.' };
+      if (!user) return { ok: false as const, error: t('Not signed in.') };
       const { users } = await readDevAccounts();
       const u = users.find((x) => x.id === user.id);
-      if (!u) return { ok: false as const, error: 'Account not found.' };
+      if (!u) return { ok: false as const, error: t('Account not found.') };
       const ok = await pbkdf2VerifyPassword(oldPassword, u.saltB64, u.hashB64);
-      if (!ok) return { ok: false as const, error: 'Current password is incorrect.' };
+      if (!ok) return { ok: false as const, error: t('Current password is incorrect.') };
       const { saltB64, hashB64 } = await pbkdf2HashPassword(newPassword);
       const hadRecovery = isRecoveryEnvelope(u.recoveryEnvelope);
       const next: StoredUser = { ...u, saltB64, hashB64 };
@@ -476,23 +488,26 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const recoverWithCodes = useCallback(
     async ({ email, codes, newPassword }: { email: string; codes: string[]; newPassword: string }) => {
       const em = email.trim().toLowerCase();
-      if (!em.includes('@')) return { ok: false as const, error: 'Please enter a valid email.' };
+      if (!em.includes('@')) return { ok: false as const, error: t('Please enter a valid email.') };
       if (!Array.isArray(codes) || codes.length !== RECOVERY_CODE_COUNT) {
-        return { ok: false as const, error: `Enter all ${RECOVERY_CODE_COUNT} recovery codes.` };
+        return { ok: false as const, error: t('Enter all {count} recovery codes.', { count: RECOVERY_CODE_COUNT }) };
       }
       const normalized = codes.map((c) => c.trim()).filter(Boolean);
       if (normalized.length !== RECOVERY_CODE_COUNT) {
-        return { ok: false as const, error: 'Each recovery code field must be filled in.' };
+        return { ok: false as const, error: t('Each recovery code field must be filled in.') };
       }
       if (typeof newPassword !== 'string' || newPassword.length < 8) {
-        return { ok: false as const, error: 'New password must be at least 8 characters.' };
+        return { ok: false as const, error: t('New password must be at least 8 characters.') };
       }
 
       if (window.cadence?.accountRecoverWithCodes) {
         try {
           await flushPendingSaveGlobal();
         } catch {
-          return { ok: false as const, error: 'Your latest changes could not be saved, so recovery was not started. Try again.' };
+          return {
+            ok: false as const,
+            error: t('Your latest changes could not be saved, so recovery was not started. Try again.'),
+          };
         }
         const r = await window.cadence.accountRecoverWithCodes({ email: em, codes, newPassword });
         if (r?.ok && r.user) {
@@ -500,16 +515,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           primeRichTextAttachmentUserId(r.user.id);
           return { ok: true as const, needsRecoverySetup: r.needsRecoverySetup };
         }
-        return { ok: false as const, error: r?.error ?? 'Recovery failed.' };
+        return { ok: false as const, error: r?.error ?? t('Recovery failed.') };
       }
 
       const { users } = await readDevAccounts();
       const u = users.find((x) => x.email === em);
       if (!u || !isRecoveryEnvelope(u.recoveryEnvelope)) {
-        return { ok: false as const, error: 'Recovery is not available for this account on this device.' };
+        return { ok: false as const, error: t('Recovery is not available for this account on this device.') };
       }
       const proof = await unwrapRecoverySecret(u.recoveryEnvelope, codes);
-      if (!proof) return { ok: false as const, error: 'Recovery codes are incorrect.' };
+      if (!proof) return { ok: false as const, error: t('Recovery codes are incorrect.') };
 
       const { saltB64, hashB64 } = await pbkdf2HashPassword(newPassword);
       const next: StoredUser = { ...u, saltB64, hashB64 };
@@ -526,15 +541,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   const recoverWithKeptCodes = useCallback(async ({ email, newPassword }: { email: string; newPassword: string }) => {
     if (!window.cadence?.accountRecoverWithKeptCodes) {
-      return { ok: false as const, error: 'This device keeps no recovery codes.' };
+      return { ok: false as const, error: t('This device keeps no recovery codes.') };
     }
     try {
       await flushPendingSaveGlobal();
     } catch {
-      return { ok: false as const, error: 'Your latest changes could not be saved, so recovery was not started. Try again.' };
+      return {
+            ok: false as const,
+            error: t('Your latest changes could not be saved, so recovery was not started. Try again.'),
+          };
     }
     const r = await window.cadence.accountRecoverWithKeptCodes({ email, newPassword });
-    if (!r?.ok || !r.user) return { ok: false as const, error: r?.error ?? 'Recovery failed.' };
+    if (!r?.ok || !r.user) return { ok: false as const, error: r?.error ?? t('Recovery failed.') };
     setUser(r.user);
     primeRichTextAttachmentUserId(r.user.id);
     return { ok: true as const, needsRecoverySetup: r.needsRecoverySetup };
@@ -543,20 +561,20 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const setupRecovery = useCallback(
     async (password: string) => {
       if (typeof password !== 'string' || !password) {
-        return { ok: false as const, error: 'Account password is required.' };
+        return { ok: false as const, error: t('Account password is required.') };
       }
       if (window.cadence?.accountSetupRecovery) {
         const r = await window.cadence.accountSetupRecovery({ password });
         return r?.ok && r.recoveryCodes
           ? { ok: true as const, recoveryCodes: r.recoveryCodes }
-          : { ok: false as const, error: r?.error ?? 'Could not create recovery codes.' };
+          : { ok: false as const, error: r?.error ?? t('Could not create recovery codes.') };
       }
-      if (!user) return { ok: false as const, error: 'Not signed in.' };
+      if (!user) return { ok: false as const, error: t('Not signed in.') };
       const { users } = await readDevAccounts();
       const u = users.find((x) => x.id === user.id);
-      if (!u) return { ok: false as const, error: 'Account not found.' };
+      if (!u) return { ok: false as const, error: t('Account not found.') };
       const ok = await pbkdf2VerifyPassword(password, u.saltB64, u.hashB64);
-      if (!ok) return { ok: false as const, error: 'Incorrect account password.' };
+      if (!ok) return { ok: false as const, error: t('Incorrect account password.') };
       try {
         const codes = generateRecoveryCodes();
         const proof = randomRecoveryProofSecret();
@@ -566,7 +584,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         return {
           ok: false as const,
-          error: err instanceof Error ? err.message : 'Could not create recovery codes.',
+          error: err instanceof Error ? err.message : t('Could not create recovery codes.'),
         };
       }
     },
@@ -578,16 +596,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const r = await window.cadence.accountConfirmRecoverySetup();
       return r?.ok
         ? { ok: true as const, keepFailed: !!r.keepFailed }
-        : { ok: false as const, error: r?.error ?? 'Could not save recovery codes.', outdated: r?.outdated };
+        : { ok: false as const, error: r?.error ?? t('Could not save recovery codes.'), outdated: r?.outdated };
     }
-    if (!user) return { ok: false as const, error: 'Not signed in.' };
+    if (!user) return { ok: false as const, error: t('Not signed in.') };
     const envelope = readPendingRecoveryEnvelope();
     if (!envelope) {
-      return { ok: false as const, error: 'No pending recovery setup. Generate codes again.' };
+      return { ok: false as const, error: t('No pending recovery setup. Generate codes again.') };
     }
     const { users } = await readDevAccounts();
     const u = users.find((x) => x.id === user.id);
-    if (!u) return { ok: false as const, error: 'Account not found.' };
+    if (!u) return { ok: false as const, error: t('Account not found.') };
     const next: StoredUser = {
       ...u,
       recoveryEnvelope: envelope,
@@ -620,24 +638,24 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const verifyPassword = useCallback(
     async (password: string) => {
       if (typeof password !== 'string' || !password) {
-        return { ok: false as const, error: 'Account password is required.' };
+        return { ok: false as const, error: t('Account password is required.') };
       }
       if (window.cadence?.accountVerifyPassword) {
         const r = await window.cadence.accountVerifyPassword({ password });
         return r?.ok
           ? { ok: true as const }
-          : { ok: false as const, error: r?.error ?? 'Could not verify account password.' };
+          : { ok: false as const, error: r?.error ?? t('Could not verify account password.') };
       }
       // Browser dev fallback: verify against stored PBKDF2 hash for the
       // currently signed-in user.
-      if (!user) return { ok: false as const, error: 'Not signed in.' };
+      if (!user) return { ok: false as const, error: t('Not signed in.') };
       const { users } = await readDevAccounts();
       const u = users.find((x) => x.id === user.id);
-      if (!u) return { ok: false as const, error: 'Account not found.' };
+      if (!u) return { ok: false as const, error: t('Account not found.') };
       const ok = await pbkdf2VerifyPassword(password, u.saltB64, u.hashB64);
       return ok
         ? { ok: true as const }
-        : { ok: false as const, error: 'Incorrect account password.' };
+        : { ok: false as const, error: t('Incorrect account password.') };
     },
     [user],
   );

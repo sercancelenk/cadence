@@ -5,6 +5,7 @@ import { visualizeTask } from '../lib/ai/prompts/visualize';
 import { describeGraph, mermaidNoteFields } from '../lib/ai/sketchGraph';
 import { graphToSceneJson } from '../lib/ai/sketchScene';
 import { useAiRun } from '../lib/ai/useAiRun';
+import { displayLocale, t, tc, tn } from '../lib/i18n';
 import { validateMermaid } from '../lib/richTextMermaid';
 import type { RichTextBodyFields } from '../lib/richTextBody';
 import { AiResultPanel } from './ai/AiResultPanel';
@@ -31,8 +32,7 @@ type Props = {
 const MIN_CHARS = 10;
 const MAX_CHARS = 4_000;
 const MAX_CHANGE_CHARS = 1_000;
-const CUT_OFF_CHANGE = 'The reply to your change was cut off, so it was not used. The earlier diagram is kept; try a smaller change.';
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const CUT_OFF_CHANGE = t('The reply to your change was cut off, so it was not used. The earlier diagram is kept; try a smaller change.');
 
 /**
  * "Draw from a description": say what the diagram should show, get Mermaid or a Sketch board, then
@@ -96,7 +96,7 @@ export function AIDrawDialog({ open, onClose, initialFormat = 'mermaid', onAddNo
         }
         const check = await validateMermaid(result.value.source);
         if (!check.ok) {
-          mermaid.setError({ message: 'The assistant could not make a diagram that renders. Try again.' });
+          mermaid.setError({ message: t('The assistant could not make a diagram that renders. Try again.') });
           return;
         }
         setSource(result.value.source);
@@ -133,33 +133,33 @@ export function AIDrawDialog({ open, onClose, initialFormat = 'mermaid', onAddNo
   const add = () => {
     if (added || cutOff || !hasResult) return;
     if (format === 'mermaid' && source) {
-      if (onAddNote(`Diagram: ${titleBase}`, mermaidNoteFields(source)) === null) {
-        mermaid.setError({ message: 'The note could not be saved (saving is blocked right now). Nothing was changed.' });
+      if (onAddNote(t('Diagram: {title}', { title: titleBase }), mermaidNoteFields(source)) === null) {
+        mermaid.setError({ message: t('The note could not be saved (saving is blocked right now). Nothing was changed.') });
         return;
       }
-      toast.showSuccess('Diagram added', 'It is a new note; nothing existing was changed.');
+      toast.showSuccess(t('Diagram added'), t('It is a new note; nothing existing was changed.'));
     } else if (sceneJson) {
-      const saved = onAddSketch(`Sketch: ${titleBase}`, sceneJson);
+      const saved = onAddSketch(t('Sketch: {title}', { title: titleBase }), sceneJson);
       if (!saved.ok) {
         boxes.setError({ message: saved.error });
         return;
       }
-      toast.showSuccess('Sketch added', 'It is a new board in Utilities → Sketch; nothing existing was changed.');
+      toast.showSuccess(t('Sketch added'), t('It is a new board in Utilities → Sketch; nothing existing was changed.'));
     }
     setAdded(true);
   };
   const copy = async () => {
     if (!source) return;
-    if (await copyText(source)) toast.showSuccess('Copied', 'The Mermaid source is on your clipboard.');
-    else toast.showWarning('Could not copy', 'Select the source above and copy it by hand.');
+    if (await copyText(source)) toast.showSuccess(t('Copied'), t('The Mermaid source is on your clipboard.'));
+    else toast.showWarning(t('Could not copy'), t('Select the source above and copy it by hand.'));
   };
 
   const busy = working || active.busy;
   const canChange = hasResult && !busy && !cutOff && change.trim().length > 0;
   const chips: AiContextChip[] = [
     {
-      label: 'Your description',
-      detail: `${Math.min(trimmed.length, MAX_CHARS)} characters`,
+      label: t('Your description'),
+      detail: t('{n} characters', { n: Math.min(trimmed.length, MAX_CHARS) }),
       sent: trimmed.slice(0, MAX_CHARS) || undefined,
     },
   ];
@@ -167,15 +167,15 @@ export function AIDrawDialog({ open, onClose, initialFormat = 'mermaid', onAddNo
   return (
     <AiResultPanel
       open
-      title="Draw from a description"
+      title={t('Draw from a description')}
       connectionLabel={active.connectionLabel || undefined}
       modelLabel={active.modelLabel || undefined}
       chips={chips}
       status={active.blockedView ? 'blocked' : busy ? 'running' : 'ready'}
       message={active.blockedView?.message}
-      blockedAction={active.blockedView?.canOpenSettings ? { label: 'Open AI settings', onClick: () => active.openSettings(onClose) } : undefined}
+      blockedAction={active.blockedView?.canOpenSettings ? { label: t('Open AI settings'), onClick: () => active.openSettings(onClose) } : undefined}
       truncated={cutOff}
-      applyLabel={added ? 'Added' : format === 'mermaid' ? 'Add as a new note' : 'Add as a new board'}
+      applyLabel={added ? t('Added') : format === 'mermaid' ? t('Add as a new note') : t('Add as a new board')}
       onApply={hasResult ? add : undefined}
       applyDisabled={added || cutOff}
       onCopy={format === 'mermaid' && source ? () => void copy() : undefined}
@@ -184,15 +184,16 @@ export function AIDrawDialog({ open, onClose, initialFormat = 'mermaid', onAddNo
     >
       {active.fellBack && active.connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${active.connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: active.connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
-        Describe what the diagram should show. Only your description (and, when you ask for a change, the current
-        diagram) is sent. The result is added as something new; nothing existing is touched.
+        {t(
+          'Describe what the diagram should show. Only your description (and, when you ask for a change, the current diagram) is sent. The result is added as something new; nothing existing is touched.',
+        )}
       </p>
       <label className="field">
-        <span>Description</span>
+        <span>{tc('ai-draw', 'Description')}</span>
         <AutoResizeTextarea
           className="textarea"
           value={description}
@@ -200,12 +201,12 @@ export function AIDrawDialog({ open, onClose, initialFormat = 'mermaid', onAddNo
           minRows={3}
           maxRows={8}
           disabled={busy || hasResult}
-          ariaLabel="Description"
+          ariaLabel={tc('ai-draw', 'Description')}
         />
       </label>
       <div className="row" style={{ gap: 16, marginBottom: 8, flexWrap: 'wrap' }}>
         <fieldset className="field" style={{ marginTop: 0, border: 0, padding: 0 }}>
-          <legend className="muted small">Format</legend>
+          <legend className="muted small">{tc('ai-format', 'Format')}</legend>
           {(['mermaid', 'sketch'] as const).map((f) => (
             <label key={f} style={{ marginRight: 12 }}>
               <input
@@ -218,32 +219,32 @@ export function AIDrawDialog({ open, onClose, initialFormat = 'mermaid', onAddNo
                   setFormat(f);
                 }}
               />{' '}
-              {f === 'mermaid' ? 'Mermaid' : 'Sketch'}
+              {f === 'mermaid' ? 'Mermaid' : t('Sketch')}
             </label>
           ))}
         </fieldset>
         {format === 'mermaid' ? (
           <label className="field" style={{ marginTop: 0 }}>
-            <span>Type</span>
-            <select className="input" value={kind} onChange={(e) => setKind(e.target.value as MermaidKind)} disabled={busy || hasResult} aria-label="Diagram type">
-              <option value="auto">Best fit</option>
-              <option value="flowchart">Flowchart</option>
-              <option value="sequence">Sequence</option>
-              <option value="state">State</option>
+            <span>{t('Type')}</span>
+            <select className="input" value={kind} onChange={(e) => setKind(e.target.value as MermaidKind)} disabled={busy || hasResult} aria-label={t('Diagram type')}>
+              <option value="auto">{t('Best fit')}</option>
+              <option value="flowchart">{t('Flowchart')}</option>
+              <option value="sequence">{t('Sequence')}</option>
+              <option value="state">{t('State')}</option>
             </select>
           </label>
         ) : (
-          <p className="muted small" style={{ alignSelf: 'end' }}>A sketch is simple boxes and arrows.</p>
+          <p className="muted small" style={{ alignSelf: 'end' }}>{t('A sketch is simple boxes and arrows.')}</p>
         )}
       </div>
       {description.length >= MAX_CHARS ? (
         <p className="muted small" role="status">
-          {`The description is limited to ${MAX_CHARS.toLocaleString('en-US')} characters; anything beyond that was cut off.`}
+          {t('The description is limited to {n} characters; anything beyond that was cut off.', { n: MAX_CHARS.toLocaleString(displayLocale() ?? 'en-US') })}
         </p>
       ) : null}
       {tooShort ? (
         <p className="muted small" role="status">
-          {`Write a little more (at least ${MIN_CHARS} characters) so there is something to draw.`}
+          {t('Write a little more (at least {n} characters) so there is something to draw.', { n: MIN_CHARS })}
         </p>
       ) : null}
       {!hasResult ? (
@@ -255,7 +256,7 @@ export function AIDrawDialog({ open, onClose, initialFormat = 'mermaid', onAddNo
             onClick={() => void ask()}
             disabled={busy || trimmed.length < MIN_CHARS}
           >
-            Draw
+            {t('Draw')}
           </Button>
         </div>
       ) : null}
@@ -266,7 +267,7 @@ export function AIDrawDialog({ open, onClose, initialFormat = 'mermaid', onAddNo
           </div>
           {active.error.diagnostic ? (
             <details className="ai-panel__diagnostic">
-              <summary>Diagnostic details</summary>
+              <summary>{t('Diagnostic details')}</summary>
               <pre>{active.error.diagnostic}</pre>
             </details>
           ) : null}
@@ -274,12 +275,15 @@ export function AIDrawDialog({ open, onClose, initialFormat = 'mermaid', onAddNo
       ) : null}
       {format === 'mermaid' && source ? <pre className="ai-sketch__source">{source}</pre> : null}
       {format === 'sketch' && graph && sceneJson ? (
-        <p role="status">{`A sketch with ${plural(graph.nodes.length, 'box', 'boxes')} and ${plural(graph.edges.length, 'arrow', 'arrows')} is ready.`}</p>
+        <p role="status">{t('A sketch with {boxes} and {arrows} is ready.', {
+            boxes: tn(graph.nodes.length, '{n} box', '{n} boxes'),
+            arrows: tn(graph.edges.length, '{n} arrow', '{n} arrows'),
+          })}</p>
       ) : null}
       {hasResult ? (
         <div className="ai-draw__change">
           <label className="field">
-            <span>Change it</span>
+            <span>{t('Change it')}</span>
             <AutoResizeTextarea
               className="textarea"
               value={change}
@@ -287,15 +291,15 @@ export function AIDrawDialog({ open, onClose, initialFormat = 'mermaid', onAddNo
               minRows={2}
               maxRows={5}
               disabled={busy}
-              ariaLabel="Change it"
+              ariaLabel={t('Change it')}
             />
           </label>
           <div className="row" style={{ gap: 8 }}>
             <Button type="button" variant="ghost" size="sm" disabled={!canChange} onClick={() => void ask(change.trim())}>
-              Apply change
+              {t('Apply change')}
             </Button>
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={clearResult}>
-              Start over
+              {t('Start over')}
             </Button>
           </div>
         </div>

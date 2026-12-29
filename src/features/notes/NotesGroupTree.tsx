@@ -17,6 +17,7 @@ import { moveTargets, type GroupNode } from './noteGroupForest';
 import { listTones, type ListTone } from '../../lib/listTones';
 import { listDragId, noteDragId } from './sidebarDragRules';
 import { useSidebarSortable } from './useSidebarSortable';
+import { t } from '../../lib/i18n';
 
 export type NotesGroupTreeProps = {
   nodes: GroupNode[];
@@ -40,8 +41,9 @@ export type NotesGroupTreeProps = {
   dropTargetGroupId: string | null;
 };
 
-const ROW_HINT =
-  'Double-click or press F2 to rename · drag or press Alt+↑ / Alt+↓ to reorder · right-click for more';
+const ROW_HINT = t(
+  'Double-click or press F2 to rename · drag or press Alt+↑ / Alt+↓ to reorder · right-click for more',
+);
 
 type SiblingPosition = { siblings: GroupNode[]; index: number };
 
@@ -147,7 +149,11 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
     if (!at || !neighbour) return false;
     onReorder(id, neighbour.group.id, step < 0 ? 'before' : 'after');
     setAnnouncement(
-      `${at.siblings[at.index]!.group.name} moved to position ${at.index + step + 1} of ${at.siblings.length}`,
+      t('{name} moved to position {position} of {total}', {
+        name: at.siblings[at.index]!.group.name,
+        position: at.index + step + 1,
+        total: at.siblings.length,
+      }),
     );
     return true;
   };
@@ -218,10 +224,10 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                       setRenameValue('');
                     }
                   }}
-                  aria-label="Rename list"
+                  aria-label={t('Rename list')}
                 />
                 <button type="submit" className="btn btn--primary btn--small" disabled={!renameValue.trim()}>
-                  Save
+                  {t('Save')}
                 </button>
               </form>
             ) : (
@@ -239,7 +245,7 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                   className="notes-page__group-grip"
                   data-drag-handle
                   aria-hidden
-                  title="Drag to reorder lists"
+                  title={t('Drag to reorder lists')}
                   // It covers the left edge of the row's button: a plain click there still opens the list.
                   onClick={() => onToggle(g.id)}
                 >
@@ -285,8 +291,8 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                 <button
                   type="button"
                   className="notes-page__group-btn notes-page__group-add-note icon-btn"
-                  title={`Add note to ${g.name}`}
-                  aria-label={`Add note to ${g.name}`}
+                  title={t('Add note to {name}', { name: g.name })}
+                  aria-label={t('Add note to {name}', { name: g.name })}
                   onClick={() => onCreateNote(g.id)}
                 >
                   <IcPlus size={14} />
@@ -296,8 +302,8 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                     <button
                       type="button"
                       className="notes-page__group-btn notes-page__group-action icon-btn"
-                      title={`Add sub-list to ${g.name}`}
-                      aria-label={`Add sub-list to ${g.name}`}
+                      title={t('Add sub-list to {name}', { name: g.name })}
+                      aria-label={t('Add sub-list to {name}', { name: g.name })}
                       onClick={() => startCreate(g.id)}
                     >
                       <IcFolder size={14} />
@@ -306,8 +312,8 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                   <button
                     type="button"
                     className="notes-page__group-btn notes-page__group-action icon-btn"
-                    title={`Archive ${g.name} with everything in it`}
-                    aria-label={`Archive ${g.name}`}
+                    title={t('Archive {name} with everything in it', { name: g.name })}
+                    aria-label={t('Archive {name}', { name: g.name })}
                     onClick={() => onSetArchived(g.id, true)}
                   >
                     <IcArchive size={14} />
@@ -315,8 +321,8 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                   <button
                     type="button"
                     className="notes-page__group-btn notes-page__group-delete icon-btn"
-                    title={`Delete ${g.name}`}
-                    aria-label={`Delete ${g.name}`}
+                    title={t('Delete {name}', { name: g.name })}
+                    aria-label={t('Delete {name}', { name: g.name })}
                     onClick={(e) => {
                       e.stopPropagation();
                       onRequestDelete(g.id);
@@ -328,12 +334,12 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
               </div>
             )}
             {expanded ? (
-              <ul className="notes-page__group-children" aria-label={`Notes in ${g.name}`}>
+              <ul className="notes-page__group-children" aria-label={t('Notes in {name}', { name: g.name })}>
                 {creatingUnder === g.id ? (
                   <li className="notes-page__group-create">
                     <input
                       className="input notes-page__group-input"
-                      placeholder="New sub-list name"
+                      placeholder={t('New sub-list name')}
                       value={newName}
                       autoFocus
                       onChange={(e) => setNewName(e.target.value)}
@@ -346,7 +352,7 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                           setNewName('');
                         }
                       }}
-                      aria-label="New sub-list name"
+                      aria-label={t('New sub-list name')}
                     />
                   </li>
                 ) : null}
@@ -355,7 +361,7 @@ export function NotesGroupTree(props: NotesGroupTreeProps) {
                 </SortableRows>
                 <SortableRows ids={node.notes.map((n) => noteDragId(n.id))}>{node.notes.map(renderNote)}</SortableRows>
                 {empty && creatingUnder !== g.id ? (
-                  <li className="notes-page__group-empty muted small">Drop notes here or use + to add</li>
+                  <li className="notes-page__group-empty muted small">{t('Drop notes here or use + to add')}</li>
                 ) : null}
               </ul>
             ) : null}

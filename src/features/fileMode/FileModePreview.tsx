@@ -4,6 +4,7 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { type Options as SanitizeSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import './fileModeBackups.css';
+import { t } from '../../lib/i18n';
 
 /**
  * Markdown preview of a file opened from Finder. The file comes from anywhere (a download, a shared
@@ -153,7 +154,7 @@ const components: Components = {
     }
     return (
       <span className="file-mode__image-placeholder" title={title}>
-        {alt || 'Image'}
+        {alt || t('Image')}
       </span>
     );
   },
@@ -180,7 +181,7 @@ class PreviewErrorBoundary extends Component<BoundaryProps, { failed: boolean }>
     if (this.state.failed) {
       return (
         <p className="muted" role="status">
-          Preview unavailable for this file.
+          {t('Preview unavailable for this file.')}
         </p>
       );
     }

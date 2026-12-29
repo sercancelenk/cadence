@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { IcSearch } from '../icons';
+import { t } from '../../lib/i18n';
 import {
   categoryIdForHash,
   categoryMatchesQuery,
@@ -29,8 +30,8 @@ export type PreferencesShellProps = {
  * Category bodies stay owned by Settings — this is layout only (no AppData).
  */
 export function PreferencesShell({
-  title = 'Settings',
-  lead = 'Everything about Cadence lives on this device.',
+  title = t('Settings'),
+  lead = t('Everything about Cadence lives on this device.'),
   panels,
 }: PreferencesShellProps) {
   const location = useLocation();
@@ -89,23 +90,23 @@ export function PreferencesShell({
       </header>
 
       <div className="preferences-shell__frame">
-        <aside className="preferences-shell__nav" aria-label="Settings categories">
+        <aside className="preferences-shell__nav" aria-label={t('Settings categories')}>
           <label className="preferences-shell__search">
             <IcSearch size={16} aria-hidden />
-            <span className="sr-only">Search settings</span>
+            <span className="sr-only">{t('Search settings')}</span>
             <input
               type="search"
               className="input preferences-shell__search-input"
-              placeholder="Search settings…"
+              placeholder={t('Search settings…')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               autoComplete="off"
             />
           </label>
 
-          <nav className="preferences-shell__list" aria-label="Categories">
+          <nav className="preferences-shell__list" aria-label={t('Categories')}>
             {navItems.length === 0 ? (
-              <p className="preferences-shell__empty muted small">No matching categories.</p>
+              <p className="preferences-shell__empty muted small">{t('No matching categories.')}</p>
             ) : (
               navItems.map((cat) => {
                 const on = cat.id === activeId;
@@ -134,7 +135,7 @@ export function PreferencesShell({
         >
           <header className="preferences-shell__detail-head">
             <p className="preferences-shell__crumb muted small">
-              Settings <span aria-hidden>›</span> {activeDef.label}
+              {t('Settings')} <span aria-hidden>›</span> {activeDef.label}
             </p>
             <h2 id="preferences-detail-title" className="preferences-shell__detail-title">
               {activeDef.label}
@@ -143,7 +144,7 @@ export function PreferencesShell({
           </header>
           <div className="preferences-shell__detail-body">
             {activePanel?.content ?? (
-              <p className="muted">This section is not available.</p>
+              <p className="muted">{t('This section is not available.')}</p>
             )}
           </div>
         </section>

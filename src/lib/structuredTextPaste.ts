@@ -4,6 +4,7 @@
  */
 
 import { prepareStructuredTextInput } from './structuredTextPrepare';
+import { t } from './i18n';
 
 export type StructuredPasteFixKind =
   | 'single-quoted'
@@ -133,16 +134,16 @@ export function collectHighConfidencePasteCandidates(text: string): StructuredPa
 export function noticeForPasteFix(kind: StructuredPasteFixKind | 'stringified'): string {
   switch (kind) {
     case 'single-quoted':
-      return 'Removed single-quote wrapper';
+      return t('Removed single-quote wrapper');
     case 'doubled-quotes':
-      return 'Fixed Kibana/CSV doubled quotes';
+      return t('Fixed Kibana/CSV doubled quotes');
     case 'assignment-wrapper':
-      return 'Removed assignment wrapper';
+      return t('Removed assignment wrapper');
     case 'code-fence':
-      return 'Removed code fence';
+      return t('Removed code fence');
     case 'stringified':
-      return 'Unwrapped stringified JSON';
+      return t('Unwrapped stringified JSON');
     default:
-      return 'Cleaned paste and formatted';
+      return t('Cleaned paste and formatted');
   }
 }

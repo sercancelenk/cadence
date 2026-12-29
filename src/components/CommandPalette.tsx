@@ -68,6 +68,7 @@ import {
   IcUser,
   IcUsers,
 } from './icons';
+import { t, uiLanguage } from '../lib/i18n';
 
 type Command = {
   id: string;
@@ -90,6 +91,28 @@ type Command = {
   icon: ReactNode;
   run: () => void;
 };
+
+/** What a group heading shows; `Command['group']` itself stays English (it is the grouping key). */
+const GROUP_LABELS: Record<Command['group'], string> = {
+  Create: t('Create'),
+  AI: t('AI'),
+  Navigate: t('Navigate'),
+  Teams: t('Teams'),
+  People: t('People'),
+  Items: t('Items'),
+  'To-dos': t('To-dos'),
+  Notes: t('Notes'),
+  Help: t('Help'),
+};
+
+/**
+ * A translated row keeps its English words searchable, so "settings" still finds "Ayarlar". In English the
+ * label and hint already hold those words: nothing is added and matching stays exactly as it was.
+ */
+function withEnglish(searchText: string | undefined, english: string): string | undefined {
+  if (uiLanguage === 'en') return searchText;
+  return searchText ? `${searchText} ${english}` : english;
+}
 
 /**
  * Custom DOM event listened to by the palette. Anything in the app can
@@ -227,14 +250,14 @@ function CommandPaletteDialog({ onClose, onDismiss }: { onClose: () => void; onD
   }
 
   return (
-    <div className="cmdp" role="dialog" aria-modal="true" aria-label="Command palette" onClick={onDismiss}>
+    <div className="cmdp" role="dialog" aria-modal="true" aria-label={t('Command palette')} onClick={onDismiss}>
       <div className="cmdp__panel" onClick={(e) => e.stopPropagation()}>
         <div className="cmdp__input-wrap">
           <input
             ref={inputRef}
             type="text"
             className="cmdp__input"
-            placeholder="Search teams, people, tasks, notes…  (Esc to close)"
+            placeholder={t('Search teams, people, tasks, notes…  (Esc to close)')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -255,11 +278,11 @@ function CommandPaletteDialog({ onClose, onDismiss }: { onClose: () => void; onD
         </div>
         <div className="cmdp__results" role="listbox">
           {filtered.length === 0 ? (
-            <div className="cmdp__empty">No matches.</div>
+            <div className="cmdp__empty">{t('No matches.')}</div>
           ) : (
             groups.map(([group, list]) => (
               <div className="cmdp__group" key={group}>
-                <div className="cmdp__group-label">{group}</div>
+                <div className="cmdp__group-label">{GROUP_LABELS[group]}</div>
                 {list.map((c) => {
                   const idx = indexByCommand.get(c) ?? 0;
                   // Only build a snippet when there's actually a body/content
@@ -288,7 +311,7 @@ function CommandPaletteDialog({ onClose, onDismiss }: { onClose: () => void; onD
                           ) : null}
                         </div>
                         {snippet ? (
-                          <div className="cmdp__snippet" aria-label="Match context">
+                          <div className="cmdp__snippet" aria-label={t('Match context')}>
                             {highlight(snippet, tokens)}
                           </div>
                         ) : null}
@@ -302,9 +325,9 @@ function CommandPaletteDialog({ onClose, onDismiss }: { onClose: () => void; onD
           )}
         </div>
         <div className="cmdp__footer muted small">
-          <span>↑↓ to navigate</span>
-          <span>↵ to select</span>
-          <span>esc to close</span>
+          <span>{t('↑↓ to navigate')}</span>
+          <span>{t('↵ to select')}</span>
+          <span>{t('esc to close')}</span>
         </div>
       </div>
     </div>
@@ -351,33 +374,33 @@ export function buildCommands(
   // Resolving a person's team (and an item's person, then that person's team)
   // with `find` is O(items × people); with thousands of rows that lookup, not
   // the matching, dominates index build time.
-  const teamById = new Map(data.teams.map((t) => [t.id, t]));
+  const teamById = new Map(data.teams.map((team) => [team.id, team]));
   const personById = new Map(data.people.map((p) => [p.id, p]));
   const cmds: Command[] = [
     {
       id: 'create-note',
       group: 'Create',
-      label: 'New note',
-      hint: 'Quick-add dialog',
-      searchText: 'create write',
+      label: t('New note'),
+      hint: t('Quick-add dialog'),
+      searchText: withEnglish('create write', 'New note Quick-add dialog'),
       icon: <IcStickyNote size={16} />,
       run: () => openQuickAdd('note'),
     },
     {
       id: 'create-task',
       group: 'Create',
-      label: 'New task',
-      hint: 'Quick-add dialog',
-      searchText: 'create todo',
+      label: t('New task'),
+      hint: t('Quick-add dialog'),
+      searchText: withEnglish('create todo', 'New task Quick-add dialog'),
       icon: <IcListTodo size={16} />,
       run: () => openQuickAdd('task'),
     },
     {
       id: 'create-quick-add',
       group: 'Create',
-      label: 'Open quick add menu',
-      hint: 'Top bar + menu',
-      searchText: 'fab create',
+      label: t('Open quick add menu'),
+      hint: t('Top bar + menu'),
+      searchText: withEnglish('fab create', 'Open quick add menu Top bar + menu'),
       icon: <IcPlus size={16} />,
       run: () => openQuickAddMenu(),
     },
@@ -387,9 +410,12 @@ export function buildCommands(
           {
             id: 'ai-extract-tasks',
             group: 'AI' as const,
-            label: 'AI: Extract tasks from notes',
-            hint: 'Paste notes, review the tasks it finds',
-            searchText: 'ai extract tasks todo action items',
+            label: t('AI: Extract tasks from notes'),
+            hint: t('Paste notes, review the tasks it finds'),
+            searchText: withEnglish(
+              'ai extract tasks todo action items',
+              'AI: Extract tasks from notes Paste notes, review the tasks it finds',
+            ),
             icon: <IcSparkles size={16} />,
             run: () => navigate(`${PATH_TODOS}?ai=extract`),
           },
@@ -398,7 +424,7 @@ export function buildCommands(
             .map((a) => ({
               id: `ai-${a.id}`,
               group: 'AI' as const,
-              label: `AI: ${a.label}`,
+              label: t('AI: {action}', { action: a.label }),
               hint: a.hint,
               searchText: a.keywords,
               icon: <IcSparkles size={16} />,
@@ -409,137 +435,152 @@ export function buildCommands(
     {
       id: 'nav-home',
       group: 'Navigate',
-      label: 'Go to Home',
+      label: t('Go to Home'),
+      searchText: withEnglish(undefined, 'Go to Home'),
       icon: <IcHome size={16} />,
       run: () => navigate(PATH_HOME),
     },
     {
       id: 'nav-teams',
       group: 'Navigate',
-      label: 'Go to Teams',
+      label: t('Go to Teams'),
+      searchText: withEnglish(undefined, 'Go to Teams'),
       icon: <IcFolder size={16} />,
       run: () => navigate(PATH_TEAMS),
     },
     {
       id: 'nav-todos',
       group: 'Navigate',
-      label: 'Go to To-dos',
+      label: t('Go to To-dos'),
+      searchText: withEnglish(undefined, 'Go to To-dos'),
       icon: <IcListTodo size={16} />,
       run: () => navigate(PATH_TODOS),
     },
     {
       id: 'nav-agenda',
       group: 'Navigate',
-      label: 'Go to Agenda',
+      label: t('Go to Agenda'),
+      searchText: withEnglish(undefined, 'Go to Agenda'),
       icon: <IcCalendar size={16} />,
       run: () => navigate(PATH_AGENDA),
     },
     {
       id: 'nav-planning',
       group: 'Navigate',
-      label: 'Go to Planning',
+      label: t('Go to Planning'),
+      searchText: withEnglish(undefined, 'Go to Planning'),
       icon: <IcTarget size={16} />,
       run: () => navigate(PATH_PLANNING),
     },
     {
       id: 'nav-notes',
       group: 'Navigate',
-      label: 'Go to Notes',
+      label: t('Go to Notes'),
+      searchText: withEnglish(undefined, 'Go to Notes'),
       icon: <IcStickyNote size={16} />,
       run: () => navigate(PATH_NOTES),
     },
     {
       id: 'nav-utilities-document',
       group: 'Navigate',
-      label: 'Go to Document (Utilities)',
+      label: t('Go to Document (Utilities)'),
+      searchText: withEnglish(undefined, 'Go to Document (Utilities)'),
       icon: <IcFileText size={16} />,
       run: () => navigate(PATH_UTILITIES_DOCUMENT),
     },
     {
       id: 'nav-utilities-structured',
       group: 'Navigate',
-      label: 'Go to JSON / YAML (Utilities)',
+      label: t('Go to JSON / YAML (Utilities)'),
+      searchText: withEnglish(undefined, 'Go to JSON / YAML (Utilities)'),
       icon: <IcBraces size={16} />,
       run: () => navigate(PATH_UTILITIES_STRUCTURED),
     },
     {
       id: 'nav-utilities-tools',
       group: 'Navigate',
-      label: 'Go to Tools (Utilities)',
+      label: t('Go to Tools (Utilities)'),
+      searchText: withEnglish(undefined, 'Go to Tools (Utilities)'),
       icon: <IcSliders size={16} />,
       run: () => navigate(PATH_UTILITIES_TOOLS),
     },
     {
       id: 'nav-analytics',
       group: 'Navigate',
-      label: 'Go to Analytics',
+      label: t('Go to Analytics'),
+      searchText: withEnglish(undefined, 'Go to Analytics'),
       icon: <IcChartBar size={16} />,
       run: () => navigate(PATH_ANALYTICS),
     },
     {
       id: 'nav-activity',
       group: 'Navigate',
-      label: 'Go to Activity report',
-      hint: 'Completed, opened, and open tasks by period',
+      label: t('Go to Activity report'),
+      hint: t('Completed, opened, and open tasks by period'),
+      searchText: withEnglish(undefined, 'Go to Activity report Completed, opened, and open tasks by period'),
       icon: <IcChartBar size={16} />,
       run: () => navigate(PATH_ANALYTICS_ACTIVITY),
     },
     {
       id: 'nav-profile',
       group: 'Navigate',
-      label: 'Go to Profile',
+      label: t('Go to Profile'),
+      searchText: withEnglish(undefined, 'Go to Profile'),
       icon: <IcUser size={16} />,
       run: () => navigate(PATH_PROFILE),
     },
     {
       id: 'nav-archive',
       group: 'Navigate',
-      label: 'Go to Archive',
-      hint: 'Archived notes, to-dos, documents and more',
+      label: t('Go to Archive'),
+      hint: t('Archived notes, to-dos, documents and more'),
+      searchText: withEnglish(undefined, 'Go to Archive Archived notes, to-dos, documents and more'),
       icon: <IcArchive size={16} />,
       run: () => navigate(PATH_ARCHIVE),
     },
     {
       id: 'nav-settings',
       group: 'Navigate',
-      label: 'Go to Settings',
+      label: t('Go to Settings'),
+      searchText: withEnglish(undefined, 'Go to Settings'),
       icon: <IcSettings size={16} />,
       run: () => navigate(PATH_SETTINGS),
     },
     {
       id: 'nav-guide',
       group: 'Help',
-      label: 'Open user guide',
-      hint: 'Backups, recovery codes, daily workflow',
+      label: t('Open user guide'),
+      hint: t('Backups, recovery codes, daily workflow'),
+      searchText: withEnglish(undefined, 'Open user guide Backups, recovery codes, daily workflow'),
       icon: <IcHelpCircle size={16} />,
       run: () => navigate(PATH_GUIDE),
     },
     {
       id: 'help-shortcuts',
       group: 'Help',
-      label: 'Keyboard shortcuts',
-      hint: 'Every shortcut in one card',
-      searchText: 'keys keymap hotkeys cheat sheet',
+      label: t('Keyboard shortcuts'),
+      hint: t('Every shortcut in one card'),
+      searchText: withEnglish('keys keymap hotkeys cheat sheet', 'Keyboard shortcuts Every shortcut in one card'),
       icon: <IcKey size={16} />,
       run: () => openShortcutsSheet(),
     },
   ];
 
-  for (const t of data.teams) {
+  for (const team of data.teams) {
     cmds.push({
-      id: `team-${t.id}`,
+      id: `team-${team.id}`,
       group: 'Teams',
-      label: t.name,
-      hint: 'Open team',
+      label: team.name,
+      hint: t('Open team'),
       icon: <IcFolder size={16} />,
-      run: () => navigate(teamBase(t.id)),
+      run: () => navigate(teamBase(team.id)),
     });
     cmds.push({
-      id: `team-people-${t.id}`,
+      id: `team-people-${team.id}`,
       group: 'Teams',
-      label: `${t.name} · People`,
+      label: t('{team} · People', { team: team.name }),
       icon: <IcUsers size={16} />,
-      run: () => navigate(teamPeople(t.id)),
+      run: () => navigate(teamPeople(team.id)),
     });
   }
 
@@ -580,33 +621,33 @@ export function buildCommands(
   }
 
   const { parentOf } = todoTree(data.todoItems);
-  const todoTitleById = new Map(data.todoItems.map((t) => [t.id, t.title]));
-  for (const t of data.todoItems) {
-    if (isTodoItemArchived(t)) continue;
-    const parentTitle = todoTitleById.get(parentOf.get(t.id) ?? '');
-    const bodyPlain = (plainTextFromBodyFields(t) || t.body || '').trim();
-    const title = (t.title || '').trim();
+  const todoTitleById = new Map(data.todoItems.map((todo) => [todo.id, todo.title]));
+  for (const todo of data.todoItems) {
+    if (isTodoItemArchived(todo)) continue;
+    const parentTitle = todoTitleById.get(parentOf.get(todo.id) ?? '');
+    const bodyPlain = (plainTextFromBodyFields(todo) || todo.body || '').trim();
+    const title = (todo.title || '').trim();
     if (!title && !bodyPlain) continue;
     // Status hint mirrors the To-dos page label so the palette and the
     // page agree on phrasing. Fall back to "Open" for the default `todo`
     // status — that's the most natural one-word verb for "still pending".
     const hint =
-      t.status === 'done'
-        ? 'Done'
-        : t.status === 'in_progress'
-          ? 'In progress'
-          : t.status === 'cancelled'
-            ? 'Cancelled'
-            : 'Open';
+      todo.status === 'done'
+        ? t('Done')
+        : todo.status === 'in_progress'
+          ? t('In progress')
+          : todo.status === 'cancelled'
+            ? t('Cancelled')
+            : t('Open');
     cmds.push({
-      id: `todo-${t.id}`,
+      id: `todo-${todo.id}`,
       group: 'To-dos',
-      label: title || (bodyPlain.length > 80 ? `${bodyPlain.slice(0, 77)}…` : bodyPlain) || 'Untitled task',
+      label: title || (bodyPlain.length > 80 ? `${bodyPlain.slice(0, 77)}…` : bodyPlain) || t('Untitled task'),
       // A sub-task names its parent, and is found by it too.
       hint: parentTitle ? `${hint} · ↳ ${parentTitle}` : hint,
       searchText: [bodyPlain, parentTitle].filter(Boolean).join(' ') || undefined,
       icon: <IcListTodo size={16} />,
-      run: () => navigate(`${PATH_TODOS}?focus=${encodeURIComponent(t.id)}`),
+      run: () => navigate(`${PATH_TODOS}?focus=${encodeURIComponent(todo.id)}`),
     });
   }
 
@@ -628,8 +669,8 @@ export function buildCommands(
     cmds.push({
       id: `note-${n.id}`,
       group: 'Notes',
-      label: title || 'Untitled note',
-      hint: n.locked ? 'Locked' : undefined,
+      label: title || t('Untitled note'),
+      hint: n.locked ? t('Locked') : undefined,
       searchText: n.locked ? undefined : plainTextFromBodyFields(n) || n.body,
       icon: n.locked ? <IcLock size={16} /> : <IcStickyNote size={16} />,
       run: () => navigate(`${PATH_NOTES}?id=${encodeURIComponent(n.id)}`),

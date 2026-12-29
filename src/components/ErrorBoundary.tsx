@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { t } from '../lib/i18n';
 
 type Props = {
   children: ReactNode;
@@ -33,9 +34,9 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       <div className="boot" role="alert">
         <div className="boot__card" style={{ maxWidth: 480, textAlign: 'left' }}>
-          <h2 style={{ marginTop: 0 }}>Something went wrong</h2>
+          <h2 style={{ marginTop: 0 }}>{t('Something went wrong')}</h2>
           <p className="muted small" style={{ marginTop: 0 }}>
-            The application hit an unexpected error. You can try to recover; your data is safe.
+            {t('The application hit an unexpected error. You can try to recover; your data is safe.')}
           </p>
           <pre
             className="pre"
@@ -52,7 +53,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </pre>
           <div className="row" style={{ marginTop: 12 }}>
             <button type="button" className="btn btn--primary" onClick={this.reset}>
-              Try again
+              {t('Try again')}
             </button>
             <button
               type="button"
@@ -61,7 +62,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 if (typeof window !== 'undefined') window.location.reload();
               }}
             >
-              Reload app
+              {t('Reload app')}
             </button>
           </div>
         </div>

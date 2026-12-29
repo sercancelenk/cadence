@@ -28,6 +28,7 @@ import {
   downloadTextFile,
   parseSketchSceneJson,
 } from '../../lib/sketch/sketchExport';
+import { t } from '../../lib/i18n';
 
 /** Boards whose Library already got the Cadence parts (per editor instance, so StrictMode and re-mounts cannot repeat it). */
 const preloadedApis = new WeakSet<ExcalidrawImperativeAPI>();
@@ -155,12 +156,12 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
       },
       loadSceneJson: async (sceneJson) => {
         const api = apiRef.current;
-        if (!api) return { ok: false, error: 'Sketch canvas is not ready yet.' };
+        if (!api) return { ok: false, error: t('Sketch canvas is not ready yet.') };
         let raw: unknown;
         try {
           raw = JSON.parse(sceneJson);
         } catch {
-          return { ok: false, error: 'Saved sketch is not valid JSON.' };
+          return { ok: false, error: t('Saved sketch is not valid JSON.') };
         }
         const parsed = parseSketchSceneJson(raw);
         if (!parsed.ok) return { ok: false, error: parsed.error };
@@ -169,7 +170,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
           const blob = new Blob([sceneJson], { type: 'application/json' });
           const restored = await loadFromBlob(blob, api.getAppState(), null);
           if (!aliveRef.current || apiRef.current !== api) {
-            return { ok: false, error: 'Sketch canvas was closed.' };
+            return { ok: false, error: t('Sketch canvas was closed.') };
           }
           api.updateScene({
             elements: restored.elements,
@@ -185,7 +186,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
           return { ok: true };
         } catch {
           suppressDirtyRef.current = false;
-          return { ok: false, error: 'Could not load that saved sketch.' };
+          return { ok: false, error: t('Could not load that saved sketch.') };
         }
       },
       newBlank: () => {
@@ -229,7 +230,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
       });
       downloadBlob(`cadence-sketch-${Date.now()}.png`, blob);
     } catch {
-      window.alert('Could not export PNG.');
+      window.alert(t('Could not export PNG.'));
     }
   };
 
@@ -237,7 +238,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
     const api = apiRef.current;
     if (!api) return;
     if (file.size > 8 * 1024 * 1024) {
-      window.alert('Sketch file is too large (max 8 MB).');
+      window.alert(t('Sketch file is too large (max 8 MB).'));
       return;
     }
     const reader = new FileReader();
@@ -266,15 +267,15 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
             api.scrollToContent(undefined, { fitToContent: true });
             markDirty();
           } catch {
-            if (aliveRef.current) window.alert('Could not load that Excalidraw file.');
+            if (aliveRef.current) window.alert(t('Could not load that Excalidraw file.'));
           }
         } catch {
-          window.alert('Could not parse that JSON file.');
+          window.alert(t('Could not parse that JSON file.'));
         }
       })();
     };
     reader.onerror = () => {
-      if (aliveRef.current) window.alert('Could not read that file.');
+      if (aliveRef.current) window.alert(t('Could not read that file.'));
     };
     reader.readAsText(file);
   };
@@ -284,9 +285,9 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
       const api = apiRef.current;
       if (!api) return;
       const ok = await confirm({
-        title: 'Clear the entire sketch?',
-        description: 'This clears the canvas. Unsaved work on this board will be lost.',
-        confirmLabel: 'Clear',
+        title: t('Clear the entire sketch?'),
+        description: t('This clears the canvas. Unsaved work on this board will be lost.'),
+        confirmLabel: t('Clear'),
         danger: true,
       });
       if (!ok) return;
@@ -296,7 +297,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
         hist?.clear?.();
         markDirty();
       } catch {
-        window.alert('Could not clear the sketch.');
+        window.alert(t('Could not clear the sketch.'));
       }
     })();
   };
@@ -306,25 +307,25 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
       className={`sketch-workspace${toolbarLead ? ' sketch-workspace--bar' : ''}${fullscreen ? ' sketch-workspace--fullscreen' : ''}`}
       data-fullscreen={fullscreen ? 'true' : undefined}
     >
-      <div className="sketch-toolbar" role="toolbar" aria-label="Sketch tools">
+      <div className="sketch-toolbar" role="toolbar" aria-label={t('Sketch tools')}>
         {toolbarLead}
         <button
           type="button"
           className="btn btn--ghost btn--small"
           disabled={!ready}
-          title="Open the shape library: ready-made system design parts"
-          aria-label="Shapes: open the shape library"
+          title={t('Open the shape library: ready-made system design parts')}
+          aria-label={t('Shapes: open the shape library')}
           // Excalidraw closes an undocked sidebar on any pointerdown outside it; without this the
           // press closes the library and the click reopens it, so the button could never close it.
           data-prevent-outside-click
           onClick={toggleShapes}
         >
           <IcLayoutGrid size={14} aria-hidden />
-          Shapes
+          {t('Shapes')}
         </button>
         {toolbarExtra}
         <button type="button" className="btn btn--ghost btn--small" disabled={!ready} onClick={exportJson}>
-          Export JSON
+          {t('Export JSON')}
         </button>
         <button
           type="button"
@@ -332,10 +333,10 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
           disabled={!ready}
           onClick={() => void exportPng()}
         >
-          Export PNG
+          {t('Export PNG')}
         </button>
         <label className={`btn btn--ghost btn--small sketch-toolbar__file${!ready ? ' is-disabled' : ''}`}>
-          Import
+          {t('Import')}
           <input
             type="file"
             accept=".excalidraw,.json,application/json"
@@ -349,7 +350,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
           />
         </label>
         <button type="button" className="btn btn--ghost btn--small" disabled={!ready} onClick={clearScene}>
-          Clear
+          {t('Clear')}
         </button>
         <span className="sketch-toolbar__spacer" aria-hidden />
         <button
@@ -357,11 +358,11 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(fu
           className={`btn btn--small${fullscreen ? ' btn--primary' : ' btn--ghost'}`}
           disabled={!ready}
           aria-pressed={fullscreen}
-          title={fullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen whiteboard'}
+          title={fullscreen ? t('Exit fullscreen (Esc)') : t('Fullscreen whiteboard')}
           onClick={() => setFullscreen((v) => !v)}
         >
           {fullscreen ? <IcMinimize size={15} /> : <IcMaximize size={15} />}
-          <span>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
+          <span>{fullscreen ? t('Exit fullscreen') : t('Fullscreen')}</span>
         </button>
       </div>
       <div className="sketch-canvas" data-native-title>

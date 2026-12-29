@@ -1,6 +1,7 @@
 import { extractPlainText, serializeRichDoc, type RichTextDoc } from '../richText';
 import type { RichTextBodyFields } from '../richTextBody';
 import { parseSketchSceneJson } from '../sketch/sketchExport';
+import { t } from '../i18n';
 import { clip, isBlankText } from './prompts/shared';
 
 export type SketchNode = { label: string };
@@ -42,7 +43,7 @@ export function sceneToGraph(sceneJson: string): SketchGraphResult {
   try {
     raw = JSON.parse(sceneJson);
   } catch {
-    return { ok: false, error: 'The sketch could not be read.' };
+    return { ok: false, error: t('The sketch could not be read.') };
   }
   const checked = parseSketchSceneJson(raw);
   if (!checked.ok) return checked;
@@ -69,7 +70,7 @@ export function sceneToGraph(sceneJson: string): SketchGraphResult {
     if (isBlankText(label)) continue;
     found.push({ id, x: num(e.x), y: num(e.y), w: num(e.width), h: num(e.height), label });
   }
-  if (found.length === 0) return { ok: false, error: 'The sketch has no shapes with text to turn into a diagram.' };
+  if (found.length === 0) return { ok: false, error: t('The sketch has no shapes with text to turn into a diagram.') };
 
   found.sort((a, b) => Math.round(a.y / ROW) - Math.round(b.y / ROW) || a.x - b.x);
   const cut = found.length > MAX_NODES;

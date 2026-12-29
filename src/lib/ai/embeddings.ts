@@ -2,6 +2,7 @@ import type { AIProvider, AISettings } from '../../model';
 import { AIError, connectionOf, isAIConfigured, maskConnectionSecrets, postConnectionJson, connectionStatusError } from '../ai';
 import { gatewayFormatDefaults } from '../aiGatewayUrl';
 import type { DataClass } from './types';
+import { t } from '../i18n';
 
 /**
  * Text embeddings through the user's own connection, used to re-rank search results by meaning.
@@ -28,18 +29,18 @@ type EmbedInput = {
 
 export async function embedTexts(input: EmbedInput): Promise<number[][]> {
   const { settings, texts, signal } = input;
-  if (!isAIConfigured(settings)) throw new AIError('AI is not configured. Add a provider and API key in Settings.');
+  if (!isAIConfigured(settings)) throw new AIError(t('AI is not configured. Add a provider and API key in Settings.'));
   if (texts.length === 0) return [];
   const { conn, provider } = connectionOf(settings);
   const format = conn.gatewayFormat ?? 'openai-chat';
   if (format === 'anthropic') {
-    throw new AIError('Anthropic has no embeddings API. Choose another connection for search by meaning.', { provider });
+    throw new AIError(t('Anthropic has no embeddings API. Choose another connection for search by meaning.'), { provider });
   }
   const configured = settings.embeddingModel?.trim() || DEFAULT_MODEL[provider] || '';
   // Gemini names are written `models/<name>` in its own docs; the request adds that prefix itself.
   const model = format === 'gemini' ? configured.replace(/^models\//, '') : configured;
   if (!model) {
-    throw new AIError('Set an embedding model for this connection (Settings → AI) to search by meaning.', { provider });
+    throw new AIError(t('Set an embedding model for this connection (Settings → AI) to search by meaning.'), { provider });
   }
 
   const out: number[][] = [];
@@ -63,7 +64,7 @@ async function embedBatch(
   let requestPath: string;
   if (isGemini) {
     if (!template.includes(':generateContent')) {
-      throw new AIError('Search by meaning needs the standard path for this connection.', { provider });
+      throw new AIError(t('Search by meaning needs the standard path for this connection.'), { provider });
     }
     requestPath = template.replace(':generateContent', ':batchEmbedContents');
   } else if (!conn.requestPath?.trim()) {
@@ -73,7 +74,7 @@ async function embedBatch(
   } else if (template.includes('/responses')) {
     requestPath = template.replace('/responses', '/embeddings');
   } else {
-    throw new AIError('Search by meaning needs the standard path for this connection.', { provider });
+    throw new AIError(t('Search by meaning needs the standard path for this connection.'), { provider });
   }
 
   const body = isGemini
@@ -101,30 +102,30 @@ function parseEmbeddings(text: string, expected: number, gemini: boolean, provid
   try {
     json = JSON.parse(text);
   } catch {
-    throw fail('The embeddings reply was not valid JSON.');
+    throw fail(t('The embeddings reply was not valid JSON.'));
   }
   const obj = json && typeof json === 'object' ? (json as Record<string, unknown>) : null;
   let vectors: unknown[];
   if (gemini) {
     const list = obj?.embeddings;
-    if (!Array.isArray(list)) throw fail('The embeddings reply had an unexpected shape.');
+    if (!Array.isArray(list)) throw fail(t('The embeddings reply had an unexpected shape.'));
     vectors = list.map((e) => (e && typeof e === 'object' ? (e as { values?: unknown }).values : undefined));
   } else {
     const list = obj?.data;
-    if (!Array.isArray(list)) throw fail('The embeddings reply had an unexpected shape.');
+    if (!Array.isArray(list)) throw fail(t('The embeddings reply had an unexpected shape.'));
     const indexOf = (e: unknown): number => {
       const raw = (e as { index?: unknown } | null)?.index;
       return raw === undefined ? 0 : typeof raw === 'number' ? raw : Number.NaN;
     };
     // An index that is not a number would make the order arbitrary; the reply is refused instead.
-    if (list.some((e) => !Number.isFinite(indexOf(e)))) throw fail('The embeddings reply had an unexpected shape.');
+    if (list.some((e) => !Number.isFinite(indexOf(e)))) throw fail(t('The embeddings reply had an unexpected shape.'));
     const ordered = [...list].sort((a, b) => indexOf(a) - indexOf(b));
     vectors = ordered.map((e) => (e && typeof e === 'object' ? (e as { embedding?: unknown }).embedding : undefined));
   }
-  if (vectors.length !== expected) throw fail('The embeddings reply did not match the request.');
+  if (vectors.length !== expected) throw fail(t('The embeddings reply did not match the request.'));
   return vectors.map((v) => {
     if (!Array.isArray(v) || v.length === 0 || v.some((n) => typeof n !== 'number' || !Number.isFinite(n))) {
-      throw fail('The embeddings reply had an unreadable vector.');
+      throw fail(t('The embeddings reply had an unreadable vector.'));
     }
     return v as number[];
   });

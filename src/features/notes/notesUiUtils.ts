@@ -1,4 +1,5 @@
 import type { PendingIntent } from './noteLockTypes';
+import { t } from '../../lib/i18n';
 
 /** Inclusive clamp — kept inline (not in lib/) because we currently only
  *  need it for the sidebar resize math; promoting it can wait until a
@@ -19,41 +20,41 @@ export function clamp(n: number, min: number, max: number): number {
 export function unlockDialogTitle(intent: PendingIntent | null): string {
   switch (intent) {
     case 'lock':
-      return 'Enter Notes passphrase to lock';
+      return t('Enter Notes passphrase to lock');
     case 'unlock-selected':
-      return 'Enter Notes passphrase to unlock';
+      return t('Enter Notes passphrase to unlock');
     case 'disable-locking':
-      return 'Enter Notes passphrase to remove lock';
+      return t('Enter Notes passphrase to remove lock');
     case 'view':
     default:
-      return 'Unlock notes';
+      return t('Unlock notes');
   }
 }
 
 export function unlockDialogBody(intent: PendingIntent | null): string {
   switch (intent) {
     case 'lock':
-      return 'This workspace already has a Notes passphrase. Enter it once to encrypt this note (and any other locked notes) for the rest of this session.';
+      return t('This workspace already has a Notes passphrase. Enter it once to encrypt this note (and any other locked notes) for the rest of this session.');
     case 'unlock-selected':
-      return 'Enter your Notes passphrase to decrypt this note for the rest of this session.';
+      return t('Enter your Notes passphrase to decrypt this note for the rest of this session.');
     case 'disable-locking':
-      return 'Enter your Notes passphrase. We need to decrypt every locked note before removing the workspace passphrase.';
+      return t('Enter your Notes passphrase. We need to decrypt every locked note before removing the workspace passphrase.');
     case 'view':
     default:
-      return 'Enter your Notes passphrase to view locked notes in this session.';
+      return t('Enter your Notes passphrase to view locked notes in this session.');
   }
 }
 
 export function unlockDialogButton(intent: PendingIntent | null): string {
   switch (intent) {
     case 'lock':
-      return 'Unlock & lock';
+      return t('Unlock & lock');
     case 'unlock-selected':
-      return 'Unlock';
+      return t('Unlock');
     case 'disable-locking':
-      return 'Unlock & continue';
+      return t('Unlock & continue');
     case 'view':
     default:
-      return 'Unlock';
+      return t('Unlock');
   }
 }

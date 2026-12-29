@@ -1,3 +1,4 @@
+import { t, tc } from '../i18n';
 /**
  * Duration unit converter (ephemeral Tools helper).
  * Month / year use mean Gregorian lengths — not calendar months.
@@ -30,14 +31,14 @@ const MS_PER: Record<DurationUnit, number> = {
 };
 
 export const DURATION_UNITS: DurationUnitMeta[] = [
-  { id: 'ms', label: 'Milliseconds', shortLabel: 'ms', approximate: false },
-  { id: 's', label: 'Seconds', shortLabel: 's', approximate: false },
-  { id: 'min', label: 'Minutes', shortLabel: 'min', approximate: false },
-  { id: 'h', label: 'Hours', shortLabel: 'h', approximate: false },
-  { id: 'd', label: 'Days', shortLabel: 'd', approximate: false },
-  { id: 'w', label: 'Weeks', shortLabel: 'w', approximate: false },
-  { id: 'mo', label: 'Months', shortLabel: 'mo', approximate: true },
-  { id: 'y', label: 'Years', shortLabel: 'y', approximate: true },
+  { id: 'ms', label: t('Milliseconds'), shortLabel: tc('durationUnit', 'ms'), approximate: false },
+  { id: 's', label: t('Seconds'), shortLabel: tc('durationUnit', 's'), approximate: false },
+  { id: 'min', label: t('Minutes'), shortLabel: tc('durationUnit', 'min'), approximate: false },
+  { id: 'h', label: t('Hours'), shortLabel: tc('durationUnit', 'h'), approximate: false },
+  { id: 'd', label: t('Days'), shortLabel: tc('durationUnit', 'd'), approximate: false },
+  { id: 'w', label: t('Weeks'), shortLabel: tc('durationUnit', 'w'), approximate: false },
+  { id: 'mo', label: t('Months'), shortLabel: tc('durationUnit', 'mo'), approximate: true },
+  { id: 'y', label: t('Years'), shortLabel: tc('durationUnit', 'y'), approximate: true },
 ];
 
 export type DurationParseResult =
@@ -57,13 +58,13 @@ export type DurationRow = {
 const MAX_ABS_MS = Number.MAX_SAFE_INTEGER;
 
 export function parseDurationAmount(raw: string): DurationParseResult {
-  const t = raw.trim().replace(/,/g, '');
-  if (!t) return { ok: false, error: 'Enter a duration amount.' };
-  if (!/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(t)) {
-    return { ok: false, error: 'Amount must be a number.' };
+  const text = raw.trim().replace(/,/g, '');
+  if (!text) return { ok: false, error: t('Enter a duration amount.') };
+  if (!/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(text)) {
+    return { ok: false, error: t('Amount must be a number.') };
   }
-  const n = Number(t);
-  if (!Number.isFinite(n)) return { ok: false, error: 'Amount is not a finite number.' };
+  const n = Number(text);
+  if (!Number.isFinite(n)) return { ok: false, error: t('Amount is not a finite number.') };
   return { ok: true, value: n };
 }
 
@@ -103,11 +104,11 @@ export function convertDurationAll(
   from: DurationUnit,
 ): { ok: true; ms: number; rows: DurationRow[] } | { ok: false; error: string } {
   if (!Number.isFinite(amount)) {
-    return { ok: false, error: 'Amount is not a finite number.' };
+    return { ok: false, error: t('Amount is not a finite number.') };
   }
   const ms = toMilliseconds(amount, from);
   if (!Number.isFinite(ms) || Math.abs(ms) > MAX_ABS_MS) {
-    return { ok: false, error: 'Duration is too large to convert safely.' };
+    return { ok: false, error: t('Duration is too large to convert safely.') };
   }
   const rows: DurationRow[] = DURATION_UNITS.map((meta) => {
     const value = fromMilliseconds(ms, meta.id);

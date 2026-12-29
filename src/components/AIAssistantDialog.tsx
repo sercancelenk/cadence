@@ -7,6 +7,7 @@ import { hasUsableConnection } from '../lib/ai/connections';
 import { coachTask } from '../lib/ai/prompts/coach';
 import { runAiTask } from '../lib/ai/runTask';
 import { useFeatures } from '../lib/features';
+import { t, tx } from '../lib/i18n';
 import { PATH_SETTINGS } from '../lib/routes';
 import { Button } from './ui/Button';
 import { AppModal } from './ui/AppModal';
@@ -32,9 +33,9 @@ type Props = {
 type Lens = 'plan' | 'risks' | 'first15';
 
 const LENSES: { value: Lens; label: string }[] = [
-  { value: 'plan', label: 'Plan' },
-  { value: 'risks', label: 'Risks' },
-  { value: 'first15', label: 'First 15 minutes' },
+  { value: 'plan', label: t('Plan') },
+  { value: 'risks', label: t('Risks') },
+  { value: 'first15', label: t('First 15 minutes') },
 ];
 
 /** The follow-up the Continue button sends. It is part of the conversation but never shown as the user's words. */
@@ -125,7 +126,7 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     try {
-      const conversation: AIMessage[] = pending.map((t) => ({ role: t.role, content: t.content }));
+      const conversation: AIMessage[] = pending.map((turn) => ({ role: turn.role, content: turn.content }));
       const result = await runAiTask({
         task: coachTask,
         input: { title: task.title, body: task.body, ...context },
@@ -141,7 +142,7 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
         // The question did not get an answer: take it back out of the conversation (so a retry cannot
         // leave two user turns in a row) and hand its text back to the input.
         if (userTurn) {
-          setTurns((cur) => cur.filter((t) => t.id !== userTurn.id));
+          setTurns((cur) => cur.filter((turn) => turn.id !== userTurn.id));
           if (!userTurn.hidden) setFollowup((cur) => cur || userTurn.content);
         }
         if (result.reason !== 'cancelled') {
@@ -195,7 +196,7 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
     sendFollowup(text);
   };
 
-  const lastAssistant = [...turns].reverse().find((t) => t.role === 'assistant');
+  const lastAssistant = [...turns].reverse().find((turn) => turn.role === 'assistant');
   const canSaveToTask = !!onAppendToBody && !!lastAssistant?.content;
 
   /**
@@ -218,23 +219,27 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
   const saveToTask = () => {
     if (!lastAssistant) return;
     if (onAppendToBody?.(lastAssistant.content) === false) {
-      setError({ message: 'The answer could not be saved to the task (saving is blocked or the task is gone). It is still here, so you can copy it.' });
+      setError({
+        message: t('The answer could not be saved to the task (saving is blocked or the task is gone). It is still here, so you can copy it.'),
+      });
     }
   };
 
   const bodyText = task.body?.trim() ?? '';
   const chips: AiContextChip[] = [
     {
-      label: 'Task',
-      detail: bodyText ? `details included (${bodyText.length} characters)` : 'title only',
+      label: t('Task'),
+      detail: bodyText
+        ? t('details included ({n} characters)', { n: bodyText.length })
+        : t('title only'),
       sent: bodyText ? `${task.title.trim()}\n\n${bodyText}` : task.title.trim(),
     },
-    ...(context?.listName ? [{ label: 'List', detail: context.listName }] : []),
-    ...(context?.dueAt ? [{ label: 'Due', detail: context.dueAt }] : []),
-    ...(context?.priority ? [{ label: 'Priority', detail: context.priority }] : []),
-    ...(context?.linkedNoteTitle ? [{ label: 'Linked note', detail: context.linkedNoteTitle }] : []),
+    ...(context?.listName ? [{ label: t('List'), detail: context.listName }] : []),
+    ...(context?.dueAt ? [{ label: t('Due'), detail: context.dueAt }] : []),
+    ...(context?.priority ? [{ label: t('Priority'), detail: context.priority }] : []),
+    ...(context?.linkedNoteTitle ? [{ label: t('Linked note'), detail: context.linkedNoteTitle }] : []),
     ...(dataClass === 'people'
-      ? [{ label: 'People data', detail: 'this person\u2019s task or goal, sent only to a connection you allowed for it' }]
+      ? [{ label: t('People data'), detail: t('this person’s task or goal, sent only to a connection you allowed for it') }]
       : []),
   ];
 
@@ -243,7 +248,7 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
       <form className="ai-dialog__followup" onSubmit={submitFollowup}>
         <AutoResizeTextarea
           className="textarea ai-dialog__followup-input"
-          placeholder="Ask a follow-up — Enter to send, Shift+Enter for a new line"
+          placeholder={t('Ask a follow-up — Enter to send, Shift+Enter for a new line')}
           value={followup}
           onChange={setFollowup}
           minRows={1}
@@ -256,7 +261,7 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
             setFollowup('');
             sendFollowup(text);
           }}
-          ariaLabel="Follow-up question"
+          ariaLabel={t('Follow-up question')}
         />
         <div className="ai-dialog__actions">
           {lastWasTruncated ? (
@@ -264,18 +269,18 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
               type="button"
               variant="ghost"
               onClick={continueGeneration}
-              title="The provider reported it cut the reply off at the token budget — click to resume."
+              title={t('The provider reported it cut the reply off at the token budget — click to resume.')}
             >
-              Continue
+              {t('Continue')}
             </Button>
           ) : null}
           {busy ? (
             <Button type="button" variant="ghost" onClick={() => abortRef.current?.abort()}>
-              Stop
+              {t('Stop')}
             </Button>
           ) : (
             <Button type="submit" variant="primary" disabled={!followup.trim()}>
-              Send
+              {t('Send')}
             </Button>
           )}
           {canSaveToTask ? (
@@ -284,7 +289,7 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
               variant="secondary"
               onClick={saveToTask}
             >
-              Save to task
+              {t('Save to task')}
             </Button>
           ) : null}
         </div>
@@ -293,7 +298,7 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
 
   const lensPicker = (
     <label className="field ai-dialog__lens">
-      <span>Focus</span>
+      <span>{t('Focus')}</span>
       <select className="input" value={lens} onChange={(e) => changeLens(e.target.value as Lens)} disabled={busy}>
         {LENSES.map((l) => (
           <option key={l.value} value={l.value}>
@@ -304,12 +309,12 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
     </label>
   );
 
-  const visibleTurns = turns.filter((t) => !t.hidden);
+  const visibleTurns = turns.filter((turn) => !turn.hidden);
 
   return (
     <AppModal
       onClose={onClose}
-      title="AI Assistant"
+      title={t('AI Assistant')}
       description={trimForDisplay(task.title, 110)}
       icon={<IcSparkles size={18} />}
       size="lg"
@@ -321,12 +326,12 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
     >
       {!hasUsableConnection(aiSettings) ? (
         <div className="ai-dialog__empty">
-          <p>AI is not connected yet.</p>
+          <p>{t('AI is not connected yet.')}</p>
           <p className="muted small">
-            Set it up in <strong>Settings → AI Assistant</strong>. Your key stays on this device.
+            {tx('Set it up in <b>Settings → AI Assistant</b>. Your key stays on this device.', { b: (c) => <strong>{c}</strong> })}
           </p>
           <Button type="button" variant="primary" onClick={openSettings}>
-            Open AI settings
+            {t('Open AI settings')}
           </Button>
         </div>
       ) : (
@@ -335,34 +340,36 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
           <AiContextChips chips={chips} />
           {fellBack && connectionLabel && !busy ? (
             <p className="ai-dialog__fallback muted small">
-              {`The connection chosen for this was not available, so “${connectionLabel}” was used.`}
+              {t('The connection chosen for this was not available, so “{name}” was used.', { name: connectionLabel })}
             </p>
           ) : null}
           {turns.length === 0 && !busy ? (
             <div className="ai-dialog__intro">
               <p>
-                Ask the assistant how to approach <strong>{trimForDisplay(task.title, 80)}</strong>. What it will read
-                is listed above; nothing is sent until you ask.
+                {tx('Ask the assistant how to approach {title}. What it will read is listed above; nothing is sent until you ask.', {
+                  title: <strong>{trimForDisplay(task.title, 80)}</strong>,
+                })}
               </p>
               {lensPicker}
               <Button type="button" variant="primary" icon={<IcSparkles size={16} />} onClick={startInitial}>
-                Ask for recommendations
+                {t('Ask for recommendations')}
               </Button>
             </div>
           ) : (
             <>
               {lensPicker}
               <ul className="ai-thread">
-                {visibleTurns.map((t) => (
-                  <li key={t.id} className={`ai-turn ai-turn--${t.role}`}>
-                    <div className="ai-turn__role">{t.role === 'user' ? 'You' : 'Assistant'}</div>
-                    {t.role === 'assistant' ? <MarkdownView value={t.content} /> : <p className="ai-turn__text">{t.content}</p>}
-                    {t.role === 'assistant' && t.stopReason === 'length' ? (
+                {visibleTurns.map((turn) => (
+                  <li key={turn.id} className={`ai-turn ai-turn--${turn.role}`}>
+                    <div className="ai-turn__role">{turn.role === 'user' ? t('You') : t('Assistant')}</div>
+                    {turn.role === 'assistant' ? <MarkdownView value={turn.content} /> : <p className="ai-turn__text">{turn.content}</p>}
+                    {turn.role === 'assistant' && turn.stopReason === 'length' ? (
                       <p className="ai-turn__truncated muted small">
                         <IcAlertTriangle size={12} />
                         <span>
-                          Response hit the token limit and was cut off — click <strong>Continue</strong> below to
-                          resume from where it stopped.
+                          {tx('Response hit the token limit and was cut off — click <b>Continue</b> below to resume from where it stopped.', {
+                            b: (c) => <strong>{c}</strong>,
+                          })}
                         </span>
                       </p>
                     ) : null}
@@ -370,13 +377,13 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
                 ))}
                 {busy ? (
                   <li className="ai-turn ai-turn--assistant ai-turn--busy" role="status" aria-live="polite">
-                    <div className="ai-turn__role">Assistant</div>
+                    <div className="ai-turn__role">{t('Assistant')}</div>
                     <p className="ai-turn__text muted">
-                      <IcRefresh size={14} className="ai-spin" /> Thinking…
+                      <IcRefresh size={14} className="ai-spin" /> {t('Thinking…')}
                     </p>
                     {turns.length === 0 ? (
                       <Button type="button" variant="ghost" onClick={() => abortRef.current?.abort()}>
-                        Stop
+                        {t('Stop')}
                       </Button>
                     ) : null}
                   </li>
@@ -384,8 +391,9 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
               </ul>
               {connectionLabel && !busy && lastAssistant ? (
                 <p className="muted small ai-dialog__via">
-                  via {connectionLabel}
-                  {modelLabel ? ` · ${modelLabel}` : ''}
+                  {modelLabel
+                    ? t('via {connection} · {model}', { connection: connectionLabel, model: modelLabel })
+                    : t('via {connection}', { connection: connectionLabel })}
                 </p>
               ) : null}
             </>
@@ -397,13 +405,13 @@ export function AIAssistantDialog({ open, onClose, task, dataClass, context, onA
               </div>
               {error.diagnostic ? (
                 <details className="ai-panel__diagnostic">
-                  <summary>Diagnostic details</summary>
+                  <summary>{t('Diagnostic details')}</summary>
                   <pre>{error.diagnostic}</pre>
                 </details>
               ) : null}
               {error.settings ? (
                 <Button type="button" variant="primary" onClick={openSettings}>
-                  Open AI settings
+                  {t('Open AI settings')}
                 </Button>
               ) : null}
             </>

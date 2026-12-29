@@ -19,6 +19,7 @@ import type { Note } from '../../model';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { NotesIconButton } from './NotesIconButton';
 import type { PendingIntent } from './noteLockTypes';
+import { t, tc } from '../../lib/i18n';
 
 export type NotesDetailHeaderProps = {
   selected: Note;
@@ -83,22 +84,22 @@ export function NotesDetailHeader({
       {sidebarCollapsed && onToggleSidebar ? (
         <NotesIconButton
           onClick={onToggleSidebar}
-          label="Show notes list"
-          tooltip="Show the notes list sidebar"
+          label={t('Show notes list')}
+          tooltip={t('Show the notes list sidebar')}
           ariaExpanded={false}
         >
           <IcMenu size={18} />
         </NotesIconButton>
       ) : null}
-      <Tooltip label="Back to notes list — clear the open note" placement="bottom">
+      <Tooltip label={t('Back to notes list — clear the open note')} placement="bottom">
         <button
           type="button"
           className="notes-page__back"
           onClick={onBack}
-          aria-label="Back to notes list"
+          aria-label={t('Back to notes list')}
         >
           <IcArrowLeft size={18} />
-          <span>Notes</span>
+          <span>{t('Notes')}</span>
         </button>
       </Tooltip>
       <div className="notes-page__main-actions">
@@ -107,11 +108,11 @@ export function NotesDetailHeader({
           <NotesIconButton
             onClick={onExtractTasks}
             disabled={extractBlocked}
-            label="Extract tasks from this note"
+            label={t('Extract tasks from this note')}
             tooltip={
               extractBlocked
-                ? 'Unlock this note first — AI needs to read the content'
-                : 'Use AI to pull actionable tasks from this note'
+                ? t('Unlock this note first — AI needs to read the content')
+                : t('Use AI to pull actionable tasks from this note')
             }
           >
             <IcSparkles size={16} />
@@ -121,11 +122,11 @@ export function NotesDetailHeader({
         {onOpenVersionHistory ? (
           <NotesIconButton
             onClick={onOpenVersionHistory}
-            label="Version history"
+            label={t('Version history')}
             tooltip={
               versionHistoryAvailable
-                ? 'Browse and restore previous versions of this note'
-                : 'Version history — available in the Cadence desktop app'
+                ? t('Browse and restore previous versions of this note')
+                : t('Version history — available in the Cadence desktop app')
             }
           >
             <IcClock size={16} />
@@ -134,11 +135,11 @@ export function NotesDetailHeader({
 
         <NotesIconButton
           onClick={onTogglePinned}
-          label={selected.pinned ? 'Unpin' : 'Pin to top'}
+          label={selected.pinned ? t('Unpin') : t('Pin to top')}
           tooltip={
             selected.pinned
-              ? 'Unpin — return this note to normal sort order in its list'
-              : 'Pin to top — keep this note at the top of its list'
+              ? t('Unpin — return this note to normal sort order in its list')
+              : t('Pin to top — keep this note at the top of its list')
           }
           pressed={!!selected.pinned}
         >
@@ -160,13 +161,13 @@ export function NotesDetailHeader({
         <NotesIconButton
           onClick={onToggleArchive}
           disabled={archivedViaList}
-          label={archivedViaList ? 'Archived with its list' : selected.archived ? 'Unarchive' : 'Archive'}
+          label={archivedViaList ? t('Archived with its list') : selected.archived ? t('Unarchive') : tc('notes', 'Archive')}
           tooltip={
             archivedViaList
-              ? 'This note is archived with its list — restore the list from the Archive page'
+              ? t('This note is archived with its list — restore the list from the Archive page')
               : selected.archived
-                ? 'Unarchive — put this note back in your notes list'
-                : 'Archive — move to the Archive page without deleting'
+                ? t('Unarchive — put this note back in your notes list')
+                : t('Archive — move to the Archive page without deleting')
           }
         >
           {selected.archived ? <IcArchiveRestore size={16} /> : <IcArchive size={16} />}
@@ -177,11 +178,11 @@ export function NotesDetailHeader({
             <NotesIconButton
               onClick={onSaveToFile}
               disabled={extractBlocked}
-              label="Save to file"
+              label={t('Save to file')}
               tooltip={
                 extractBlocked
-                  ? 'Unlock this note first — it must be readable to save'
-                  : 'Save this note to your computer (⇧⌘S / Ctrl+Shift+S) — end the file name with .md, .txt or .html to choose the format'
+                  ? t('Unlock this note first — it must be readable to save')
+                  : t('Save this note to your computer (⇧⌘S / Ctrl+Shift+S) — end the file name with .md, .txt or .html to choose the format')
               }
             >
               <IcSave size={16} />
@@ -193,8 +194,8 @@ export function NotesDetailHeader({
           <NotesIconButton
             onClick={() => onRequestAction('lock')}
             disabled={busy}
-            label="Lock note"
-            tooltip="Encrypt this note with your Notes passphrase"
+            label={t('Lock note')}
+            tooltip={t('Encrypt this note with your Notes passphrase')}
           >
             <IcLock size={16} />
           </NotesIconButton>
@@ -202,8 +203,8 @@ export function NotesDetailHeader({
           <NotesIconButton
             onClick={onHideSelected}
             disabled={busy}
-            label="Hide note"
-            tooltip="Hide decrypted content — re-lock the view until you unlock again"
+            label={t('Hide note')}
+            tooltip={t('Hide decrypted content — re-lock the view until you unlock again')}
           >
             <IcEyeOff size={16} />
           </NotesIconButton>
@@ -211,8 +212,8 @@ export function NotesDetailHeader({
           <NotesIconButton
             onClick={() => onRequestAction('view')}
             disabled={busy}
-            label="Unlock to view"
-            tooltip="Enter your Notes passphrase to read and edit this note"
+            label={t('Unlock to view')}
+            tooltip={t('Enter your Notes passphrase to read and edit this note')}
           >
             <IcUnlock size={16} />
           </NotesIconButton>
@@ -222,8 +223,8 @@ export function NotesDetailHeader({
           <NotesIconButton
             onClick={() => onRequestAction('unlock-selected')}
             disabled={busy}
-            label="Remove lock"
-            tooltip="Permanently decrypt this note and remove its lock"
+            label={t('Remove lock')}
+            tooltip={t('Permanently decrypt this note and remove its lock')}
           >
             <IcKey size={16} />
           </NotesIconButton>
@@ -232,11 +233,11 @@ export function NotesDetailHeader({
         <NotesIconButton
           onClick={onConfirmRemove}
           disabled={deleteBlocked}
-          label="Delete note"
+          label={t('Delete note')}
           tooltip={
             deleteBlocked
-              ? 'Remove the lock before deleting — locked notes cannot be deleted'
-              : 'Delete this note permanently — this cannot be undone'
+              ? t('Remove the lock before deleting — locked notes cannot be deleted')
+              : t('Delete this note permanently — this cannot be undone')
           }
           variant="danger"
         >

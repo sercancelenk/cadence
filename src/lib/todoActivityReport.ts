@@ -5,6 +5,7 @@ import { calendarStartOfDay, formatCalendarRangeLabel } from './calendarGrid';
 import { PATH_TODOS } from './routes';
 import { teamPersonWorkspacePath, withItemFocus } from './teamPaths';
 import { activePersonItems } from './archive/activeRecords';
+import { displayLocale, t } from './i18n';
 
 export type ActivityPeriodPreset =
   | 'today'
@@ -68,18 +69,18 @@ export type ActivityReport = {
 };
 
 export const ACTIVITY_PERIOD_OPTIONS: { value: ActivityPeriodPreset; label: string }[] = [
-  { value: 'today', label: 'Today' },
-  { value: 'yesterday', label: 'Yesterday' },
-  { value: 'this_week', label: 'This week' },
-  { value: 'this_month', label: 'This month' },
-  { value: 'this_year', label: 'This year' },
-  { value: 'last_year', label: 'Last year' },
-  { value: 'custom', label: 'Custom' },
+  { value: 'today', label: t('Today') },
+  { value: 'yesterday', label: t('Yesterday') },
+  { value: 'this_week', label: t('This week') },
+  { value: 'this_month', label: t('This month') },
+  { value: 'this_year', label: t('This year') },
+  { value: 'last_year', label: t('Last year') },
+  { value: 'custom', label: t('Custom') },
 ];
 
 export const ACTIVITY_SOURCE_OPTIONS: { value: ActivitySource; label: string }[] = [
-  { value: 'personal', label: 'Personal todos' },
-  { value: 'team', label: 'Team work' },
+  { value: 'personal', label: t('Personal todos') },
+  { value: 'team', label: t('Team work') },
 ];
 
 export function startOfDay(d: Date): Date {
@@ -140,7 +141,7 @@ export function getActivityPeriod(preset: ActivityPeriodPreset, ref = new Date()
       preset,
       start,
       end,
-      label: start.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
+      label: start.toLocaleDateString(displayLocale(), { weekday: 'long', day: 'numeric', month: 'long' }),
     };
   }
   if (preset === 'yesterday') {
@@ -151,7 +152,7 @@ export function getActivityPeriod(preset: ActivityPeriodPreset, ref = new Date()
       preset,
       start,
       end,
-      label: start.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
+      label: start.toLocaleDateString(displayLocale(), { weekday: 'long', day: 'numeric', month: 'long' }),
     };
   }
   if (preset === 'this_week') {
@@ -162,7 +163,7 @@ export function getActivityPeriod(preset: ActivityPeriodPreset, ref = new Date()
       preset,
       start,
       end,
-      label: `${start.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${new Date(end.getTime() - 1).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`,
+      label: `${start.toLocaleDateString(displayLocale(), { day: 'numeric', month: 'short' })} – ${new Date(end.getTime() - 1).toLocaleDateString(displayLocale(), { day: 'numeric', month: 'short', year: 'numeric' })}`,
     };
   }
   if (preset === 'this_month') {
@@ -173,7 +174,7 @@ export function getActivityPeriod(preset: ActivityPeriodPreset, ref = new Date()
       preset,
       start,
       end,
-      label: start.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+      label: start.toLocaleDateString(displayLocale(), { month: 'long', year: 'numeric' }),
     };
   }
   if (preset === 'this_year') {
@@ -244,13 +245,13 @@ export function collectActivityRecords(
   const { source, planningHubOnly = false, teamId } = options;
   const groupById = new Map<string, TodoGroup>(data.todoGroups.map((g) => [g.id, g]));
   const personById = new Map<string, Person>(data.people.map((p) => [p.id, p]));
-  const teamById = new Map<string, Team>(data.teams.map((t) => [t.id, t]));
+  const teamById = new Map<string, Team>(data.teams.map((team) => [team.id, team]));
   const out: ActivityRecord[] = [];
 
   if (source === 'personal') {
     // A sub-task's line names its parent, so "Write tests" reads as part of the work it belongs to.
     const { parentOf } = todoTree(data.todoItems);
-    const titleById = new Map(data.todoItems.map((t) => [t.id, t.title]));
+    const titleById = new Map(data.todoItems.map((todo) => [todo.id, todo.title]));
     for (const item of data.todoItems) {
       if (isTodoItemArchived(item)) continue;
       if (planningHubOnly && !isPlanningHubItem(item)) continue;
@@ -268,7 +269,7 @@ export function collectActivityRecords(
             ? parseActivityDate(item.doneAt) ?? parseActivityDate(item.updatedAt) ?? createdAt
             : null,
         dueAt: parseActivityDate(item.dueAt),
-        contextLabel: withParent(groupById.get(item.groupId)?.name ?? 'List', titleById.get(parentOf.get(item.id) ?? '')),
+        contextLabel: withParent(groupById.get(item.groupId)?.name ?? t('List'), titleById.get(parentOf.get(item.id) ?? '')),
         planInHub: item.planInHub === true,
         navPath: `${PATH_TODOS}?focus=${encodeURIComponent(item.id)}`,
       });
@@ -293,7 +294,7 @@ export function collectActivityRecords(
       updatedAt: parseActivityDate(item.updatedAt) ?? createdAt,
       doneAt: teamItemDoneAt(item),
       dueAt: parseActivityDate(item.dueAt),
-      contextLabel: team ? `${team.name} · ${person?.name ?? 'Member'}` : person?.name ?? 'Team',
+      contextLabel: team ? `${team.name} · ${person?.name ?? t('Member')}` : person?.name ?? t('Team'),
       teamId: person?.teamId,
       navPath: person
         ? withItemFocus(teamPersonWorkspacePath(person.teamId, person), item.id)

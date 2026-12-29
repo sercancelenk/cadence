@@ -77,6 +77,7 @@ import { RichTextImageLightbox } from './RichTextImageLightbox';
 import { RichTextFindController } from './RichTextFindController';
 import { useOptionalToast } from './Toast';
 import { Tooltip } from './Tooltip';
+import { t } from '../../lib/i18n';
 
 /** Coalesce parent updates — editor stays instant; persist layer debounces again. */
 const DEFAULT_ON_CHANGE_DEBOUNCE_MS = EDITOR_CHANGE_DEBOUNCE_MS;
@@ -282,7 +283,7 @@ export function RichTextEditor({
   valueFormat = 'auto',
   onChange,
   onBlur,
-  placeholder = 'Write here…',
+  placeholder = t('Write here…'),
   editable = true,
   className = '',
   toolbar = true,
@@ -315,7 +316,7 @@ export function RichTextEditor({
     (message: string) => {
       if (unmountedRef.current) {
         // The note is no longer on screen, so its own notice would reach nobody.
-        toast?.showWarning('Attachment not added', message);
+        toast?.showWarning(t('Attachment not added'), message);
         return;
       }
       setEditorNotice(message);
@@ -631,14 +632,14 @@ export function RichTextEditor({
     const scope = attachmentScopeRef.current;
     const ed = editorRef.current;
     if (!scope) {
-      showEditorNoticeRef.current('Open a note or task to attach images.');
+      showEditorNoticeRef.current(t('Open a note or task to attach images.'));
       return;
     }
     if (!ed) return;
     const uid = await fetchRichTextAttachmentUserId(attachmentUserIdRef.current);
     attachmentUserIdRef.current = uid;
     if (electronAttachmentsAvailable() && uid === 'anonymous') {
-      showEditorNoticeRef.current('Sign in to attach images in the desktop app.');
+      showEditorNoticeRef.current(t('Sign in to attach images in the desktop app.'));
       return;
     }
     try {
@@ -647,7 +648,7 @@ export function RichTextEditor({
       let src = await resolveAttachmentDisplayUrl(stored.src, uid);
       if (!src.startsWith('blob:')) {
         showEditorNoticeRef.current(
-          'Image saved but could not be displayed. Restart the app (⌘Q → npm run dev).',
+          t('Image saved but could not be displayed. Restart the app (⌘Q → npm run dev).'),
         );
         return;
       }
@@ -667,7 +668,7 @@ export function RichTextEditor({
         .run();
     } catch (err) {
       showEditorNoticeRef.current(
-        err instanceof Error ? err.message : 'Could not attach image.',
+        err instanceof Error ? err.message : t('Could not attach image.'),
       );
     }
   }), [trackAttachmentId]);
@@ -691,7 +692,7 @@ export function RichTextEditor({
       const uid = await fetchRichTextAttachmentUserId(attachmentUserIdRef.current);
       attachmentUserIdRef.current = uid;
       if (electronAttachmentsAvailable() && uid === 'anonymous') {
-        failures.push('Sign in to attach files in the desktop app.');
+        failures.push(t('Sign in to attach files in the desktop app.'));
         return;
       }
       for (const [i, file] of files.entries()) {
@@ -701,13 +702,13 @@ export function RichTextEditor({
           // The editor object outlives its place on screen for a moment; nothing it takes then is saved.
           if (unmountedRef.current || ed.isDestroyed || !ed.isEditable) {
             const names = files.slice(i).map((f) => `“${f.name}”`).join(', ');
-            failures.push(`Not added, because the note was closed first: ${names}.`);
+            failures.push(t('Not added, because the note was closed first: {names}.', { names }));
             break;
           }
           trackAttachmentId(node.attrs.attachmentId);
           pos = insertAttachmentBlock(ed, pos, node);
         } catch (err) {
-          failures.push(err instanceof Error ? err.message : `“${file.name}” could not be added.`);
+          failures.push(err instanceof Error ? err.message : t('“{name}” could not be added.', { name: file.name }));
         }
       }
     } finally {
@@ -730,21 +731,21 @@ export function RichTextEditor({
   const openImageLightbox = useCallback(
     async (img: HTMLImageElement) => {
       const requestId = ++lightboxRequestRef.current;
-      const alt = img.alt?.trim() || 'Image';
+      const alt = img.alt?.trim() || t('Image');
       setImageLightbox({ src: '', alt, loading: true });
       try {
         const src = await resolveRichTextImageLightboxSrc(img, attachmentUserIdRef.current);
         if (requestId !== lightboxRequestRef.current) return;
         if (!src) {
           setImageLightbox(null);
-          showEditorNoticeRef.current('Could not open this image.');
+          showEditorNoticeRef.current(t('Could not open this image.'));
           return;
         }
         setImageLightbox({ src, alt, loading: false });
       } catch {
         if (requestId !== lightboxRequestRef.current) return;
         setImageLightbox(null);
-        showEditorNoticeRef.current('Could not open this image.');
+        showEditorNoticeRef.current(t('Could not open this image.'));
       }
     },
     [],
@@ -855,7 +856,7 @@ export function RichTextEditor({
           ) {
             event.preventDefault();
             showEditorNoticeRef.current(
-              'Could not read the pasted image. Try drag-and-drop, or use Copy Image from the source app.',
+              t('Could not read the pasted image. Try drag-and-drop, or use Copy Image from the source app.'),
             );
             return true;
           }
@@ -889,7 +890,7 @@ export function RichTextEditor({
         // Text documents keep opening as new notes when dropped (NotesPage); the File button attaches them.
         if (attachmentScopeRef.current.documentKind === 'note' && (folders > 0 || (others > 0 && !onlyTextDocuments))) {
           event.preventDefault();
-          if (folders) showEditorNoticeRef.current('Folders cannot be attached. Attach the files inside, or a ZIP of the folder.');
+          if (folders) showEditorNoticeRef.current(t('Folders cannot be attached. Attach the files inside, or a ZIP of the folder.'));
           void insertFilesRef.current(files, dropPosition(view, event));
           return true;
         }
@@ -1187,7 +1188,7 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
     const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw);
     const candidate = hasScheme ? raw : `https://${raw}`;
     if (!isSafeEditorLinkUrl(candidate)) {
-      setLinkError('Only http(s) and mailto links are allowed.');
+      setLinkError(t('Only http(s) and mailto links are allowed.'));
       return;
     }
     editor.chain().focus().extendMarkRange('link').setLink({ href: candidate }).run();
@@ -1214,11 +1215,11 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
   const applyImageUrl = useCallback(() => {
     const url = imageUrl.trim();
     if (!url) {
-      onNotice('Enter an image URL or upload a file.');
+      onNotice(t('Enter an image URL or upload a file.'));
       return;
     }
     if (!/^https?:\/\//i.test(url)) {
-      onNotice('Remote images must use an http(s) URL.');
+      onNotice(t('Remote images must use an http(s) URL.'));
       return;
     }
     insertImageSrc(url);
@@ -1242,7 +1243,7 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
     (iso: string) => {
       const day = iso.slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
-        onNotice('Pick a valid date.');
+        onNotice(t('Pick a valid date.'));
         return;
       }
       editor
@@ -1256,52 +1257,52 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
   );
 
   return (
-    <div className="rich-editor__toolbar" role="toolbar" aria-label="Formatting">
-      <ToolbarGroup label="Style">
+    <div className="rich-editor__toolbar" role="toolbar" aria-label={t('Formatting')}>
+      <ToolbarGroup label={t('Style')}>
         <ToolbarButton
-          title="Bold (⌘B)"
+          title={t('Bold (⌘B)')}
           active={active.bold}
           onClick={() => run(() => editor.chain().focus().toggleBold().run())}
         >
           <EditorIcon name="bold" />
         </ToolbarButton>
         <ToolbarButton
-          title="Italic (⌘I)"
+          title={t('Italic (⌘I)')}
           active={active.italic}
           onClick={() => run(() => editor.chain().focus().toggleItalic().run())}
         >
           <EditorIcon name="italic" />
         </ToolbarButton>
         <ToolbarButton
-          title="Underline (⌘U)"
+          title={t('Underline (⌘U)')}
           active={active.underline}
           onClick={() => run(() => editor.chain().focus().toggleUnderline().run())}
         >
           <EditorIcon name="underline" />
         </ToolbarButton>
         <ToolbarButton
-          title="Strikethrough"
+          title={t('Strikethrough')}
           active={active.strike}
           onClick={() => run(() => editor.chain().focus().toggleStrike().run())}
         >
           <EditorIcon name="strike" />
         </ToolbarButton>
         <ToolbarButton
-          title="Highlight"
+          title={t('Highlight')}
           active={active.highlight}
           onClick={() => run(() => editor.chain().focus().toggleHighlight().run())}
         >
           <EditorIcon name="highlight" />
         </ToolbarButton>
         <ToolbarButton
-          title="Inline code"
+          title={t('Inline code')}
           active={active.code}
           onClick={() => run(() => editor.chain().focus().toggleCode().run())}
         >
           <EditorIcon name="code" />
         </ToolbarButton>
         <ToolbarButton
-          title="Clear formatting"
+          title={t('Clear formatting')}
           onClick={() =>
             run(() => editor.chain().focus().unsetAllMarks().clearNodes().run())
           }
@@ -1310,37 +1311,37 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
         </ToolbarButton>
       </ToolbarGroup>
 
-      <ToolbarGroup label="Structure">
+      <ToolbarGroup label={t('Structure')}>
         <ToolbarButton
-          title="Paragraph"
+          title={t('Paragraph')}
           active={active.paragraph}
           onClick={() => run(() => editor.chain().focus().setParagraph().run())}
         >
           <EditorIcon name="text" />
         </ToolbarButton>
         <ToolbarButton
-          title="Heading 1"
+          title={t('Heading 1')}
           active={active.heading1}
           onClick={() => run(() => editor.chain().focus().toggleHeading({ level: 1 }).run())}
         >
           H1
         </ToolbarButton>
         <ToolbarButton
-          title="Heading 2"
+          title={t('Heading 2')}
           active={active.heading2}
           onClick={() => run(() => editor.chain().focus().toggleHeading({ level: 2 }).run())}
         >
           H2
         </ToolbarButton>
         <ToolbarButton
-          title="Heading 3"
+          title={t('Heading 3')}
           active={active.heading3}
           onClick={() => run(() => editor.chain().focus().toggleHeading({ level: 3 }).run())}
         >
           H3
         </ToolbarButton>
         <ToolbarButton
-          title="Blockquote"
+          title={t('Blockquote')}
           active={active.blockquote}
           onClick={() => run(() => editor.chain().focus().toggleBlockquote().run())}
         >
@@ -1348,23 +1349,23 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
         </ToolbarButton>
       </ToolbarGroup>
 
-      <ToolbarGroup label="Lists">
+      <ToolbarGroup label={t('Lists')}>
         <ToolbarButton
-          title="Bullet list"
+          title={t('Bullet list')}
           active={active.bulletList}
           onClick={() => run(() => editor.chain().focus().toggleBulletList().run())}
         >
           <EditorIcon name="bullets" />
         </ToolbarButton>
         <ToolbarButton
-          title="Numbered list"
+          title={t('Numbered list')}
           active={active.orderedList}
           onClick={() => run(() => editor.chain().focus().toggleOrderedList().run())}
         >
           <EditorIcon name="numbers" />
         </ToolbarButton>
         <ToolbarButton
-          title="Checkbox list"
+          title={t('Checkbox list')}
           active={active.taskList}
           onClick={() => run(() => editor.chain().focus().toggleTaskList().run())}
         >
@@ -1372,9 +1373,9 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
         </ToolbarButton>
       </ToolbarGroup>
 
-      <ToolbarGroup label="Insert">
+      <ToolbarGroup label={t('Insert')}>
         <ToolbarButton
-          title="Code block"
+          title={t('Code block')}
           active={active.codeBlock && !active.mermaidBlock}
           onClick={() =>
             run(() => {
@@ -1392,7 +1393,7 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
           <EditorIcon name="codeBlock" />
         </ToolbarButton>
         <ToolbarButton
-          title="Mermaid diagram"
+          title={t('Mermaid diagram')}
           active={active.mermaidBlock}
           onClick={() =>
             run(() => {
@@ -1406,38 +1407,38 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
           <EditorIcon name="diagram" />
         </ToolbarButton>
         <ToolbarButton
-          title="Horizontal divider"
+          title={t('Horizontal divider')}
           onClick={() => run(() => editor.chain().focus().setHorizontalRule().run())}
         >
           <EditorIcon name="divider" />
         </ToolbarButton>
-        <ToolbarButton title="Add link" active={active.link} onClick={openLinkEditor}>
+        <ToolbarButton title={t('Add link')} active={active.link} onClick={openLinkEditor}>
           <EditorIcon name="link" />
         </ToolbarButton>
         <ToolbarButton
-          title="Remove link"
+          title={t('Remove link')}
           disabled={!active.link}
           onClick={() => run(() => editor.chain().focus().unsetLink().run())}
         >
           <EditorIcon name="unlink" />
         </ToolbarButton>
         <ToolbarButton
-          title="Insert image"
+          title={t('Insert image')}
           active={imageOpen}
           onClick={openImageEditor}
         >
           <EditorIcon name="image" />
         </ToolbarButton>
         {onInsertFiles ? (
-          <ToolbarButton title="Attach files (up to 25 MB each)" onClick={() => void pickFiles().then(onInsertFiles)}>
+          <ToolbarButton title={t('Attach files (up to 25 MB each)')} onClick={() => void pickFiles().then(onInsertFiles)}>
             <EditorIcon name="file" />
           </ToolbarButton>
         ) : null}
-        <ToolbarButton title="Insert date" active={dateOpen} onClick={openDateEditor}>
+        <ToolbarButton title={t('Insert date')} active={dateOpen} onClick={openDateEditor}>
           <EditorIcon name="date" />
         </ToolbarButton>
         <ToolbarButton
-          title="Insert table (3×3 with header)"
+          title={t('Insert table (3×3 with header)')}
           onClick={() =>
             run(() =>
               editor
@@ -1453,33 +1454,33 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
       </ToolbarGroup>
 
       {inTable ? (
-        <ToolbarGroup label="Table">
+        <ToolbarGroup label={t('Table')}>
           <ToolbarButton
-            title="Add row below"
+            title={t('Add row below')}
             onClick={() => run(() => editor.chain().focus().addRowAfter().run())}
           >
             +R
           </ToolbarButton>
           <ToolbarButton
-            title="Add column right"
+            title={t('Add column right')}
             onClick={() => run(() => editor.chain().focus().addColumnAfter().run())}
           >
             +C
           </ToolbarButton>
           <ToolbarButton
-            title="Delete row"
+            title={t('Delete row')}
             onClick={() => run(() => editor.chain().focus().deleteRow().run())}
           >
             −R
           </ToolbarButton>
           <ToolbarButton
-            title="Delete column"
+            title={t('Delete column')}
             onClick={() => run(() => editor.chain().focus().deleteColumn().run())}
           >
             −C
           </ToolbarButton>
           <ToolbarButton
-            title="Delete table"
+            title={t('Delete table')}
             onClick={() => run(() => editor.chain().focus().deleteTable().run())}
           >
             ⊟
@@ -1487,16 +1488,16 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
         </ToolbarGroup>
       ) : null}
 
-      <ToolbarGroup label="History">
+      <ToolbarGroup label={t('History')}>
         <ToolbarButton
-          title="Undo (⌘Z)"
+          title={t('Undo (⌘Z)')}
           disabled={!active.canUndo}
           onClick={() => run(() => editor.chain().focus().undo().run())}
         >
           <EditorIcon name="undo" />
         </ToolbarButton>
         <ToolbarButton
-          title="Redo (⌘⇧Z)"
+          title={t('Redo (⌘⇧Z)')}
           disabled={!active.canRedo}
           onClick={() => run(() => editor.chain().focus().redo().run())}
         >
@@ -1512,7 +1513,7 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
             type="url"
             value={linkUrl}
             placeholder="https://…"
-            aria-label="Link URL"
+            aria-label={t('Link URL')}
             aria-invalid={linkError ? true : undefined}
             onChange={(e) => {
               setLinkUrl(e.target.value);
@@ -1530,10 +1531,10 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
             }}
           />
           <button type="button" className="btn btn--sm btn--primary" onClick={applyLink}>
-            Apply
+            {t('Apply')}
           </button>
           <button type="button" className="btn btn--sm" onClick={() => setLinkOpen(false)}>
-            Cancel
+            {t('Cancel')}
           </button>
           {linkError ? (
             <p className="rich-editor__pop-error" role="alert">
@@ -1546,15 +1547,15 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
       {imageOpen ? (
         <div className="rich-editor__pop">
           <button type="button" className="btn btn--sm" onClick={() => void uploadImage()}>
-            Upload…
+            {t('Upload…')}
           </button>
           <input
             ref={imageInputRef}
             className="input rich-editor__pop-input"
             type="url"
             value={imageUrl}
-            placeholder="https://… or upload"
-            aria-label="Image URL"
+            placeholder={t('https://… or upload')}
+            aria-label={t('Image URL')}
             onChange={(e) => setImageUrl(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
@@ -1568,10 +1569,10 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
             }}
           />
           <button type="button" className="btn btn--sm btn--primary" onClick={applyImageUrl}>
-            Insert
+            {t('Insert')}
           </button>
           <button type="button" className="btn btn--sm" onClick={() => setImageOpen(false)}>
-            Cancel
+            {t('Cancel')}
           </button>
         </div>
       ) : null}
@@ -1583,13 +1584,13 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
             className="btn btn--sm"
             onClick={() => insertDate(todayIsoDate())}
           >
-            Today
+            {t('Today')}
           </button>
           <input
             className="input rich-editor__pop-input rich-editor__pop-input--date"
             type="date"
             value={dateIso}
-            aria-label="Date"
+            aria-label={t('Date')}
             onChange={(e) => setDateIso(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
@@ -1608,10 +1609,10 @@ function RichTextToolbar({ editor, onNotice, onInsertImageFile, onInsertFiles, c
             className="btn btn--sm btn--primary"
             onClick={() => insertDate(dateIso)}
           >
-            Insert
+            {t('Insert')}
           </button>
           <button type="button" className="btn btn--sm" onClick={() => setDateOpen(false)}>
-            Cancel
+            {t('Cancel')}
           </button>
         </div>
       ) : null}

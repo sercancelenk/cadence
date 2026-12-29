@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { Crumb } from './breadcrumbPath';
+import { t } from '../lib/i18n';
 
 /**
  * Where the user is. Earlier segments that are real routes link to them; the last one is plain text
@@ -8,7 +9,7 @@ import type { Crumb } from './breadcrumbPath';
 export function Breadcrumb({ crumbs }: { crumbs: readonly Crumb[] }) {
   const title = crumbs.map((c) => c.label).join(' · ');
   return (
-    <nav className="topbar__crumb" aria-label="Breadcrumb" title={title}>
+    <nav className="topbar__crumb" aria-label={t('Breadcrumb')} title={title}>
       <ol className="topbar__crumb-list">
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;

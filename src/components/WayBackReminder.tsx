@@ -8,6 +8,7 @@ import { PATH_SETTINGS } from '../lib/routes';
 import { readWayBack, snoozeWayBack, wayBackSnoozed, wayBackSupported, type WayBack } from '../lib/wayBack';
 import { useConfirm } from './ui/ConfirmProvider';
 import { IcAlertTriangle } from './icons';
+import { t, displayLocale } from '../lib/i18n';
 
 /** Not in the first seconds: the day's automatic backup may be about to settle it. */
 const FIRST_CHECK_MS = 8_000;
@@ -63,14 +64,16 @@ function Reminder() {
     const now = hasContentRef.current ? await readWayBack() : null;
     if (!now?.atRisk) return true;
     return confirm({
-      title: 'Are you sure of your password?',
-      description:
-        'After you sign out, only your password opens your notes. You have no saved recovery codes and no recent backup, and nobody can reset the password for you. ' +
-        (canExport
-          ? 'If you are not sure, cancel and export a backup from Settings first.'
-          : 'If you are not sure, cancel and stay signed in.'),
-      confirmLabel: 'I know it, sign out',
-      cancelLabel: 'Cancel',
+      title: t('Are you sure of your password?'),
+      description: canExport
+        ? t(
+            'After you sign out, only your password opens your notes. You have no saved recovery codes and no recent backup, and nobody can reset the password for you. If you are not sure, cancel and export a backup from Settings first.',
+          )
+        : t(
+            'After you sign out, only your password opens your notes. You have no saved recovery codes and no recent backup, and nobody can reset the password for you. If you are not sure, cancel and stay signed in.',
+          ),
+      confirmLabel: t('I know it, sign out'),
+      cancelLabel: t('Cancel'),
     });
   }, [confirm, canExport]);
   useEffect(() => registerSignOutGuard(askBeforeSignOut), [askBeforeSignOut]);
@@ -85,7 +88,7 @@ function Reminder() {
         <IcAlertTriangle size={16} />
       </span>
       <div className="data-integrity-banner__text">
-        <strong>If you forget your password, your notes cannot be opened again.</strong>{' '}
+        <strong>{t('If you forget your password, your notes cannot be opened again.')}</strong>{' '}
         <span className="data-integrity-banner__detail">{explain(state, canExport)}</span>
       </div>
       <div className="data-integrity-banner__actions">
@@ -94,23 +97,23 @@ function Reminder() {
           className="data-integrity-banner__btn data-integrity-banner__btn--primary"
           onClick={() => navigate(`${PATH_SETTINGS}#recovery-codes`)}
         >
-          Create recovery codes
+          {t('Create recovery codes')}
         </button>
         {canExport ? (
           <button type="button" className="data-integrity-banner__btn" onClick={() => navigate(`${PATH_SETTINGS}#backups`)}>
-            Back up
+            {t('Back up')}
           </button>
         ) : null}
         <button
           type="button"
           className="data-integrity-banner__btn"
-          title="Remind me again in two weeks"
+          title={t('Remind me again in two weeks')}
           onClick={() => {
             snoozeWayBack(userId);
             setSnoozes((n) => n + 1);
           }}
         >
-          Later
+          {t('Later')}
         </button>
       </div>
     </div>
@@ -118,13 +121,22 @@ function Reminder() {
 }
 
 function explain({ codes, lastCopyAt }: WayBack, canExport: boolean): string {
-  const why =
-    codes === 'unconfirmed'
-      ? 'You have not confirmed that you saved the recovery codes from sign-up'
-      : 'You have no recovery codes';
-  const copy = lastCopyAt
-    ? `your last backup outside Cadence is from ${new Date(lastCopyAt).toLocaleDateString()}`
-    : 'no backup outside Cadence';
-  const fix = canExport ? 'Create codes or export a backup while you are signed in.' : 'Create codes while you are signed in.';
-  return `${why}, and ${copy}. ${fix}`;
+  const date = lastCopyAt ? new Date(lastCopyAt).toLocaleDateString(displayLocale()) : '';
+  let situation: string;
+  if (codes === 'unconfirmed') {
+    situation = lastCopyAt
+      ? t(
+          'You have not confirmed that you saved the recovery codes from sign-up, and your last backup outside Cadence is from {date}.',
+          { date },
+        )
+      : t('You have not confirmed that you saved the recovery codes from sign-up, and no backup outside Cadence.');
+  } else {
+    situation = lastCopyAt
+      ? t('You have no recovery codes, and your last backup outside Cadence is from {date}.', { date })
+      : t('You have no recovery codes, and no backup outside Cadence.');
+  }
+  const fix = canExport
+    ? t('Create codes or export a backup while you are signed in.')
+    : t('Create codes while you are signed in.');
+  return `${situation} ${fix}`;
 }

@@ -3,6 +3,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { IcChevronDown, IcChevronRight, IcGrip } from '../../components/icons';
+import { t } from '../../lib/i18n';
 import type { TodoGroup, TodoItem, TodoStatus } from '../../model';
 import { TODO_STATUS_OPTIONS } from '../../model';
 import type { DelegateOption } from '../../lib/ai/delegates';
@@ -34,7 +35,7 @@ export const PLANNING_MOVE_TARGETS: { id: PlanningQuadrant; title: string; key: 
 
 /** Keyboard shortcut on a focused card: 1–4 for the quadrants, 0 for Unsorted. */
 export function planningQuadrantForKey(key: string): PlanningQuadrant | null {
-  return PLANNING_MOVE_TARGETS.find((t) => t.key === key)?.id ?? null;
+  return PLANNING_MOVE_TARGETS.find((target) => target.key === key)?.id ?? null;
 }
 
 export const PLANNING_CONTAINER_PREFIX = 'planning-quadrant:';
@@ -239,8 +240,8 @@ export function PlanningTaskCard({
           type="button"
           ref={handleRef}
           className="planning-card__handle"
-          aria-label={`Drag "${item.title}" to reorder or move`}
-          title="Drag to reorder or move to another quadrant"
+          aria-label={t('Drag "{title}" to reorder or move', { title: item.title })}
+          title={t('Drag to reorder or move to another quadrant')}
           tabIndex={overlay ? -1 : 0}
           data-drag-handle=""
           {...handleProps}
@@ -251,7 +252,7 @@ export function PlanningTaskCard({
           <input
             type="checkbox"
             className="planning-card__select"
-            aria-label={`Select "${item.title}"`}
+            aria-label={t('Select "{title}"', { title: item.title })}
             checked={selected}
             onChange={() => undefined}
             onClick={(e) => onSelect?.(item.id, e.shiftKey)}
@@ -261,8 +262,8 @@ export function PlanningTaskCard({
           <button
             type="button"
             className={`planning-card__check${checked ? ' planning-card__check--on' : ''}`}
-            aria-label={checked ? `Reopen "${item.title}"` : `Mark "${item.title}" done`}
-            title={checked ? `Reopen "${item.title}"` : `Mark "${item.title}" done`}
+            aria-label={checked ? t('Reopen "{title}"', { title: item.title }) : t('Mark "{title}" done', { title: item.title })}
+            title={checked ? t('Reopen "{title}"', { title: item.title }) : t('Mark "{title}" done', { title: item.title })}
             aria-checked={checked}
             role="checkbox"
             onClick={() => handlers.onToggleComplete(item.id)}
@@ -273,7 +274,7 @@ export function PlanningTaskCard({
         {renaming ? (
           <input
             className="planning-card__title-input"
-            aria-label="Task title"
+            aria-label={t('Task title')}
             value={draft}
             autoFocus
             onChange={(e) => setDraft(e.target.value)}
@@ -293,7 +294,7 @@ export function PlanningTaskCard({
           <button
             type="button"
             className="planning-card__title-link"
-            title="Click to open · double-click to rename"
+            title={t('Click to open · double-click to rename')}
             onClick={(e) => {
               if (e.detail > 1) return;
               if (clickTimer.current) window.clearTimeout(clickTimer.current);
@@ -310,8 +311,8 @@ export function PlanningTaskCard({
         <button
           type="button"
           className={`planning-card__star${focused ? ' planning-card__star--on' : ''}`}
-          aria-label={focused ? 'Remove from today focus' : 'Add to today focus'}
-          title={focused ? 'Remove from today focus' : 'Add to today focus'}
+          aria-label={focused ? t('Remove from today focus') : t('Add to today focus')}
+          title={focused ? t('Remove from today focus') : t('Add to today focus')}
           aria-pressed={focused}
           onClick={() => handlers.onToggleFocus(item.id)}
         >
@@ -322,9 +323,9 @@ export function PlanningTaskCard({
         <span className="planning-card__meta-left">
           <span className="planning-card__list-name">{groupName}</span>
           {tree?.parent ? (
-            <span className="planning-card__parent" title={`Sub-task of “${tree.parent.title}”`}>
+            <span className="planning-card__parent" title={t('Sub-task of “{title}”', { title: tree.parent.title })}>
               <span aria-hidden>↳ </span>
-              <span className="sr-only">Sub-task of </span>
+              <span className="sr-only">{t('Sub-task of')} </span>
               {tree.parent.title}
             </span>
           ) : null}
@@ -334,8 +335,8 @@ export function PlanningTaskCard({
         {overlay ? null : (
           <div className="planning-card__meta-actions">
             <CardMenu
-              label="Move"
-              title="Move to a quadrant"
+              label={t('Move')}
+              title={t('Move to a quadrant')}
               className="planning-card__move"
               menuClassName="planning-card__move-menu"
             >
@@ -360,8 +361,8 @@ export function PlanningTaskCard({
             </CardMenu>
             {currentQuadrant === 'delegate' && handlers.onDelegate && delegates && delegates.length > 0 ? (
               <CardMenu
-                label="Assign"
-                title="Hand this task to a person"
+                label={t('Assign')}
+                title={t('Hand this task to a person')}
                 className="planning-card__move"
                 menuClassName="planning-card__move-menu planning-card__assign-menu"
               >
@@ -386,8 +387,8 @@ export function PlanningTaskCard({
             ) : null}
             <CardMenu
               label={statusMeta?.shortLabel ?? item.status}
-              title={`Status: ${statusMeta?.label ?? item.status} · change it or mark the task done`}
-              ariaLabel={`Status: ${statusMeta?.shortLabel ?? item.status}`}
+              title={t('Status: {status} · change it or mark the task done', { status: statusMeta?.label ?? item.status })}
+              ariaLabel={t('Status: {status}', { status: statusMeta?.shortLabel ?? item.status })}
               className={`planning-card__status planning-card__status--${item.status}`}
               menuClassName="planning-card__status-menu"
             >
@@ -409,7 +410,7 @@ export function PlanningTaskCard({
               }
             </CardMenu>
             <button type="button" className="planning-card__remove" onClick={() => handlers.onRemoveFromHub(item.id)}>
-              Remove
+              {t('Remove')}
             </button>
           </div>
         )}
@@ -486,9 +487,9 @@ export const PLANNING_PAGE_SIZE = 50;
 export const planningBoxId = (q: PlanningQuadrant) => `planning-box-${q}`;
 
 const RESIZE_TITLES: Record<PlanningResizeEdge, string> = {
-  e: 'Drag to change the width',
-  s: 'Drag to change the height',
-  se: 'Drag to change the size',
+  e: t('Drag to change the width'),
+  s: t('Drag to change the height'),
+  se: t('Drag to change the size'),
 };
 
 /**
@@ -568,7 +569,7 @@ export function PlanningQuadrantCell({
       className={`planning-quadrant planning-quadrant--${quadrant}${dropActive ? ' planning-quadrant--drop-target' : ''}${
         collapsed ? ' planning-quadrant--collapsed' : ''
       }${rearrange?.lifted ? ' planning-quadrant--lifted' : ''}${rearrange?.resizing ? ' planning-quadrant--resizing' : ''} ${className}`.trim()}
-      aria-label={`${title} quadrant`}
+      aria-label={t('{title} quadrant', { title })}
       data-quadrant={quadrant}
       // A box picked up by its header follows the pointer from where it started, but not past the
       // grid's sides: that would make the page scroll sideways. Down stays free (the board grows).
@@ -586,7 +587,7 @@ export function PlanningQuadrantCell({
             className="planning-quadrant__collapse"
             aria-expanded={!collapsed}
             aria-controls={collapsed ? undefined : listId}
-            aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
+            aria-label={collapsed ? t('Expand {title}', { title }) : t('Collapse {title}', { title })}
             onClick={onToggleCollapsed}
           >
             {collapsed ? <IcChevronRight size={14} /> : <IcChevronDown size={14} />}
@@ -599,10 +600,10 @@ export function PlanningQuadrantCell({
           <button
             type="button"
             className="planning-quadrant__clear"
-            title={`Take every task in ${title} out of Planning (the tasks stay in To-dos)`}
+            title={t('Take every task in {title} out of Planning (the tasks stay in To-dos)', { title })}
             onClick={onClear}
           >
-            Clear
+            {t('Clear')}
           </button>
         ) : null}
       </header>
@@ -611,13 +612,13 @@ export function PlanningQuadrantCell({
         <SortableContext id={planningContainerId(quadrant)} items={mounted.map((i) => i.id)} strategy={verticalListSortingStrategy}>
           <ul className="planning-quadrant__list" id={listId}>
             {items.length === 0 ? (
-              <li className="planning-quadrant__empty muted small">Drop tasks here</li>
+              <li className="planning-quadrant__empty muted small">{t('Drop tasks here')}</li>
             ) : (
               mounted.map((item) => (
                 <SortablePlanningCard
                   key={item.id}
                   item={item}
-                  groupName={groupById.get(item.groupId)?.name ?? 'List'}
+                  groupName={groupById.get(item.groupId)?.name ?? t('List')}
                   focused={focusIds.has(item.id)}
                   currentQuadrant={quadrant}
                   handlers={handlers}
@@ -634,9 +635,13 @@ export function PlanningQuadrantCell({
                   type="button"
                   className="btn btn--ghost btn--small"
                   onClick={() => setLimit((l) => l + pageSize)}
-                  aria-label={`Show ${Math.min(pageSize, hidden)} more tasks in ${title}, ${hidden} not shown`}
+                  aria-label={t('Show {n} more tasks in {title}, {hidden} not shown', {
+                    n: Math.min(pageSize, hidden),
+                    title,
+                    hidden,
+                  })}
                 >
-                  Show {Math.min(pageSize, hidden)} more
+                  {t('Show {n} more', { n: Math.min(pageSize, hidden) })}
                 </button>
               </li>
             ) : null}

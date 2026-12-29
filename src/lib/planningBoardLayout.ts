@@ -1,4 +1,5 @@
 import type { PlanningQuadrant } from './planningMatrix';
+import { t } from './i18n';
 
 /**
  * Where the boxes of the Planning board sit and how big they are: a dashboard grid.
@@ -44,9 +45,9 @@ export const PLANNING_BOXES: readonly PlanningQuadrant[] = ['do', 'schedule', 'd
 export type PlanningLayoutPreset = 'classic' | 'two' | 'three';
 
 export const PLANNING_LAYOUT_PRESETS: ReadonlyArray<{ id: PlanningLayoutPreset; title: string }> = [
-  { id: 'classic', title: 'Classic: 2×2 + side column' },
-  { id: 'two', title: '2 per row' },
-  { id: 'three', title: '3 per row' },
+  { id: 'classic', title: t('Classic: 2×2 + side column') },
+  { id: 'two', title: t('2 per row') },
+  { id: 'three', title: t('3 per row') },
 ];
 
 const QUADRANT_H = 9;

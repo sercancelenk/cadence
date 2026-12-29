@@ -32,6 +32,7 @@ import {
 } from './fileSessions';
 import { RecoveredCopyDialog } from './RecoveredCopyDialog';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
+import { t, tn } from '../../lib/i18n';
 
 /** First unsaved text (Save / Don't save / Cancel), then text kept by "Load the disk version" (delete / Cancel). */
 type Step = 'unsaved' | 'recovered';
@@ -314,8 +315,8 @@ export function FileModeQuitGuard() {
     }
     if (list().length === 0) return null;
     return conflict
-      ? 'A file changed on disk, so it was not saved. Choose Cancel to compare it, or Don’t save.'
-      : 'Some changes could not be saved. Your text is still in Cadence.';
+      ? t('A file changed on disk, so it was not saved. Choose Cancel to compare it, or Don’t save.')
+      : t('Some changes could not be saved. Your text is still in Cadence.');
   }, []);
 
   /**
@@ -376,20 +377,49 @@ export function FileModeQuitGuard() {
     signOutNext();
   }, [signOutNext]);
 
-  const what = (count: number) => (count === 1 ? 'A file opened from Finder has' : `${count} files opened from Finder have`);
-  const kept = (count: number) =>
-    count === 1
-      ? 'The text you had before loading the disk version of a file opened from Finder is in Backups.'
-      : `The text you had before loading the disk version of ${count} files opened from Finder is in Backups.`;
+  const unsavedText = (count: number, locked: boolean) =>
+    locked
+      ? tn(
+          count,
+          'A file opened from Finder has unsaved changes. Unlock Cadence to save your changes. If you don’t save, your changes are lost.',
+          '{n} files opened from Finder have unsaved changes. Unlock Cadence to save your changes. If you don’t save, your changes are lost.',
+        )
+      : tn(
+          count,
+          'A file opened from Finder has unsaved changes. If you don’t save, your changes are lost.',
+          '{n} files opened from Finder have unsaved changes. If you don’t save, your changes are lost.',
+        );
+  const keptText = (count: number, when: 'close' | 'quit' | 'signOut') =>
+    when === 'close'
+      ? tn(
+          count,
+          'The text you had before loading the disk version of a file opened from Finder is in Backups. It will be deleted when the window closes. Choose Cancel to keep it and open Backups first.',
+          'The text you had before loading the disk version of {n} files opened from Finder is in Backups. It will be deleted when the window closes. Choose Cancel to keep it and open Backups first.',
+        )
+      : when === 'quit'
+        ? tn(
+            count,
+            'The text you had before loading the disk version of a file opened from Finder is in Backups. It will be deleted when Cadence quits. Choose Cancel to keep it and open Backups first.',
+            'The text you had before loading the disk version of {n} files opened from Finder is in Backups. It will be deleted when Cadence quits. Choose Cancel to keep it and open Backups first.',
+          )
+        : tn(
+            count,
+            'The text you had before loading the disk version of a file opened from Finder is in Backups. It will be deleted when you sign out. Choose Cancel to keep it and open Backups first.',
+            'The text you had before loading the disk version of {n} files opened from Finder is in Backups. It will be deleted when you sign out. Choose Cancel to keep it and open Backups first.',
+          );
 
   if (pending) {
     if (pending.step === 'recovered') {
       const count = quitNeedingAnswer().length;
       return (
         <RecoveredCopyDialog
-          title={pending.reason === 'close' ? 'Delete your earlier text before closing?' : 'Delete your earlier text before quitting?'}
-          description={`${kept(count)} It will be deleted when ${pending.reason === 'close' ? 'the window closes' : 'Cadence quits'}. Choose Cancel to keep it and open Backups first.`}
-          deleteLabel={pending.reason === 'close' ? 'Delete it and close' : 'Delete it and quit'}
+          title={
+            pending.reason === 'close'
+              ? t('Delete your earlier text before closing?')
+              : t('Delete your earlier text before quitting?')
+          }
+          description={keptText(count, pending.reason === 'close' ? 'close' : 'quit')}
+          deleteLabel={pending.reason === 'close' ? t('Delete it and close') : t('Delete it and quit')}
           onDelete={onDeleteKept}
           onCancel={() => finish(false)}
         />
@@ -398,12 +428,8 @@ export function FileModeQuitGuard() {
     const count = quitDirty().length;
     return (
       <UnsavedChangesDialog
-        title={pending.reason === 'close' ? 'Save changes before closing?' : 'Save changes before quitting?'}
-        description={
-          pending.locked
-            ? `${what(count)} unsaved changes. Unlock Cadence to save your changes. If you don’t save, your changes are lost.`
-            : `${what(count)} unsaved changes. If you don’t save, your changes are lost.`
-        }
+        title={pending.reason === 'close' ? t('Save changes before closing?') : t('Save changes before quitting?')}
+        description={unsavedText(count, pending.locked)}
         canSave={!pending.locked}
         busy={busy}
         error={error}
@@ -418,9 +444,9 @@ export function FileModeQuitGuard() {
       const count = askedOf(signOut).filter((s) => s.recoveredBackupId !== null).length;
       return (
         <RecoveredCopyDialog
-          title="Delete your earlier text before signing out?"
-          description={`${kept(count)} It will be deleted when you sign out. Choose Cancel to keep it and open Backups first.`}
-          deleteLabel="Delete it and sign out"
+          title={t('Delete your earlier text before signing out?')}
+          description={keptText(count, 'signOut')}
+          deleteLabel={t('Delete it and sign out')}
           onDelete={() => finishSignOut(true)}
           onCancel={() => finishSignOut(false)}
         />
@@ -429,8 +455,8 @@ export function FileModeQuitGuard() {
     const count = askedOf(signOut).filter(isSessionDirty).length;
     return (
       <UnsavedChangesDialog
-        title="Save changes before signing out?"
-        description={`${what(count)} unsaved changes. If you don’t save, your changes are lost.`}
+        title={t('Save changes before signing out?')}
+        description={unsavedText(count, false)}
         canSave
         busy={busy}
         error={error}

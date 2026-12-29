@@ -1,5 +1,6 @@
 import { IcLayoutGrid } from '../../components/icons';
 import { PLANNING_LAYOUT_PRESETS, type PlanningLayoutPreset } from '../../lib/planningBoardLayout';
+import { t } from '../../lib/i18n';
 import { CardMenu } from './PlanningMatrix';
 
 /** Board-level layout menu: ready-made arrangements and reset. */
@@ -19,11 +20,11 @@ export function PlanningLayoutMenu({
     <CardMenu
       label={
         <>
-          <IcLayoutGrid size={16} /> Layout
+          <IcLayoutGrid size={16} /> {t('Layout')}
         </>
       }
-      title="Board layout: arrange the boxes or reset their sizes and places"
-      ariaLabel="Board layout"
+      title={t('Board layout: arrange the boxes or reset their sizes and places')}
+      ariaLabel={t('Board layout')}
       className="btn btn--ghost planning-matrix__action planning-matrix__layout-menu"
       menuClassName="planning-card__move-menu planning-box__menu"
     >
@@ -54,7 +55,7 @@ export function PlanningLayoutMenu({
               onReset();
             }}
           >
-            Reset layout
+            {t('Reset layout')}
           </button>
         </>
       )}

@@ -37,6 +37,7 @@ const {
   readSnapshotPrefs,
   writeSnapshotPrefs,
 } = require('./persistence/snapshotRetention.cjs');
+const { t } = require('./i18n/index.cjs');
 
 /**
  * @typedef {{
@@ -113,10 +114,10 @@ function changeRetention(deps, request) {
     request.snapshotRoutineKeep === undefined ? snapshotPrefs.routineKeep : request.snapshotRoutineKeep;
 
   if (typeof mirrorKeep !== 'number' || !MIRROR_KEEP_CHOICES.includes(mirrorKeep)) {
-    return { ok: false, error: 'Unsupported daily backup retention.' };
+    return { ok: false, error: t('Unsupported daily backup retention.') };
   }
   if (typeof routineKeep !== 'number' || !ROUTINE_KEEP_CHOICES.includes(routineKeep)) {
-    return { ok: false, error: 'Unsupported snapshot retention.' };
+    return { ok: false, error: t('Unsupported snapshot retention.') };
   }
 
   const mirrorDirAvailable = Boolean(mirrorPrefs.mirrorDir && deps.fs.existsSync(mirrorPrefs.mirrorDir));
@@ -158,18 +159,18 @@ function changeRetention(deps, request) {
   // Never rewrite a prefs file we could not read: it would replace the chosen
   // backup folder with "none".
   if (mirrorChanged && mirrorPrefsUnreadable(deps)) {
-    return { ok: false, error: 'The daily backup settings file is unreadable. Choose the daily backup folder again first.' };
+    return { ok: false, error: t('The daily backup settings file is unreadable. Choose the daily backup folder again first.') };
   }
 
   // Store the choice first: if that fails, nothing has been deleted.
   const savedMirror = mirrorChanged
     ? writeMirrorPrefs(deps, { ...mirrorPrefs, keepFolders: mirrorKeep })
     : { ok: true };
-  if (!savedMirror.ok) return { ok: false, error: savedMirror.error || 'Could not save the retention setting.' };
+  if (!savedMirror.ok) return { ok: false, error: savedMirror.error || t('Could not save the retention setting.') };
   const savedSnapshots =
     routineKeep !== snapshotPrefs.routineKeep ? writeSnapshotPrefs(deps, { routineKeep }) : { ok: true };
   if (!savedSnapshots.ok) {
-    return { ok: false, error: savedSnapshots.error || 'Could not save the retention setting.' };
+    return { ok: false, error: savedSnapshots.error || t('Could not save the retention setting.') };
   }
 
   const deleted = {

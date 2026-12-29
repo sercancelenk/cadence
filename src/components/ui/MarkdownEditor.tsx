@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import { IcCheck, IcChevronDown, IcPencil } from '../icons';
 import { SYNC_BEFORE_APPLY } from '../../lib/syncApplyGuard';
 import { FindReplaceBar } from './FindReplaceBar';
+import { t } from '../../lib/i18n';
 import {
   findTextMatches,
   matchIndexAtOrAfter,
@@ -288,56 +289,56 @@ export function MarkdownEditor({
         />
       ) : null}
       {tabs ? (
-        <div className="md-editor__tabs" role="tablist" aria-label="Editor mode">
+        <div className="md-editor__tabs" role="tablist" aria-label={t('Editor mode')}>
           <button
             type="button"
             className={`md-editor__tab${mode === 'edit' ? ' md-editor__tab--active' : ''}`}
             role="tab"
             aria-selected={mode === 'edit'}
-            title="Write"
+            title={t('Write')}
             onClick={() => setMode('edit')}
           >
             <IcPencil size={14} />
-            <span>Write</span>
+            <span>{t('Write')}</span>
           </button>
           <button
             type="button"
             className={`md-editor__tab${mode === 'preview' ? ' md-editor__tab--active' : ''}`}
             role="tab"
             aria-selected={mode === 'preview'}
-            title="Preview"
+            title={t('Preview')}
             onClick={() => {
               onBlur?.();
               setMode('preview');
             }}
           >
             <IcCheck size={14} />
-            <span>Preview</span>
+            <span>{t('Preview')}</span>
           </button>
           <span className="md-editor__hint muted small">
-            Supports markdown — checklists (`- [ ]`), tables, links
+            {t('Supports markdown — checklists (`- [ ]`), tables, links')}
           </span>
         </div>
       ) : null}
 
       {(mode === 'edit' || !tabs) && toolbar ? (
-        <div className="md-toolbar" role="toolbar" aria-label="Markdown formatting">
+        <div className="md-toolbar" role="toolbar" aria-label={t('Markdown formatting')}>
           <ToolbarButton
-            label="Bold"
+            label={t('Bold')}
             shortcut="⌘B"
             onClick={() => applyAction({ kind: 'wrap', before: '**', after: '**', placeholder: 'bold text' })}
           >
             <span className="md-toolbar__lbl md-toolbar__lbl--bold">B</span>
           </ToolbarButton>
           <ToolbarButton
-            label="Italic"
+            label={t('Italic')}
             shortcut="⌘I"
             onClick={() => applyAction({ kind: 'wrap', before: '*', after: '*', placeholder: 'italic text' })}
           >
             <span className="md-toolbar__lbl md-toolbar__lbl--italic">I</span>
           </ToolbarButton>
           <ToolbarButton
-            label="Strikethrough"
+            label={t('Strikethrough')}
             onClick={() => applyAction({ kind: 'wrap', before: '~~', after: '~~', placeholder: 'strikethrough' })}
           >
             <span className="md-toolbar__lbl md-toolbar__lbl--strike">S</span>
@@ -347,7 +348,7 @@ export function MarkdownEditor({
 
           <div className="md-toolbar__menu">
             <ToolbarButton
-              label="Heading"
+              label={t('Heading')}
               onClick={() => setHeadingOpen((v) => !v)}
               expanded={headingOpen}
             >
@@ -371,7 +372,7 @@ export function MarkdownEditor({
                     }}
                   >
                     <span className={`md-toolbar__lbl md-toolbar__lbl--h${lvl}`}>H{lvl}</span>
-                    <span className="muted small">{lvl === 1 ? 'Section' : lvl === 2 ? 'Sub-section' : 'Detail'}</span>
+                    <span className="muted small">{lvl === 1 ? t('Section') : lvl === 2 ? t('Sub-section') : t('Detail')}</span>
                   </button>
                 ))}
               </div>
@@ -381,19 +382,19 @@ export function MarkdownEditor({
           <div className="md-toolbar__divider" aria-hidden />
 
           <ToolbarButton
-            label="Bullet list"
+            label={t('Bullet list')}
             onClick={() => applyAction({ kind: 'line', marker: '- ', placeholder: 'list item' })}
           >
             <span className="md-toolbar__lbl md-toolbar__icon-ul" aria-hidden>•</span>
           </ToolbarButton>
           <ToolbarButton
-            label="Numbered list"
+            label={t('Numbered list')}
             onClick={() => applyAction({ kind: 'line', marker: '1. ', placeholder: 'list item' })}
           >
             <span className="md-toolbar__lbl">1.</span>
           </ToolbarButton>
           <ToolbarButton
-            label="Task list"
+            label={t('Task list')}
             onClick={() => applyAction({ kind: 'line', marker: '- [ ] ', placeholder: 'task' })}
           >
             <span className="md-toolbar__lbl">☐</span>
@@ -401,20 +402,20 @@ export function MarkdownEditor({
 
           <div className="md-toolbar__divider" aria-hidden />
 
-          <ToolbarButton label="Link" shortcut="⌘K" onClick={insertLink}>
+          <ToolbarButton label={t('Link')} shortcut="⌘K" onClick={insertLink}>
             <span className="md-toolbar__lbl">🔗</span>
           </ToolbarButton>
           <ToolbarButton
-            label="Inline code"
+            label={t('Inline code')}
             onClick={() => applyAction({ kind: 'wrap', before: '`', after: '`', placeholder: 'code' })}
           >
             <span className="md-toolbar__lbl md-toolbar__icon-code">{'</>'}</span>
           </ToolbarButton>
-          <ToolbarButton label="Code block" onClick={insertCodeBlock}>
+          <ToolbarButton label={t('Code block')} onClick={insertCodeBlock}>
             <span className="md-toolbar__lbl md-toolbar__icon-codeblock">{'{ }'}</span>
           </ToolbarButton>
           <ToolbarButton
-            label="Divider"
+            label={t('Divider')}
             onClick={() => applyAction({ kind: 'insert', text: '\n\n---\n\n' })}
           >
             <span className="md-toolbar__lbl">—</span>
@@ -529,7 +530,7 @@ function MarkdownPreview({
   placeholder?: string;
 }): ReactNode {
   if (empty) {
-    return <p className="muted small md-editor__empty">{placeholder ?? 'Nothing to preview yet.'}</p>;
+    return <p className="muted small md-editor__empty">{placeholder ?? t('Nothing to preview yet.')}</p>;
   }
   return (
     <div className="md-editor__preview md-prose">

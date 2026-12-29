@@ -7,6 +7,7 @@ import { runAiTask } from '../lib/ai/runTask';
 import { useFeatures } from '../lib/features';
 import { fromLocalDatetimeValue } from '../lib/datetime';
 import { PATH_SETTINGS } from '../lib/routes';
+import { t, tc, tn } from '../lib/i18n';
 import { defaultTodoGroupId } from '../lib/todoGroupPick';
 import type { Priority, TodoGroup } from '../model';
 import { PRIORITY_OPTIONS } from '../model';
@@ -123,7 +124,7 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
   const extract = async () => {
     const text = notes.trim();
     if (!text) {
-      setError({ message: 'Paste some notes first.' });
+      setError({ message: t('Paste some notes first.') });
       return;
     }
     setBusy(true);
@@ -167,8 +168,8 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
         setError({
           message:
             keptAdded.length > 0
-              ? 'No new tasks beyond the ones you already added.'
-              : 'AI did not find any actionable tasks in those notes.',
+              ? t('No new tasks beyond the ones you already added.')
+              : t('AI did not find any actionable tasks in those notes.'),
         });
       }
       setRows([...keptAdded, ...fresh]);
@@ -210,8 +211,9 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
   };
 
   const notSaved = {
-    message:
+    message: t(
       'A task could not be saved (saving is blocked right now). Nothing was marked as added for it; try again in a moment.',
+    ),
   };
 
   const addRow = (row: Row) => {
@@ -249,22 +251,24 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
   const sourceNote = sourceNoteId ? data.notes.find((n) => n.id === sourceNoteId) : undefined;
   const chips: AiContextChip[] = [
     {
-      label: 'Notes',
-      detail: `${Math.min(notes.trim().length, MAX_NOTES_CHARS)} characters`,
+      label: t('Notes'),
+      detail: t('{n} characters', { n: Math.min(notes.trim().length, MAX_NOTES_CHARS) }),
       sent: notes.trim().slice(0, MAX_NOTES_CHARS) || undefined,
     },
     {
-      label: 'Lists',
-      detail: listsForModel.map((l) => l.name).join(', ') || 'none',
+      label: t('Lists'),
+      detail: listsForModel.map((l) => l.name).join(', ') || t('none'),
       sent: listsForModel.map((l) => l.name).join('\n') || undefined,
     },
     ...(sourceNoteId
       ? [
           {
-            label: 'From note',
-            detail: `${sourceNote ? noteDisplayTitle(sourceNote) : 'Untitled note'}${
-              sourceNote?.locked ? ' (unlocked this session, so its text is included)' : ''
-            }`,
+            label: t('From note'),
+            detail: sourceNote?.locked
+              ? t('{title} (unlocked this session, so its text is included)', { title: noteDisplayTitle(sourceNote) })
+              : sourceNote
+                ? noteDisplayTitle(sourceNote)
+                : t('Untitled note'),
           },
         ]
       : []),
@@ -280,7 +284,7 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
     (!configured
       ? {
           message:
-            "AI is not connected yet. Open Settings → AI Assistant to set it up.",
+            t("AI is not connected yet. Open Settings → AI Assistant to set it up."),
           canOpenSettings: true,
         }
       : null);
@@ -288,16 +292,16 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
   return (
     <AiResultPanel
       open
-      title="Extract tasks from notes"
+      title={t('Extract tasks from notes')}
       connectionLabel={connectionLabel || undefined}
       modelLabel={modelLabel || undefined}
       chips={chips}
       status={blockedView ? 'blocked' : busy ? 'running' : 'ready'}
       message={blockedView?.message}
-      blockedAction={blockedView?.canOpenSettings ? { label: 'Open AI settings', onClick: openSettings } : undefined}
+      blockedAction={blockedView?.canOpenSettings ? { label: t('Open AI settings'), onClick: openSettings } : undefined}
       truncated={truncated}
-      closeLabel={addedCount > 0 ? 'Close' : undefined}
-      applyLabel={`Add all (${pendingCount})`}
+      closeLabel={addedCount > 0 ? t('Close') : undefined}
+      applyLabel={t('Add all ({n})', { n: pendingCount })}
       onApply={rows.length > 0 && pendingCount > 0 ? addAll : undefined}
       applyDisabled={truncated}
       onRegenerate={rows.length > 0 ? () => void extract() : undefined}
@@ -306,26 +310,28 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
       <AiLegacyNotice active={features.aiFocusNote && !!aiSettings?.extractionGuidance?.trim()} />
       {fellBack && connectionLabel ? (
         <p className="ai-dialog__fallback muted small">
-          {`The connection chosen for this was not available, so “${connectionLabel}” was used.`}
+          {t('The connection chosen for this was not available, so “{name}” was used.', { name: connectionLabel })}
         </p>
       ) : null}
       <p className="muted small" style={{ marginTop: 0 }}>
         {sourceNoteId
-          ? `Every task you add keeps a link back to “${sourceNote ? noteDisplayTitle(sourceNote) : 'this note'}”.`
-          : 'Paste a brain dump, meeting transcript or Slack thread. The assistant turns it into crisp tasks you can drop into any of your lists.'}
+          ? sourceNote
+            ? t('Every task you add keeps a link back to “{title}”.', { title: noteDisplayTitle(sourceNote) })
+            : t('Every task you add keeps a link back to “this note”.')
+          : t('Paste a brain dump, meeting transcript or Slack thread. The assistant turns it into crisp tasks you can drop into any of your lists.')}
       </p>
       {noGroups ? (
         <div className="ai-dialog__empty">
-          <p>You don't have any to-do lists yet.</p>
-          <p className="muted small">Create a list first; then come back and the extracted tasks will land in it.</p>
+          <p>{t("You don't have any to-do lists yet.")}</p>
+          <p className="muted small">{t('Create a list first; then come back and the extracted tasks will land in it.')}</p>
         </div>
       ) : (
         <>
           <label className="field" style={{ marginTop: 0 }}>
-            <span>Notes</span>
+            <span>{t('Notes')}</span>
             <AutoResizeTextarea
               className="textarea"
-              placeholder="Paste meeting notes, voice-memo transcript, your weekend brain dump — anything. Up to ~16k characters."
+              placeholder={t('Paste meeting notes, voice-memo transcript, your weekend brain dump — anything. Up to ~16k characters.')}
               value={notes}
               onChange={setNotes}
               minRows={6}
@@ -333,7 +339,7 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
               submitMode="mod"
               onSubmit={() => void extract()}
               disabled={busy}
-              ariaLabel="Notes to extract tasks from"
+              ariaLabel={t('Notes to extract tasks from')}
             />
           </label>
 
@@ -345,7 +351,7 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
               onClick={() => void extract()}
               disabled={busy || !notes.trim()}
             >
-              {rows.length > 0 ? 'Re-extract' : 'Extract tasks'}
+              {rows.length > 0 ? t('Re-extract') : t('Extract tasks')}
             </Button>
           </div>
 
@@ -356,7 +362,7 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
               </div>
               {error.diagnostic ? (
                 <details className="ai-panel__diagnostic">
-                  <summary>Diagnostic details</summary>
+                  <summary>{t('Diagnostic details')}</summary>
                   <pre>{error.diagnostic}</pre>
                 </details>
               ) : null}
@@ -367,7 +373,7 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
             <>
               <div className="row" style={{ flexWrap: 'wrap', gap: 10, marginBottom: 10, alignItems: 'center' }}>
                 <label className="todos-toolbar__filter" style={{ marginLeft: 'auto' }}>
-                  <span className="muted small">Add all to</span>
+                  <span className="muted small">{t('Add all to')}</span>
                   <select
                     className="input"
                     value={pendingCount === 0 ? '' : (rows.find((r) => !r.added)?.groupId ?? fallbackGroupId)}
@@ -395,7 +401,7 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
                         maxRows={4}
                         submitMode="mod"
                         disabled={r.added}
-                        ariaLabel="Task title"
+                        ariaLabel={t('Task title')}
                       />
                       {r.notes ? (
                         <p className="muted small" style={{ margin: '4px 0 0' }}>
@@ -412,9 +418,9 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
                           patchRow(r.rowId, { priority: (e.target.value || undefined) as Priority | undefined })
                         }
                         disabled={r.added}
-                        aria-label="Priority"
+                        aria-label={t('Priority')}
                       >
-                        <option value="">No priority</option>
+                        <option value="">{t('No priority')}</option>
                         {PRIORITY_OPTIONS.map((p) => (
                           <option key={p.value} value={p.value}>
                             {p.label}
@@ -427,14 +433,14 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
                         value={r.due ?? ''}
                         onChange={(e) => patchRow(r.rowId, { due: e.target.value || undefined })}
                         disabled={r.added}
-                        aria-label="Due date"
+                        aria-label={t('Due date')}
                       />
                       <select
                         className="input"
                         value={r.groupId}
                         onChange={(e) => patchRow(r.rowId, { groupId: e.target.value })}
                         disabled={r.added}
-                        aria-label="Target list"
+                        aria-label={t('Target list')}
                       >
                         {groups.map((g) => (
                           <option key={g.id} value={g.id}>
@@ -444,7 +450,7 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
                       </select>
                       {r.added ? (
                         <span className="ai-extract-row__added">
-                          <IcCheck size={14} /> Added
+                          <IcCheck size={14} /> {t('Added')}
                         </span>
                       ) : (
                         <>
@@ -455,13 +461,13 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
                             onClick={() => addRow(r)}
                             disabled={truncated || !r.title.trim() || !r.groupId}
                           >
-                            Add
+                            {t('Add')}
                           </Button>
                           <button
                             type="button"
                             className="ai-extract-row__discard"
-                            aria-label="Discard"
-                            title="Discard"
+                            aria-label={tc('ai-extract', 'Discard')}
+                            title={tc('ai-extract', 'Discard')}
                             onClick={() => removeRow(r.rowId)}
                           >
                             <IcTrash size={14} />
@@ -475,8 +481,11 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
 
               {addedCount > 0 ? (
                 <p className="muted small" style={{ marginTop: 10 }}>
-                  {addedCount} task{addedCount === 1 ? '' : 's'} added so far. You can close this dialog any time —
-                  everything is already saved.
+                  {tn(
+                    addedCount,
+                    '{n} task added so far. You can close this dialog any time — everything is already saved.',
+                    '{n} tasks added so far. You can close this dialog any time — everything is already saved.',
+                  )}
                 </p>
               ) : null}
             </>
@@ -490,22 +499,22 @@ export function AITaskExtractorDialog({ open, onClose, defaultGroupId, sourceNot
 const normalizeTitle = (title: string) => title.trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** Match the model's list name to a real, non-archived list; otherwise the default list. */
-function toRow(t: ExtractedRow, groups: TodoGroup[], fallbackGroupId: string, seqRef: { current: number }): Row {
-  const wanted = t.list?.trim().toLowerCase();
+function toRow(row: ExtractedRow, groups: TodoGroup[], fallbackGroupId: string, seqRef: { current: number }): Row {
+  const wanted = row.list?.trim().toLowerCase();
   const match = wanted ? groups.find((g) => !g.archived && g.name.trim().toLowerCase() === wanted) : undefined;
   return {
     rowId: `r${++seqRef.current}`,
-    title: t.title,
-    notes: t.notes,
-    priority: t.priority as Priority | undefined,
-    due: t.due,
+    title: row.title,
+    notes: row.notes,
+    priority: row.priority as Priority | undefined,
+    due: row.due,
     groupId: match?.id ?? fallbackGroupId,
     added: false,
   };
 }
 
 function labelForGroup(g: TodoGroup): string {
-  if (g.archived) return `${g.name} (archived)`;
+  if (g.archived) return t('{name} (archived)', { name: g.name });
   if (g.pinned) return `★ ${g.name}`;
   return g.name;
 }

@@ -9,10 +9,12 @@ import { useToast } from '../components/ui/Toast';
 import { useAccount } from '../AccountContext';
 import { STORAGE_PREFIX } from '../lib/appBranding';
 import { stashPendingRecoveryCodes } from '../lib/pendingRecoveryCodes';
+import { AuthLanguageLink } from '../components/auth/AuthLanguageLink';
+import { t, tx } from '../lib/i18n';
 
 export function RegisterPage() {
   const { user, loading, register, hasLegacyData, refreshLegacyHint } = useAccount();
-  usePageTitle('Create account');
+  usePageTitle(t('Create account'));
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -35,7 +37,7 @@ export function RegisterPage() {
   if (loading) {
     return (
       <div className="boot">
-        <div className="boot__card">Loading…</div>
+        <div className="boot__card">{t('Loading…')}</div>
       </div>
     );
   }
@@ -44,7 +46,7 @@ export function RegisterPage() {
     <div className="auth-screen">
       <AuthBrandHeader />
       <div className="auth-card auth-card--wide">
-        <h1 className="auth-card__title">Create account</h1>
+        <h1 className="auth-card__title">{t('Create account')}</h1>
         <AuthLocalFirstNotice variant="register" />
         <form
           className="auth-form"
@@ -52,11 +54,11 @@ export function RegisterPage() {
             e.preventDefault();
             setErr('');
             if (password.length < 8) {
-              setErr('Password must be at least 8 characters.');
+              setErr(t('Password must be at least 8 characters.'));
               return;
             }
             if (password !== password2) {
-              setErr('Passwords do not match.');
+              setErr(t('Passwords do not match.'));
               return;
             }
             const r = await register({ email, password, displayName, migrateLegacy: hasLegacyData ? migrateLegacy : false });
@@ -64,16 +66,21 @@ export function RegisterPage() {
               if (displayName.trim()) sessionStorage.setItem(`${STORAGE_PREFIX}-profile-seed`, displayName.trim());
               if (r.recoveryCodes?.length) stashPendingRecoveryCodes(r.recoveryCodes);
               navigate('/', { replace: true });
-              if (r.warn) toast.showWarning('Account created with a caveat', r.warn);
-            } else setErr(r.error ?? 'Sign-up failed.');
+              if (r.warn) toast.showWarning(t('Account created with a caveat'), r.warn);
+            } else setErr(r.error ?? t('Sign-up failed.'));
           }}
         >
           <label className="field">
-            <span>Display name</span>
-            <input className="input" placeholder="e.g. Jane Doe" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+            <span>{t('Display name')}</span>
+            <input
+              className="input"
+              placeholder={t('e.g. Jane Doe')}
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+            />
           </label>
           <label className="field">
-            <span>Email</span>
+            <span>{t('Email')}</span>
             <input
               className="input"
               type="email"
@@ -90,14 +97,14 @@ export function RegisterPage() {
           {/* Not a wrapping <label>: the Show button inside it would take the label's name from the input. */}
           <div className="field">
             <span>
-              <label htmlFor={pwdId}>Password (8+ characters)</label>
+              <label htmlFor={pwdId}>{t('Password (8+ characters)')}</label>
               <button
                 type="button"
                 className="auth-link auth-link--inline"
                 aria-controls={pwdId}
                 onClick={() => setShowPwd((v) => !v)}
               >
-                {showPwd ? 'Hide' : 'Show'}
+                {showPwd ? t('Hide') : t('Show')}
               </button>
             </span>
             <input
@@ -114,7 +121,7 @@ export function RegisterPage() {
             />
           </div>
           <label className="field">
-            <span>Confirm password</span>
+            <span>{t('Confirm password')}</span>
             <input
               className="input"
               type={showPwd ? 'text' : 'password'}
@@ -130,17 +137,20 @@ export function RegisterPage() {
           {hasLegacyData ? (
             <label className="row" style={{ gap: 8, marginTop: 4 }}>
               <input type="checkbox" checked={migrateLegacy} onChange={(e) => setMigrateLegacy(e.target.checked)} />
-              <span className="small">Import legacy single-file data (leeadman-data.json from the pre-rename build) into this account</span>
+              <span className="small">
+                {t('Import legacy single-file data (leeadman-data.json from the pre-rename build) into this account')}
+              </span>
             </label>
           ) : null}
           {err ? <p className="auth-err">{err}</p> : null}
           <Button type="submit" variant="primary" className="auth-form__submit" icon={<IcPlus size={18} />}>
-            Create account
+            {t('Create account')}
           </Button>
         </form>
         <p className="muted small" style={{ marginTop: 16 }}>
-          Already have an account? <Link to="/login">Sign in</Link>
+          {tx('Already have an account? <link>Sign in</link>', { link: (c) => <Link to="/login">{c}</Link> })}
         </p>
+        <AuthLanguageLink />
       </div>
     </div>
   );

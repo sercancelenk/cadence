@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AppModal } from './AppModal';
+import { t } from '../../lib/i18n';
 
 export type EntityLinkPickerOption = {
   id: string;
@@ -26,8 +27,8 @@ export function EntityLinkPicker({
   options,
   onClose,
   onPick,
-  searchPlaceholder = 'Search…',
-  emptyLabel = 'Nothing to link',
+  searchPlaceholder = t('Search…'),
+  emptyLabel = t('Nothing to link'),
 }: EntityLinkPickerProps) {
   const [query, setQuery] = useState('');
 

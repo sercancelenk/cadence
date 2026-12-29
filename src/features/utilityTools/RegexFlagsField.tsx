@@ -4,6 +4,7 @@ import {
   REGEX_FLAG_PRESETS,
   type RegexFlagId,
 } from '../../lib/utilityTools/regexTester';
+import { t } from '../../lib/i18n';
 
 type Props = {
   value: string;
@@ -40,7 +41,7 @@ export function RegexFlagsField({ value, onChange }: Props) {
   return (
     <div className="utilities-tools-flags">
       <label className="utilities-tools-field utilities-tools-field--narrow">
-        <span>Flags preset</span>
+        <span>{t('Flags preset')}</span>
         <select
           className="utilities-tools-input utilities-tools-select"
           value={presetValue}
@@ -49,7 +50,7 @@ export function RegexFlagsField({ value, onChange }: Props) {
             if (v === 'custom') return;
             onChange(v);
           }}
-          aria-label="Regex flags preset"
+          aria-label={t('Regex flags preset')}
         >
           {REGEX_FLAG_PRESETS.map((p) => (
             <option key={p.value} value={p.value}>
@@ -59,7 +60,7 @@ export function RegexFlagsField({ value, onChange }: Props) {
         </select>
       </label>
 
-      <div className="utilities-tools-flags__chips" role="group" aria-label="Toggle regex flags">
+      <div className="utilities-tools-flags__chips" role="group" aria-label={t('Toggle regex flags')}>
         {REGEX_FLAG_OPTIONS.map((f) => {
           const on = normalized.includes(f.id);
           return (
@@ -79,15 +80,15 @@ export function RegexFlagsField({ value, onChange }: Props) {
       </div>
 
       <label className="utilities-tools-field utilities-tools-field--narrow">
-        <span>Flags (custom)</span>
+        <span>{t('Flags (custom)')}</span>
         <input
           className="utilities-tools-input"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           spellCheck={false}
           placeholder="gi"
-          title="Type any combination of g i m s u y d, or use the chips / preset above."
-          aria-label="Custom regex flags"
+          title={t('Type any combination of g i m s u y d, or use the chips / preset above.')}
+          aria-label={t('Custom regex flags')}
         />
       </label>
     </div>

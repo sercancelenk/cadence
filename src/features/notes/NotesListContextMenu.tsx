@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Note, NoteGroup } from '../../model';
 import { groupsInSidebarOrder } from './noteGroupForest';
 import type { NotesStickyAction } from './NotesDetailHeader';
+import { t } from '../../lib/i18n';
 
 export type NotesListContextMenuProps = {
   x: number;
@@ -90,11 +91,11 @@ export function NotesListContextMenu({
       className="notes-context-menu"
       style={{ left: position.x, top: position.y }}
       role="menu"
-      aria-label={count > 1 ? `${count} notes selected` : 'Note actions'}
+      aria-label={count > 1 ? t('{n} notes selected', { n: count }) : t('Note actions')}
       onContextMenu={(e) => e.preventDefault()}
     >
       {count > 1 ? (
-        <div className="notes-context-menu__heading muted small">{count} notes selected</div>
+        <div className="notes-context-menu__heading muted small">{t('{n} notes selected', { n: count })}</div>
       ) : null}
       <button
         type="button"
@@ -103,7 +104,7 @@ export function NotesListContextMenu({
         disabled={!canPin}
         onClick={() => run(() => onPin(noteIds))}
       >
-        Pin
+        {t('Pin')}
       </button>
       <button
         type="button"
@@ -112,7 +113,7 @@ export function NotesListContextMenu({
         disabled={!canUnpin}
         onClick={() => run(() => onUnpin(noteIds))}
       >
-        Unpin
+        {t('Unpin')}
       </button>
       {stickyAction && count === 1 ? (
         <button
@@ -136,7 +137,7 @@ export function NotesListContextMenu({
               role="menuitem"
               aria-haspopup="menu"
             >
-              Move to list
+              {t('Move to list')}
               <span aria-hidden>›</span>
             </button>
             <div className="notes-context-menu__submenu" role="menu">
@@ -157,7 +158,7 @@ export function NotesListContextMenu({
                 role="menuitem"
                 onClick={() => run(() => onMoveToGroup(noteIds, undefined))}
               >
-                Ungrouped
+                {t('Ungrouped')}
               </button>
             </div>
           </div>
@@ -171,7 +172,7 @@ export function NotesListContextMenu({
             role="menuitem"
             onClick={() => run(() => onMoveToGroup(noteIds, undefined))}
           >
-            Move to ungrouped
+            {t('Move to ungrouped')}
           </button>
         </>
       )}
@@ -181,10 +182,10 @@ export function NotesListContextMenu({
         className="notes-context-menu__item notes-context-menu__item--danger"
         role="menuitem"
         disabled={hasLocked}
-        title={hasLocked ? 'Remove locks before deleting locked notes' : undefined}
+        title={hasLocked ? t('Remove locks before deleting locked notes') : undefined}
         onClick={() => run(() => onDelete(noteIds))}
       >
-        Delete{count > 1 ? ` (${count})` : ''}
+        {t('Delete')}{count > 1 ? ` (${count})` : ''}
       </button>
     </div>,
     document.body,

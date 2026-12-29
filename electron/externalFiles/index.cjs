@@ -44,6 +44,7 @@
 
 const crypto = require('crypto');
 const path = require('path');
+const { t } = require('../i18n/index.cjs');
 
 const { isFileModeExtension, extensionOf, inspectBytes, FILE_MODE_EXTENSIONS, sha256Hex } = require('./codec.cjs');
 const { readExternalFile, hashOnDisk, encodeForSave, saveOverExistingFile, saveAsFile } = require('./fileOps.cjs');
@@ -422,9 +423,9 @@ function createExternalFilesController(deps) {
     deps.showMainWindow();
     const win = deps.getMainWindow();
     const options = {
-      title: 'Open file',
+      title: t('Open file'),
       properties: /** @type {Array<'openFile'>} */ (['openFile']),
-      filters: [{ name: 'Markdown and text', extensions: [...FILE_MODE_EXTENSIONS] }],
+      filters: [{ name: t('Markdown and text'), extensions: [...FILE_MODE_EXTENSIONS] }],
     };
     const pick = win && !win.isDestroyed() ? await deps.dialog.showOpenDialog(win, options) : await deps.dialog.showOpenDialog(options);
     if (pick.canceled || !pick.filePaths?.[0]) return { ok: false, canceled: true };
@@ -782,9 +783,9 @@ function createExternalFilesController(deps) {
       const stem = path.basename(base, path.extname(base));
       const win = deps.getMainWindow();
       const options = {
-        title: 'Save as a new file',
+        title: t('Save as a new file'),
         defaultPath: path.join(path.dirname(base), `${stem} (copy).${ext}`),
-        filters: [{ name: 'Markdown and text', extensions: [...FILE_MODE_EXTENSIONS] }],
+        filters: [{ name: t('Markdown and text'), extensions: [...FILE_MODE_EXTENSIONS] }],
       };
       const pick = win && !win.isDestroyed() ? await deps.dialog.showSaveDialog(win, options) : await deps.dialog.showSaveDialog(options);
       if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
@@ -825,9 +826,9 @@ function createExternalFilesController(deps) {
     const stem = path.basename(base, path.extname(base));
     const win = deps.getMainWindow();
     const options = {
-      title: 'Save backup as a new file',
+      title: t('Save backup as a new file'),
       defaultPath: path.join(path.dirname(base), `${stem} (backup).${ext}`),
-      filters: [{ name: 'Markdown and text', extensions: [...FILE_MODE_EXTENSIONS] }],
+      filters: [{ name: t('Markdown and text'), extensions: [...FILE_MODE_EXTENSIONS] }],
     };
     const pick = win && !win.isDestroyed() ? await deps.dialog.showSaveDialog(win, options) : await deps.dialog.showSaveDialog(options);
     if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };

@@ -4,6 +4,7 @@ import { Button } from '../ui/Button';
 import { IcRefresh, IcTrash } from '../icons';
 import { useConfirm } from '../ui/ConfirmProvider';
 import { AiProviderInfo } from './AiProviderInfo';
+import { displayLocale, t, tc, tx } from '../../lib/i18n';
 import { askAI, AIError, defaultModel } from '../../lib/ai';
 import { mergeCapabilities, probeJsonCapability, probeStreamingCapability, probeVisionCapability } from '../../lib/ai/capabilities';
 import { hostedProvidersAllowed } from '../../lib/ai/hostedProviders';
@@ -197,8 +198,8 @@ export function ConnectionForm({
   const gatewayDefaults = gatewayFormatDefaults(gatewayFormat);
   /** Fills the gateway form from a template. Nothing is saved until Save is pressed. */
   const applyTemplate = async (id: string) => {
-    const t = GATEWAY_TEMPLATES.find((x) => x.id === id);
-    if (!t) return;
+    const template = GATEWAY_TEMPLATES.find((x) => x.id === id);
+    if (!template) return;
     const hasDraft =
       baseUrl.trim() !== '' ||
       authHeader.trim() !== '' ||
@@ -210,15 +211,16 @@ export function ConnectionForm({
     if (
       hasDraft &&
       !(await confirm({
-        title: `Fill the form from the ${t.label} template?`,
-        description:
+        title: t('Fill the form from the {name} template?', { name: template.label }),
+        description: t(
           'The address, format, authentication, headers and path currently in the form will be replaced. Nothing is saved until you press Save.',
-        confirmLabel: 'Replace',
+        ),
+        confirmLabel: t('Replace'),
       }))
     ) {
       return;
     }
-    const c = t.connection;
+    const c = template.connection;
     setBaseUrl(c.baseUrl ?? '');
     setGatewayFormat(c.gatewayFormat ?? 'openai-chat');
     setAuthHeader(c.authHeader ?? '');
@@ -226,7 +228,7 @@ export function ConnectionForm({
     setRequestPath(c.requestPath ?? '');
     setMaxTokensField(c.maxTokensField ?? '');
     setHeadersText(formatHeaderLines(c.extraHeaders));
-    if (!model.trim() && t.modelExample) setModel(t.modelExample);
+    if (!model.trim() && template.modelExample) setModel(template.modelExample);
     setTestStatus({ kind: 'idle' });
   };
   const gatewayDirty =
@@ -282,7 +284,7 @@ export function ConnectionForm({
           }
         : {}),
     });
-    setSavedAt(new Date().toLocaleTimeString());
+    setSavedAt(new Date().toLocaleTimeString(displayLocale()));
     setTestStatus({ kind: 'idle' });
   };
 
@@ -290,13 +292,13 @@ export function ConnectionForm({
     if (
       !(await confirm({
         title:
-          removeCopy?.title ?? (savedIsGateway || hasSavedGatewayFields ? 'Remove AI settings?' : 'Remove API key?'),
+          removeCopy?.title ?? (savedIsGateway || hasSavedGatewayFields ? t('Remove AI settings?') : t('Remove API key?')),
         description:
           removeCopy?.description ??
           (savedIsGateway || hasSavedGatewayFields
-            ? 'The provider, API key, model and the saved gateway settings (address, headers, path) will be removed from this device.'
-            : 'The stored API key will be removed from this device.'),
-        confirmLabel: 'Remove',
+            ? t('The provider, API key, model and the saved gateway settings (address, headers, path) will be removed from this device.')
+            : t('The stored API key will be removed from this device.')),
+        confirmLabel: t('Remove'),
         danger: true,
       }))
     ) {
@@ -369,7 +371,7 @@ export function ConnectionForm({
       });
       setTestStatus({
         kind: 'ok',
-        message: `Connection works. Provider answered: "${result.text.replace(/\s+/g, ' ').slice(0, 80)}"`,
+        message: t('Connection works. Provider answered: "{reply}"', { reply: result.text.replace(/\s+/g, ' ').slice(0, 80) }),
       });
       // Which tasks a connection can serve depends on whether it returns reliable JSON.
       const verdict = await probeJsonCapability(draftSettings);
@@ -444,17 +446,17 @@ export function ConnectionForm({
       {hostedAllowed ? (
         <>
           <label className="field">
-            <span>Provider</span>
+            <span>{t('Provider')}</span>
             <select
               className="input"
               value={provider}
               onChange={(e) => selectProvider(e.target.value as AIProvider | '')}
             >
               {allowDisabled ? (
-                <option value="">— Disabled —</option>
+                <option value="">{t('— Disabled —')}</option>
               ) : (
                 <option value="" disabled>
-                  Choose a provider…
+                  {t('Choose a provider…')}
                 </option>
               )}
               {AI_PROVIDER_OPTIONS.map((p) => (
@@ -470,7 +472,7 @@ export function ConnectionForm({
 
       {isGateway ? (
         <label className="field">
-          <span>Gateway address</span>
+          <span>{t('Gateway address')}</span>
           <input
             className="input"
             autoComplete="off"
@@ -482,8 +484,10 @@ export function ConnectionForm({
             onChange={(e) => setBaseUrl(e.target.value)}
           />
           <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
-            It usually ends in <code>/v1</code>. Whoever runs the gateway can read what you send to it.
-            {isDesktop ? '' : ' In the web build the gateway must allow browser (CORS) requests.'}
+            {tx('It usually ends in <code>/v1</code>. Whoever runs the gateway can read what you send to it.', {
+              code: (c) => <code>{c}</code>,
+            })}
+            {isDesktop ? '' : ` ${t('In the web build the gateway must allow browser (CORS) requests.')}`}
           </span>
           {baseUrl.trim() && gatewayUrl && !gatewayUrl.ok ? (
             <span className="small" style={{ marginTop: 4, display: 'block', color: 'var(--danger)' }}>
@@ -495,7 +499,7 @@ export function ConnectionForm({
 
       <label className="field">
         <span>
-          API key {isGateway ? <em className="muted">(leave empty if your gateway needs none)</em> : null}
+          {t('API key')} {isGateway ? <em className="muted">{t('(leave empty if your gateway needs none)')}</em> : null}
         </span>
         <div className="row" style={{ gap: 6 }}>
           <input
@@ -514,16 +518,19 @@ export function ConnectionForm({
             type="button"
             variant="ghost"
             aria-pressed={showKey}
-            aria-label={showKey ? 'Hide API key' : 'Show API key'}
+            aria-label={showKey ? t('Hide API key') : t('Show API key')}
             onClick={() => setShowKey((v) => !v)}
           >
-            {showKey ? 'Hide' : 'Show'}
+            {showKey ? t('Hide') : t('Show')}
           </Button>
         </div>
       </label>
 
       <label className="field">
-        <span>Model {placeholderModel ? <em className="muted">(default: {placeholderModel})</em> : null}</span>
+        <span>
+          {t('Model')}{' '}
+          {placeholderModel ? <em className="muted">{t('(default: {value})', { value: placeholderModel })}</em> : null}
+        </span>
         <input
           className="input"
           autoComplete="off"
@@ -531,14 +538,15 @@ export function ConnectionForm({
           autoCorrect="off"
           spellCheck={false}
           placeholder={
-            isGateway ? 'The model name your gateway uses' : placeholderModel || 'Choose a provider first'
+            isGateway ? t('The model name your gateway uses') : placeholderModel || t('Choose a provider first')
           }
           value={model}
           onChange={(e) => setModel(e.target.value)}
         />
         {modelExamples.length > 0 ? (
           <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
-            Suggested: {modelExamples.map((m, i) => (
+            {t('Suggested:')}{' '}
+            {modelExamples.map((m, i) => (
               <span key={m}>
                 <button
                   type="button"
@@ -566,30 +574,35 @@ export function ConnectionForm({
               color: 'var(--text)',
             }}
           >
-            Heads up: Google retired Gemini 1.x (late 2025) and gemini-2.0-flash (2026-06-01); they return HTTP 404. Click{' '}
-            <button
-              type="button"
-              className="auth-link auth-link--inline"
-              onClick={() => setModel(defaultModel('gemini'))}
-              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: 600 }}
-            >
-              {defaultModel('gemini')}
-            </button>{' '}
-            to switch to a current model.
+            {tx(
+              'Heads up: Google retired Gemini 1.x (late 2025) and gemini-2.0-flash (2026-06-01); they return HTTP 404. Click {model} to switch to a current model.',
+              {
+                model: (
+                  <button
+                    type="button"
+                    className="auth-link auth-link--inline"
+                    onClick={() => setModel(defaultModel('gemini'))}
+                    style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: 600 }}
+                  >
+                    {defaultModel('gemini')}
+                  </button>
+                ),
+              },
+            )}
           </span>
         ) : null}
       </label>
 
       <details className="ai-more" open={hasMoreSaved}>
-        <summary>More options</summary>
+        <summary>{t('More options')}</summary>
         {isGateway && hostedAllowed ? (
           <label className="field">
-            <span>Start from a template</span>
+            <span>{t('Start from a template')}</span>
             <select className="input" value="" onChange={(e) => void applyTemplate(e.target.value)}>
-              <option value="">Choose a template to fill the fields below…</option>
-              {GATEWAY_TEMPLATES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label} — {t.hint}
+              <option value="">{t('Choose a template to fill the fields below…')}</option>
+              {GATEWAY_TEMPLATES.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.label} — {template.hint}
                 </option>
               ))}
             </select>
@@ -598,7 +611,7 @@ export function ConnectionForm({
         {isGateway ? (
           <>
             <label className="field">
-              <span>API format</span>
+              <span>{t('API format')}</span>
               <select
                 className="input"
                 value={gatewayFormat}
@@ -611,13 +624,13 @@ export function ConnectionForm({
                 ))}
               </select>
               <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
-                Most gateways are OpenAI-compatible. Change this only if whoever runs yours tells you to.
+                {t('Most gateways are OpenAI-compatible. Change this only if whoever runs yours tells you to.')}
               </span>
             </label>
 
             <label className="field">
               <span>
-                Auth header <em className="muted">(default: {gatewayDefaults.authHeader})</em>
+                {t('Auth header')} <em className="muted">{t('(default: {value})', { value: gatewayDefaults.authHeader })}</em>
               </span>
               <input
                 className="input"
@@ -631,34 +644,34 @@ export function ConnectionForm({
               />
             </label>
             <label className="field">
-              <span>How the key is written</span>
+              <span>{t('How the key is written')}</span>
               <select
                 className="input"
                 value={authScheme}
                 onChange={(e) => setAuthScheme(e.target.value as GatewayAuthScheme | '')}
               >
-                <option value="">Automatic (Bearer for Authorization, the key alone otherwise)</option>
-                <option value="bearer">Bearer &lt;key&gt;</option>
-                <option value="raw">The key alone</option>
-                <option value="none">No auth header (the key is in the request path)</option>
+                <option value="">{t('Automatic (Bearer for Authorization, the key alone otherwise)')}</option>
+                <option value="bearer">{t('Bearer <key>')}</option>
+                <option value="raw">{t('The key alone')}</option>
+                <option value="none">{t('No auth header (the key is in the request path)')}</option>
               </select>
             </label>
             {gatewayFormat === 'openai-chat' ? (
               <label className="field">
-                <span>Token limit field</span>
+                <span>{t('Token limit field')}</span>
                 <select
                   className="input"
                   value={maxTokensField}
                   onChange={(e) => setMaxTokensField(e.target.value as GatewayTokenField | '')}
                 >
-                  <option value="">max_tokens (works almost everywhere)</option>
-                  <option value="max_completion_tokens">max_completion_tokens (OpenAI reasoning models)</option>
+                  <option value="">{t('max_tokens (works almost everywhere)')}</option>
+                  <option value="max_completion_tokens">{t('max_completion_tokens (OpenAI reasoning models)')}</option>
                 </select>
               </label>
             ) : null}
             <label className="field">
               <span>
-                Request path <em className="muted">(default: {gatewayDefaults.path})</em>
+                {t('Request path')} <em className="muted">{t('(default: {value})', { value: gatewayDefaults.path })}</em>
               </span>
               <input
                 className="input"
@@ -671,12 +684,14 @@ export function ConnectionForm({
                 onChange={(e) => setRequestPath(e.target.value)}
               />
               <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
-                Added after the gateway address; may end in a <code>?query</code>. <code>{'{model}'}</code> and{' '}
-                <code>{'{apiKey}'}</code> are replaced by the model name and your API key.
+                {tx(
+                  'Added after the gateway address; may end in a <code>?query</code>. {model} and {apiKey} are replaced by the model name and your API key.',
+                  { code: (c) => <code>{c}</code>, model: <code>{'{model}'}</code>, apiKey: <code>{'{apiKey}'}</code> },
+                )}
               </span>
             </label>
             <label className="field">
-              <span>Extra headers</span>
+              <span>{t('Extra headers')}</span>
               <textarea
                 className="input"
                 rows={3}
@@ -690,12 +705,14 @@ export function ConnectionForm({
                 style={{ fontFamily: 'var(--font-mono)' }}
               />
               <span className="muted small" style={{ marginTop: 4, display: 'block' }}>
-                One <code>Name: value</code> per line. Stored with your other settings, encrypted on desktop.
+                {tx('One <code>Name: value</code> per line. Stored with your other settings, encrypted on desktop.', {
+                  code: (c) => <code>{c}</code>,
+                })}
               </span>
             </label>
             {gatewayPreview?.ok ? (
               <span className="muted small" style={{ display: 'block', wordBreak: 'break-all' }}>
-                Requests go to <code>POST {gatewayPreview.url}</code>
+                {tx('Requests go to {request}', { request: <code>POST {gatewayPreview.url}</code> })}
               </span>
             ) : null}
           </>
@@ -703,7 +720,7 @@ export function ConnectionForm({
         {provider && provider !== 'anthropic' && !(isGateway && gatewayFormat === 'anthropic') ? (
           <label className="field">
             <span>
-              Embedding model <em className="muted">(optional, for search by meaning)</em>
+              {t('Embedding model')} <em className="muted">{t('(optional, for search by meaning)')}</em>
             </span>
             <input
               className="input"
@@ -712,7 +729,7 @@ export function ConnectionForm({
               autoCorrect="off"
               spellCheck={false}
               placeholder={
-                provider === 'openai' ? 'text-embedding-3-small' : provider === 'gemini' ? 'gemini-embedding-001' : 'Embedding model your gateway offers'
+                provider === 'openai' ? 'text-embedding-3-small' : provider === 'gemini' ? 'gemini-embedding-001' : t('Embedding model your gateway offers')
               }
               value={embeddingModel}
               onChange={(e) => setEmbeddingModel(e.target.value)}
@@ -721,17 +738,21 @@ export function ConnectionForm({
         ) : null}
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
           <Button type="button" variant="ghost" disabled={!provider || !canSave || capCheck?.state === 'running'} onClick={() => void checkCapability('vision')}>
-            Check images
+            {t('Check images')}
           </Button>
           <Button type="button" variant="ghost" disabled={!provider || !canSave || capCheck?.state === 'running'} onClick={() => void checkCapability('streaming')}>
-            Check live replies
+            {t('Check live replies')}
           </Button>
         </div>
         {capCheck && capCheck.state !== 'running' ? (
           <p className="muted small" role="status" style={{ marginTop: 4 }}>
-            {capCheck.kind === 'vision' ? 'Images' : 'Live replies'}:{' '}
-            {capCheck.state === 'ok' ? 'ok' : capCheck.state === 'no' ? 'not supported' : 'could not be checked (try again)'}
-            {capCheck.state !== 'unknown' && !capCheck.remembered ? ' · Not saved: save the connection, then check again.' : ''}
+            {capCheck.kind === 'vision' ? t('Images') : t('Live replies')}:{' '}
+            {capCheck.state === 'ok'
+              ? tc('capability', 'ok')
+              : capCheck.state === 'no'
+                ? t('not supported')
+                : t('could not be checked (try again)')}
+            {capCheck.state !== 'unknown' && !capCheck.remembered ? ` · ${t('Not saved: save the connection, then check again.')}` : ''}
           </p>
         ) : null}
       </details>
@@ -748,7 +769,7 @@ export function ConnectionForm({
 
       <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
         <Button type="button" variant="primary" disabled={!canSave || saveBlocked || (!dirty && !extraDirty)} onClick={save}>
-          Save
+          {t('Save')}
         </Button>
         <Button
           type="button"
@@ -757,14 +778,14 @@ export function ConnectionForm({
           disabled={!provider || !canSave || testStatus.kind === 'running'}
           onClick={test}
         >
-          {testStatus.kind === 'running' ? 'Testing…' : 'Test connection'}
+          {testStatus.kind === 'running' ? t('Testing…') : t('Test connection')}
         </Button>
         {(canRemove ?? (ai?.apiKey || ai?.provider === 'gateway' || hasSavedGatewayFields)) ? (
           <Button type="button" variant="ghost" icon={<IcTrash size={16} />} onClick={() => void remove()}>
-            {removeCopy?.button ?? (savedIsGateway || hasSavedGatewayFields ? 'Remove AI settings' : 'Remove key')}
+            {removeCopy?.button ?? (savedIsGateway || hasSavedGatewayFields ? t('Remove AI settings') : t('Remove key'))}
           </Button>
         ) : null}
-        {savedAt ? <span className="muted small">Saved at {savedAt}</span> : null}
+        {savedAt ? <span className="muted small">{t('Saved at {time}', { time: savedAt })}</span> : null}
       </div>
 
       {testStatus.kind === 'ok' && testStatus.message ? (
@@ -775,11 +796,11 @@ export function ConnectionForm({
       {testStatus.kind === 'ok' && jsonProbe ? (
         <p className="muted small" role="status" style={{ marginTop: 4 }}>
           {jsonProbe.state === 'ok'
-            ? 'It also gives the structured answers that tools such as Extract tasks need.'
+            ? t('It also gives the structured answers that tools such as Extract tasks need.')
             : jsonProbe.state === 'no-json'
-              ? 'Tools that need structured answers, such as Extract tasks, will not work well with this model.'
-              : 'Could not check whether tools such as Extract tasks will work. Press Test connection again.'}
-          {jsonProbe.state !== 'unknown' && !jsonProbe.remembered ? ' Not saved: save the connection, then test again.' : ''}
+              ? t('Tools that need structured answers, such as Extract tasks, will not work well with this model.')
+              : t('Could not check whether tools such as Extract tasks will work. Press Test connection again.')}
+          {jsonProbe.state !== 'unknown' && !jsonProbe.remembered ? ` ${t('Not saved: save the connection, then test again.')}` : ''}
         </p>
       ) : null}
       {testStatus.kind === 'error' && testStatus.message ? (
@@ -803,17 +824,17 @@ export function ConnectionForm({
       {testStatus.kind === 'error' && testStatus.diagnostic ? (
         <details style={{ marginTop: 8 }}>
           <summary className="small" style={{ cursor: 'pointer' }}>
-            Diagnostic details (header values and your key are hidden)
+            {t('Diagnostic details (header values and your key are hidden)')}
           </summary>
           <pre className="pre small" style={{ marginTop: 6, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
             {testStatus.diagnostic}
           </pre>
           <Button type="button" variant="ghost" onClick={() => void copy('diagnostic', testStatus.diagnostic ?? '')}>
             {statusOf('diagnostic') === 'copied'
-              ? 'Copied'
+              ? t('Copied')
               : statusOf('diagnostic') === 'failed'
-                ? 'Could not copy: select the text above'
-                : 'Copy diagnostic'}
+                ? t('Could not copy: select the text above')
+                : t('Copy diagnostic')}
           </Button>
         </details>
       ) : null}

@@ -1,4 +1,5 @@
 import { isPast } from './datetime';
+import { t, tc } from './i18n';
 import { isTodoOpen, isTodoItemArchived, priorityRank, type TodoItem } from '../model';
 
 /** Eisenhower quadrant — derived from manual axes, not stored. */
@@ -16,16 +17,16 @@ export type PlanningQuadrantMeta = {
 };
 
 export const PLANNING_QUADRANT_META: PlanningQuadrantMeta[] = [
-  { id: 'do', title: 'Do first', hint: 'Important and urgent' },
-  { id: 'schedule', title: 'Schedule', hint: 'Important, not urgent' },
-  { id: 'delegate', title: 'Delegate', hint: 'Urgent, not important' },
-  { id: 'eliminate', title: 'Eliminate', hint: 'Neither important nor urgent' },
+  { id: 'do', title: t('Do first'), hint: t('Important and urgent') },
+  { id: 'schedule', title: tc('quadrant', 'Schedule'), hint: t('Important, not urgent') },
+  { id: 'delegate', title: tc('quadrant', 'Delegate'), hint: t('Urgent, not important') },
+  { id: 'eliminate', title: t('Eliminate'), hint: t('Neither important nor urgent') },
 ];
 
 export const PLANNING_UNSORTED_META: PlanningQuadrantMeta = {
   id: 'unsorted',
-  title: 'Unsorted',
-  hint: 'Drag into a quadrant to classify',
+  title: t('Unsorted'),
+  hint: t('Drag into a quadrant to classify'),
 };
 
 export function isPlanningHubItem(item: Pick<TodoItem, 'planInHub'>): boolean {

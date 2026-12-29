@@ -8,13 +8,14 @@ import { readGameSlot, type GameId } from './gamesStorage';
 import { BreakReminderSetting } from '../breakReminder/BreakReminderSetting';
 import { formatElapsed } from './useElapsed';
 import './games.css';
+import { displayLocale, t, tx } from '../../lib/i18n';
 
 type GameCard = { id: GameId; to: string; name: string; blurb: string; available: boolean };
 
 const CARDS: readonly GameCard[] = [
-  { id: '2048', to: PATH_GAMES_2048, name: '2048', blurb: 'Slide and merge tiles to reach 2048. Arrow keys, WASD or swipe.', available: true },
-  { id: 'pathway', to: PATH_GAMES_PATHWAY, name: 'Pathway', blurb: 'Draw one path through every cell, passing the numbers in order.', available: true },
-  { id: 'sudoku', to: PATH_GAMES_SUDOKU, name: 'Sudoku', blurb: 'Fill the grid so every row, column and box holds each digit once.', available: true },
+  { id: '2048', to: PATH_GAMES_2048, name: '2048', blurb: t('Slide and merge tiles to reach 2048. Arrow keys, WASD or swipe.'), available: true },
+  { id: 'pathway', to: PATH_GAMES_PATHWAY, name: 'Pathway', blurb: t('Draw one path through every cell, passing the numbers in order.'), available: true },
+  { id: 'sudoku', to: PATH_GAMES_SUDOKU, name: 'Sudoku', blurb: t('Fill the grid so every row, column and box holds each digit once.'), available: true },
 ];
 
 function CardArt({ id }: { id: GameId }) {
@@ -64,16 +65,12 @@ function summarize(entries: readonly { solved: number; bestMs: number | null }[]
 }
 
 function PuzzleMeta({ progress }: { progress: Progress }) {
-  if (progress.solved === 0) return <span className="games-card__none">Not solved yet</span>;
+  if (progress.solved === 0) return <span className="games-card__none">{t('Not solved yet')}</span>;
   return (
     <>
-      <span>
-        Solved <strong>{progress.solved}</strong>
-      </span>
+      <span>{tx('Solved <b>{n}</b>', { b: (c) => <strong>{c}</strong>, n: progress.solved })}</span>
       {progress.fastestMs !== null ? (
-        <span>
-          Fastest <strong>{formatElapsed(progress.fastestMs)}</strong>
-        </span>
+        <span>{tx('Fastest <b>{time}</b>', { b: (c) => <strong>{c}</strong>, time: formatElapsed(progress.fastestMs) })}</span>
       ) : null}
     </>
   );
@@ -89,8 +86,8 @@ export function GamesHubPage() {
   return (
     <div className="page games games-hub">
       <header className="page-head games-hub__head">
-        <h1>Games</h1>
-        <p className="muted">A few minutes away from the work. Everything stays on this device.</p>
+        <h1>{t('Games')}</h1>
+        <p className="muted">{t('A few minutes away from the work. Everything stays on this device.')}</p>
       </header>
       <BreakReminderSetting framed />
       <ul className="games-hub__grid">
@@ -104,12 +101,17 @@ export function GamesHubPage() {
                 <p className="games-card__meta">
                   {c.available ? (
                     c.id === '2048' ? (
-                      <span>Best score: <strong>{best2048.toLocaleString()}</strong></span>
+                      <span>
+                        {tx('Best score: <b>{score}</b>', {
+                          b: (c) => <strong>{c}</strong>,
+                          score: best2048.toLocaleString(displayLocale()),
+                        })}
+                      </span>
                     ) : (
                       <PuzzleMeta progress={c.id === 'pathway' ? pathway : sudoku} />
                     )
                   ) : (
-                    <span className="games-card__soon">Coming soon</span>
+                    <span className="games-card__soon">{t('Coming soon')}</span>
                   )}
                 </p>
               </div>

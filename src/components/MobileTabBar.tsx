@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { IcCalendar, IcListTodo, IcMenu, IcStickyNote } from './icons';
 import { PATH_AGENDA, PATH_NOTES, PATH_TODOS } from '../lib/routes';
+import { t } from '../lib/i18n';
 
 type Props = {
   /** Toggles the existing slide-in navigation drawer (the "More" target). */
@@ -24,24 +25,24 @@ const tabCls = ({ isActive }: { isActive: boolean }) =>
  */
 export function MobileTabBar({ onToggleMore, moreActive }: Props) {
   return (
-    <nav className="mobile-tabbar" aria-label="Primary">
-      <NavLink to={PATH_TODOS} className={tabCls} title="To-dos">
+    <nav className="mobile-tabbar" aria-label={t('Primary')}>
+      <NavLink to={PATH_TODOS} className={tabCls} title={t('To-dos')}>
         <span className="mobile-tabbar__ic" aria-hidden>
           <IcListTodo size={20} />
         </span>
-        <span className="mobile-tabbar__label">To-dos</span>
+        <span className="mobile-tabbar__label">{t('To-dos')}</span>
       </NavLink>
-      <NavLink to={PATH_AGENDA} className={tabCls} title="Agenda">
+      <NavLink to={PATH_AGENDA} className={tabCls} title={t('Agenda')}>
         <span className="mobile-tabbar__ic" aria-hidden>
           <IcCalendar size={20} />
         </span>
-        <span className="mobile-tabbar__label">Agenda</span>
+        <span className="mobile-tabbar__label">{t('Agenda')}</span>
       </NavLink>
-      <NavLink to={PATH_NOTES} className={tabCls} title="Notes">
+      <NavLink to={PATH_NOTES} className={tabCls} title={t('Notes')}>
         <span className="mobile-tabbar__ic" aria-hidden>
           <IcStickyNote size={20} />
         </span>
-        <span className="mobile-tabbar__label">Notes</span>
+        <span className="mobile-tabbar__label">{t('Notes')}</span>
       </NavLink>
       <button
         type="button"
@@ -50,13 +51,13 @@ export function MobileTabBar({ onToggleMore, moreActive }: Props) {
         }`}
         aria-haspopup="menu"
         aria-expanded={moreActive}
-        title="More"
+        title={t('More')}
         onClick={onToggleMore}
       >
         <span className="mobile-tabbar__ic" aria-hidden>
           <IcMenu size={20} />
         </span>
-        <span className="mobile-tabbar__label">More</span>
+        <span className="mobile-tabbar__label">{t('More')}</span>
       </button>
     </nav>
   );

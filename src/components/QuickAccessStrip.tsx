@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { SidebarDestination } from './sidebarDestinations';
+import { t } from '../lib/i18n';
 
 type Props = {
   items: readonly SidebarDestination[];
@@ -13,7 +14,7 @@ type Props = {
 export function QuickAccessStrip({ items, pathname }: Props) {
   if (items.length === 0) return null;
   return (
-    <nav className="quick-access" aria-label="Quick access">
+    <nav className="quick-access" aria-label={t('Quick access')}>
       <ul className="quick-access__list">
         {items.map(({ id, to, label, Icon, tone, matches }) => {
           const active = matches(pathname);

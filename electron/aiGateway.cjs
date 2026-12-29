@@ -1,5 +1,7 @@
 'use strict';
 
+const { t } = require('./i18n/index.cjs');
+
 /**
  * Main-process HTTP client for the "Custom gateway" AI provider
  * (any OpenAI-compatible endpoint, e.g. OmniRoute).
@@ -41,27 +43,27 @@ function isPrivateHttpHost(hostname) {
  */
 function normalizeGatewayBaseUrl(raw) {
   const input = typeof raw === 'string' ? raw.trim() : '';
-  if (!input) return { ok: false, error: 'Enter the gateway base URL, e.g. http://localhost:20128/v1.' };
+  if (!input) return { ok: false, error: t('Enter the gateway base URL, e.g. http://localhost:20128/v1.') };
   let u;
   try {
     u = new URL(input);
   } catch {
-    return { ok: false, error: 'This is not a valid URL. Include http:// or https://.' };
+    return { ok: false, error: t('This is not a valid URL. Include http:// or https://.') };
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') {
-    return { ok: false, error: 'Only http:// and https:// URLs are supported.' };
+    return { ok: false, error: t('Only http:// and https:// URLs are supported.') };
   }
   if (u.username || u.password) {
-    return { ok: false, error: 'Do not put credentials in the URL. Use the API key field.' };
+    return { ok: false, error: t('Do not put credentials in the URL. Use the API key field.') };
   }
   if (u.search || u.hash) {
-    return { ok: false, error: 'The URL must not contain a query string or fragment.' };
+    return { ok: false, error: t('The URL must not contain a query string or fragment.') };
   }
   if (u.protocol === 'http:' && !isPrivateHttpHost(u.hostname)) {
     return {
       ok: false,
       error:
-        'Plain http:// is only allowed for localhost and private-network addresses. Use https:// for remote gateways.',
+        t('Plain http:// is only allowed for localhost and private-network addresses. Use https:// for remote gateways.'),
     };
   }
   return { ok: true, url: `${u.origin}${u.pathname.replace(/\/+$/, '')}` };
@@ -86,19 +88,19 @@ function validateGatewayPath(raw) {
   const path = q === -1 ? full : full.slice(0, q);
   const query = q === -1 ? '' : full.slice(q + 1);
   if (!path.startsWith('/') || path.startsWith('//')) {
-    return { ok: false, error: 'The request path must start with a single "/", e.g. /chat/completions.' };
+    return { ok: false, error: t('The request path must start with a single "/", e.g. /chat/completions.') };
   }
   if (/[#\\\s]/.test(path)) {
-    return { ok: false, error: 'The request path must not contain "#", "\\" or spaces.' };
+    return { ok: false, error: t('The request path must not contain "#", "\\" or spaces.') };
   }
   if (query && (/[#\\\s]/.test(query) || !/^[A-Za-z0-9._~!$&'()*+,;=:@%/-]+$/.test(query))) {
-    return { ok: false, error: 'The query string contains characters that are not allowed.' };
+    return { ok: false, error: t('The query string contains characters that are not allowed.') };
   }
   if (path.split('/').some(isDotSegment)) {
-    return { ok: false, error: 'The request path must not contain "." or ".." segments.' };
+    return { ok: false, error: t('The request path must not contain "." or ".." segments.') };
   }
   if (!/^[A-Za-z0-9._~!$&'()*+,;=:@%/-]+$/.test(path)) {
-    return { ok: false, error: 'The request path contains characters that are not allowed.' };
+    return { ok: false, error: t('The request path contains characters that are not allowed.') };
   }
   return { ok: true, path: full };
 }
@@ -125,23 +127,23 @@ const FORBIDDEN_HEADERS = new Set([
 /** Mirrors `validateGatewayHeaders` in `src/lib/aiGatewayUrl.ts`. */
 function validateGatewayHeaders(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
-    return { ok: false, error: 'Headers must be an object.' };
+    return { ok: false, error: t('Headers must be an object.') };
   }
   const entries = Object.entries(input);
-  if (entries.length > MAX_HEADERS) return { ok: false, error: `At most ${MAX_HEADERS} headers are allowed.` };
+  if (entries.length > MAX_HEADERS) return { ok: false, error: t('At most {n} headers are allowed.', { n: MAX_HEADERS }) };
   const seen = new Set();
   const out = {};
   for (const [name, value] of entries) {
-    if (!HEADER_NAME.test(name)) return { ok: false, error: `"${name}" is not a valid header name.` };
+    if (!HEADER_NAME.test(name)) return { ok: false, error: t('"{name}" is not a valid header name.', { name }) };
     const lower = name.toLowerCase();
     if (FORBIDDEN_HEADERS.has(lower)) {
-      return { ok: false, error: `The "${name}" header is set by Cadence and cannot be overridden.` };
+      return { ok: false, error: t('The "{name}" header is set by Cadence and cannot be overridden.', { name }) };
     }
-    if (seen.has(lower)) return { ok: false, error: `The "${name}" header appears twice.` };
+    if (seen.has(lower)) return { ok: false, error: t('The "{name}" header appears twice.', { name }) };
     seen.add(lower);
     // eslint-disable-next-line no-control-regex
     if (typeof value !== 'string' || value.length > MAX_HEADER_VALUE || /[^\t\x20-\x7e]/.test(value)) {
-      return { ok: false, error: `The value of the "${name}" header is not valid.` };
+      return { ok: false, error: t('The value of the "{name}" header is not valid.', { name }) };
     }
     out[name] = value;
   }
@@ -210,11 +212,11 @@ function createGatewayClient(deps) {
     if (!path.ok) return { ok: false, error: path.error };
     const headers = validateGatewayHeaders(req.headers ?? {});
     if (!headers.ok) return { ok: false, error: headers.error };
-    if (typeof req.body !== 'string' || !req.body) return { ok: false, error: 'Empty request body.' };
-    if (req.body.length > MAX_REQUEST_CHARS) return { ok: false, error: 'The request is too large.' };
+    if (typeof req.body !== 'string' || !req.body) return { ok: false, error: t('Empty request body.') };
+    if (req.body.length > MAX_REQUEST_CHARS) return { ok: false, error: t('The request is too large.') };
     const requestId = typeof req.requestId === 'string' ? req.requestId : '';
     // A reused id would hide the first request from `abort`.
-    if (requestId && inflight.has(requestId)) return { ok: false, error: 'A request with this id is already running.' };
+    if (requestId && inflight.has(requestId)) return { ok: false, error: t('A request with this id is already running.') };
 
     const ctrl = new AbortController();
     if (requestId) inflight.set(requestId, ctrl);
@@ -250,15 +252,15 @@ function createGatewayClient(deps) {
             }
           : undefined,
       );
-      if (text === null) return { ok: false, error: 'The gateway response was too large.' };
+      if (text === null) return { ok: false, error: t('The gateway response was too large.') };
       return { ok: true, status: res.status, text: streamed ? '' : text };
     } catch (err) {
       if (timedOut) {
-        return { ok: false, error: `The gateway did not answer within ${Math.round(timeoutMs / 1000)} seconds.` };
+        return { ok: false, error: t('The gateway did not answer within {n} seconds.', { n: Math.round(timeoutMs / 1000) }) };
       }
-      if (ctrl.signal.aborted) return { ok: false, error: 'Request cancelled.', aborted: true };
+      if (ctrl.signal.aborted) return { ok: false, error: t('Request cancelled.'), aborted: true };
       const reason = err instanceof Error ? err.message : String(err);
-      return { ok: false, error: `Could not reach the gateway (${reason}).` };
+      return { ok: false, error: t('Could not reach the gateway ({reason}).', { reason }) };
     } finally {
       clearTimeout(timer);
       if (requestId) inflight.delete(requestId);

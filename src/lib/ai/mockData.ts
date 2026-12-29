@@ -4,6 +4,8 @@
  * record can never carry an unexpected field into the user's workspace.
  */
 
+import { displayLocale, t } from '../i18n';
+
 const MAX_SAMPLE_CHARS = 8_000;
 const MAX_EXAMPLES = 5;
 export const MAX_MOCK_RECORDS = 50;
@@ -12,18 +14,18 @@ type Rec = Record<string, unknown>;
 
 export function parseSampleRecords(text: string): { ok: true; records: Rec[] } | { ok: false; error: string } {
   const trimmed = text.trim();
-  if (!trimmed) return { ok: false, error: 'This tab is empty. Paste a JSON sample first.' };
-  if (trimmed.length > MAX_SAMPLE_CHARS) return { ok: false, error: `The sample is too large (over ${MAX_SAMPLE_CHARS.toLocaleString('en-US')} characters). Use a smaller example.` };
+  if (!trimmed) return { ok: false, error: t('This tab is empty. Paste a JSON sample first.') };
+  if (trimmed.length > MAX_SAMPLE_CHARS) return { ok: false, error: t('The sample is too large (over {n} characters). Use a smaller example.', { n: MAX_SAMPLE_CHARS.toLocaleString(displayLocale() ?? 'en-US') }) };
   let value: unknown;
   try {
     value = JSON.parse(trimmed);
   } catch {
-    return { ok: false, error: 'The JSON on this tab is not valid. Fix it first.' };
+    return { ok: false, error: t('The JSON on this tab is not valid. Fix it first.') };
   }
   const list = Array.isArray(value) ? value : [value];
   const records = list.filter((v): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v as Rec).length > 0);
   if (records.length === 0 || records.length !== list.length) {
-    return { ok: false, error: 'Use an object, or a list of objects, as the sample.' };
+    return { ok: false, error: t('Use an object, or a list of objects, as the sample.') };
   }
   return { ok: true, records: records.slice(0, MAX_EXAMPLES) };
 }

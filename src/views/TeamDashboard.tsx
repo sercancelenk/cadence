@@ -23,6 +23,7 @@ import {
 } from '../lib/teamMemberSummary';
 import type { Item, ItemKind, Person, TeamStatus } from '../model';
 import { getSelfPerson, isLeaderPerson, isSelfPerson, isSkipLevelPerson, teamMemberCount } from '../model';
+import { t, tc, tn } from '../lib/i18n';
 
 /** Show the search/sort controls only once a roster is big enough to warrant them. */
 const MEMBER_CONTROLS_THRESHOLD = 6;
@@ -40,9 +41,9 @@ function upcomingReminders(items: Item[]) {
   const week = now + 7 * 24 * 60 * 60 * 1000;
   return items.filter((i) => {
     if (!i.remindAt || i.done) return false;
-    const t = Date.parse(i.remindAt);
-    if (Number.isNaN(t)) return false;
-    return t >= now && t <= week;
+    const at = Date.parse(i.remindAt);
+    if (Number.isNaN(at)) return false;
+    return at >= now && at <= week;
   });
 }
 
@@ -65,7 +66,7 @@ export function TeamDashboard() {
   const [memberSort, setMemberSort] = useState<MemberSort>('name');
   const submittingRef = useRef(false);
 
-  const team = teamId ? data.teams.find((t) => t.id === teamId) : undefined;
+  const team = teamId ? data.teams.find((tm) => tm.id === teamId) : undefined;
   const self = teamId ? getSelfPerson(data, teamId) : undefined;
   const allInTeam = useMemo(
     () => [...data.people].filter((p) => p.teamId === teamId).sort((a, b) => a.name.localeCompare(b.name)),
@@ -107,14 +108,14 @@ export function TeamDashboard() {
       <header className="page-head page-head--actions">
         <div className="page-head__text">
           <h1>{team.name}</h1>
-          <p className="muted">Team overview: tasks, goals and reminders at a glance.</p>
+          <p className="muted">{t('Team overview: tasks, goals and reminders at a glance.')}</p>
         </div>
         <select
           className="select select--compact"
           value={team.status ?? 'active'}
           onChange={(e) => updateTeam(team.id, { status: e.target.value as TeamStatus })}
-          aria-label="Team status"
-          title="Team status"
+          aria-label={t('Team status')}
+          title={t('Team status')}
         >
           {TEAM_STATUS_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
@@ -124,25 +125,25 @@ export function TeamDashboard() {
         </select>
       </header>
 
-      <div className="dash-stat-grid" aria-label="Team overview">
+      <div className="dash-stat-grid" aria-label={t('Team overview')}>
         <article className="dash-stat dash-stat--violet">
           <div className="dash-stat__value">{tasks.length}</div>
-          <div className="dash-stat__label">Open tasks</div>
+          <div className="dash-stat__label">{t('Open tasks')}</div>
           <DashSpark d="M0 22 L18 18 L36 24 L54 12 L72 16 L90 6 L108 14 L120 8" />
         </article>
         <article className="dash-stat dash-stat--blue">
           <div className="dash-stat__value">{goals.length}</div>
-          <div className="dash-stat__label">Active goals</div>
+          <div className="dash-stat__label">{t('Active goals')}</div>
           <DashSpark d="M0 14 L20 22 L40 10 L60 18 L80 8 L100 20 L120 12" />
         </article>
         <article className="dash-stat dash-stat--amber">
           <div className="dash-stat__value">{reminders.length}</div>
-          <div className="dash-stat__label">Reminders (7 days)</div>
+          <div className="dash-stat__label">{t('Reminders (7 days)')}</div>
           <DashSpark d="M0 20 L24 8 L48 22 L72 14 L96 24 L120 16" />
         </article>
         <article className="dash-stat dash-stat--rose">
           <div className="dash-stat__value">{teamMemberCount(data, teamId)}</div>
-          <div className="dash-stat__label">Team members</div>
+          <div className="dash-stat__label">{t('Team members')}</div>
           <DashSpark d="M0 26 L22 20 L44 28 L66 12 L88 18 L110 10 L120 14" />
         </article>
       </div>
@@ -150,10 +151,10 @@ export function TeamDashboard() {
       <section className="card">
         <div className="row row--between">
           <h2 className="card__title">
-            Team members <span className="pill">{memberSummaries.length}</span>
+            {t('Team members')} <span className="pill">{memberSummaries.length}</span>
           </h2>
           <Link className="btn btn--ghost btn--small" to={teamPeoplePath(teamId)}>
-            Manage members
+            {t('Manage members')}
           </Link>
         </div>
 
@@ -162,16 +163,16 @@ export function TeamDashboard() {
             <input
               className="input input--grow"
               type="search"
-              placeholder="Filter by name or role…"
+              placeholder={t('Filter by name or role…')}
               value={memberQuery}
               onChange={(e) => setMemberQuery(e.target.value)}
-              aria-label="Filter team members"
+              aria-label={t('Filter team members')}
             />
             <select
               className="select"
               value={memberSort}
               onChange={(e) => setMemberSort(e.target.value as MemberSort)}
-              aria-label="Sort team members"
+              aria-label={t('Sort team members')}
             >
               {MEMBER_SORT_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -183,9 +184,9 @@ export function TeamDashboard() {
         ) : null}
 
         {memberSummaries.length === 0 ? (
-          <p className="muted">No members yet.</p>
+          <p className="muted">{t('No members yet.')}</p>
         ) : arrangedMembers.length === 0 ? (
-          <p className="muted">No members match &ldquo;{memberQuery.trim()}&rdquo;.</p>
+          <p className="muted">{t('No members match “{query}”.', { query: memberQuery.trim() })}</p>
         ) : (
           <div className="tiles">
             {arrangedMembers.map((m) => {
@@ -196,31 +197,33 @@ export function TeamDashboard() {
                   <Link
                     to={workspace}
                     className="tile__link"
-                    title={`Open ${m.person.name}'s workspace`}
+                    title={t("Open {name}'s workspace", { name: m.person.name })}
                   >
                     <div style={{ minWidth: 0 }}>
                       <div className="tile__name">
                         {m.person.name}
-                        {m.role === 'self' ? <span className="pill" style={{ marginLeft: 6 }}>You</span> : null}
-                        {m.role === 'leader' ? <span className="pill" style={{ marginLeft: 6 }}>Leader</span> : null}
+                        {m.role === 'self' ? <span className="pill" style={{ marginLeft: 6 }}>{t('You')}</span> : null}
+                        {m.role === 'leader' ? <span className="pill" style={{ marginLeft: 6 }}>{t('Leader')}</span> : null}
                         {m.role === 'skipLevel' ? (
-                          <span className="pill" style={{ marginLeft: 6 }}>Skip-level</span>
+                          <span className="pill" style={{ marginLeft: 6 }}>{t('Skip-level')}</span>
                         ) : null}
                       </div>
                       <div className="muted small">{m.person.title || roleHint(m.role)}</div>
                     </div>
                     <div className="member-tile__stats muted small">
-                      <span>{m.openTasks} open {m.openTasks === 1 ? 'task' : 'tasks'}</span>
+                      <span>{tn(m.openTasks, '{n} open task', '{n} open tasks')}</span>
                       {m.overdueTasks > 0 ? (
-                        <span className="pill pill--danger">{m.overdueTasks} overdue</span>
+                        <span className="pill pill--danger">{t('{n} overdue', { n: m.overdueTasks })}</span>
                       ) : null}
                       <span>·</span>
-                      <span>{m.openGoals} {m.openGoals === 1 ? 'goal' : 'goals'}</span>
+                      <span>{tn(m.openGoals, '{n} goal', '{n} goals')}</span>
                       <span>·</span>
-                      <span>{m.upcomingReminders} reminder{m.upcomingReminders === 1 ? '' : 's'}</span>
+                      <span>{tn(m.upcomingReminders, '{n} reminder', '{n} reminders')}</span>
                     </div>
                     <div className="muted small">
-                      {m.lastActivityAt ? `Last activity ${formatShort(m.lastActivityAt)}` : 'No activity yet'}
+                      {m.lastActivityAt
+                        ? t('Last activity {date}', { date: formatShort(m.lastActivityAt) })
+                        : t('No activity yet')}
                     </div>
                   </Link>
                   <div className="member-tile__actions row" style={{ marginTop: 8 }}>
@@ -228,7 +231,7 @@ export function TeamDashboard() {
                       1:1
                     </Link>
                     <Link className="btn btn--ghost btn--small" to={workspace}>
-                      Workspace
+                      {t('Workspace')}
                     </Link>
                   </div>
                 </div>
@@ -239,17 +242,17 @@ export function TeamDashboard() {
       </section>
 
       <section className="card">
-        <h2 className="card__title">Quick add</h2>
+        <h2 className="card__title">{t('Quick add')}</h2>
         <form
           className="row"
           onSubmit={(e) => {
             e.preventDefault();
             if (submittingRef.current) return;
-            const t = title.trim();
-            if (!t || !effectivePersonId) return;
+            const trimmed = title.trim();
+            if (!trimmed || !effectivePersonId) return;
             submittingRef.current = true;
             try {
-              addItem(effectivePersonId, kind, { title: t, category: category.trim() || undefined });
+              addItem(effectivePersonId, kind, { title: trimmed, category: category.trim() || undefined });
               setTitle('');
               setCategory('');
             } finally {
@@ -259,14 +262,14 @@ export function TeamDashboard() {
         >
           <input
             className="input input--grow"
-            placeholder="Title (e.g. 1:1 note, follow-up…)"
+            placeholder={t('Title (e.g. 1:1 note, follow-up…)')}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
           <input
             className="input"
             style={{ minWidth: 140 }}
-            placeholder="Category (optional)"
+            placeholder={t('Category (optional)')}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             list={`dash-cat-${teamId}`}
@@ -280,29 +283,29 @@ export function TeamDashboard() {
             {allInTeam.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
-                {isSelfPerson(p) ? ' (you)' : ''}
-                {isLeaderPerson(p) ? ' (leader)' : ''}
-                {isSkipLevelPerson(p) ? ' (skip-level)' : ''}
+                {isSelfPerson(p) ? t(' (you)') : ''}
+                {isLeaderPerson(p) ? t(' (leader)') : ''}
+                {isSkipLevelPerson(p) ? t(' (skip-level)') : ''}
               </option>
             ))}
           </select>
           <select className="select" value={kind} onChange={(e) => setKind(e.target.value as ItemKind)}>
-            <option value="task">Task</option>
-            <option value="note">Note</option>
-            <option value="goal">Goal</option>
-            <option value="document">Document</option>
+            <option value="task">{t('Task')}</option>
+            <option value="note">{t('Note')}</option>
+            <option value="goal">{t('Goal')}</option>
+            <option value="document">{t('Document')}</option>
           </select>
           <Button type="submit" variant="primary" icon={<IcPlus size={18} />}>
-            Add
+            {t('Add')}
           </Button>
         </form>
       </section>
 
       <div className="grid-2">
         <section className="card">
-          <h2 className="card__title">Open tasks</h2>
+          <h2 className="card__title">{t('Open tasks')}</h2>
           {tasks.length === 0 ? (
-            <p className="muted">No open tasks in this team.</p>
+            <p className="muted">{t('No open tasks in this team.')}</p>
           ) : (
             <ul className="list">
               {tasks.slice(0, 12).map((it) => (
@@ -310,8 +313,8 @@ export function TeamDashboard() {
                   <div>
                     <div className="list__title">{it.title}</div>
                     <div className="muted small">
-                      {personName(data, it.personId)} · {it.dueAt ? `Due: ${formatShort(it.dueAt)}` : 'No due date'}
-                      {it.dueAt && isPast(it.dueAt) ? ' · overdue' : ''}
+                      {personName(data, it.personId)} · {it.dueAt ? t('Due: {date}', { date: formatShort(it.dueAt) }) : t('No due date')}
+                      {it.dueAt && isPast(it.dueAt) ? ` · ${t('overdue')}` : ''}
                       {it.category ? ` · ${it.category}` : ''}
                     </div>
                   </div>
@@ -319,15 +322,15 @@ export function TeamDashboard() {
                     <Link
                       className="btn btn--primary btn--icon"
                       to={itemLink(data, teamId, it)}
-                      title="Open item"
-                      aria-label="Open item"
+                      title={t('Open item')}
+                      aria-label={t('Open item')}
                     >
                       <span className="btn__icon">
                         <IcArrowRight size={17} />
                       </span>
                     </Link>
                     <Button type="button" variant="secondary" size="sm" icon={<IcCheck size={16} />} onClick={() => toggleItemDone(it.id)}>
-                      Done
+                      {t('Done')}
                     </Button>
                   </div>
                 </li>
@@ -337,9 +340,9 @@ export function TeamDashboard() {
         </section>
 
         <section className="card">
-          <h2 className="card__title">Active goals</h2>
+          <h2 className="card__title">{t('Active goals')}</h2>
           {goals.length === 0 ? (
-            <p className="muted">No active goals.</p>
+            <p className="muted">{t('No active goals.')}</p>
           ) : (
             <ul className="list">
               {goals.slice(0, 10).map((it) => (
@@ -352,7 +355,7 @@ export function TeamDashboard() {
                     </div>
                   </div>
                   <Button type="button" variant="secondary" size="sm" icon={<IcCheck size={16} />} onClick={() => toggleItemDone(it.id)}>
-                    Complete
+                    {t('Complete')}
                   </Button>
                 </li>
               ))}
@@ -362,9 +365,9 @@ export function TeamDashboard() {
       </div>
 
       <section className="card">
-        <h2 className="card__title">Upcoming reminders (7 days)</h2>
+        <h2 className="card__title">{t('Upcoming reminders (7 days)')}</h2>
         {reminders.length === 0 ? (
-          <p className="muted">No reminders in this window.</p>
+          <p className="muted">{t('No reminders in this window.')}</p>
         ) : (
           <ul className="list">
             {reminders.map((it) => {
@@ -380,7 +383,7 @@ export function TeamDashboard() {
                       {it.category ? ` · ${it.category}` : ''}
                     </div>
                   </div>
-                  <Link className="btn btn--ghost btn--icon" to={to} title="Open item" aria-label="Open item">
+                  <Link className="btn btn--ghost btn--icon" to={to} title={t('Open item')} aria-label={t('Open item')}>
                     <span className="btn__icon">
                       <IcArrowRight size={17} />
                     </span>
@@ -396,14 +399,14 @@ export function TeamDashboard() {
 }
 
 function roleHint(role: TeamMemberRole): string {
-  if (role === 'self') return 'Your personal workspace';
-  if (role === 'leader') return 'Your manager';
-  if (role === 'skipLevel') return 'Your skip-level leader';
-  return 'Open workspace';
+  if (role === 'self') return t('Your personal workspace');
+  if (role === 'leader') return t('Your manager');
+  if (role === 'skipLevel') return t('Your skip-level leader');
+  return t('Open workspace');
 }
 
 function personName(data: { people: { id: string; name: string }[] }, id: string) {
-  return data.people.find((p) => p.id === id)?.name ?? 'Unknown';
+  return data.people.find((p) => p.id === id)?.name ?? tc('person', 'Unknown');
 }
 
 function personLink(data: { people: Person[] }, teamId: string, personId: string): string {

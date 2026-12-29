@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppModal, AppModalActions } from '../../components/ui/AppModal';
 import { IcSearch } from '../../components/icons';
+import { t, tn, tx } from '../../lib/i18n';
 import {
   filterCandidatesDueSoon,
   PLANNING_QUADRANT_META,
@@ -39,7 +40,7 @@ export function AddToPlanningModal({
 }: AddToPlanningModalProps) {
   const parentTitle = useMemo(() => {
     const { parentOf } = todoTree(allItems);
-    const byId = new Map(allItems.map((t) => [t.id, t.title]));
+    const byId = new Map(allItems.map((todo) => [todo.id, todo.title]));
     return (id: string) => {
       const p = parentOf.get(id);
       return p ? byId.get(p) : undefined;
@@ -114,11 +115,11 @@ export function AddToPlanningModal({
     onAddMany(selectedIds, target);
   };
 
-  const targetTitle = TARGETS.find((t) => t.id === target)?.title ?? 'Unsorted';
+  const targetTitle = TARGETS.find((option) => option.id === target)?.title ?? t('Unsorted');
 
   return (
     <AppModal
-      title="Add from to-dos"
+      title={t('Add from to-dos')}
       onClose={onClose}
       size="lg"
       layout="flex"
@@ -128,11 +129,11 @@ export function AddToPlanningModal({
       footer={
         <div className="planning-add-dialog__footer">
           <label className="planning-add-dialog__target small">
-            <span>Add to</span>
-            <select value={target} onChange={(e) => setTarget(e.target.value as PlanningQuadrant)} aria-label="Add to quadrant">
-              {TARGETS.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
+            <span>{t('Add to')}</span>
+            <select value={target} onChange={(e) => setTarget(e.target.value as PlanningQuadrant)} aria-label={t('Add to quadrant')}>
+              {TARGETS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.title}
                 </option>
               ))}
             </select>
@@ -140,11 +141,13 @@ export function AddToPlanningModal({
           <AppModalActions
             onCancel={onClose}
             onConfirm={confirm}
-            cancelLabel="Cancel"
+            cancelLabel={t('Cancel')}
             confirmLabel={
               addCount === 0
-                ? 'Add selected'
-                : `Add ${addCount} task${addCount === 1 ? '' : 's'}${target === 'unsorted' ? '' : ` to ${targetTitle}`}`
+                ? t('Add selected')
+                : target === 'unsorted'
+                  ? tn(addCount, 'Add {n} task', 'Add {n} tasks')
+                  : tn(addCount, 'Add {n} task to {box}', 'Add {n} tasks to {box}', { box: targetTitle })
             }
             confirmDisabled={addCount === 0}
           />
@@ -164,7 +167,7 @@ export function AddToPlanningModal({
           <IcSearch size={16} aria-hidden />
           <input
             type="search"
-            placeholder="Search title or details…"
+            placeholder={t('Search title or details…')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoFocus
@@ -177,25 +180,25 @@ export function AddToPlanningModal({
             aria-pressed={!dueSoonOnly}
             onClick={() => setDueSoonOnly(false)}
           >
-            All open
+            {t('All open')}
           </button>
           <button
             type="button"
             className={`planning-add-dialog__chip${dueSoonOnly ? ' is-active' : ''}`}
             aria-pressed={dueSoonOnly}
             onClick={() => setDueSoonOnly(true)}
-            title="Overdue or due within the next 7 days"
+            title={t('Overdue or due within the next 7 days')}
           >
-            Due soon
+            {t('Due soon')}
           </button>
           {listsWithCandidates.length > 1 ? (
             <select
               className="planning-add-dialog__list-filter"
-              aria-label="Filter by list"
+              aria-label={t('Filter by list')}
               value={listId}
               onChange={(e) => setListId(e.target.value)}
             >
-              <option value={ALL_LISTS}>All lists</option>
+              <option value={ALL_LISTS}>{t('All lists')}</option>
               {listsWithCandidates.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}
@@ -215,15 +218,16 @@ export function AddToPlanningModal({
                 }}
                 onChange={toggleAllVisible}
               />
-              <span>Select all ({filtered.length})</span>
+              <span>{t('Select all ({n})', { n: filtered.length })}</span>
             </label>
             <span className="planning-add-dialog__count muted small" aria-live="polite">
-              {selectedIds.length} selected
-              {hiddenSelected > 0 ? ` · ${hiddenSelected} hidden by search or filter` : ''}
+              {hiddenSelected > 0
+                ? t('{n} selected · {hidden} hidden by search or filter', { n: selectedIds.length, hidden: hiddenSelected })
+                : t('{n} selected', { n: selectedIds.length })}
             </span>
             {selectedIds.length > 0 ? (
               <button type="button" className="planning-add-dialog__chip planning-add-dialog__chip--ghost" onClick={() => setSelected(new Set())}>
-                Clear selection
+                {t('Clear selection')}
               </button>
             ) : null}
           </div>
@@ -232,16 +236,18 @@ export function AddToPlanningModal({
           <p className="planning-add-dialog__empty muted">
             {candidates.length === 0 ? (
               <>
-                All open to-dos are already in Planning.{' '}
-                <Link to={PATH_TODOS} className="planning-add-dialog__empty-link" onClick={onClose}>
-                  Create or reopen a task in To-dos
-                </Link>{' '}
-                to add more here.
+                {tx('All open to-dos are already in Planning. <a>Create or reopen a task in To-dos</a> to add more here.', {
+                  a: (c) => (
+                    <Link to={PATH_TODOS} className="planning-add-dialog__empty-link" onClick={onClose}>
+                      {c}
+                    </Link>
+                  ),
+                })}
               </>
             ) : dueSoonOnly ? (
-              'No open to-dos due soon (or overdue).'
+              t('No open to-dos due soon (or overdue).')
             ) : (
-              'No matching to-dos for this search.'
+              t('No matching to-dos for this search.')
             )}
           </p>
         ) : (
@@ -261,11 +267,11 @@ export function AddToPlanningModal({
                     />
                     <span className="planning-add-dialog__title">{item.title}</span>
                     <span className="planning-add-dialog__row-meta muted small">
-                      <span className="planning-add-dialog__list-name">{groupById.get(item.groupId)?.name ?? 'List'}</span>
+                      <span className="planning-add-dialog__list-name">{groupById.get(item.groupId)?.name ?? t('List')}</span>
                       {parentTitle(item.id) ? (
                         <span className="planning-card__parent">
                           <span aria-hidden>↳ </span>
-                          <span className="sr-only">Sub-task of </span>
+                          <span className="sr-only">{t('Sub-task of')} </span>
                           {parentTitle(item.id)}
                         </span>
                       ) : null}

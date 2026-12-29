@@ -7,6 +7,7 @@ import { useAppData } from '../../AppDataContext';
 import { IcSparkles } from '../../components/icons';
 import { hasUsableConnection } from '../../lib/ai/connections';
 import { useFeatures } from '../../lib/features';
+import { t, tc } from '../../lib/i18n';
 
 const AISketchDialog = lazy(() => import('../../components/AISketchDialog').then((m) => ({ default: m.AISketchDialog })));
 
@@ -44,9 +45,9 @@ export function UtilitiesToolsSketchPage() {
   const guardDirty = useCallback(async (): Promise<boolean> => {
     if (!dirtyRef.current) return true;
     return confirm({
-      title: 'Discard unsaved changes?',
-      description: 'You have unsaved edits on this sketch. Continue without saving?',
-      confirmLabel: 'Discard',
+      title: t('Discard unsaved changes?'),
+      description: t('You have unsaved edits on this sketch. Continue without saving?'),
+      confirmLabel: tc('unsavedEdits', 'Discard'),
       danger: true,
     });
   }, [confirm]);
@@ -54,10 +55,10 @@ export function UtilitiesToolsSketchPage() {
   const promptTitle = useCallback(
     async (initial: string): Promise<string | null> => {
       return prompt({
-        title: 'Name for this sketch',
+        title: t('Name for this sketch'),
         initialValue: initial,
-        confirmLabel: 'Save',
-        requiredMessage: 'Title is required.',
+        confirmLabel: t('Save'),
+        requiredMessage: t('Title is required.'),
       });
     },
     [prompt],
@@ -75,12 +76,12 @@ export function UtilitiesToolsSketchPage() {
     if (!(await guardDirty())) return;
     const doc = docs.find((d) => d.id === id);
     if (!doc) {
-      window.alert('Saved sketch not found.');
+      window.alert(t('Saved sketch not found.'));
       return;
     }
     const handle = canvasRef.current;
     if (!handle?.isReady()) {
-      window.alert('Sketch canvas is still loading — try again in a moment.');
+      window.alert(t('Sketch canvas is still loading — try again in a moment.'));
       return;
     }
     const loaded = await handle.loadSceneJson(doc.sceneJson);
@@ -97,7 +98,7 @@ export function UtilitiesToolsSketchPage() {
     const handle = canvasRef.current;
     const sceneJson = handle?.getSceneJson();
     if (!sceneJson) {
-      window.alert('Sketch canvas is not ready yet.');
+      window.alert(t('Sketch canvas is not ready yet.'));
       return;
     }
     saveBusyRef.current = true;
@@ -107,7 +108,7 @@ export function UtilitiesToolsSketchPage() {
         const existing = docs.find((d) => d.id === activeId);
         const result = upsertUtilitySketchDocument({
           id: activeId,
-          title: existing?.title ?? 'Untitled sketch',
+          title: existing?.title ?? t('Untitled sketch'),
           sceneJson,
         });
         if (!result.ok) {
@@ -120,8 +121,8 @@ export function UtilitiesToolsSketchPage() {
       const existing = activeId ? docs.find((d) => d.id === activeId) : undefined;
       const title = await promptTitle(
         opts.forceNew && existing
-          ? `${existing.title} copy`
-          : existing?.title ?? 'Untitled sketch',
+          ? t('{title} copy', { title: existing.title })
+          : existing?.title ?? t('Untitled sketch'),
       );
       if (!title) return;
       const result = upsertUtilitySketchDocument({ title, sceneJson });
@@ -149,9 +150,9 @@ export function UtilitiesToolsSketchPage() {
     const existing = docs.find((d) => d.id === id);
     if (!existing) return;
     const ok = await confirm({
-      title: 'Delete saved sketch?',
-      description: `"${existing.title}" will be removed from your workspace. This cannot be undone.`,
-      confirmLabel: 'Delete',
+      title: t('Delete saved sketch?'),
+      description: t('"{title}" will be removed from your workspace. This cannot be undone.', { title: existing.title }),
+      confirmLabel: t('Delete'),
       danger: true,
     });
     if (!ok) return;
@@ -168,23 +169,23 @@ export function UtilitiesToolsSketchPage() {
       <button
         type="button"
         className="btn btn--ghost btn--small"
-        title="Describe a diagram in words and get it as a new sketch board"
+        title={t('Describe a diagram in words and get it as a new sketch board')}
         onClick={() => openAiTool('draw-from-description', { format: 'sketch' })}
       >
         <IcSparkles size={14} aria-hidden />
-        Draw with AI
+        {t('Draw with AI')}
       </button>
       <button
         type="button"
         className="btn btn--ghost btn--small"
-        title="Turn this sketch into a Mermaid diagram you can edit as text"
+        title={t('Turn this sketch into a Mermaid diagram you can edit as text')}
         onClick={() => {
           const scene = canvasRef.current?.getSceneJson();
           if (scene) setAiScene(scene);
         }}
       >
         <IcSparkles size={14} aria-hidden />
-        Convert to Mermaid
+        {t('Convert to Mermaid')}
       </button>
     </>
   ) : null;
@@ -209,7 +210,7 @@ export function UtilitiesToolsSketchPage() {
           toolbarLead={
             <UtilitySavedDocsPanel
               libraryId="sketch"
-              kindLabel="sketches"
+              kindLabel={tc('savedKind', 'sketches')}
               docs={docs}
               activeId={activeId}
               dirty={dirty}

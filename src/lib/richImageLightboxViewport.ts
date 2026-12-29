@@ -1,3 +1,4 @@
+import { t } from './i18n';
 export type LightboxTransform = {
   scale: number;
   x: number;
@@ -131,8 +132,8 @@ export function wheelZoomFactor(deltaY: number, deltaMode: number): number {
 }
 
 export function zoomPercentLabel(scale: number, fitScale: number): string {
-  if (!fitScale || fitScale <= 0) return '100%';
-  return `${Math.round((scale / fitScale) * 100)}%`;
+  if (!fitScale || fitScale <= 0) return t('{n}%', { n: 100 });
+  return t('{n}%', { n: Math.round((scale / fitScale) * 100) });
 }
 
 export function distanceBetween(a: { x: number; y: number }, b: { x: number; y: number }): number {

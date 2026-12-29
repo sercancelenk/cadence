@@ -4,6 +4,7 @@ import { listConnections, type ConnectionView } from '../../lib/ai/connections';
 import { Button } from '../ui/Button';
 import { IcTrash } from '../icons';
 import { useConfirm } from '../ui/ConfirmProvider';
+import { t } from '../../lib/i18n';
 
 /** The default connection's own metadata, cleared when the connection is removed or replaced. */
 export const NO_DEFAULT_META: AISettingsPatch['defaultMeta'] = {
@@ -27,9 +28,11 @@ export function HostedProvidersOff() {
 
   const remove = async (view: ConnectionView) => {
     const ok = await confirm({
-      title: 'Remove the saved key?',
-      description: `“${view.name}” and its key will be removed from this device.${view.isDefault ? '' : ' What used it goes to the main connection.'}`,
-      confirmLabel: 'Remove',
+      title: t('Remove the saved key?'),
+      description: view.isDefault
+        ? t('“{name}” and its key will be removed from this device.', { name: view.name })
+        : t('“{name}” and its key will be removed from this device. What used it goes to the main connection.', { name: view.name }),
+      confirmLabel: t('Remove'),
       danger: true,
     });
     if (!ok) return;
@@ -39,15 +42,20 @@ export function HostedProvidersOff() {
   };
 
   const names = off.map((c) => c.name);
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+  const list = names.length > 1 ? t('{first} and {last}', { first: names.slice(0, -1).join(', '), last: names.at(-1) ?? '' }) : names[0];
   return (
-    <aside className="ai-off" aria-label="Turned-off connections">
+    <aside className="ai-off" aria-label={t('Turned-off connections')}>
       <strong>
-        {list} {off.length > 1 ? 'are' : 'is'} turned off
+        {off.length > 1 ? t('{list} are turned off', { list }) : t('{list} is turned off', { list })}
       </strong>
       <p className="small">
-        Cadence now connects only to your own AI gateway. What you saved is kept on this device, and Cadence does not use
-        it. If a later version turns {off.length > 1 ? 'them' : 'it'} back on, it works again.
+        {off.length > 1
+          ? t(
+              'Cadence now connects only to your own AI gateway. What you saved is kept on this device, and Cadence does not use it. If a later version turns them back on, it works again.',
+            )
+          : t(
+              'Cadence now connects only to your own AI gateway. What you saved is kept on this device, and Cadence does not use it. If a later version turns it back on, it works again.',
+            )}
       </p>
       <div className="ai-off__actions">
         {off.map((view) => (
@@ -56,10 +64,10 @@ export function HostedProvidersOff() {
             type="button"
             variant="ghost"
             icon={<IcTrash size={16} />}
-            aria-label={`Remove ${view.name}`}
+            aria-label={t('Remove {name}', { name: view.name })}
             onClick={() => void remove(view)}
           >
-            {off.length > 1 ? `Remove ${view.name}` : 'Remove saved key'}
+            {off.length > 1 ? t('Remove {name}', { name: view.name }) : t('Remove saved key')}
           </Button>
         ))}
       </div>

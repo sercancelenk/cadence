@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { IcX } from '../icons';
+import { t } from '../../lib/i18n';
 
 export type AppModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -49,8 +50,8 @@ export type AppModalActionsProps = {
 export function AppModalActions({
   onCancel,
   onConfirm,
-  cancelLabel = 'Cancel',
-  confirmLabel = 'Confirm',
+  cancelLabel = t('Cancel'),
+  confirmLabel = t('Confirm'),
   confirmVariant = 'primary',
   confirmDisabled = false,
   cancelDisabled = false,
@@ -77,7 +78,7 @@ export function AppModalActions({
         onClick={onConfirm}
         disabled={confirmDisabled || busy}
       >
-        {busy ? 'Working…' : confirmLabel}
+        {busy ? t('Working…') : confirmLabel}
       </button>
     </div>
   );
@@ -207,8 +208,8 @@ export function AppModal({
               type="button"
               className="app-modal__close"
               onClick={onClose}
-              aria-label="Close"
-              title="Close"
+              aria-label={t('Close')}
+              title={t('Close')}
             >
               <IcX size={18} />
             </button>

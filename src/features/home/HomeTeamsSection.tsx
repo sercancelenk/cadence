@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { PATH_TEAMS, PATH_TODOS } from '../../lib/routes';
 import { teamBase } from '../../lib/teamPaths';
+import { t, tn, tx } from '../../lib/i18n';
 import type { Team } from '../../model';
 
 type Props = {
@@ -14,19 +15,19 @@ export function HomeTeamsSection({ teams, peopleByTeamId }: Props) {
       <section className="home-page__section home-page__teams-empty" aria-labelledby="home-teams-title">
         <div className="home-page__section-head">
           <h2 id="home-teams-title" className="home-page__section-title">
-            Your teams
+            {t('Your teams')}
           </h2>
         </div>
         <div className="home-page__panel home-empty-cta">
           <p className="home-empty-cta__lead">
-            Create a team to track 1:1 follow-ups, shared tasks and people in one workspace.
+            {t('Create a team to track 1:1 follow-ups, shared tasks and people in one workspace.')}
           </p>
           <div className="home-empty-cta__actions">
             <Link className="btn btn--primary" to={PATH_TEAMS}>
-              Create your first team
+              {t('Create your first team')}
             </Link>
             <Link className="btn btn--secondary" to={PATH_TODOS}>
-              Start with personal to-dos
+              {t('Start with personal to-dos')}
             </Link>
           </div>
         </div>
@@ -40,11 +41,11 @@ export function HomeTeamsSection({ teams, peopleByTeamId }: Props) {
     <section className="home-page__section" aria-labelledby="home-teams-title">
       <div className="home-page__section-head">
         <h2 id="home-teams-title" className="home-page__section-title">
-          Your teams
+          {t('Your teams')}
         </h2>
         {teams.length > 6 ? (
           <Link className="home-page__section-link small" to={PATH_TEAMS}>
-            View all
+            {t('View all')}
           </Link>
         ) : null}
       </div>
@@ -57,7 +58,7 @@ export function HomeTeamsSection({ teams, peopleByTeamId }: Props) {
                 <span className={`team-dot team-dot--${team.status ?? 'active'}`} aria-hidden />
                 <span className="home-team-chip__name">{team.name}</span>
                 <span className="home-team-chip__meta muted small">
-                  {memberCount} {memberCount === 1 ? 'member' : 'members'}
+                  {tn(memberCount, '{n} member', '{n} members')}
                 </span>
               </Link>
             </li>
@@ -66,7 +67,7 @@ export function HomeTeamsSection({ teams, peopleByTeamId }: Props) {
       </ul>
       {teams.length > 6 ? (
         <p className="muted small home-page__more">
-          +{teams.length - 6} more — <Link to={PATH_TEAMS}>view all</Link>
+          {tx('+{n} more — <a>view all</a>', { n: teams.length - 6, a: (c) => <Link to={PATH_TEAMS}>{c}</Link> })}
         </p>
       ) : null}
     </section>

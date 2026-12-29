@@ -4,6 +4,7 @@ import { useAppData } from '../../AppDataContext';
 import type { AIMessage } from '../ai';
 import { useFeatures } from '../features';
 import { PATH_SETTINGS } from '../routes';
+import { t } from '../i18n';
 import { hasUsableConnection } from './connections';
 import type { AiImage } from './images';
 import { runAiTask, type RunTaskResult } from './runTask';
@@ -14,7 +15,7 @@ export type AiRunError = { message: string; diagnostic?: string };
 
 const NOT_CONFIGURED: AiBlocked = {
   message:
-    "AI is not connected yet. Open Settings → AI Assistant to set it up.",
+    t("AI is not connected yet. Open Settings → AI Assistant to set it up."),
   canOpenSettings: true,
 };
 
@@ -91,7 +92,7 @@ export function useAiRun<In, Out>(task: AiTask<In, Out>, opts: { dataClass?: Dat
           settings: aiSettings,
           features: { ai: features.ai, aiPeople: features.aiPeople, aiFocusNote: features.aiFocusNote },
           signal: ctrl.signal,
-          ...(args.stream ? { onText: (t: string) => abortRef.current === ctrl && setStreamText(t) } : {}),
+          ...(args.stream ? { onText: (text: string) => abortRef.current === ctrl && setStreamText(text) } : {}),
         });
         // A newer run took over: its state is the one that counts, and this caller gets nothing to apply.
         if (abortRef.current !== ctrl) return null;

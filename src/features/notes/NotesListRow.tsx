@@ -3,8 +3,10 @@ import { IcGrip, IcLock, IcUnlock } from '../../components/icons';
 import type { Note } from '../../model';
 import { noteDisplayTitle, noteSidebarPreview, noteTimeLabel } from './noteDisplay';
 import { noteDragId } from './sidebarDragRules';
+import { PLACEHOLDER_TITLE } from './notePreferences';
 import { useSidebarSortable } from './useSidebarSortable';
 import type { RichTextBodyFields } from '../../lib/richTextBody';
+import { displayLocale, t } from '../../lib/i18n';
 
 export type NotesListRowProps = {
   note: Note;
@@ -39,7 +41,8 @@ export const NotesListRow = memo(function NotesListRow({
   const drag = useSidebarSortable(noteDragId(n.id));
   const listItemRef = useRef<HTMLButtonElement>(null);
   const isViewingLocked = n.locked && decrypted?.noteId === n.id;
-  const title = noteDisplayTitle(n, decrypted);
+  const shownTitle = noteDisplayTitle(n, decrypted);
+  const title = shownTitle === PLACEHOLDER_TITLE ? t('New note') : shownTitle;
   const preview = noteSidebarPreview(n, decrypted) || '—';
 
   const liClass = [
@@ -81,7 +84,7 @@ export const NotesListRow = memo(function NotesListRow({
         className={`notes-page__drag-handle${isManual ? '' : ' notes-page__drag-handle--subtle'}`}
         data-drag-handle
         aria-hidden
-        title={isManual ? 'Drag to reorder' : 'Drag to move to another list'}
+        title={isManual ? t('Drag to reorder') : t('Drag to move to another list')}
       >
         <IcGrip size={12} />
       </span>
@@ -98,11 +101,11 @@ export const NotesListRow = memo(function NotesListRow({
           <span className="notes-page__list-title-text">{title}</span>
           {n.locked ? (
             isViewingLocked ? (
-              <span className="notes-page__list-lock notes-page__list-lock--open" title="Unlocked for viewing" aria-label="Unlocked for viewing">
+              <span className="notes-page__list-lock notes-page__list-lock--open" title={t('Unlocked for viewing')} aria-label={t('Unlocked for viewing')}>
                 <IcUnlock size={12} aria-hidden />
               </span>
             ) : (
-              <span className="notes-page__list-lock" title="Locked" aria-label="Locked">
+              <span className="notes-page__list-lock" title={t('Locked')} aria-label={t('Locked')}>
                 <IcLock size={12} aria-hidden />
               </span>
             )
@@ -110,7 +113,7 @@ export const NotesListRow = memo(function NotesListRow({
           <time
             className="notes-page__list-time"
             dateTime={n.updatedAt}
-            title={new Date(n.updatedAt).toLocaleString()}
+            title={new Date(n.updatedAt).toLocaleString(displayLocale())}
           >
             {noteTimeLabel(n.updatedAt, today)}
           </time>

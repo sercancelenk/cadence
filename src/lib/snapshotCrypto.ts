@@ -64,6 +64,8 @@
  * prompt the user to update.
  */
 
+import { t } from './i18n';
+
 const MAGIC = new Uint8Array([0x43, 0x44, 0x4e, 0x53]); // "CDNS"
 const FORMAT_VERSION = 1;
 const KDF_PBKDF2_SHA256_200K = 1;
@@ -250,7 +252,7 @@ export const SNAPSHOT_CRYPTO_INFO = Object.freeze({
 
 function getCrypto(): Crypto {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
-    throw new Error('Web Crypto API is not available (cloud sync requires it).');
+    throw new Error(t('Web Crypto API is not available (cloud sync requires it).'));
   }
   return crypto;
 }

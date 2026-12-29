@@ -1,6 +1,7 @@
 /** How an attached file looks inside the editor: its name, what it is, and buttons to open it or save a copy. */
 import { fileKind, type FileAttachment } from './richTextFileAttachment';
 import { fileStatus, openFileAttachment, saveFileAttachment } from './richTextAttachmentStore';
+import { t, tc } from './i18n';
 
 /** Fired on the chip (bubbles) when there is something to tell the user; the editor shows it as a notice. */
 export const FILE_NOTICE_EVENT = 'cadence-file-notice';
@@ -51,12 +52,12 @@ export function createFileChip(initial: FileAttachment): {
     text.className = 'rich-editor-file__text';
     text.append(name, info);
 
-    const open = button('Open', next.name);
+    const open = button(tc('action', 'Open'), next.name);
     open.hidden = true;
     open.addEventListener('click', () => {
       void openFileAttachment(next).then(notice);
     });
-    const save = button('Save a copy', next.name);
+    const save = button(t('Save a copy'), next.name);
     save.addEventListener('click', () => {
       void saveFileAttachment(next).then((message) => message && notice(message));
     });
@@ -67,7 +68,7 @@ export function createFileChip(initial: FileAttachment): {
       open.hidden = !status.openable || !status.onDevice;
       save.hidden = !status.onDevice;
       dom.classList.toggle('is-missing', !status.onDevice);
-      if (!status.onDevice) info.textContent = 'Not on this device';
+      if (!status.onDevice) info.textContent = t('Not on this device');
     });
   };
 

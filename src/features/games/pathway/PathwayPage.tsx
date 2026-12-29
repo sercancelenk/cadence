@@ -18,6 +18,7 @@ import {
   type SlotPathway,
 } from './engine';
 import { BOXED_IN_MESSAGE, deadEndMessage, explainRejection, isBoxedIn, nextNumber, progressLine } from './guidance';
+import { t } from '../../../lib/i18n';
 
 const SIZES: readonly { id: PathwaySize; label: string }[] = [
   { id: 5, label: '5×5' },
@@ -49,7 +50,9 @@ type View = {
 };
 
 function solvedNotice(ms: number, newBest: boolean): string {
-  return `Solved in ${formatElapsed(ms)}.${newBest ? ' New best time.' : ''}`;
+  return newBest
+    ? t('Solved in {time}. New best time.', { time: formatElapsed(ms) })
+    : t('Solved in {time}.', { time: formatElapsed(ms) });
 }
 
 function initialState(userId: string, size: PathwaySize): { view: View; elapsedMs: number } {
@@ -68,8 +71,8 @@ function initialState(userId: string, size: PathwaySize): { view: View; elapsedM
 }
 
 /** Colour of the path at a position along it, mixed in the browser from the two palette ends. */
-function pathColour(t: number): string {
-  const pct = Math.round(Math.min(1, Math.max(0, t)) * 100);
+function pathColour(share: number): string {
+  const pct = Math.round(Math.min(1, Math.max(0, share)) * 100);
   return `color-mix(in oklch, var(--games-pathway-a) ${100 - pct}%, var(--games-pathway-b) ${pct}%)`;
 }
 
@@ -310,8 +313,8 @@ function PathwayBoard({ userId, size, onSize }: { userId: string; size: PathwayS
   const status = (
     <GameStats>
       <GameTimer ms={view.solvedMs ?? ms} />
-      <GameStat label="Solved">{stats.solved}</GameStat>
-      <GameStat label="Best">{bestLabel(stats.bestMs)}</GameStat>
+      <GameStat label={t('Solved')}>{stats.solved}</GameStat>
+      <GameStat label={t('Best')}>{bestLabel(stats.bestMs)}</GameStat>
     </GameStats>
   );
 
@@ -323,14 +326,16 @@ function PathwayBoard({ userId, size, onSize }: { userId: string; size: PathwayS
       status={status}
       announcement={message}
       announcementTone={warn ? 'warn' : 'info'}
-      help="Draw from 1 by click, drag or arrow keys. Backspace or a click on an earlier cell undoes. Cover every cell, numbers in order."
+      help={t(
+        'Draw from 1 by click, drag or arrow keys. Backspace or a click on an earlier cell undoes. Cover every cell, numbers in order.',
+      )}
       info={PATHWAY_INFO}
       onEndGame={endGame}
       keyTarget={() => frameRef.current}
       endNeedsConfirm={view.solvedMs === null && view.path.length > 0}
       controls={
         <GameSegmented
-          label="Board size"
+          label={t('Board size')}
           options={SIZES.map((s) => ({ id: s.id, label: s.label }))}
           value={size}
           onChange={onSize}
@@ -344,7 +349,7 @@ function PathwayBoard({ userId, size, onSize }: { userId: string; size: PathwayS
               {next}
             </span>
           ) : null}
-          <span>{solved ? 'Path complete' : progressLine(puzzle, path)}</span>
+          <span>{solved ? t('Path complete') : progressLine(puzzle, path)}</span>
         </p>
         <div
           ref={frameRef}
@@ -353,7 +358,9 @@ function PathwayBoard({ userId, size, onSize }: { userId: string; size: PathwayS
           data-solved={solved ? 'true' : undefined}
           tabIndex={0}
           role="group"
-          aria-label="Pathway board. Start at 1 and draw one path through every cell, passing the numbers in order. Use the arrow keys to extend the path and Backspace to undo a step. Clicking an earlier cell of the path also undoes."
+          aria-label={t(
+            'Pathway board. Start at 1 and draw one path through every cell, passing the numbers in order. Use the arrow keys to extend the path and Backspace to undo a step. Clicking an earlier cell of the path also undoes.',
+          )}
           onKeyDown={onKeyDown}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -369,10 +376,10 @@ function PathwayBoard({ userId, size, onSize }: { userId: string; size: PathwayS
               const isHead = head !== undefined && head.r === r && head.c === c;
               const rejected = reject !== null && reject.cell !== null && reject.cell.r === r && reject.cell.c === c;
               const label = [
-                `Row ${r + 1}, column ${c + 1}`,
-                n !== undefined ? `number ${n}` : null,
-                at !== undefined ? 'on path' : null,
-                isHead ? 'current position' : null,
+                t('Row {row}, column {column}', { row: r + 1, column: c + 1 }),
+                n !== undefined ? t('number {n}', { n }) : null,
+                at !== undefined ? t('on path') : null,
+                isHead ? t('current position') : null,
               ]
                 .filter((x): x is string => x !== null)
                 .join(', ');
@@ -431,9 +438,9 @@ function PathwayBoard({ userId, size, onSize }: { userId: string; size: PathwayS
           </div>
           {solved ? (
             <div className="pw__solved">
-              <span className="pw__solved-text">Solved in {formatElapsed(view.solvedMs ?? 0)}</span>
+              <span className="pw__solved-text">{t('Solved in {time}', { time: formatElapsed(view.solvedMs ?? 0) })}</span>
               <button type="button" className="games-btn games-btn--primary" onClick={newGame}>
-                Next puzzle
+                {t('Next puzzle')}
               </button>
             </div>
           ) : null}

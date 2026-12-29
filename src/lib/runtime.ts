@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t } from './i18n';
 
 /** Shared runtime detection for desktop vs mobile web (PWA). */
 
@@ -31,11 +32,11 @@ export function backupPlatform(): BackupPlatform {
 export function backupPlatformLabel(platform: BackupPlatform): string {
   switch (platform) {
     case 'desktop':
-      return 'Desktop app';
+      return t('Desktop app');
     case 'mobile':
-      return 'Mobile browser';
+      return t('Mobile browser');
     default:
-      return 'Web browser';
+      return t('Web browser');
   }
 }
 

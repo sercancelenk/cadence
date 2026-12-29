@@ -1,5 +1,6 @@
 import { formatDateShort, formatTimeOnly } from '../../lib/datetime';
 import { isPlanningTodoOverdue } from '../../lib/planningMatrix';
+import { t } from '../../lib/i18n';
 import { PRIORITY_OPTIONS, type TodoItem } from '../../model';
 import { priorityShort } from '../todos/todoUiUtils';
 
@@ -19,17 +20,16 @@ export function PlanningTaskMeta({ item }: { item: TodoItem }) {
       {dueDate ? (
         <span
           className={`planning-task-meta__due${overdue ? ' planning-task-meta__due--overdue' : ''}`}
-          title={overdue ? `Overdue · ${dueDate}${dueTime ? ` ${dueTime}` : ''}` : undefined}
+          title={overdue ? t('Overdue · {date}', { date: `${dueDate}${dueTime ? ` ${dueTime}` : ''}` }) : undefined}
         >
-          {overdue ? 'Overdue · ' : 'Due '}
-          {dueDate}
+          {overdue ? t('Overdue · {date}', { date: dueDate }) : t('Due {date}', { date: dueDate })}
           {dueTime ? ` · ${dueTime}` : ''}
         </span>
       ) : null}
       {prio ? (
         <span
           className={`planning-task-meta__prio planning-task-meta__prio--${prio.value}`}
-          title={`Priority: ${prio.label}`}
+          title={t('Priority: {priority}', { priority: prio.label })}
         >
           {priorityShort(prio.value)}
         </span>
