@@ -1,3 +1,4 @@
+import { agentAccess } from './agentAccess';
 import { ai } from './ai';
 import { common } from './common';
 import { editor } from './editor';
@@ -13,6 +14,7 @@ import { tools } from './tools';
  * lives in `common.ts`; `catalog.test.ts` fails when two files hold the same key.
  */
 export const CATALOG_FILES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  agentAccess,
   ai,
   common,
   editor,

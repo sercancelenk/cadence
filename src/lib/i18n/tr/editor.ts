@@ -93,7 +93,7 @@ export const editor: Readonly<Record<string, string>> = {
   'Highlight': 'Vurgula',
   'Create task from selection': 'Seçili metinden görev oluştur',
   // Schedule popover
-  "Don't repeat": 'Tekrarlama',
+  "Don't repeat": 'Tekrarlanmasın',
   'Today 5pm': 'Bugün 17:00',
   'Tomorrow 9am': 'Yarın 09:00',
   '+3h': '+3 sa',
@@ -304,7 +304,7 @@ export const editor: Readonly<Record<string, string>> = {
   'Checklist': 'Kontrol listesi',
   'Quote': 'Alıntı',
   'Fenced code': '``` ile çevrili kod',
-  'Flowchart / sequence': 'Akış / sıra diyagramı',
+  'Flowchart / sequence': 'Akış / sıralama diyagramı',
   '3×3 with header': '3×3, başlık satırlı',
   'Horizontal rule': 'Yatay çizgi',
   'AI: {label}': 'Yapay zekâ: {label}',

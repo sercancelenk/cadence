@@ -17,6 +17,7 @@ const { createSettingsFiles } = require('./settingsFile.cjs');
 const { createClaudeProgram } = require('./claudeProgram.cjs');
 const { removeJsonMember } = require('./json.cjs');
 const { scanToml, parseString, parseStringArray, startsWithPath } = require('./toml.cjs');
+const { t } = require('../../i18n/index.cjs');
 
 const NAME_RE = /^[a-z][a-z0-9-]{0,40}$/;
 const CODEX_MARK = '# Added by Cadence. Disconnect in Cadence to remove it.';
@@ -143,7 +144,7 @@ function createAgentConnector(deps) {
     const next = scanToml(before.text + addition);
     // The file as it will be must hold everything it held, in the same places, and ours after it.
     if (!was || !next || !was.every((s, i) => next[i].start === s.start && next[i].value === s.value)) return { ok: false, error: 'settings' };
-    return files.append('codex', codexToml, before, addition) ? { ok: true } : { ok: false, error: 'failed', detail: 'Its settings changed at the same moment.' };
+    return files.append('codex', codexToml, before, addition) ? { ok: true } : { ok: false, error: 'failed', detail: t('Its settings changed at the same moment.') };
   }
 
   function withoutTomlTable(text, name) {
@@ -235,7 +236,7 @@ function createAgentConnector(deps) {
       text: (name, s) => `claude mcp add --scope user ${name} -- ${quote(s.command)} ${s.args.map(quote).join(' ')}`,
       add: (name, s) => claudeRun(['mcp', 'add', '--scope', 'user', name, '--', s.command, ...s.args]),
       remove: (name) => claudeRun(['mcp', 'remove', '--scope', 'user', name]),
-      byHand: (name) => ({ where: 'Run in a terminal', text: `claude mcp remove --scope user ${name}` }),
+      byHand: (name) => ({ where: t('Run in a terminal'), text: `claude mcp remove --scope user ${name}` }),
     },
     codex: {
       found: () => fs.existsSync(path.dirname(codexToml)) || appDirs.some((dir) => fs.existsSync(path.join(dir, 'ChatGPT.app'))),
@@ -244,7 +245,7 @@ function createAgentConnector(deps) {
       text: (name, s) => codexBlock(name, s).join('\n').trimEnd(),
       add: async (name, s) => codexAdd(name, s),
       remove: async (name) => fileRemove('codex', codexToml, name, withoutTomlTable),
-      byHand: (name) => ({ where: 'Delete from ~/.codex/config.toml', text: `[mcp_servers.${name}]` }),
+      byHand: (name) => ({ where: t('Delete from ~/.codex/config.toml'), text: `[mcp_servers.${name}]` }),
     },
     cursor: {
       found: () => appDirs.some((dir) => fs.existsSync(path.join(dir, 'Cursor.app'))),
@@ -253,7 +254,7 @@ function createAgentConnector(deps) {
       text: (name, s) => JSON.stringify({ [name]: { command: s.command, args: s.args } }, null, 2),
       add: cursorAdd,
       remove: async (name) => fileRemove('cursor', cursorJson, name, (text, n) => removeJsonMember(text, ['mcpServers', n])),
-      byHand: (name) => ({ where: 'Delete from ~/.cursor/mcp.json', text: `"${name}"` }),
+      byHand: (name) => ({ where: t('Delete from ~/.cursor/mcp.json'), text: `"${name}"` }),
     },
   };
 

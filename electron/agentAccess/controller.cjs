@@ -14,6 +14,7 @@
 const crypto = require('crypto');
 const { CLIENT_KINDS, MAX_CLIENTS, parseGrants, opensMore, emptyState, newClient, newStamp } = require('./accessStore.cjs');
 const { createQuestions } = require('./questions.cjs');
+const { t, tn } = require('../i18n/index.cjs');
 
 /** A yes that could not be kept with the client ends after this long, whatever the connection does. */
 const CONSENT_MS = 12 * 60 * 60_000;
@@ -38,7 +39,19 @@ const MAX_REQUESTS_PER_MINUTE = 60;
 /** Two times no in a row pause a client. */
 const MAX_DENIALS = 2;
 
-const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+/** The kind's name in the user's questions and on the settings screen; `CLIENT_KINDS` itself stays as it is. */
+function kindName(kind) {
+  switch (kind) {
+    case 'codex':
+      return t('ChatGPT or Codex');
+    case 'other':
+      return t('Another agent');
+    case 'cli':
+      return t('cadence command');
+    default:
+      return CLIENT_KINDS[kind];
+  }
+}
 
 /**
  * @typedef {{ clientId: string; serial: number; allowedAt: number | null }} Session
@@ -185,11 +198,11 @@ function createAgentAccess(deps) {
   }
 
   function tooMany(clientId) {
-    const t = now();
-    const times = (recent.get(clientId) ?? []).filter((at) => t - at < 60_000);
+    const moment = now();
+    const times = (recent.get(clientId) ?? []).filter((at) => moment - at < 60_000);
     recent.set(clientId, times);
     if (times.length >= MAX_REQUESTS_PER_MINUTE) return true;
-    times.push(t);
+    times.push(moment);
     return false;
   }
 
@@ -253,7 +266,10 @@ function createAgentAccess(deps) {
 
   function openCounts(g = state().grants) {
     const notes = g.noteLists.length + (g.unlistedNotes ? 1 : 0);
-    return `${count(notes, 'note list', 'note lists')} and ${count(g.taskLists.length, 'task list', 'task lists')}`;
+    return t('{notes} and {tasks}', {
+      notes: tn(notes, '{n} note list', '{n} note lists'),
+      tasks: tn(g.taskLists.length, '{n} task list', '{n} task lists'),
+    });
   }
 
   /** The user's yes, kept with the client until it is removed. When it cannot be saved, it holds for this session. */
@@ -271,28 +287,34 @@ function createAgentAccess(deps) {
    * @returns {Promise<string | null>} why not, or null once the user said yes
    */
   async function consent(session, how) {
-    const t = now();
+    const moment = now();
     if (client(session.clientId).allowed) return null;
-    if (session.allowedAt !== null && t - session.allowedAt < CONSENT_MS) return null;
-    if (how.terminalToken && (terminals.get(how.terminalToken) ?? 0) > t) return null;
-    const name = CLIENT_KINDS[client(session.clientId).kind];
+    if (session.allowedAt !== null && moment - session.allowedAt < CONSENT_MS) return null;
+    if (how.terminalToken && (terminals.get(how.terminalToken) ?? 0) > moment) return null;
+    // Only on screen, in the user's language; the question's key and the answer to the client stay as they are.
+    const name = kindName(client(session.clientId).kind);
     const question = how.command
       ? {
-          title: how.command === 'session' ? 'Let this terminal read Cadence for 15 minutes?' : `Run “cadence ${how.command}”?`,
+          title: how.command === 'session' ? t('Let this terminal read Cadence for 15 minutes?') : t('Run “cadence {command}”?', { command: how.command }),
           detail:
-            `A terminal command wants to read the lists you opened for agents (${openCounts()}). ` +
-            'Say no if you did not type it and no agent of yours did.' +
-            (how.command === 'session' ? '\n\nPrograms you start from this terminal in that time can use it too.' : ''),
-          yes: 'Allow',
+            t('A terminal command wants to read the lists you opened for agents ({counts}). Say no if you did not type it and no agent of yours did.', {
+              counts: openCounts(),
+            }) + (how.command === 'session' ? `\n\n${t('Programs you start from this terminal in that time can use it too.')}` : ''),
+          yes: t('Allow'),
         }
       : {
-          title: `Let ${name} read Cadence?`,
+          title: t('Let {name} read Cadence?', { name }),
           detail:
-            `A program connected as “${name}” wants to read the lists you opened for agents (${openCounts()})` +
-            `${state().grants.write ? ` and to change ${openCounts(state().grants.write)} of them` : ''}. ` +
-            'Cadence cannot verify the name. Say no if you did not just start it.\n\n' +
-            'You are asked once: your yes lasts until you disconnect it in Settings. It reads nothing while Cadence is locked.',
-          yes: 'Allow',
+            (state().grants.write
+              ? t('A program connected as “{name}” wants to read the lists you opened for agents ({counts}) and to change {changeCounts} of them.', {
+                  name,
+                  counts: openCounts(),
+                  changeCounts: openCounts(state().grants.write),
+                })
+              : t('A program connected as “{name}” wants to read the lists you opened for agents ({counts}).', { name, counts: openCounts() })) +
+            ` ${t('Cadence cannot verify the name. Say no if you did not just start it.')}\n\n` +
+            t('You are asked once: your yes lasts until you disconnect it in Settings. It reads nothing while Cadence is locked.'),
+          yes: t('Allow'),
         };
     const asked = questions.ask(`${session.clientId}|session|${session.serial}`, question, (answer) => {
       countAnswer(session.clientId, how.action, answer);
@@ -311,17 +333,17 @@ function createAgentAccess(deps) {
     const limit = what === 'read' ? BRAKE_RECORDS : BRAKE_CHANGES;
     let b = brakes.get(`${session.clientId}|${what}`);
     if (!b) brakes.set(`${session.clientId}|${what}`, (b = { seen: new Map(), freeUntil: 0 }));
-    const t = now();
-    for (const [id, at] of b.seen) if (t - at >= BRAKE_WINDOW_MS) b.seen.delete(id);
-    if (b.freeUntil <= t && b.seen.size >= limit && ids.some((id) => !b.seen.has(id))) {
-      const name = CLIENT_KINDS[client(session.clientId).kind];
+    const moment = now();
+    for (const [id, at] of b.seen) if (moment - at >= BRAKE_WINDOW_MS) b.seen.delete(id);
+    if (b.freeUntil <= moment && b.seen.size >= limit && ids.some((id) => !b.seen.has(id))) {
+      const name = kindName(client(session.clientId).kind);
       const question = {
-        title: what === 'read' ? `Let ${name} keep reading?` : `Let ${name} keep making changes?`,
+        title: what === 'read' ? t('Let {name} keep reading?', { name }) : t('Let {name} keep making changes?', { name }),
         detail:
           what === 'read'
-            ? `It has read ${b.seen.size} different notes and tasks in the last 10 minutes. Your yes lasts an hour.`
-            : `It has made ${b.seen.size} changes in the last 10 minutes. Your yes lasts an hour.`,
-        yes: what === 'read' ? 'Keep reading' : 'Keep going',
+            ? t('It has read {n} different notes and tasks in the last 10 minutes. Your yes lasts an hour.', { n: b.seen.size })
+            : t('It has made {n} changes in the last 10 minutes. Your yes lasts an hour.', { n: b.seen.size }),
+        yes: what === 'read' ? t('Keep reading') : t('Keep going'),
       };
       const asked = questions.ask(`${session.clientId}|brake|${what}`, question, (answer) => {
         countAnswer(session.clientId, how.action, answer);
@@ -483,19 +505,19 @@ function createAgentAccess(deps) {
   const failure = (error) => ({ ok: false, error });
 
   function changeBlocked() {
-    if (!deps.supported) return 'This version of Cadence does not have agent access.';
-    if (!deps.featureAllowed()) return 'Agent access is disabled by your organization policy.';
+    if (!deps.supported) return t('This version of Cadence does not have agent access.');
+    if (!deps.featureAllowed()) return t('Agent access is disabled by your organization policy.');
     if (!deps.gate.contentAllowed() || account === null || deps.currentAccount() !== account || !loaded) {
-      return 'Unlock Cadence first.';
+      return t('Unlock Cadence first.');
     }
-    if (loaded.status === 'no-key') return 'Agent access needs an account whose data is encrypted.';
+    if (loaded.status === 'no-key') return t('Agent access needs an account whose data is encrypted.');
     return null;
   }
 
   function checkPin(pin) {
-    if (!deps.pinIsSet()) return failure('Set a PIN first, in Account & security.');
+    if (!deps.pinIsSet()) return failure(t('Set a PIN first, in Account & security.'));
     // Asked before the user typed one: not an attempt, so it must not count towards the lockout.
-    if (pin === undefined) return { ok: false, needsPin: true, error: 'Enter your PIN.' };
+    if (pin === undefined) return { ok: false, needsPin: true, error: t('Enter your PIN.') };
     return deps.verifyPin(pin);
   }
 
@@ -507,7 +529,7 @@ function createAgentAccess(deps) {
     const stamped = { ...next, stamp: newStamp() };
     if (!deps.store.save(account, stamped)) {
       if (closing) enforce(stamped, next.stamp);
-      return failure('Could not save the agent access settings.');
+      return failure(t('Could not save the agent access settings.'));
     }
     loaded = { status: 'ok', state: stamped };
     superseded = [];
@@ -525,7 +547,7 @@ function createAgentAccess(deps) {
       return commit({ ...(state() ?? emptyState()), enabled: true });
     }
     const s = state();
-    if (!s) return failure('Agent access is already off.');
+    if (!s) return failure(t('Agent access is already off.'));
     // In force before the disk write: off must hold even when saving fails.
     const off = { ...s, enabled: false, paused: false, clients: [], laterClients: [] };
     loaded = { status: 'ok', state: off };
@@ -558,7 +580,7 @@ function createAgentAccess(deps) {
     if (blocked) return failure(blocked);
     const s = state();
     const next = madeOnlyHere(s?.grants, parseGrants(grants));
-    if (!s || !s.enabled || !next) return failure('The lists could not be saved.');
+    if (!s || !s.enabled || !next) return failure(t('The lists could not be saved.'));
     if (opensMore(s.grants, next)) {
       const pinOk = checkPin(pin);
       if (!pinOk.ok) return pinOk;
@@ -576,17 +598,17 @@ function createAgentAccess(deps) {
     if (blocked) return failure(blocked);
     const s = state() ?? emptyState();
     const chosen = grants === undefined ? s.grants : madeOnlyHere(s.grants, parseGrants(grants));
-    if (!chosen) return failure('The lists could not be saved.');
-    if (!s.enabled && grants === undefined) return failure('Turn agent access on first.');
-    if (typeof kind !== 'string' || !Object.hasOwn(CLIENT_KINDS, kind)) return failure('Unknown agent.');
-    if (s.clients.length + (s.laterClients?.length ?? 0) >= MAX_CLIENTS) return failure('Remove an agent before you connect another.');
+    if (!chosen) return failure(t('The lists could not be saved.'));
+    if (!s.enabled && grants === undefined) return failure(t('Turn agent access on first.'));
+    if (typeof kind !== 'string' || !Object.hasOwn(CLIENT_KINDS, kind)) return failure(t('Unknown agent.'));
+    if (s.clients.length + (s.laterClients?.length ?? 0) >= MAX_CLIENTS) return failure(t('Remove an agent before you connect another.'));
     const pinOk = checkPin(pin);
     if (!pinOk.ok) return pinOk;
     const added = { ...newClient(kind, new Date(now())), ...(kind === 'cli' ? {} : { allowed: true }), ...(entryName ? { entry: 'pending', entryName } : {}) };
     try {
       deps.clientFiles.write(added);
     } catch {
-      return failure('Could not write the connection file.');
+      return failure(t('Could not write the connection file.'));
     }
     const done = await commit({ ...s, enabled: true, grants: chosen, clients: [...s.clients, added] });
     if (!done.ok) removeClientFile(added.id);
@@ -598,7 +620,7 @@ function createAgentAccess(deps) {
     const blocked = changeBlocked();
     if (blocked) return failure(blocked);
     const s = state();
-    if (!s || !client(clientId)) return failure('This agent is no longer connected.');
+    if (!s || !client(clientId)) return failure(t('This agent is no longer connected.'));
     const placed = ({ entry: _entry, entryName: _name, ...rest }) => (entryName ? { ...rest, entry: 'added', entryName } : rest);
     return commit({ ...s, clients: s.clients.map((c) => (c.id === clientId ? placed(c) : c)) });
   }
@@ -607,7 +629,7 @@ function createAgentAccess(deps) {
     const blocked = changeBlocked();
     if (blocked) return failure(blocked);
     const s = state();
-    if (!s || !client(clientId)) return failure('This agent is no longer connected.');
+    if (!s || !client(clientId)) return failure(t('This agent is no longer connected.'));
     const without = { ...s, clients: s.clients.filter((c) => c.id !== clientId) };
     loaded = { status: 'ok', state: without };
     questions.cancel((key) => key.startsWith(`${clientId}|`));
@@ -620,14 +642,14 @@ function createAgentAccess(deps) {
     const blocked = changeBlocked();
     if (blocked) return failure(blocked);
     const s = state();
-    if (!s || !client(clientId)) return failure('This agent is no longer connected.');
+    if (!s || !client(clientId)) return failure(t('This agent is no longer connected.'));
     return commit({ ...s, clients: s.clients.map((c) => (c.id === clientId ? { ...c, paused: false } : c)) });
   }
 
   /** Kept on disk, so an agent that restarts Cadence does not undo it. Holds in memory even if the write fails. */
   function setPaused(value) {
     const s = state();
-    if (!s) return { ok: false, error: 'Agent access is off.' };
+    if (!s) return { ok: false, error: t('Agent access is off.') };
     const next = value === true;
     if (next) {
       questions.cancel();
@@ -658,7 +680,7 @@ function createAgentAccess(deps) {
       clients: (s?.clients ?? []).map((c) => ({
         id: c.id,
         kind: c.kind,
-        name: CLIENT_KINDS[c.kind],
+        name: kindName(c.kind),
         createdAt: c.createdAt,
         paused: c.paused === true,
         entry: c.entry ?? null,
@@ -680,9 +702,9 @@ function createAgentAccess(deps) {
    * and after, so a later undo of the task itself can tell this from a change the user made.
    */
   function undone({ key, step } = {}) {
-    if (account === null || !deps.gate.contentAllowed() || deps.currentAccount() !== account) return failure('Unlock Cadence first.');
+    if (account === null || !deps.gate.contentAllowed() || deps.currentAccount() !== account) return failure(t('Unlock Cadence first.'));
     const marked = typeof key === 'string' && deps.activity.amend(account, key, { undone: true, ...(isStep(step) ? { undoneStep: { from: step.from, to: step.to } } : {}) });
-    if (!marked) return failure('The record could not be updated.');
+    if (!marked) return failure(t('The record could not be updated.'));
     deps.words.remove(account, key);
     return { ok: true };
   }
@@ -694,16 +716,16 @@ function createAgentAccess(deps) {
    * that was given up on is not made.
    */
   function keepWords({ key, words } = {}) {
-    if (!unlocked()) return failure('Unlock Cadence first.');
-    if (typeof key !== 'string' || !underway.has(key)) return failure('This change is no longer on its way.');
-    return deps.words.put(account, key, words) ? { ok: true } : failure('Could not keep what the change replaces.');
+    if (!unlocked()) return failure(t('Unlock Cadence first.'));
+    if (typeof key !== 'string' || !underway.has(key)) return failure(t('This change is no longer on its way.'));
+    return deps.words.put(account, key, words) ? { ok: true } : failure(t('Could not keep what the change replaces.'));
   }
 
   /** What a change replaced, for the settings screen to put back. */
   function undoWords({ key } = {}) {
-    if (!unlocked()) return failure('Unlock Cadence first.');
+    if (!unlocked()) return failure(t('Unlock Cadence first.'));
     const words = typeof key === 'string' ? deps.words.get(account, key) : null;
-    return words ? { ok: true, words } : failure('What this change replaced is no longer kept.');
+    return words ? { ok: true, words } : failure(t('What this change replaced is no longer kept.'));
   }
 
   return {

@@ -218,7 +218,7 @@ export const settings: Readonly<Record<string, string>> = {
     'Otomatik yedekler, dışa aktarma, geri yükleme ve yerel depolama.',
   'Integrations': 'Entegrasyonlar',
   'AI assistant, AI agents on this Mac, and OS reminders.':
-    'Yapay zekâ asistanı, bu Mac\'teki yapay zekâ ajanları ve sistem hatırlatıcıları.',
+    'Yapay zekâ asistanı, bu Mac\'teki asistanların erişimi ve sistem hatırlatıcıları.',
   'Background & menu bar': 'Arka plan ve menü çubuğu',
   'Menu bar icon, running in the background, and opening at login.':
     'Menü çubuğu simgesi, arka planda çalışma ve oturum açılınca başlama.',
@@ -255,7 +255,7 @@ export const settings: Readonly<Record<string, string>> = {
   'This device': 'Bu cihaz',
   'Theme': 'Tema',
   'Following OS ({theme})': 'Sisteme uyuyor ({theme})',
-  'Light, dark, or match the operating system': 'Açık, koyu ya da işletim sistemine uygun',
+  'Light, dark, or match the operating system': 'Açık, koyu ya da işletim sistemiyle aynı',
   'theme::System': 'Sistem',
   'theme::Dark': 'Koyu',
   'theme::Light': 'Açık',
@@ -308,14 +308,14 @@ export const settings: Readonly<Record<string, string>> = {
   'Import backup': 'Yedeği içe aktar',
   'Choose what should happen to your notes and tasks.': 'Notlarınıza ve görevlerinize ne olacağını seçin.',
   'Add to this device': 'Bu cihaza ekle',
-  'Replace and import': 'Yerine koy ve içe aktar',
+  'Replace and import': 'Değiştir ve içe aktar',
   'Made {date}': 'Oluşturulma: {date}',
   'On this device now: {notes}, {tasks}': 'Şu an bu cihazda: {notes}, {tasks}',
   'What should happen?': 'Ne yapılsın?',
   'Add to what\'s here': 'Buradakilere ekle',
   'Keeps everything you have now and adds what is missing. Nothing is overwritten or deleted.':
     'Şu an olan her şey korunur, eksik olanlar eklenir. Hiçbir şeyin üzerine yazılmaz, hiçbir şey silinmez.',
-  'Replace what\'s here': 'Buradakilerin yerine koy',
+  'Replace what\'s here': 'Buradakileri bu yedekle değiştir',
   'Your notes, tasks and settings become exactly this backup. Images and version history from the backup are added.':
     'Notlarınız, görevleriniz ve ayarlarınız birebir bu yedekteki hale gelir. Yedekteki görseller ve sürüm geçmişi eklenir.',
   'A safety copy of your current data is saved first. You can bring it back from Automatic snapshots below.':
@@ -445,7 +445,7 @@ export const settings: Readonly<Record<string, string>> = {
   'Could not import the backup.': 'Yedek içe aktarılamadı.',
   'Could not import the workspace.': 'Çalışma alanı içe aktarılamadı.',
   'Your current data could not be read, so the backup cannot be added to it. Nothing was changed. Choose Replace, or restore a snapshot first.':
-    'Şu anki verileriniz okunamadığı için yedek bunlara eklenemiyor. Hiçbir şey değişmedi. “Buradakilerin yerine koy”u seçin ya da önce bir otomatik yedeği geri yükleyin.',
+    'Şu anki verileriniz okunamadığı için yedek bunlara eklenemiyor. Hiçbir şey değişmedi. “Buradakileri bu yedekle değiştir” seçeneğini seçin ya da önce bir otomatik yedeği geri yükleyin.',
   'Your workspace now matches the backup.': 'Verileriniz artık yedekle aynı.',
   'Backup imported': 'Yedek içe aktarıldı',
   'The screen could not refresh by itself — restart Cadence to see everything.':
@@ -493,7 +493,7 @@ export const settings: Readonly<Record<string, string>> = {
   'On a to-do, open the calendar control, pick a time, and leave "Remind me" on. Cadence shows a browser notification for that slot.':
     'Bir görevde takvim düğmesini açın, bir saat seçin ve "Hatırlat" seçeneğini açık bırakın. Cadence o saatte bir tarayıcı bildirimi gösterir.',
   'Reminders are registered with macOS and can fire when Cadence is quit. Allow notifications in System Settings → Notifications → Cadence.':
-    'Hatırlatıcılar macOS\'e kaydedilir ve Cadence kapalıyken de çalabilir. Sistem Ayarları → Bildirimler → Cadence\'ten bildirimlere izin verin.',
+    'Hatırlatıcılar macOS\'e kaydedilir ve Cadence kapalıyken de çalabilir. Sistem Ayarları → Bildirimler → Cadence bölümünden bildirimlere izin verin.',
   'Reminders fire while Cadence is running, also with its window closed when it stays in the menu bar. After you quit Cadence they wait until you open it again. Allow notifications for Cadence in System Settings → Notifications.':
     'Hatırlatıcılar Cadence çalışırken çalar; menü çubuğunda kaldığı sürece penceresi kapalıyken de. Cadence\'ten çıkarsanız yeniden açana kadar bekler. Sistem Ayarları → Bildirimler\'den Cadence\'e bildirim izni verin.',
   'Reminders are scheduled with Windows and can fire when Cadence is quit. Allow notifications for Cadence in Windows Settings → System → Notifications.':
@@ -530,7 +530,7 @@ export const settings: Readonly<Record<string, string>> = {
     'Klasör yedeğini (görsellerle birlikte) içe aktarma Cadence masaüstü uygulamasında çalışır.',
   'Import full backup folder?': 'Tam yedek klasörü içe aktarılsın mı?',
   'This replaces your workspace and attachment files on this device.':
-    'Bu işlem, bu cihazdaki verilerinizin ve ek dosyalarınızın yerine yedektekileri koyar.',
+    'Bu cihazdaki verileriniz ve ek dosyalarınız, yedektekilerle değiştirilir.',
   'backup::Import': 'İçe aktar',
   'Your latest changes could not be saved, so nothing was imported. Try again in a moment.':
     'Son değişiklikleriniz kaydedilemediği için hiçbir şey içe aktarılmadı. Biraz sonra yeniden deneyin.',
@@ -599,7 +599,7 @@ export const settings: Readonly<Record<string, string>> = {
   'OK': 'Tamam',
   'App update': 'Uygulama güncellemesi',
   'Connection hiccup — retrying… (attempt {n} of {max})':
-    'Bağlantıda sorun oldu, yeniden deneniyor… ({max} denemeden {n}. deneme)',
+    'Bağlantıda sorun oldu, yeniden deneniyor… (deneme {n}/{max})',
   'Checking GitHub Releases for a newer version…': 'GitHub Releases\'ta daha yeni bir sürüm aranıyor…',
   'A newer version (<b>{version}</b>) is available. Downloading now…':
     'Daha yeni bir sürüm (<b>{version}</b>) var. Şimdi indiriliyor…',
@@ -635,7 +635,7 @@ export const settings: Readonly<Record<string, string>> = {
   'Your key is stored in this browser, not encrypted. Use one with a low spending limit.':
     'Anahtarınız bu tarayıcıda şifrelenmeden saklanır. Harcama limiti düşük bir anahtar kullanın.',
   'Could not load snapshots.': 'Otomatik yedekler yüklenemedi.',
-  'Restore from "{name}"?': '"{name}" geri yüklensin mi?',
+  'Restore from "{name}"?': '“{name}” yedeği geri yüklensin mi?',
   'Your current data will be snapshotted first so you can undo this.':
     'Geri dönebilmeniz için önce şu anki verilerinizin bir yedeği alınır.',
   'backup::Restore': 'Geri yükle',
@@ -656,9 +656,9 @@ export const settings: Readonly<Record<string, string>> = {
   'Save everything into one .zip file': 'Her şeyi tek bir .zip dosyasına kaydet',
   'Download backup': 'Yedeği indir',
   'Choose a backup file, then decide to add it or replace what is here':
-    'Bir yedek dosyası seçin, ardından buradakilere eklemeye ya da yerine koymaya karar verin',
+    'Bir yedek dosyası seçin, ardından buradakilere eklemeyi ya da buradakileri onunla değiştirmeyi seçin',
   'Importing shows what is inside first, then asks whether to <b>add</b> it to what is here or <b>replace</b> what is here.':
-    'İçe aktarırken önce dosyanın içinde ne olduğu gösterilir, sonra buradakilere <b>eklemek</b> mi yoksa buradakilerin <b>yerine koymak</b> mı istediğiniz sorulur.',
+    'İçe aktarırken önce dosyanın içinde ne olduğu gösterilir, sonra buradakilere <b>eklemek</b> mi yoksa buradakileri yedekle <b>değiştirmek</b> mi istediğiniz sorulur.',
   'AI API keys are never included; importing keeps the keys this device already has.':
     'Yapay zekâ API anahtarları yedeğe hiçbir zaman eklenmez; içe aktarırken bu cihazdaki anahtarlar korunur.',
   'Advanced': 'Gelişmiş',
@@ -792,7 +792,7 @@ export const settings: Readonly<Record<string, string>> = {
     'Klasöre göz atmak mı istiyorsunuz? Yukarıdaki <b>Yedekleme ve kurtarma → Veri klasörünü aç</b>\'ı kullanın.',
   'Couldn\'t read sizes: {error}': 'Boyutlar okunamadı: {error}',
   'Calculating sizes…': 'Boyutlar hesaplanıyor…',
-  'Breakdown': 'Ayrıntılar',
+  'Breakdown': 'Dağılım',
   'Not present on this machine.': 'Bu bilgisayarda yok.',
   '{n} items': '{n} öğe',
   '({n} archived)': '({n} arşivlenmiş)',
@@ -803,7 +803,7 @@ export const settings: Readonly<Record<string, string>> = {
   'snapshot::unreadable': 'okunamıyor',
   'snapshot::encrypted': 'şifreli',
   '⚠ All todo lists in this snapshot are archived — restoring will look like "empty Todos page". Turn on "Show archived" in Todos after restore.':
-    '⚠ Bu yedekteki tüm görev listeleri arşivlenmiş; geri yüklerseniz Yapılacaklar sayfası boş görünür. Geri yükledikten sonra Yapılacaklar\'da "Arşivlenenleri göster"i açın.',
+    '⚠ Bu yedekteki tüm görev listeleri arşivlenmiş; geri yüklerseniz Yapılacaklar sayfası boş görünür. Geri yükledikten sonra Yapılacaklar\'da “Arşivlenen listeleri göster”i açın.',
   '⚠ This snapshot carries a notes-lock object but no locked notes. The app now auto-cleans this on load, but it\'s worth picking a cleaner snapshot if you can.':
     '⚠ Bu yedekte not kilidi bilgisi var ama kilitli not yok. Uygulama bunu artık açılışta kendiliğinden temizliyor; yine de olabiliyorsa daha temiz bir yedek seçin.',
   'Show this file in Finder / Explorer': 'Bu dosyayı Finder\'da / Explorer\'da göster',
@@ -893,6 +893,6 @@ export const settings: Readonly<Record<string, string>> = {
   'AI requests you start, sent straight to the connection you set up.':
     'Başlattığınız yapay zekâ istekleri doğrudan ayarladığınız bağlantıya gönderilir.',
   'JSON backup downloads from the Backup card.': 'Yedek kartından JSON yedek indirme.',
-  'Periodic + manual checks against GitHub Releases.': 'GitHub Releases\'a karşı düzenli ve elle denetim.',
+  'Periodic + manual checks against GitHub Releases.': 'GitHub Releases üzerinden düzenli ve elle denetim.',
   'snapshot-kind::Before restore': 'Geri yüklemeden önce',
 };

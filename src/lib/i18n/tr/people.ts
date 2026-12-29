@@ -5,9 +5,9 @@
 export const people: Readonly<Record<string, string>> = {
   // Removing a person / archiving a record
   'This permanently deletes {n} record, including {archived} in the Archive.':
-    '{n} kayıt kalıcı olarak silinecek. Bunların {archived} tanesi Arşiv’de.',
+    '{n} kayıt kalıcı olarak silinecek. Bunların {archived} tanesi Arşiv\'de.',
   'This permanently deletes {n} records, including {archived} in the Archive.':
-    '{n} kayıt kalıcı olarak silinecek. Bunların {archived} tanesi Arşiv’de.',
+    '{n} kayıt kalıcı olarak silinecek. Bunların {archived} tanesi Arşiv\'de.',
   'This permanently deletes {n} record.': '{n} kayıt kalıcı olarak silinecek.',
   'This permanently deletes {n} records.': '{n} kayıt kalıcı olarak silinecek.',
   'Remove {name}?': '“{name}” kaldırılsın mı?',
@@ -29,7 +29,7 @@ export const people: Readonly<Record<string, string>> = {
   Member: 'Üye',
   'In planning hub': 'Planlamada',
   'Task ledger for a time window — what you finished, opened, dropped, and what is still open. Personal to-dos and team work use separate data; planning hub tasks are personal to-dos with an extra lens.':
-    'Seçtiğiniz dönemde neleri bitirdiğiniz, açtığınız, bıraktığınız ve nelerin hâlâ açık olduğu. Kişisel görevler ile ekip işleri ayrı tutulur; Planlama’daki görevler de kişisel görevlerdir; burada ayrıca süzülebilir.',
+    'Seçtiğiniz dönemde neleri bitirdiğiniz, açtığınız, bıraktığınız ve nelerin hâlâ açık olduğu. Kişisel görevler ile ekip işleri ayrı tutulur. Planlama\'daki görevler de kişisel görevlerdir; burada ayrıca ayrı bir filtreyle görülebilir.',
   'Data source': 'Veri kaynağı',
   'Time period': 'Dönem',
   'Planning hub only': 'Yalnızca Planlama',
@@ -86,9 +86,9 @@ export const people: Readonly<Record<string, string>> = {
   'You must keep at least one team': 'En az bir ekip kalmalı',
   'Delete “{name}”?': '“{name}” silinsin mi?',
   'This team and all its people and records will be removed permanently. That includes {n} archived record in the Archive.':
-    'Bu ekip, tüm kişileri ve kayıtlarıyla birlikte kalıcı olarak silinecek. Arşiv’deki {n} kayıt da buna dahil.',
+    'Bu ekip, tüm kişileri ve kayıtlarıyla birlikte kalıcı olarak silinecek. Arşiv\'deki {n} kayıt da buna dahil.',
   'This team and all its people and records will be removed permanently. That includes {n} archived records in the Archive.':
-    'Bu ekip, tüm kişileri ve kayıtlarıyla birlikte kalıcı olarak silinecek. Arşiv’deki {n} kayıt da buna dahil.',
+    'Bu ekip, tüm kişileri ve kayıtlarıyla birlikte kalıcı olarak silinecek. Arşiv\'deki {n} kayıt da buna dahil.',
   'This team and all its people and records will be removed permanently.':
     'Bu ekip, tüm kişileri ve kayıtlarıyla birlikte kalıcı olarak silinecek.',
   'Delete team': 'Ekibi sil',
@@ -141,8 +141,8 @@ export const people: Readonly<Record<string, string>> = {
     '“My leader” yerine yöneticinizin gerçek adını yazın; kayıtlar bu çalışma alanında kalır.',
   'Replace "Skip-level leader" with their real name — entries stay on this workspace.':
     '“Skip-level leader” yerine kişinin gerçek adını yazın; kayıtlar bu çalışma alanında kalır.',
-  'Tap Edit to set a display name or role.': 'Görünen ad veya rol vermek için Düzenle’ye dokunun.',
-  'No role set — tap Edit to add one.': 'Rol girilmemiş. Eklemek için Düzenle’ye dokunun.',
+  'Tap Edit to set a display name or role.': 'Görünen ad veya rol vermek için Düzenle\'ye dokunun.',
+  'No role set — tap Edit to add one.': 'Rol girilmemiş. Eklemek için Düzenle\'ye dokunun.',
   Scratchpad: 'Karalama alanı',
   notes: 'dolu',
   Collapse: 'Daralt',
@@ -162,7 +162,7 @@ export const people: Readonly<Record<string, string>> = {
   Schedule: 'Planla',
   'Due date & reminder': 'Son tarih ve hatırlatıcı',
   'Due dates appear on Agenda. Reminders fire a desktop notification.':
-    'Son tarihler Ajanda’da görünür. Hatırlatıcılar masaüstü bildirimi gösterir.',
+    'Son tarihler Ajanda\'da görünür. Hatırlatıcılar masaüstü bildirimi gösterir.',
   'Describe the goal…': 'Hedefi anlatın…',
   'What needs to be done?': 'Ne yapılması gerekiyor?',
   'Title (optional)': 'Başlık (isteğe bağlı)',
@@ -183,7 +183,7 @@ export const people: Readonly<Record<string, string>> = {
   'Deadline & reminder': 'Son tarih ve hatırlatıcı',
   'A chronological feed of every interaction. Useful for performance reviews and growth conversations.':
     'Bu kişiyle ilgili her kaydın tarih sırasına göre akışı. Performans değerlendirmeleri ve gelişim görüşmeleri için işe yarar.',
-  'Timeline filters': 'Zaman çizelgesi süzgeçleri',
+  'Timeline filters': 'Zaman çizelgesi filtreleri',
   'No matching entries.': 'Eşleşen kayıt yok.',
   'Updated {date}': 'Güncellendi: {date}',
   'Current 1:1 agenda': 'Güncel 1:1 gündemi',
@@ -193,11 +193,11 @@ export const people: Readonly<Record<string, string>> = {
   'Team overview: tasks, goals and reminders at a glance.': 'Ekip özeti: görevler, hedefler ve hatırlatıcılar bir bakışta.',
   'Team status': 'Ekip durumu',
   'Team overview': 'Ekip özeti',
-  'Active goals': 'Aktif hedefler',
+  'Active goals': 'Etkin hedefler',
   'Reminders (7 days)': 'Hatırlatıcılar (7 gün)',
   'Manage members': 'Üyeleri yönet',
-  'Filter by name or role…': 'Ada veya role göre süzün…',
-  'Filter team members': 'Ekip üyelerini süz',
+  'Filter by name or role…': 'Ada ya da role göre filtrele…',
+  'Filter team members': 'Ekip üyelerini filtrele',
   'Sort team members': 'Ekip üyelerini sırala',
   'No members yet.': 'Henüz üye yok.',
   'No members match “{query}”.': '“{query}” ile eşleşen üye yok.',
@@ -213,7 +213,7 @@ export const people: Readonly<Record<string, string>> = {
   'Due: {date}': 'Son tarih: {date}',
   'No due date': 'Son tarih yok',
   'Open item': 'Kaydı aç',
-  'No active goals.': 'Aktif hedef yok.',
+  'No active goals.': 'Etkin hedef yok.',
   Complete: 'Tamamla',
   'Upcoming reminders (7 days)': 'Yaklaşan hatırlatıcılar (7 gün)',
   'No reminders in this window.': 'Bu dönemde hatırlatıcı yok.',

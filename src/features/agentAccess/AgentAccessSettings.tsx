@@ -18,6 +18,7 @@ import { ConnectAgentDialog } from './ConnectAgentDialog';
 import { onConnectRequest, takeConnectRequest } from './connectRequest';
 import { SetupSteps, type SetupStep } from './SetupSteps';
 import { AgentPreviewDialog, type PreviewTarget } from './AgentPreviewDialog';
+import { displayLocale, t, tc, tn, tx } from '../../lib/i18n';
 
 const api = () => window.cadence?.agentAccess;
 
@@ -27,28 +28,28 @@ export function agentAccessAvailable(): boolean {
 }
 
 const PROBLEMS: Record<string, string> = {
-  'path-too-long': 'Assistants cannot connect, because Cadence’s data folder lies too deep on this Mac.',
+  'path-too-long': t('Assistants cannot connect, because Cadence’s data folder lies too deep on this Mac.'),
 };
 
 /** Names shown of the open lists; the rest is a number. */
 const SHOWN_LISTS = 4;
 
 const ACTIONS: Record<string, string> = {
-  lists: 'Listed the open lists',
-  search: 'Searched',
-  read: 'Read',
-  tasks: 'Listed tasks',
-  today: 'Looked at today',
-  planning: 'Looked at Planning',
-  session: 'Started a terminal session',
-  add_note: 'Added a note',
-  add_task: 'Added a task',
-  set_status: 'Changed a task’s status',
-  plan: 'Moved a task in Planning',
-  edit_task: 'Changed a task',
-  move_task: 'Moved a task',
-  link_note: 'Linked a note to a task',
-  add_task_list: 'Made a task list',
+  lists: t('Listed the open lists'),
+  search: tc('agent activity', 'Searched'),
+  read: tc('agent activity', 'Read'),
+  tasks: t('Listed tasks'),
+  today: t('Looked at today'),
+  planning: t('Looked at Planning'),
+  session: t('Started a terminal session'),
+  add_note: t('Added a note'),
+  add_task: t('Added a task'),
+  set_status: t('Changed a task’s status'),
+  plan: t('Moved a task in Planning'),
+  edit_task: t('Changed a task'),
+  move_task: t('Moved a task'),
+  link_note: t('Linked a note to a task'),
+  add_task_list: t('Made a task list'),
 };
 
 function PinDialog({ title, detail, confirmLabel, onCancel, onSubmit }: {
@@ -170,7 +171,7 @@ export function AgentAccessSettings() {
    * disconnecting one agent would also accept the rest of an older settings file someone put back.
    */
   const change = async (run: () => Promise<AgentAccessResult>, confirms = false): Promise<AgentAccessResult> => {
-    if (isPersistBlocked()) return { ok: false, error: 'Your workspace is not being saved right now, so nothing was changed.' };
+    if (isPersistBlocked()) return { ok: false, error: t('Your workspace is not being saved right now, so nothing was changed.') };
     changing.current += 1;
     setBusy(true);
     try {
@@ -181,12 +182,12 @@ export function AgentAccessSettings() {
         if (result.status.stamp && (matched || (confirms && result.ok))) setAgentAccessStamp(result.status.stamp);
         show(result.status);
         await flushPendingSave().catch(() => {
-          toast.showError('Not saved yet', 'If Cadence closes now, you will have to confirm agent access again.');
+          toast.showError(t('Not saved yet'), t('If Cadence closes now, you will have to confirm agent access again.'));
         });
       }
       return result;
     } catch {
-      return { ok: false, error: 'Something went wrong. Try again.' };
+      return { ok: false, error: t('Something went wrong. Try again.') };
     } finally {
       changing.current -= 1;
       if (alive.current) setBusy(false);
@@ -195,7 +196,7 @@ export function AgentAccessSettings() {
 
   const changeOrToast = async (run: () => Promise<AgentAccessResult>) => {
     const result = await change(run);
-    if (!result.ok) toast.showError('Agent access was not changed', result.error);
+    if (!result.ok) toast.showError(t('Agent access was not changed'), result.error);
     return result;
   };
 
@@ -231,31 +232,40 @@ export function AgentAccessSettings() {
   const commands = status.clients.filter((c) => c.kind === 'cli');
   const openLists = openListNames(status.grants ?? NO_GRANTS, noteGroups, todoGroups);
   const writeLists = openListNames(status.grants?.write ?? NO_WRITE, noteGroups, todoGroups);
-  const badge = !status.enabled ? 'Off' : stale ? 'Needs you' : status.paused ? 'Paused' : 'On';
+  const badge = !status.enabled ? t('Off') : stale ? t('Needs you') : status.paused ? t('Paused') : t('On');
 
   const blocked = status.noKey
-    ? 'This needs an account whose data is encrypted.'
+    ? t('This needs an account whose data is encrypted.')
     : status.helperMissing
-      ? 'A part of this copy of Cadence is missing, so assistants cannot connect. Install Cadence again.'
+      ? t('A part of this copy of Cadence is missing, so assistants cannot connect. Install Cadence again.')
       : status.misplaced
-        ? 'Move Cadence to your Applications folder and open it from there first.'
+        ? t('Move Cadence to your Applications folder and open it from there first.')
         : null;
   const connectable = !busy && blocked === null && !stale;
 
   const askToConfirm = () =>
     setPinAsk({
-      title: 'Confirm agent access',
-      detail: `Only confirm if these are the assistants and lists you want: ${assistants.map((c) => nameOf(c)).join(', ') || 'no assistant'}; ${openLists.join(', ') || 'no list'}${writeLists.length ? `; they can also change ${writeLists.join(', ')}` : ''}.`,
-      confirmLabel: 'Confirm',
+      title: t('Confirm agent access'),
+      detail: writeLists.length
+        ? t('Only confirm if these are the assistants and lists you want: {assistants}; {lists}; they can also change {writeLists}.', {
+            assistants: assistants.map((c) => nameOf(c)).join(', ') || t('no assistant'),
+            lists: openLists.join(', ') || t('no list'),
+            writeLists: writeLists.join(', '),
+          })
+        : t('Only confirm if these are the assistants and lists you want: {assistants}; {lists}.', {
+            assistants: assistants.map((c) => nameOf(c)).join(', ') || t('no assistant'),
+            lists: openLists.join(', ') || t('no list'),
+          }),
+      confirmLabel: t('Confirm'),
       confirms: true,
       run: (pin) => access.setEnabled({ enabled: true, pin }),
     });
 
   const turnOff = async () => {
     const yes = await confirm({
-      title: 'Turn off agent access?',
-      description: 'Every assistant is disconnected. To use one again you connect it again. What it already read stays with it.',
-      confirmLabel: 'Turn off',
+      title: t('Turn off agent access?'),
+      description: t('Every assistant is disconnected. To use one again you connect it again. What it already read stays with it.'),
+      confirmLabel: t('Turn off'),
       danger: true,
     });
     if (yes) showLeftOver(await changeOrToast(() => access.setEnabled({ enabled: false })));
@@ -267,17 +277,23 @@ export function AgentAccessSettings() {
     if (result.ok) {
       setDraft(grants);
       closePicker();
-      toast.showSuccess('Lists saved');
+      toast.showSuccess(t('Lists saved'));
     } else if (result.needsPin) {
       const adds = openListNames(grants.write ?? NO_WRITE, noteGroups, todoGroups);
       setPinAsk({
-        title: adds.length ? 'Give assistants these lists?' : 'Open these lists to assistants?',
+        title: adds.length ? t('Give assistants these lists?') : t('Open these lists to assistants?'),
         detail:
-          'The assistants you connect can read every note and task in them. What they read goes to their provider.' +
+          t('The assistants you connect can read every note and task in them. What they read goes to their provider.') +
           (adds.length
-            ? ` In ${adds.join(', ')} they can also add and change things without asking you${assistants.length ? ` (${assistants.map(nameOf).join(', ')})` : ''}. You can undo each change here.`
+            ? ' ' +
+              (assistants.length
+                ? t('In {lists} they can also add and change things without asking you ({assistants}). You can undo each change here.', {
+                    lists: adds.join(', '),
+                    assistants: assistants.map(nameOf).join(', '),
+                  })
+                : t('In {lists} they can also add and change things without asking you. You can undo each change here.', { lists: adds.join(', ') }))
             : ''),
-        confirmLabel: adds.length ? 'Allow' : 'Open lists',
+        confirmLabel: adds.length ? t('Allow') : t('Open lists'),
         run: (pin) => access.setGrants({ grants, pin }),
         done: () => {
           setDraft(grants);
@@ -285,7 +301,7 @@ export function AgentAccessSettings() {
         },
       });
     } else {
-      toast.showError('Lists were not saved', result.error);
+      toast.showError(t('Lists were not saved'), result.error);
     }
   };
 
@@ -294,11 +310,11 @@ export function AgentAccessSettings() {
     const grants = withCreateTaskLists(status.grants ?? NO_GRANTS, on);
     const result = await change(() => access.setGrants({ grants }));
     if (result.ok) return;
-    if (!result.needsPin) return void toast.showError('Agent access was not changed', result.error);
+    if (!result.needsPin) return void toast.showError(t('Agent access was not changed'), result.error);
     setPinAsk({
-      title: 'Let assistants create task lists?',
-      detail: 'They can add and change tasks in the lists they make, without asking you each time. Your other lists stay as they are.',
-      confirmLabel: 'Allow',
+      title: t('Let assistants create task lists?'),
+      detail: t('They can add and change tasks in the lists they make, without asking you each time. Your other lists stay as they are.'),
+      confirmLabel: t('Allow'),
       run: (pin) => access.setGrants({ grants, pin }),
     });
   };
@@ -315,33 +331,33 @@ export function AgentAccessSettings() {
 
   const showSetup = async (clientId: string, name: string) => {
     const result = await access.setup({ clientId });
-    if (result.ok) setSetup({ title: `Set up ${name}`, note: 'Cadence is already set up for it; this is what its own settings need.', steps: result.steps });
-    else toast.showError('Could not show the setup', result.error);
+    if (result.ok) setSetup({ title: t('Set up {name}', { name }), note: t('Cadence is already set up for it; this is what its own settings need.'), steps: result.steps });
+    else toast.showError(t('Could not show the setup'), result.error);
   };
 
   /** Entries Cadence could not take out of an agent's settings. Their keys are gone, so they reach nothing. */
   const showLeftOver = (result: AgentAccessResult) => {
     if (!result.ok || !result.byHand?.length) return;
     setSetup({
-      title: 'Delete what is left',
-      note: 'It is disconnected and can read nothing. Cadence could not take its own entry out of these settings, so you can delete it there.',
+      title: t('Delete what is left'),
+      note: t('It is disconnected and can read nothing. Cadence could not take its own entry out of these settings, so you can delete it there.'),
       steps: result.byHand.map((b) => ({ label: `${b.agent}: ${b.where}`, text: b.text })),
     });
   };
 
   const installCommand = () =>
     setPinAsk({
-      title: `Install the ${status.command.name} command`,
-      detail: `Writes ${status.command.path}. It reads the same open lists, and Cadence asks you before each command.`,
-      confirmLabel: 'Install',
+      title: t('Install the {name} command', { name: status.command.name }),
+      detail: t('Writes {path}. It reads the same open lists, and Cadence asks you before each command.', { path: status.command.path }),
+      confirmLabel: t('Install'),
       run: (pin) => access.installCommand({ pin }),
     });
 
   const disconnect = async (id: string, name: string) => {
     const yes = await confirm({
-      title: `Disconnect ${name}?`,
-      description: 'It can read nothing from now on. Cadence also takes itself out of its settings, or tells you how. What it already read stays with it.',
-      confirmLabel: 'Disconnect',
+      title: t('Disconnect {name}?', { name }),
+      description: t('It can read nothing from now on. Cadence also takes itself out of its settings, or tells you how. What it already read stays with it.'),
+      confirmLabel: t('Disconnect'),
       danger: true,
     });
     if (yes) showLeftOver(await changeOrToast(() => access.revoke({ clientId: id })));
@@ -349,32 +365,41 @@ export function AgentAccessSettings() {
 
   const titleOf = (id: string) => {
     const data = getLatestSnapshot();
-    const named = data.notes.find((n) => n.id === id) ?? data.todoItems.find((t) => t.id === id);
-    return (named ? named.title : data.todoGroups.find((g) => g.id === id)?.name) || 'Deleted or untitled';
+    const named = data.notes.find((n) => n.id === id) ?? data.todoItems.find((item) => item.id === id);
+    return (named ? named.title : data.todoGroups.find((g) => g.id === id)?.name) || t('Deleted or untitled');
   };
 
   const activityText = (r: AgentActivityRow) => {
-    if (r.action === 'restarted') return 'The record starts here. What was in it before was removed or could not be opened.';
-    if (r.action === 'shortened') return `${r.records} older ${r.records === 1 ? 'line was' : 'lines were'} removed because there were too many.`;
+    if (r.action === 'restarted') return t('The record starts here. What was in it before was removed or could not be opened.');
+    if (r.action === 'shortened') {
+      return tn(r.records, '{n} older line was removed because there were too many.', '{n} older lines were removed because there were too many.');
+    }
     const who = agentName(r.kind) ?? status.command.name;
     const done = ACTIONS[r.action] ?? r.action;
     const undo = parseAgentUndo(r.undo);
     const what =
       r.outcome === 'denied'
-        ? 'You said no'
+        ? t('You said no')
         : r.outcome === 'refused'
-          ? `${done}: not done`
+          ? t('{action}: not done', { action: done })
           : r.outcome === 'started' || r.outcome === 'unconfirmed'
-            ? `${done}: Cadence closed or locked before this was confirmed`
+            ? t('{action}: Cadence closed or locked before this was confirmed', { action: done })
             : r.action === 'link_note' && !undo
-              ? `${done}: they were linked already`
+              ? t('{action}: they were linked already', { action: done })
               : done;
     const links = undo?.kind === 'added_task' ? (undo.links ?? 0) : 0;
-    const named = undo?.kind === 'link' ? ` · ${titleOf(undo.noteId)}` : links ? ` · linked to ${links === 1 ? 'a note' : `${links} notes`}` : r.action === 'read' && r.records > 1 ? ` · ${r.records - 1} linked` : '';
-    const records = r.records === 0 ? '' : ` · ${r.records === 1 || named ? titleOf(r.ids[0]!) : `${r.records} records`}${named}`;
-    const hidden = r.hidden === 0 ? '' : ` · ${r.hidden} hidden ${r.hidden === 1 ? 'value' : 'values'}`;
-    const times = (r.times ?? 1) > 1 ? ` · ${r.times} times` : '';
-    return `${who}: ${what}${records}${hidden}${times}${r.undone ? ' · undone' : ''}`;
+    const named =
+      undo?.kind === 'link'
+        ? ` · ${titleOf(undo.noteId)}`
+        : links
+          ? ` · ${tn(links, 'linked to a note', 'linked to {n} notes')}`
+          : r.action === 'read' && r.records > 1
+            ? ` · ${t('{n} linked', { n: r.records - 1 })}`
+            : '';
+    const records = r.records === 0 ? '' : ` · ${r.records === 1 || named ? titleOf(r.ids[0]!) : t('{n} records', { n: r.records })}${named}`;
+    const hidden = r.hidden === 0 ? '' : ` · ${tn(r.hidden, '{n} hidden value', '{n} hidden values')}`;
+    const times = (r.times ?? 1) > 1 ? ` · ${t('{n} times', { n: r.times ?? 1 })}` : '';
+    return `${who}: ${what}${records}${hidden}${times}${r.undone ? ` · ${t('undone')}` : ''}`;
   };
 
   /** Runs in this window, which holds the workspace; the record in main only learns that it was done. */
@@ -400,26 +425,29 @@ export function AgentAccessSettings() {
     let outcome = attempt(false);
     if (outcome && !outcome.ok && outcome.error === 'changed' && (undo.kind === 'added_note' || undo.kind === 'added_task')) {
       const yes = await confirm({
-        title: 'Archive it anyway?',
-        description: 'It was changed after the assistant added it. It moves to the archive as it is now, with those changes.',
-        confirmLabel: 'Archive',
+        title: t('Archive it anyway?'),
+        description: t('It was changed after the assistant added it. It moves to the archive as it is now, with those changes.'),
+        confirmLabel: tc('action', 'Archive'),
       });
       if (!yes) return;
       outcome = attempt(true);
     }
-    if (!outcome) return void toast.showError('Not undone', 'Your workspace is not being saved right now, so nothing was changed.');
+    if (!outcome) return void toast.showError(t('Not undone'), t('Your workspace is not being saved right now, so nothing was changed.'));
     if (!outcome.ok) {
       const why = {
-        gone: 'It is no longer there, or already in the archive.',
-        changed: undo.kind === 'added_list' ? 'Somebody else added to the list or changed it, so it stays as it is.' : 'It was changed again since, so it stays as it is.',
-        missing: 'What the change replaced is no longer kept, so it cannot be put back.',
+        gone: t('It is no longer there, or already in the archive.'),
+        changed:
+          undo.kind === 'added_list'
+            ? t('Somebody else added to the list or changed it, so it stays as it is.')
+            : t('It was changed again since, so it stays as it is.'),
+        missing: t('What the change replaced is no longer kept, so it cannot be put back.'),
       }[outcome.error];
-      toast.showError('Not undone', why);
+      toast.showError(t('Not undone'), why);
       return;
     }
     const saved = await flushPendingSave().then(() => !isPersistBlocked(), () => false);
-    if (saved) toast.showSuccess(undo.kind === 'added_note' || undo.kind === 'added_task' || undo.kind === 'added_list' ? 'Moved to the archive' : 'Undone');
-    else toast.showError('Not saved yet', 'The change is undone here but could not be written to disk yet.');
+    if (saved) toast.showSuccess(undo.kind === 'added_note' || undo.kind === 'added_task' || undo.kind === 'added_list' ? t('Moved to the archive') : t('Undone'));
+    else toast.showError(t('Not saved yet'), t('The change is undone here but could not be written to disk yet.'));
     // Main then drops the words the change replaced. Until the undo is on disk they are the only copy there.
     if (saved) await access.undone({ key, ...(outcome.step ? { step: outcome.step } : {}) }).catch(() => undefined);
     // An archived list stays closed to assistants, also if it comes back.
@@ -432,14 +460,14 @@ export function AgentAccessSettings() {
   const showActivity = () => void access.activity().then(setActivity, () => setActivity({ rows: [] }));
   const activityList = activity ? (
     <div className="agent-access__activity">
-      {activity.rows.length === 0 ? <p className="muted">Nothing in the last 30 days.</p> : null}
+      {activity.rows.length === 0 ? <p className="muted">{t('Nothing in the last 30 days.')}</p> : null}
       <ul>
         {activity.rows.map((r, i) => (
           <li key={`${r.at}-${i}`}>
-            <span className="muted small">{new Date(r.at).toLocaleString()}</span> {activityText(r)}{' '}
+            <span className="muted small">{new Date(r.at).toLocaleString(displayLocale())}</span> {activityText(r)}{' '}
             {r.undo && !r.undone ? (
-              <Button type="button" variant="ghost" aria-label={`Undo: ${activityText(r)}`} onClick={() => void undoChange(r)}>
-                Undo
+              <Button type="button" variant="ghost" aria-label={t('Undo: {change}', { change: activityText(r) })} onClick={() => void undoChange(r)}>
+                {t('Undo')}
               </Button>
             ) : null}
           </li>
@@ -449,7 +477,7 @@ export function AgentAccessSettings() {
   ) : (
     <div>
       <Button type="button" variant="secondary" onClick={showActivity}>
-        Show what assistants did
+        {t('Show what assistants did')}
       </Button>
     </div>
   );
@@ -463,26 +491,26 @@ export function AgentAccessSettings() {
         <div className="agent-access__who">
           <strong>{name}</strong>
           <span className="muted small">
-            {c.paused ? 'Paused after you said no twice' : c.connected ? 'Connected' : unfinished ? 'Not finished' : 'Ready, not open now'}
-            {twice ? ` · added ${new Date(c.createdAt).toLocaleDateString()}` : ''}
+            {c.paused ? t('Paused after you said no twice') : c.connected ? t('Connected') : unfinished ? t('Not finished') : t('Ready, not open now')}
+            {twice ? ` · ${t('added {date}', { date: new Date(c.createdAt).toLocaleDateString(displayLocale()) })}` : ''}
           </span>
         </div>
         {c.paused ? (
           <Button type="button" variant="secondary" disabled={busy} onClick={() => void changeOrToast(() => access.resumeClient({ clientId: c.id }))}>
-            Resume
+            {t('Resume')}
           </Button>
         ) : null}
         {unfinished ? (
           <Button type="button" variant="secondary" disabled={!connectable} onClick={() => setConnecting({ resume: c })}>
-            Finish setup
+            {t('Finish setup')}
           </Button>
         ) : null}
         <NotesHeaderMenu
-          label={`More for ${name}`}
+          label={t('More for {name}', { name })}
           icon={<IcMoreHorizontal size={16} />}
           items={[
-            ...(c.kind !== 'cli' && c.entry !== 'pending' ? [{ id: 'setup', label: 'Show setup', onSelect: () => void showSetup(c.id, name) }] : []),
-            { id: 'disconnect', label: 'Disconnect', danger: true, onSelect: () => void disconnect(c.id, name) },
+            ...(c.kind !== 'cli' && c.entry !== 'pending' ? [{ id: 'setup', label: t('Show setup'), onSelect: () => void showSetup(c.id, name) }] : []),
+            { id: 'disconnect', label: t('Disconnect'), danger: true, onSelect: () => void disconnect(c.id, name) },
           ]}
         />
       </div>
@@ -493,16 +521,16 @@ export function AgentAccessSettings() {
   let notice: ReactNode = null;
   if (!status.enabled) {
     if (blocked) notice = <p role="note">{blocked}</p>;
-    else if (status.unreadable) notice = <p role="note">The saved settings could not be opened. Connecting an assistant starts over.</p>;
+    else if (status.unreadable) notice = <p role="note">{t('The saved settings could not be opened. Connecting an assistant starts over.')}</p>;
   } else if (!status.pinSet) {
-    notice = <p role="alert">Assistants can read nothing, because your PIN was removed. Set one in Account & security.</p>;
+    notice = <p role="alert">{t('Assistants can read nothing, because your PIN was removed. Set one in Account & security.')}</p>;
   } else if (stale) {
     notice = (
       <div className="stack" role="alert">
-        <p>These settings changed outside your workspace, for example after restoring a backup. Assistants can read nothing until you check them and confirm.</p>
+        <p>{t('These settings changed outside your workspace, for example after restoring a backup. Assistants can read nothing until you check them and confirm.')}</p>
         <div>
           <Button type="button" variant="primary" disabled={busy} onClick={askToConfirm}>
-            Confirm
+            {t('Confirm')}
           </Button>
         </div>
       </div>
@@ -510,61 +538,66 @@ export function AgentAccessSettings() {
   } else if (blocked) {
     notice = <p role="alert">{blocked}</p>;
   } else if (status.problem) {
-    notice = <p role="alert">{PROBLEMS[status.problem] ?? 'Assistants cannot connect right now. Turn agent access off and on again.'}</p>;
+    notice = <p role="alert">{PROBLEMS[status.problem] ?? t('Assistants cannot connect right now. Turn agent access off and on again.')}</p>;
   } else if (status.paused) {
-    notice = <p role="status">Paused. Assistants can read nothing until you resume.</p>;
+    notice = <p role="status">{t('Paused. Assistants can read nothing until you resume.')}</p>;
   }
 
   return (
-    <CollapsibleCard id="agent-access" title="Agent access" defaultOpen={false} badge={badge}>
+    <CollapsibleCard id="agent-access" title={t('Agent access')} defaultOpen={false} badge={badge}>
       <div className="stack agent-access">
-        <p>Let an AI assistant on this Mac read the lists you choose, and add to the ones you allow.</p>
+        <p>{t('Let an AI assistant on this Mac read the lists you choose, and add to the ones you allow.')}</p>
         {notice}
 
         {status.enabled ? (
           <>
-            <h4>Assistants</h4>
-            {assistants.length === 0 ? <p className="muted">None connected.</p> : assistants.map(clientRow)}
+            <h4>{t('Assistants')}</h4>
+            {assistants.length === 0 ? <p className="muted">{t('None connected.')}</p> : assistants.map(clientRow)}
             <div>
               <Button type="button" variant={assistants.length === 0 ? 'primary' : 'secondary'} disabled={!connectable} onClick={() => setConnecting({})}>
-                {assistants.length === 0 ? 'Connect an assistant' : 'Connect another'}
+                {assistants.length === 0 ? t('Connect an assistant') : t('Connect another')}
               </Button>
             </div>
 
-            <h4>What they can see</h4>
+            <h4>{t('What they can see')}</h4>
             <div className="agent-access__client">
               <div className="agent-access__who">
                 <span>
-                  {openLists.length === 0 ? 'Nothing yet. Open a list so they can help.' : openLists.length === 1 ? '1 list open' : `${openLists.length} lists open`}
+                  {openLists.length === 0 ? t('Nothing yet. Open a list so they can help.') : tn(openLists.length, '1 list open', '{n} lists open')}
                 </span>
                 {openLists.length > 0 ? (
                   <span className="muted small">
                     {openLists.slice(0, SHOWN_LISTS).join(', ')}
-                    {openLists.length > SHOWN_LISTS ? ` and ${openLists.length - SHOWN_LISTS} more` : ''}
+                    {openLists.length > SHOWN_LISTS ? ` ${t('and {n} more', { n: openLists.length - SHOWN_LISTS })}` : ''}
                   </span>
                 ) : null}
                 {openLists.length > 0 ? (
                   <span className="muted small">
                     {writeLists.length === 0
-                      ? 'They can’t change anything.'
-                      : `They can add and change: ${writeLists.slice(0, SHOWN_LISTS).join(', ')}${writeLists.length > SHOWN_LISTS ? ` and ${writeLists.length - SHOWN_LISTS} more` : ''}. Undo is under More.`}
+                      ? t('They can’t change anything.')
+                      : writeLists.length > SHOWN_LISTS
+                        ? t('They can add and change: {lists} and {n} more. Undo is under More.', {
+                            lists: writeLists.slice(0, SHOWN_LISTS).join(', '),
+                            n: writeLists.length - SHOWN_LISTS,
+                          })
+                        : t('They can add and change: {lists}. Undo is under More.', { lists: writeLists.join(', ') })}
                   </span>
                 ) : null}
               </div>
               <span ref={changeButton}>
-                <Button type="button" variant="secondary" aria-label="Change what assistants can see" disabled={busy} onClick={openPicker}>
-                  Change
+                <Button type="button" variant="secondary" aria-label={t('Change what assistants can see')} disabled={busy} onClick={openPicker}>
+                  {t('Change')}
                 </Button>
               </span>
             </div>
 
             <div className="agent-access__client">
               <div className="agent-access__who">
-                <span id="agent-create-lists">May create task lists</span>
+                <span id="agent-create-lists">{t('May create task lists')}</span>
                 <span className="muted small">
                   {status.grants?.write?.createTaskLists
-                    ? 'On. They can write only to lists they made. Each one is marked in To-dos.'
-                    : 'Off. Turning it on asks for your PIN once.'}
+                    ? t('On. They can write only to lists they made. Each one is marked in To-dos.')
+                    : t('Off. Turning it on asks for your PIN once.')}
                 </span>
               </div>
               <label className="break-setting__switch">
@@ -576,54 +609,59 @@ export function AgentAccessSettings() {
                   disabled={busy || stale}
                   onChange={(e) => void setCreateLists(e.target.checked)}
                 />
-                <span aria-hidden>{status.grants?.write?.createTaskLists ? 'On' : 'Off'}</span>
+                <span aria-hidden>{status.grants?.write?.createTaskLists ? t('On') : t('Off')}</span>
               </label>
             </div>
 
             <details className="agent-access__more">
-              <summary>More</summary>
+              <summary>{t('More')}</summary>
               <div className="stack">
                 <div className="row">
                   <Button type="button" variant="secondary" disabled={busy} onClick={() => void access.setPaused({ paused: !status.paused })}>
-                    {status.paused ? 'Resume all' : 'Pause all'}
+                    {status.paused ? t('Resume all') : t('Pause all')}
                   </Button>
                   <Button type="button" variant="danger" disabled={busy} onClick={() => void turnOff()}>
-                    Turn off agent access
+                    {t('Turn off agent access')}
                   </Button>
                 </div>
 
-                <h4>What assistants did</h4>
+                <h4>{t('What assistants did')}</h4>
                 {activityList}
 
-                <h4>Terminal command</h4>
+                <h4>{t('Terminal command')}</h4>
                 {commands.map(clientRow)}
                 {status.command.installed ? (
                   <p className="muted">
-                    <code>{status.command.name}</code> is installed. Try <code>{status.command.name} today</code>. If the terminal cannot
-                    find it, add <code>export PATH="$HOME/.local/bin:$PATH"</code> to <code>~/.zshrc</code> and open a new terminal.
+                    {tx('{name} is installed. Try {example}. If the terminal cannot find it, add {line} to {file} and open a new terminal.', {
+                      name: <code>{status.command.name}</code>,
+                      example: <code>{status.command.name} today</code>,
+                      line: <code>export PATH="$HOME/.local/bin:$PATH"</code>,
+                      file: <code>~/.zshrc</code>,
+                    })}
                   </p>
                 ) : (
                   <>
                     <p className="muted">
-                      Read your open lists from a terminal, for example with <code>{status.command.name} today</code>.
+                      {tx('Read your open lists from a terminal, for example with {example}.', { example: <code>{status.command.name} today</code> })}
                     </p>
                     <div>
                       <Button type="button" variant="secondary" disabled={!connectable} onClick={installCommand}>
-                        Install the {status.command.name} command
+                        {t('Install the {name} command', { name: status.command.name })}
                       </Button>
                     </div>
                   </>
                 )}
 
-                <h4>Good to know</h4>
+                <h4>{t('Good to know')}</h4>
                 <ul className="muted">
-                  <li>What an assistant reads goes to its provider, for example OpenAI or Anthropic.</li>
-                  <li>Locked and archived notes, people, teams and images are never shared.</li>
-                  <li>Values that look like passwords or keys are hidden, but Cadence cannot recognize every one.</li>
-                  <li>Connecting an assistant with your PIN is the permission. It lasts until you disconnect it. Nothing is shared while Cadence is locked.</li>
+                  <li>{t('What an assistant reads goes to its provider, for example OpenAI or Anthropic.')}</li>
+                  <li>{t('Locked and archived notes, people, teams and images are never shared.')}</li>
+                  <li>{t('Values that look like passwords or keys are hidden, but Cadence cannot recognize every one.')}</li>
+                  <li>{t('Connecting an assistant with your PIN is the permission. It lasts until you disconnect it. Nothing is shared while Cadence is locked.')}</li>
                   <li>
-                    Assistants can’t delete anything. In lists you let them change, they can add tasks and sub-tasks, change a title, date or priority,
-                    add to the details or change a phrase in them, move tasks, and link notes you opened to them. What they add or change is listed above, with Undo, for 30 days.
+                    {t(
+                      'Assistants can’t delete anything. In lists you let them change, they can add tasks and sub-tasks, change a title, date or priority, add to the details or change a phrase in them, move tasks, and link notes you opened to them. What they add or change is listed above, with Undo, for 30 days.',
+                    )}
                   </li>
                 </ul>
               </div>
@@ -631,15 +669,15 @@ export function AgentAccessSettings() {
           </>
         ) : (
           <>
-            <p className="muted small">What it reads goes to that assistant’s provider, for example OpenAI.</p>
+            <p className="muted small">{t('What it reads goes to that assistant’s provider, for example OpenAI.')}</p>
             <div>
               <Button type="button" variant="primary" disabled={busy || blocked !== null} onClick={() => setConnecting({})}>
-                Connect an assistant
+                {t('Connect an assistant')}
               </Button>
             </div>
             {hasHistory ? (
               <details className="agent-access__more">
-                <summary>What assistants did before</summary>
+                <summary>{t('What assistants did before')}</summary>
                 {activityList}
               </details>
             ) : null}
@@ -649,22 +687,23 @@ export function AgentAccessSettings() {
 
       {picking && !preview && !pinAsk ? (
         <AppModal
-          title="What assistants can see"
+          title={t('What assistants can see')}
           onClose={closePicker}
           onEscape={() => (dirty ? setPicking('unsaved') : closePicker())}
           closeOnBackdrop={!dirty}
           size="md"
           footer={
-            <AppModalActions onCancel={closePicker} onConfirm={() => void saveLists()} confirmLabel="Save lists" confirmDisabled={!dirty} busy={busy} />
+            <AppModalActions onCancel={closePicker} onConfirm={() => void saveLists()} confirmLabel={t('Save lists')} confirmDisabled={!dirty} busy={busy} />
           }
         >
           <div className="stack agent-access">
             <p className="muted">
-              Every connected assistant can read the lists you tick, and change those where you allow it. Values that look like passwords or keys are hidden, but
-              Cadence cannot recognize every one, so look at the preview.
+              {t(
+                'Every connected assistant can read the lists you tick, and change those where you allow it. Values that look like passwords or keys are hidden, but Cadence cannot recognize every one, so look at the preview.',
+              )}
             </p>
             <AgentListPicker grants={draft} onChange={setDraft} onPreview={setPreview} disabled={busy} />
-            {picking === 'unsaved' && dirty ? <p role="alert">Save your changes, or press Cancel to drop them.</p> : null}
+            {picking === 'unsaved' && dirty ? <p role="alert">{t('Save your changes, or press Cancel to drop them.')}</p> : null}
           </div>
         </AppModal>
       ) : null}

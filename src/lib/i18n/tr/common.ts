@@ -2,7 +2,7 @@
 export const common: Readonly<Record<string, string>> = {
   '(untitled)': '(adsız)',
   'Actions for {title}': '“{title}” için işlemler',
-  'Active': 'Aktif',
+  'Active': 'Etkin',
   'Activity': 'Çalışma özeti',
   'Add': 'Ekle',
   'Add task': 'Görev ekle',
