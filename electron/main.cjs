@@ -110,6 +110,8 @@ const { createExternalFilesController, filePathsFromArgv } = require('./external
 const { createBackupStore, EXTERNAL_FILE_BACKUPS_DIRNAME } = require('./externalFiles/backups.cjs');
 const { parseCadenceDeepLink, deepLinkToRendererPath } = require('./reminder/deepLink.cjs');
 const { getBuildAppId } = require('./buildAppId.cjs');
+const i18n = require('./i18n/index.cjs');
+const { t, tc, tn, displayLocale } = i18n;
 const { windowChromeOptions } = require('./windowChrome.cjs');
 const {
   readWriteMeta,
@@ -6487,6 +6489,20 @@ ipcMain.handle('background:set', (event, partial) => {
   return setBackgroundSettingsV2(partial || {});
 });
 
+/**
+ * The window reports its interface language on every load (its own storage is the source of truth); menus, dialogs and
+ * the small windows follow it.
+ */
+ipcMain.handle('ui:setLanguage', (event, language) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender' };
+  if (i18n.setLanguage(language)) {
+    i18n.saveLanguage(app.getPath('userData'));
+    buildMenu();
+    stickies.onLanguageChanged();
+  }
+  return { ok: true };
+});
+
 // ---------- IPC: accounts ------------------------------------------------------
 
 ipcMain.handle('account:session', () => {
@@ -7788,6 +7804,7 @@ app.whenReady().then(() => {
     });
   });
 
+  i18n.loadLanguage(app.getPath('userData'));
   buildMenu();
 
   // Electron 25+ — `registerBufferProtocol` is deprecated; `protocol.handle` serves

@@ -353,6 +353,8 @@ const api = {
     },
     answer: (payload) => ipcRenderer.send('agent-access:answer', payload),
   },
+  /** The interface language this page was loaded in, so menus and dialogs match it. */
+  setUiLanguage: (language) => ipcRenderer.invoke('ui:setLanguage', language),
   getBackgroundSettings: () => ipcRenderer.invoke('background:get'),
   setBackgroundSettings: (partial) => ipcRenderer.invoke('background:set', partial),
   // Keyboard shortcuts (electron/shortcuts/). get/set/reset answer

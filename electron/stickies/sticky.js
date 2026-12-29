@@ -4,6 +4,8 @@
 // (electron/stickies/preload.cjs). Note content is drawn with DOM text nodes only, never as HTML.
 (function main() {
   const api = window.cadenceSticky;
+  /** Interface texts only (electron/i18n/pageText.js); note content never goes through it. */
+  const ui = window.cadencePageText || ((source) => source);
   const body = document.body;
   const titleEl = document.getElementById('title');
   const contentEl = document.getElementById('content');
@@ -30,7 +32,7 @@
   let errorTimer = null;
 
   function showError(code) {
-    errorEl.textContent = ERRORS[code] || 'Could not save the change.';
+    errorEl.textContent = ui(ERRORS[code] || 'Could not save the change.');
     errorEl.hidden = false;
     if (errorTimer) clearTimeout(errorTimer);
     errorTimer = setTimeout(() => {
@@ -161,7 +163,7 @@
     }
     current = { noteId: payload.noteId, revision: payload.revision ?? null, onTop };
     const model = payload.model;
-    titleEl.textContent = typeof model.title === 'string' && model.title ? model.title : 'Untitled note';
+    titleEl.textContent = typeof model.title === 'string' && model.title ? model.title : ui('Untitled note');
     const nodes = [];
     let ordered = 0;
     let lastOrderedDepth = -1;

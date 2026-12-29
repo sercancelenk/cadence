@@ -30,6 +30,11 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDef[] = [
     description: 'Theme, app & menus size, and editor text on this device.',
     hashes: ['appearance'],
     keywords: [
+      'language',
+      'dil',
+      'türkçe',
+      'turkish',
+      'english',
       'theme',
       'dark',
       'light',

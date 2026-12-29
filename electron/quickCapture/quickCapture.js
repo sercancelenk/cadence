@@ -4,6 +4,8 @@
 // window.cadenceQuickCapture (electron/quickCapture/preload.cjs). On any failure the text stays in the box.
 (function main() {
   const api = window.cadenceQuickCapture;
+  /** Interface texts only (electron/i18n/pageText.js); what the user types never goes through it. */
+  const ui = window.cadencePageText || ((source) => source);
   const form = document.getElementById('capture');
   const textarea = document.getElementById('text');
   const errorEl = document.getElementById('error');
@@ -30,7 +32,7 @@
   };
 
   const isMac = api && api.platform === 'darwin';
-  hintEl.textContent = isMac ? '⌘↩ to save · Esc to close' : 'Ctrl+Enter to save · Esc to close';
+  hintEl.textContent = ui(isMac ? '⌘↩ to save · Esc to close' : 'Ctrl+Enter to save · Esc to close');
 
   const initial = new URLSearchParams(window.location.search).get('mode');
   let mode = initial === 'task' ? 'task' : 'note';
@@ -63,12 +65,12 @@
     for (const button of modeButtons) {
       button.setAttribute('aria-checked', String(button.dataset.mode === mode));
     }
-    textarea.placeholder = mode === 'task' ? 'Write a task…' : 'Write a note…';
+    textarea.placeholder = ui(mode === 'task' ? 'Write a task…' : 'Write a note…');
     noticeEl.hidden = !(mode === 'note' && notesEncrypted);
   }
 
   function showError(code) {
-    errorEl.textContent = ERRORS[code] || 'Could not save. Your text is still here.';
+    errorEl.textContent = ui(ERRORS[code] || 'Could not save. Your text is still here.');
     errorEl.hidden = false;
   }
 

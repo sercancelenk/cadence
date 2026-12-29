@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAppearance } from '../../providers/ThemeContext';
+import { LanguageSetting } from './LanguageSetting';
 import { BreakReminderSetting } from '../../features/breakReminder/BreakReminderSetting';
 import {
   EDITOR_FONT_FAMILY_OPTIONS,
@@ -56,6 +57,7 @@ export function AppearanceSettingsSection() {
       </p>
 
       <div className="appearance-settings">
+        <LanguageSetting />
         <SegGroup
           label="Theme"
           hint={

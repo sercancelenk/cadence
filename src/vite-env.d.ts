@@ -609,6 +609,8 @@ interface CadenceApi {
       quickCaptureResult?: (result: QuickCaptureResult) => void;
       /** Whether this account's notes are encrypted (a yes/no only), for the quick capture window's hint. */
       setQuickCaptureNotesEncrypted?: (encrypted: boolean) => void;
+      /** The interface language this page was loaded in, so menus and dialogs match it. */
+      setUiLanguage?: (language: 'en' | 'tr') => Promise<{ ok: boolean; error?: string }>;
       getBackgroundSettings?: () => Promise<BackgroundSettings>;
       setBackgroundSettings?: (patch: BackgroundSettingsPatch) => Promise<BackgroundSettings & { ok: boolean }>;
       /** Effective shortcut bindings and, for global ones, whether macOS accepted them. */

@@ -25,6 +25,7 @@
 
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
+const { t, pageLanguageQuery } = require('../i18n/index.cjs');
 
 const { validateQuickCaptureInput } = require('./validation.cjs');
 
@@ -91,7 +92,7 @@ function createQuickCaptureController(deps) {
       height: WINDOW_HEIGHT,
       minWidth: 360,
       minHeight: 200,
-      title: 'Quick capture',
+      title: t('Quick capture'),
       show: false,
       alwaysOnTop: true,
       fullscreenable: false,
@@ -158,7 +159,7 @@ function createQuickCaptureController(deps) {
         }
       }
     });
-    own.loadFile(path.join(__dirname, 'index.html'), { query: { mode: mode === 'task' ? 'task' : 'note' } });
+    own.loadFile(path.join(__dirname, 'index.html'), { query: { mode: mode === 'task' ? 'task' : 'note', ...pageLanguageQuery() } });
   }
 
   /** Closes without asking the page: after a successful save, or when the page said it may close. */

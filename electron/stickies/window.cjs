@@ -21,6 +21,7 @@
  */
 
 const path = require('path');
+const { t, pageLanguageQuery } = require('../i18n/index.cjs');
 
 const { STICKIES_FILENAME, loadStickyPrefs, saveStickyPrefs, emptyEntries } = require('./prefs.cjs');
 const {
@@ -311,7 +312,7 @@ function createStickiesController(deps) {
       ...bounds,
       minWidth: MIN_STICKY_WIDTH,
       minHeight: MIN_STICKY_HEIGHT,
-      title: 'Sticky note',
+      title: t('Sticky note'),
       show: false,
       frame: false,
       transparent: false,
@@ -378,8 +379,24 @@ function createStickiesController(deps) {
     // Local static page only: no navigation, no new windows.
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (event) => event.preventDefault());
-    win.loadFile(pagePath);
+    loadPage(win);
     return rec;
+  }
+
+  /** @param {import('electron').BrowserWindow} win */
+  function loadPage(win) {
+    const query = pageLanguageQuery();
+    if (Object.keys(query).length > 0) win.loadFile(pagePath, { query });
+    else win.loadFile(pagePath);
+  }
+
+  /** The interface language changed: open pages load again and, once ready, get their content again. */
+  function onLanguageChanged() {
+    for (const rec of windows.values()) {
+      if (rec.win.isDestroyed()) continue;
+      rec.ready = false;
+      loadPage(rec.win);
+    }
   }
 
   /** @param {string} noteId */
@@ -663,7 +680,7 @@ function createStickiesController(deps) {
     const items = [];
     for (const noteId of pinned) {
       const cached = cache.get(noteId);
-      if (cached) items.push({ noteId, title: cached.model.title || 'Untitled note' });
+      if (cached) items.push({ noteId, title: cached.model.title || t('Untitled note') });
     }
     return { supported: true, visible: anyVisible(), pinnedCount: pinned.length, items };
   }
@@ -868,6 +885,7 @@ function createStickiesController(deps) {
     registerIpc,
     onGateChange,
     onMainRendererReset,
+    onLanguageChanged,
     setListening,
     handleContent,
     pin,
