@@ -4,6 +4,8 @@ export type PersistError = {
   reason?: string;
   error?: string;
   at: number;
+  /** The stored workspace did not open: an empty scaffold is on screen and nothing is saved until a load succeeds. */
+  unreadable?: boolean;
 };
 
 export type DataLossSuspicion = {

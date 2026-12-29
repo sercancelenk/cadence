@@ -882,17 +882,18 @@ describe('a load error at sign-out', () => {
     expect(bridge.saves.length).toBe(savesBefore);
   });
 
-  it('a non-blocking load error: the sign-out writes the latest in-memory workspace (with the edit), before accountLogout', async () => {
+  it('a load error without a known reason blocks too: the edit is refused and the sign-out writes nothing', async () => {
     const bridge = await renderSignedIn((b) => {
-      b.state.loadResult = { ok: false, reason: 'load-failed', error: 'no file yet' };
+      b.state.loadResult = { ok: false, reason: 'load-failed', error: 'no answer' };
     });
     endSessionAtLogout(bridge);
+    const savesBefore = bridge.saves.length;
     await act(async () => {
       appApi!.update((d) => ({ ...d, lastTeamId: 'typed-after-load-error' }), 'typing');
     });
     await act(async () => {
       expect(await accountApi!.logout()).toBe(true);
     });
-    expect(savedBeforeLogout(bridge.saves, logoutOrderSeen, 'typed-after-load-error')).toBe(true);
+    expect(bridge.saves.length).toBe(savesBefore);
   });
 });

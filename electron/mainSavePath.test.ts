@@ -240,6 +240,24 @@ function dataFiles() {
   return fs.readdirSync(userDataDir).filter((name) => name.startsWith('cadence-data-'));
 }
 
+/** Runs `work` while every stat of `file` (and, unless `readable`, every read) fails, as on a busy disk. */
+async function whileDiskIsBusy<T>(file: string, work: () => T | Promise<T>, { readable = false } = {}): Promise<T> {
+  const real = { statSync: fs.statSync, readFileSync: fs.readFileSync, existsSync: fs.existsSync };
+  const busy = (f: unknown) => {
+    if (f === file) throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+  };
+  try {
+    Object.assign(fs, {
+      statSync: (...a: Parameters<typeof fs.statSync>) => (busy(a[0]), real.statSync(...a)),
+      readFileSync: (...a: Parameters<typeof fs.readFileSync>) => (readable || busy(a[0]), real.readFileSync(...a)),
+      existsSync: (f: fs.PathLike) => f !== file && real.existsSync(f), // what Node answers after a stat error
+    });
+    return await work();
+  } finally {
+    Object.assign(fs, real);
+  }
+}
+
 describe.each([
   ['in-process', undefined],
   ['worker', '1'],
@@ -721,6 +739,23 @@ describe('monthly shard reuse', () => {
     expect(fs.readFileSync(shardPath('2025-03'), 'utf8')).toBe('not json at all');
   });
 
+  it.each(['with monthly files', 'one file only'])('a disk error on the workspace file is an error, never "no file yet" (%s)', async (layout) => {
+    const all = Array.from({ length: 30 }, (_, i) => note(`n${i}`, `Note ${i}`));
+    expect((await save(workspace(all))).ok).toBe(true);
+    const base = path.join(userDataDir, `cadence-data-${USER_ID}.json`);
+    if (layout === 'one file only') {
+      for (const name of dataFiles()) if (path.join(userDataDir, name) !== base) fs.rmSync(path.join(userDataDir, name));
+    }
+    const loadResult = () => handlers.get('data:loadResult')!({}) as { ok: boolean; reason?: string; data?: { notes: unknown[] } };
+    const { failed, attempted } = await whileDiskIsBusy(base, async () => ({
+      failed: loadResult(),
+      attempted: await save(workspace([note('typed', 'Typed meanwhile')])),
+    }));
+    expect(failed).toMatchObject({ ok: false, reason: 'io' });
+    expect(attempted.ok).toBe(false);
+    expect(loadResult().data?.notes).toHaveLength(30);
+  });
+
   it('leaves the workspace byte-identical when staging cannot start', async () => {
     const old = note('old', 'Old', '2025-03-02T10:00:00.000Z');
     const first = await save(workspace([old]));
@@ -819,6 +854,71 @@ describe('data:restoreFromSource', () => {
     expect(restored.ok, restored.error).toBe(true);
     expect(readAttachment(attachmentsDir())).toBe('version-one');
     expect(readAttachment(newer!)).toBe('version-two');
+  });
+});
+
+describe('a disk error on the workspace file, away from the save path', () => {
+  const baseFile = (uid: string) => path.join(userDataDir, `cadence-data-${uid}.json`);
+  const dropShards = (uid: string) => {
+    for (const name of dataFiles()) if (name.includes(`${uid}-`)) fs.rmSync(path.join(userDataDir, name));
+  };
+
+  it.each(['with monthly files', 'one file only'])('a restore that cannot make its safety copy changes nothing (%s)', async (layout) => {
+    expect((await save(workspace([note('only-here', 'Only in the live file')]))).ok).toBe(true);
+    if (layout === 'one file only') dropShards(USER_ID);
+    const older = path.join(userDataDir, 'backups', USER_ID, 'data-pre-save-older.json');
+    fs.mkdirSync(path.dirname(older), { recursive: true });
+    fs.writeFileSync(older, JSON.stringify(workspace([note('older', 'Older')])));
+    const before = fs.readFileSync(baseFile(USER_ID), 'utf8');
+    const restored = await whileDiskIsBusy(baseFile(USER_ID), () =>
+      handlers.get('data:restoreFromSource')!({}, { filePath: older }) as { ok: boolean });
+    expect(restored.ok).toBe(false);
+    expect(fs.readFileSync(baseFile(USER_ID), 'utf8')).toBe(before);
+  });
+
+  it('one busy monthly file is enough to stop a restore', async () => {
+    expect((await save(workspace([note('a', 'A', '2025-03-02T10:00:00.000Z'), note('b', 'B')]))).ok).toBe(true);
+    const older = path.join(userDataDir, 'backups', USER_ID, 'data-pre-save-older.json');
+    fs.mkdirSync(path.dirname(older), { recursive: true });
+    fs.writeFileSync(older, JSON.stringify(workspace([note('older', 'Older')])));
+    const shard = dataFiles().find((name) => name.includes('2025-03'))!;
+    const before = dataFiles().map((name) => fs.readFileSync(path.join(userDataDir, name), 'utf8'));
+    const restored = await whileDiskIsBusy(path.join(userDataDir, shard), () =>
+      handlers.get('data:restoreFromSource')!({}, { filePath: older }) as { ok: boolean });
+    expect(restored.ok).toBe(false);
+    expect(dataFiles().map((name) => fs.readFileSync(path.join(userDataDir, name), 'utf8'))).toEqual(before);
+  });
+
+  it('signing in leaves monthly files alone when only the main file is gone', async () => {
+    const login = { email: 'shards@example.com', password: 'old-password-1' };
+    const reg = handlers.get('account:register')!({}, login) as { ok: boolean; user: { id: string } };
+    expect(((await handlers.get('data:save')!({}, workspace([note('mine', 'Mine')]), reg.user.id)) as SaveResult).ok).toBe(true);
+    fs.rmSync(baseFile(reg.user.id));
+    fs.writeFileSync(path.join(userDataDir, 'leeadman-data.json'), JSON.stringify(workspace([note('ancient', 'Ancient')])));
+    expect((handlers.get('account:login')!({}, login) as { ok: boolean }).ok).toBe(true);
+    expect(load()?.notes?.map((n) => n.id)).toEqual(['mine']);
+  });
+
+  it.each([
+    ['a readable', JSON.stringify(workspace([note('ancient', 'Ancient')]))],
+    ['a damaged', '{ not json'],
+  ])('signing in never puts %s file of the oldest version over the workspace', async (_kind, legacy) => {
+    const login = { email: `busy-${legacy.length}@example.com`, password: 'old-password-1' };
+    const reg = handlers.get('account:register')!({}, login) as { ok: boolean; user: { id: string } };
+    expect(reg.ok).toBe(true);
+    const saved = (await handlers.get('data:save')!({}, workspace([note('mine', 'Mine')]), reg.user.id)) as SaveResult;
+    expect(saved.ok).toBe(true);
+    dropShards(reg.user.id);
+    fs.writeFileSync(path.join(userDataDir, 'leeadman-data.json'), legacy);
+    const before = fs.readFileSync(baseFile(reg.user.id), 'utf8');
+    const signedIn = await whileDiskIsBusy(
+      baseFile(reg.user.id),
+      () => handlers.get('account:login')!({}, login) as { ok: boolean },
+      { readable: true },
+    );
+    expect(signedIn.ok).toBe(true);
+    expect(fs.readFileSync(baseFile(reg.user.id), 'utf8')).toBe(before);
+    expect(load()?.notes?.map((n) => n.id)).toEqual(['mine']);
   });
 });
 

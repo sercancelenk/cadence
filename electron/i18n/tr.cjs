@@ -76,7 +76,7 @@ module.exports = Object.freeze({
   "Could not read workspace.": "Çalışma alanı okunamadı.",
   "Could not remove the codes from this Mac. Try again.": "Kodlar bu Mac'ten kaldırılamadı. Yeniden deneyin.",
   "Could not remove the PIN from this device. It is still set.": "PIN bu cihazdan kaldırılamadı. PIN hâlâ ayarlı.",
-  "Could not save a safety copy of your current data first, so nothing was changed. Free some disk space and try again.": "Önce mevcut verilerinizin güvenlik kopyası alınamadığı için hiçbir şey değiştirilmedi. Diskte biraz yer açıp yeniden deneyin.",
+  "Could not save a safety copy of your current data first, so nothing was changed. The disk may be full or not responding; check it and try again.": "Önce mevcut verilerinizin güvenlik kopyası alınamadığı için hiçbir şey değiştirilmedi. Disk dolu olabilir ya da yanıt vermiyor olabilir; diski kontrol edip yeniden deneyin.",
   "Could not save account to disk.": "Hesap diske kaydedilemedi.",
   "Could not save backup folder preference.": "Yedek klasörü seçimi kaydedilemedi.",
   "Could not save on this computer. Nothing was lost; please try again.": "Bu bilgisayara kaydedilemedi. Hiçbir şey kaybolmadı; yeniden deneyin.",

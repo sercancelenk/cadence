@@ -313,6 +313,8 @@ function SaveErrorBanner() {
   if (!lastSaveError) return null;
   const reason = lastSaveError.reason ?? 'unknown';
   const detail = lastSaveError.error ?? t('Autosave failed.');
+  // A file of a newer Cadence does not open however often it is read; its own message says what to do.
+  if (lastSaveError.unreadable && reason !== 'unsupported-version') return <UnreadableBanner reason={reason} />;
   return (
     <div role="alert" className="save-error-banner">
       <span className="save-error-banner__icon" aria-hidden>
@@ -349,6 +351,53 @@ function SaveErrorBanner() {
           title={t('Dismiss')}
         >
           <IcX size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The stored workspace could not be read, so the pages behind this look empty and refuse edits. Often that passes (a
+ * busy or slow disk): reading again brings everything back. No way to dismiss it, or only an empty app would be left.
+ */
+function UnreadableBanner({ reason }: { reason: string }) {
+  const { reload } = useAppDataActions();
+  const navigate = useNavigate();
+  const [reading, setReading] = useState(false);
+  // One read at a time: a second one would find the first one's result and skip the "much smaller" check.
+  const readAgain = () => {
+    if (reading) return;
+    setReading(true);
+    void reload()
+      .catch((err: unknown) => console.error('[cadence] reload failed', err))
+      .finally(() => setReading(false));
+  };
+  return (
+    <div role="alert" className="save-error-banner">
+      <span className="save-error-banner__icon" aria-hidden>
+        <IcAlertTriangle size={16} />
+      </span>
+      <div className="save-error-banner__text">
+        <strong>{t('Your workspace could not be opened.')}</strong>{' '}
+        <span className="save-error-banner__detail">
+          {t(
+            'Your saved notes and tasks were not changed, and nothing is saved until they open. If trying again does not help, restart Cadence. (reason: {reason})',
+            { reason },
+          )}
+        </span>
+      </div>
+      <div className="save-error-banner__actions">
+        <button
+          type="button"
+          className="save-error-banner__btn save-error-banner__btn--primary"
+          onClick={readAgain}
+          disabled={reading}
+        >
+          {t('Try again')}
+        </button>
+        <button type="button" className="save-error-banner__btn" onClick={() => navigate(`${PATH_SETTINGS}#backups`)}>
+          {t('Open Backups')}
         </button>
       </div>
     </div>

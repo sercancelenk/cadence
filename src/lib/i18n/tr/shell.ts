@@ -114,6 +114,8 @@ export const shell: Readonly<Record<string, string>> = {
   'Dismiss (accept current state and resume autosave)': 'Kapat (şu anki durumu kabul et ve otomatik kaydetmeyi sürdür)',
   'Browser storage is full.': 'Tarayıcının depolama alanı dolu.',
   'Autosave failed.': 'Otomatik kaydetme yapılamadı.',
+  'Your workspace could not be opened.': 'Çalışma alanınız açılamadı.',
+  'Your saved notes and tasks were not changed, and nothing is saved until they open. If trying again does not help, restart Cadence. (reason: {reason})': 'Kayıtlı notlarınız ve görevleriniz değişmedi; açılana kadar hiçbir şey kaydedilmez. Yeniden denemek işe yaramazsa Cadence’i kapatıp açın. (neden: {reason})',
   '{detail} (reason: {reason})': '{detail} (neden: {reason})',
   'Dismiss': 'Kapat',
   // src/components/SaveStatusIndicator.tsx

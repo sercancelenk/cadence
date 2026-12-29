@@ -451,7 +451,7 @@ function migrateLegacyUserData(legacyDir, newDir) {
       migrateLegacyUserData(srcPath, dstPath);
     } else if (entry.isFile() && !fs.existsSync(dstPath)) {
       try {
-        fs.copyFileSync(srcPath, dstPath);
+        fs.copyFileSync(srcPath, dstPath, fs.constants.COPYFILE_EXCL);
       } catch (err) {
         console.warn(LOG_TAG, 'migrate: copy failed for', srcPath, '->', dstPath, err);
       }
@@ -1239,11 +1239,25 @@ function discardKeyHistory(userId) {
 }
 
 /**
+ * `fs.existsSync` answers "no" to every stat error. For a workspace file that turns a busy disk into "no file yet",
+ * and an empty workspace opens over a full one. Only a file that is really not there counts as missing; on any other
+ * error the caller goes on to read it, and reports that failure.
+ */
+function workspaceFileMayExist(filePath) {
+  try {
+    fs.statSync(filePath);
+    return true;
+  } catch (err) {
+    return err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR';
+  }
+}
+
+/**
  * @param {{ tryPreviousKeys?: boolean }} [options] `tryPreviousKeys`: a backup made before a password
  *   change is sealed under an earlier key; try those when the current key does not open it.
  */
 function readParsedFile(userId, filePath, { tryPreviousKeys = false } = {}) {
-  if (!fs.existsSync(filePath)) {
+  if (!workspaceFileMayExist(filePath)) {
     return { ok: false, reason: 'missing', error: t('File not found.') };
   }
   let text;
@@ -2251,12 +2265,12 @@ function readUserDataResult(userId) {
 
   // Legacy single-file workspace — no monthly shards on disk yet.
   if (shardPaths.length === 0) {
-    if (!fs.existsSync(basePath)) return { ok: true, data: null, encrypted: false };
+    if (!workspaceFileMayExist(basePath)) return { ok: true, data: null, encrypted: false };
     return readSingleWorkspaceFileResult(userId, basePath);
   }
 
   let baseResult;
-  if (fs.existsSync(basePath)) {
+  if (workspaceFileMayExist(basePath)) {
     baseResult = readSingleWorkspaceFileResult(userId, basePath);
   } else {
     baseResult = { ok: true, data: {}, encrypted: false };
@@ -2404,7 +2418,8 @@ function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = nul
     const baseLive = dataPathForUser(userId);
     let copied = false;
 
-    if (fs.existsSync(baseLive)) {
+    // A file that is there but cannot be reached throws below, so the copy reads as "not made" and a replace stops.
+    if (workspaceFileMayExist(baseLive)) {
       const stat = fs.statSync(baseLive);
       if (stat.size) {
         const name = `data-${label}-${ts}.json`;
@@ -2414,7 +2429,7 @@ function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = nul
     }
 
     for (const { monthKey, path: shardLive } of listMonthlyShardPathsForUser(userId)) {
-      if (!fs.existsSync(shardLive)) continue;
+      if (!workspaceFileMayExist(shardLive)) continue;
       const stat = fs.statSync(shardLive);
       if (!stat.size) continue;
       const baseName = `data-${label}-${ts}.json`;
@@ -2456,7 +2471,7 @@ function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = nul
 function snapshotBeforeReplace(userId, label, contentBytes = null, options = {}) {
   const hasData = (file) => {
     try {
-      return fs.existsSync(file) && fs.statSync(file).size > 0;
+      return workspaceFileMayExist(file) && fs.statSync(file).size > 0;
     } catch {
       return true;
     }
@@ -2467,7 +2482,7 @@ function snapshotBeforeReplace(userId, label, contentBytes = null, options = {})
   if (hadData && !made) {
     return {
       ok: false,
-      error: t('Could not save a safety copy of your current data first, so nothing was changed. Free some disk space and try again.'),
+      error: t('Could not save a safety copy of your current data first, so nothing was changed. The disk may be full or not responding; check it and try again.'),
     };
   }
   return { ok: true, path: made };
@@ -2714,7 +2729,7 @@ function prepareUserDataWrite(
     });
   }
 
-  if (fs.existsSync(file) && !allowOverwriteUnreadable) {
+  if (workspaceFileMayExist(file) && !allowOverwriteUnreadable) {
     // Any unreadable on-disk file (key, parse, io, …) must block overwrite.
     // Restore/import pass allowOverwriteUnreadable after an explicit user action.
     //
@@ -6591,7 +6606,7 @@ ipcMain.handle('account:session', () => {
     const file = dataPathForUser(u.id);
     let dataFileIsEncrypted = false;
     let encryptedHead = null;
-    if (fs.existsSync(file)) {
+    if (workspaceFileMayExist(file)) {
       try {
         encryptedHead = fs.readFileSync(file, 'utf8');
         dataFileIsEncrypted = isEncryptedFile(encryptedHead);
@@ -6629,9 +6644,10 @@ ipcMain.handle('account:session', () => {
         void upgradeNoteHistoryToEncryptedAsync(u.id).catch((err) => {
           console.warn('[cadence] note-history upgrade failed (continuing)', err);
         });
-      } else if (candidates.length) {
+      } else if (candidates.length && encryptedHead) {
         // The cache is unusable for this file. Drop it so the next
-        // successful login can rewrite a valid one.
+        // successful login can rewrite a valid one. A file that could not be read says nothing about
+        // the key: dropping it then could lock out someone who has forgotten the password.
         clearPersistedDataKey(u.id);
       }
     }
@@ -6733,7 +6749,7 @@ ipcMain.handle('account:register', (_evt, { email, password, migrateLegacy, disp
           const obj = JSON.parse(legacyText);
           commitUserData(id, obj);
         } catch {
-          fs.copyFileSync(leg, userPath);
+          fs.copyFileSync(leg, userPath, fs.constants.COPYFILE_EXCL);
           writeWriteMeta(id, 1);
         }
       }
@@ -6811,7 +6827,7 @@ ipcMain.handle('account:login', (_evt, { email, password } = {}) => {
     // of "I updated and my data disappeared" — the legacy file is still on
     // disk but nobody links it to the account that was created post-update.
     const file = dataPathForUser(u.id);
-    if (!fs.existsSync(file)) {
+    if (!workspaceFileMayExist(file) && listMonthlyShardPathsForUser(u.id).length === 0) {
       const leg = legacyDataPath();
       if (fs.existsSync(leg)) {
         try {
@@ -6821,7 +6837,7 @@ ipcMain.handle('account:login', (_evt, { email, password } = {}) => {
             commitUserData(u.id, obj);
             console.log('[cadence] auto-migrated legacy data into', u.email);
           } catch {
-            fs.copyFileSync(leg, file);
+            fs.copyFileSync(leg, file, fs.constants.COPYFILE_EXCL);
             writeWriteMeta(u.id, 1);
           }
         } catch (err) {
