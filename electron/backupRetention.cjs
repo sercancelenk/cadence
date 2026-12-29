@@ -158,7 +158,7 @@ function changeRetention(deps, request) {
   const mirrorChanged = mirrorKeep !== normalizeMirrorKeep(mirrorPrefs.keepFolders);
   // Never rewrite a prefs file we could not read: it would replace the chosen
   // backup folder with "none".
-  if (mirrorChanged && mirrorPrefsUnreadable(deps)) {
+  if (mirrorChanged && !mirrorPrefs.unreadable && mirrorPrefsUnreadable(deps)) {
     return { ok: false, error: t('The daily backup settings file is unreadable. Choose the daily backup folder again first.') };
   }
 

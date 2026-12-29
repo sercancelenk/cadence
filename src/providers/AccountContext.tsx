@@ -43,6 +43,8 @@ type Ctx = {
   user: AccountUser | null;
   loading: boolean;
   pendingReauth: PendingReauth | null;
+  /** The accounts on this computer could not be read just now (desktop): nobody was signed out, `refresh` tries again. */
+  accountsUnreadable: boolean;
   clearPendingReauth: () => void;
   refresh: () => Promise<void>;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
@@ -196,6 +198,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [hasLegacyData, setHasLegacyData] = useState(false);
   const [pendingReauth, setPendingReauth] = useState<PendingReauth | null>(null);
+  const [accountsUnreadable, setAccountsUnreadable] = useState(false);
   const electron = useElectronAccount();
 
   const clearPendingReauth = useCallback(() => setPendingReauth(null), []);
@@ -221,6 +224,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       } else {
         setPendingReauth(null);
       }
+      setAccountsUnreadable(!!r?.accountsUnreadable);
       setUser(r?.user ?? null);
       primeRichTextAttachmentUserId(r?.user?.id);
       setLoading(false);
@@ -671,6 +675,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       pendingReauth,
+      accountsUnreadable: accountsUnreadable && !user,
       clearPendingReauth,
       refresh,
       login,
@@ -687,7 +692,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       hasLegacyData,
       refreshLegacyHint,
     }),
-    [user, loading, pendingReauth, clearPendingReauth, refresh, login, register, logout, changePassword, verifyPassword, recoverWithCodes, setupRecovery, confirmRecoverySetup, getRecoveryStatus, electron, hasLegacyData, refreshLegacyHint],
+    [user, loading, pendingReauth, accountsUnreadable, clearPendingReauth, refresh, login, register, logout, changePassword, verifyPassword, recoverWithCodes, setupRecovery, confirmRecoverySetup, getRecoveryStatus, electron, hasLegacyData, refreshLegacyHint],
   );
 
   return <AccountCtx.Provider value={v}>{children}</AccountCtx.Provider>;

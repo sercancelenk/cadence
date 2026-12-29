@@ -53,6 +53,7 @@ export const shell: Readonly<Record<string, string>> = {
   'Save is blocked — resolve the workspace issue first.': 'Kaydetme engellendi. Önce çalışma alanındaki sorunu çözün.',
   // src/providers/AccountContext.tsx
   'Sign-in failed.': 'Giriş yapılamadı.',
+  'The accounts on this computer could not be read just now. Your data was not changed, and there is no need to create a new account. If this keeps happening, restore the file {file} from a backup of your computer.': 'Bu bilgisayardaki hesaplar şu anda okunamadı. Verileriniz değişmedi, yeni bir hesap açmanız gerekmiyor. Sorun sürerse {file} dosyasını bilgisayarınızın bir yedeğinden geri getirin.',
   'No account is registered for {email} on this device. Did you create the account in another browser, or in private/incognito mode?': 'Bu cihazda {email} için kayıtlı bir hesap yok. Hesabı başka bir tarayıcıda ya da gizli pencerede mi oluşturdunuz?',
   'Incorrect password for this account.': 'Bu hesabın parolası yanlış girildi.',
   'Password must be at least 8 characters.': 'Parola en az 8 karakter olmalı.',

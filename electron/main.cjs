@@ -192,6 +192,7 @@ const {
 const { initCrashReporting } = require('./crashReporting.cjs');
 const { createQuitSave } = require('./quitSave.cjs');
 const { createImportJournal } = require('./importJournal.cjs');
+const { isMissing, readTextIfPresent } = require('./persistence/readIfPresent.cjs');
 const { requirePolicyFeature, requireDataClassPolicy } = require('./ipc/policyGuard.cjs');
 const {
   parseAllowedHosts,
@@ -488,7 +489,9 @@ const pinGuard = createPinGuard({
   },
   liveKey: (uid) => {
     const key = dataKeys.get(uid);
-    return key && getUserRememberMe(readAccounts().users.find((u) => u.id === uid)) ? key : null;
+    const accounts = readAccounts();
+    // Unknown whether this account may be remembered: only a key that is cached already is kept.
+    return key && !accounts.unreadable && getUserRememberMe(accounts.users.find((u) => u.id === uid)) ? key : null;
   },
   writePinFile: ({ salt, hash }) => writeJsonSafe(authPath(), { salt, hash }),
   canSeal: () => isKeyCacheAvailable(),
@@ -1248,7 +1251,7 @@ function workspaceFileMayExist(filePath) {
     fs.statSync(filePath);
     return true;
   } catch (err) {
-    return err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR';
+    return !isMissing(err);
   }
 }
 
@@ -1679,8 +1682,7 @@ function exportAttachmentsPortableToDir(userId, destDir) {
  */
 async function exportAttachmentsPortableToDirAsync(userId, destDir) {
   fs.mkdirSync(destDir, { recursive: true });
-  const account = readAccounts().users.find((x) => x.id === userId);
-  const sealed = !!account && typeof account.encSalt === 'string' && !!account.encSalt;
+  const sealed = isSealedAccount(userId);
   let exported = 0;
   let skipped = 0;
   for (const id of listAttachmentIdsOnDisk(userId)) {
@@ -2513,7 +2515,7 @@ function restoreWorkspaceAfterFailedKeyChange(userId, snapshotPath, inMemoryWork
 /** Snapshots that a cut-off restore still needs to be finished; no clean-up may take them. */
 function snapshotsStillNeeded(userId) {
   return importJournal
-    .unfinished(userId)
+    .unfinishedOrThrow(userId)
     .filter((e) => e.kind === 'snapshot')
     .map((e) => backupSnapshotKey(path.basename(e.path)));
 }
@@ -2777,9 +2779,7 @@ function prepareUserDataWrite(
   // typed anything. We never want to make encryption weaker mid-session.
   const key = dataKeys.get(userId);
   if (!key) {
-    const accounts = readAccounts();
-    const u = accounts.users.find((x) => x.id === userId);
-    if (u && typeof u.encSalt === 'string' && u.encSalt) {
+    if (isSealedAccount(userId)) {
       console.error(
         '[cadence] refusing to write data: account is encrypted but no in-memory key',
         { userId, allowOverwriteUnreadable },
@@ -3175,13 +3175,45 @@ function clearSession() {
   lockGate.onSignedOut();
 }
 
+/**
+ * Every account on this device. The file holds what nothing else gives back (the salt a password becomes the data key
+ * with, the recovery envelope), so one that is there but cannot be read or parsed is `unreadable`, never "no accounts".
+ * @returns {{ users: any[]; unreadable?: true }}
+ */
 function readAccounts() {
-  const o = readJsonSafe(accountsPath(), { users: [] });
-  return { users: Array.isArray(o?.users) ? o.users : [] };
+  try {
+    const text = readTextIfPresent(accountsPath());
+    if (text === null) return { users: [] };
+    const { users } = JSON.parse(text);
+    if (Array.isArray(users)) return { users };
+    console.error('[cadence] the accounts file holds no list of accounts');
+  } catch (err) {
+    console.error('[cadence] the accounts file could not be read', err?.code || err?.message);
+  }
+  return { users: [], unreadable: true };
 }
 
-function writeAccounts(data) {
-  return writeJsonSafe(accountsPath(), data);
+/** Refuses a list that came from a failed read: writing it would drop every account on the device. */
+function writeAccounts(accounts) {
+  if (accounts.unreadable) return false;
+  return writeJsonSafe(accountsPath(), accounts);
+}
+
+/** The reply when an account was not found: `message`, unless the accounts could not be read at all. */
+function accountNotFound(accounts, message) {
+  return {
+    ok: false,
+    error: accounts.unreadable
+      ? t('The list of accounts on this computer could not be read, so nothing was changed. Try again in a moment.')
+      : message,
+  };
+}
+
+/** Whether this account's files are encrypted. Unknown counts as yes, so nothing is written or exported in the clear. */
+function isSealedAccount(uid) {
+  const accounts = readAccounts();
+  const account = accounts.users.find((x) => x.id === uid);
+  return account ? typeof account.encSalt === 'string' && !!account.encSalt : !!accounts.unreadable;
 }
 
 function normalizeEmail(email) {
@@ -3838,8 +3870,7 @@ async function bringArchiveSidecars(uid, source, keep) {
 
 /** Whether this account can still be written to: a sign-out in the middle takes the key away. */
 function canStillImport(uid) {
-  const account = readAccounts().users.find((x) => x.id === uid);
-  return readSessionUserId() === uid && (!account?.encSalt || dataKeys.has(uid));
+  return readSessionUserId() === uid && (dataKeys.has(uid) || !isSealedAccount(uid));
 }
 /** Set when finishAppQuit stopped reminder sync, so a cancelled quit can start it again. */
 let reminderSyncStopped = false;
@@ -4230,7 +4261,9 @@ function retentionDeps(userId) {
     userId,
     appSlug: APP_SLUG,
     backupsDir: backupsDirForUser(userId),
-    protectSnapshots: snapshotsStillNeeded(userId),
+    get protectSnapshots() {
+      return snapshotsStillNeeded(userId);
+    },
     writeJsonText,
   };
 }
@@ -4295,9 +4328,7 @@ function ensureDailyBackupToday() {
     if (!dailyBackupDue(dailyBackupMirrorDeps(uid))) return none;
     // Images are sealed with the data key. Without it they would be skipped and the backup would
     // still look complete, so wait until the key is in memory.
-    const account = readAccounts().users.find((x) => x.id === uid);
-    const sealed = !!account && typeof account.encSalt === 'string' && !!account.encSalt;
-    if (sealed && !dataKeys.has(uid)) return none;
+    if (!dataKeys.has(uid) && isSealedAccount(uid)) return none;
     const workspace = readUserData(uid);
     if (!workspace || typeof workspace !== 'object') return none;
     scheduleDailyBackupMirror(uid, workspace);
@@ -5460,8 +5491,7 @@ ipcMain.handle('backupArchive:export', async (_evt, { data: payload } = {}) => {
     filters: [{ name: t('Cadence backup'), extensions: ['zip'] }],
   });
   if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
-  const account = readAccounts().users.find((x) => x.id === uid);
-  const sealed = !!account && typeof account.encSalt === 'string' && !!account.encSalt;
+  const sealed = isSealedAccount(uid);
   const written = await writeBackupArchive({
     filePath: pick.filePath.toLowerCase().endsWith('.zip') ? pick.filePath : `${pick.filePath}.zip`,
     payload,
@@ -6439,9 +6469,10 @@ function checkAccountPassword(password, bucketOf) {
   }
   if (typeof password !== 'string' || !password) return { ok: false, error: t('Account password is required.') };
   if (!uid) return { ok: false, error: t('No active account session on this device.') };
-  const u = readAccounts().users.find((x) => x.id === uid);
+  const accounts = readAccounts();
+  const u = accounts.users.find((x) => x.id === uid);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
-    return { ok: false, error: t('Account record is missing or corrupt.') };
+    return accountNotFound(accounts, t('Account record is missing or corrupt.'));
   }
   try {
     const got = hashWithSalt(password, u.salt);
@@ -6565,8 +6596,10 @@ ipcMain.handle('ui:setLanguage', (event, language) => {
 
 ipcMain.handle('account:session', () => {
   const uid = readSessionFile();
-  if (!uid) return { user: null };
-  const { users } = readAccounts();
+  if (!uid) return { user: null, ...(readAccounts().unreadable ? { accountsUnreadable: true } : {}) };
+  const { users, unreadable } = readAccounts();
+  // Nobody is signed out over a file that could not be read; the login page offers to try again.
+  if (unreadable) return { user: null, accountsUnreadable: true };
   const u = users.find((x) => x.id === uid);
   if (!u || typeof u.email !== 'string') {
     clearSession();
@@ -6679,6 +6712,7 @@ ipcMain.handle('account:register', (_evt, { email, password, migrateLegacy, disp
   }
 
   const accounts = readAccounts();
+  if (accounts.unreadable) return accountNotFound(accounts);
   if (accounts.users.some((u) => u.email === em)) {
     return { ok: false, error: t('An account already exists for this email.') };
   }
@@ -6779,6 +6813,8 @@ ipcMain.handle('account:login', (_evt, { email, password } = {}) => {
     return { ok: false, lockedOut: true, retryAfterMs: gate.retryAfterMs, error: authLockoutMessage(gate.retryAfterMs) };
   }
   const accounts = readAccounts();
+  // Not a wrong guess, so it is not counted as one.
+  if (accounts.unreadable) return accountNotFound(accounts);
   const u = accounts.users.find((x) => x.email === em);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
     // Pay for one hash anyway so an unknown email takes as long as a wrong password.
@@ -6800,7 +6836,8 @@ ipcMain.handle('account:login', (_evt, { email, password } = {}) => {
     clearAuthFailures(bucket);
     // Backfill encSalt + encrypt-on-first-save for accounts created before encryption support.
     let mutated = false;
-    if (typeof u.encSalt !== 'string' || !u.encSalt) {
+    const firstSalt = typeof u.encSalt !== 'string' || !u.encSalt;
+    if (firstSalt) {
       u.encSalt = crypto.randomBytes(16).toString('hex');
       mutated = true;
     }
@@ -6810,7 +6847,9 @@ ipcMain.handle('account:login', (_evt, { email, password } = {}) => {
       u.rememberMe = true;
       mutated = true;
     }
-    if (mutated) writeAccounts(accounts);
+    const saved = !mutated || writeAccounts(accounts);
+    // Nothing may be sealed under a key whose salt is not on disk.
+    if (firstSalt && !saved) return { ok: false, error: t('Could not save account to disk.') };
     const derivedKey = deriveDataKey(password, u.encSalt);
     dataKeys.set(u.id, derivedKey);
     pinGuard.onAccountPasswordAccepted(u.id);
@@ -6866,16 +6905,11 @@ ipcMain.handle('account:login', (_evt, { email, password } = {}) => {
     }
 
     // If the data file is currently plaintext (legacy in-place), upgrade it transparently now.
-    if (fs.existsSync(file)) {
-      const text = fs.readFileSync(file, 'utf8');
-      if (!isEncryptedFile(text)) {
-        try {
-          const obj = JSON.parse(text);
-          commitUserData(u.id, obj);
-        } catch {
-          /* best effort */
-        }
-      }
+    try {
+      const text = readTextIfPresent(file);
+      if (text !== null && !isEncryptedFile(text)) commitUserData(u.id, JSON.parse(text));
+    } catch {
+      /* best effort; a file that cannot be read right now does not make the password wrong */
     }
 
     writeSession(u.id);
@@ -6928,7 +6962,7 @@ ipcMain.handle('account:changePassword', (_evt, { oldPassword, newPassword } = {
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
-    return { ok: false, error: t('Account not found.') };
+    return accountNotFound(accounts, t('Account not found.'));
   }
 
   const changeGate = checkAuthThrottle(sessionPasswordBucket(uid));
@@ -7069,7 +7103,7 @@ ipcMain.handle('account:verifyPassword', (_evt, { password } = {}) => {
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
-    return { ok: false, error: t('Account record is missing or corrupt.') };
+    return accountNotFound(accounts, t('Account record is missing or corrupt.'));
   }
   try {
     const got = hashWithSalt(password, u.salt);
@@ -7115,6 +7149,7 @@ function recoverAccountWithCodes({ email, codes, newPassword } = {}) {
   }
 
   const accounts = readAccounts();
+  if (accounts.unreadable) return accountNotFound(accounts);
   const u = accounts.users.find((x) => x.email === em);
   if (!u || !isRecoveryEnvelope(u.recoveryEnvelope)) {
     // Counted like a wrong guess, so asking which emails have recovery set up is limited the same way.
@@ -7270,7 +7305,9 @@ ipcMain.handle('account:recoverWithKeptCodes', async (_evt, { email, newPassword
   if (typeof newPassword !== 'string' || newPassword.length < 8) {
     return { ok: false, error: t('New password must be at least 8 characters.') };
   }
-  const u = readAccounts().users.find((x) => x.email === em);
+  const accounts = readAccounts();
+  if (accounts.unreadable) return accountNotFound(accounts);
+  const u = accounts.users.find((x) => x.email === em);
   if (!u || !isRecoveryEnvelope(u.recoveryEnvelope) || !codeSafe.has(u.id, u.recoveryEnvelope)) {
     recordAuthFailure(recoverBucket(em));
     return { ok: false, error: noKeptCodes() };
@@ -7308,6 +7345,8 @@ ipcMain.handle('account:keepCodes', async (_evt, { codes } = {}) => {
   if (!Array.isArray(codes) || codes.length !== RECOVERY_CODE_COUNT || codes.some((c) => typeof c !== 'string')) {
     return { ok: false, error: t('All recovery codes are required.') };
   }
+  const accounts = readAccounts();
+  if (accounts.unreadable) return accountNotFound(accounts);
   const account = () => readAccounts().users.find((x) => x.id === uid);
   const envelope = [pendingRecoveryEnvelope(account()), account()?.recoveryEnvelope].find((e) => isRecoveryEnvelope(e) && unwrapRecoverySecret(e, codes));
   if (!envelope) return { ok: false, error: t('These are not the current recovery codes. Create a new set and try again.') };
@@ -7412,7 +7451,7 @@ ipcMain.handle('account:setupRecovery', (_evt, { password } = {}) => {
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
   if (!u || typeof u.salt !== 'string' || typeof u.hash !== 'string') {
-    return { ok: false, error: t('Account not found.') };
+    return accountNotFound(accounts, t('Account not found.'));
   }
 
   const setupGate = checkAuthThrottle(sessionPasswordBucket(uid));
@@ -7455,7 +7494,7 @@ ipcMain.handle('account:confirmRecoverySetup', () => {
   if (!uid) return { ok: false, error: t('Not signed in.') };
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
-  if (!u) return { ok: false, error: t('Account not found.') };
+  if (!u) return accountNotFound(accounts, t('Account not found.'));
   const envelope = pendingRecoveryEnvelope(u);
   if (!envelope && pendingRecoveryEnvelopes.delete(uid)) {
     return { ok: false, outdated: true, error: t('Your password changed after these codes were made, so they do not work. Create a new set.') };
@@ -7534,7 +7573,7 @@ ipcMain.handle('account:setRememberMe', (_evt, { value } = {}) => {
   if (!uid) return { ok: false, error: t('Not signed in.'), available: isKeyCacheAvailable() };
   const accounts = readAccounts();
   const u = accounts.users.find((x) => x.id === uid);
-  if (!u) return { ok: false, error: t('Account not found.'), available: isKeyCacheAvailable() };
+  if (!u) return { ...accountNotFound(accounts, t('Account not found.')), available: isKeyCacheAvailable() };
 
   const available = isKeyCacheAvailable();
   if (desired) {

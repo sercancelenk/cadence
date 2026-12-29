@@ -10,6 +10,8 @@
 
 'use strict';
 
+const { t } = require('./i18n/index.cjs');
+const { readTextIfPresent } = require('./persistence/readIfPresent.cjs');
 const { isCatastrophicEmptyOverwrite, materialContentCount } = require('./persistence/dataIntegrity.cjs');
 const {
   MIRROR_KEEP_CHOICES,
@@ -143,10 +145,15 @@ function prefsPathForUser(userDataDir, filePrefix, userId) {
  */
 function readPrefs(deps) {
   const file = prefsPathForUser(deps.userDataDir, deps.filePrefix, deps.userId);
+  let text;
   try {
-    if (!deps.fs.existsSync(file)) return normalizePrefs(null);
-    const raw = JSON.parse(deps.fs.readFileSync(file, 'utf8'));
-    return normalizePrefs(raw);
+    text = readTextIfPresent(file, deps.fs);
+  } catch {
+    // `writePrefs` refuses these: written back, they would switch the daily backup off.
+    return { ...normalizePrefs(null), unreadable: true };
+  }
+  try {
+    return normalizePrefs(text === null ? null : JSON.parse(text));
   } catch {
     return normalizePrefs(null);
   }
@@ -157,6 +164,7 @@ function readPrefs(deps) {
  * @param {ReturnType<typeof normalizePrefs>} prefs
  */
 function writePrefs(deps, prefs) {
+  if (prefs.unreadable) return { ok: false, error: t('The daily backup settings could not be read just now. Try again in a moment.') };
   const file = prefsPathForUser(deps.userDataDir, deps.filePrefix, deps.userId);
   const body = JSON.stringify(normalizePrefs(prefs), null, 2);
   return deps.writeJsonText(file, body);

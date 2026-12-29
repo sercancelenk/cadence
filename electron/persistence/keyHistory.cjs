@@ -23,17 +23,15 @@
 const fs = require('fs');
 const path = require('path');
 const { encryptPayload, decryptPayload } = require('./dataEnvelope.cjs');
+const { readTextIfPresent } = require('./readIfPresent.cjs');
 
 const MAX_PREVIOUS_KEYS = 20;
 const NEXT = '.next';
 
+/** The keys in a list, or null when there is none or `key` does not open it. Throws when it cannot be read just now. */
 function openList(file, key) {
-  let text;
-  try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch {
-    return null;
-  }
+  const text = readTextIfPresent(file);
+  if (text === null) return null;
   const plain = decryptPayload(text, key);
   if (plain == null) return null;
   try {
@@ -45,13 +43,26 @@ function openList(file, key) {
   }
 }
 
-/** The earlier keys, newest first, from the file and from a change that was cut short. */
-function readPreviousKeys(file, current) {
+/** For looking only: a list that cannot be read opens nothing right now. */
+function tryOpenList(file, key) {
+  try {
+    return openList(file, key);
+  } catch {
+    return null;
+  }
+}
+
+function mergedKeys(file, current, open) {
   const merged = [];
   for (const source of [file, `${file}${NEXT}`]) {
-    for (const hex of openList(source, current) || []) if (!merged.includes(hex)) merged.push(hex);
+    for (const hex of open(source, current) || []) if (!merged.includes(hex)) merged.push(hex);
   }
-  return merged.map((hex) => Buffer.from(hex, 'hex'));
+  return merged;
+}
+
+/** The earlier keys, newest first, from the file and from a change that was cut short. */
+function readPreviousKeys(file, current) {
+  return mergedKeys(file, current, tryOpenList).map((hex) => Buffer.from(hex, 'hex'));
 }
 
 function atomicWrite(target, text) {
@@ -92,21 +103,21 @@ function setAside(file, source) {
 function stagePreviousKey(file, previous, current) {
   const next = `${file}${NEXT}`;
   let existing = [];
+  let fromNext = null;
   let setAsideUnreadable = false;
-  // A change that was never swapped in leaves its list in `.next`, sealed under the key that is `previous` now.
-  const fromNext = fs.existsSync(next) ? openList(next, previous) || openList(next, current) : null;
-  if (fs.existsSync(file)) {
+  try {
+    // A change that was never swapped in leaves its list in `.next`, sealed under the key that is `previous` now.
+    fromNext = openList(next, previous) || openList(next, current);
     const opened = openList(file, previous) || openList(file, current);
     if (opened) {
       existing = opened;
-    } else if (!fromNext) {
-      try {
-        setAside(file, file);
-        setAsideUnreadable = true;
-      } catch (err) {
-        return { ok: false, error: String(err && err.message ? err.message : err) };
-      }
+    } else if (!fromNext && readTextIfPresent(file) !== null) {
+      setAside(file, file);
+      setAsideUnreadable = true;
     }
+  } catch (err) {
+    // A list that cannot be read just now must not be replaced by one without its keys.
+    return { ok: false, error: String(err && err.message ? err.message : err) };
   }
   for (const hex of fromNext || []) if (!existing.includes(hex)) existing.push(hex);
   const hex = previous.toString('hex');
@@ -127,11 +138,11 @@ function adoptPreviousKey(file, found, current) {
   const onList = () => readPreviousKeys(file, current).some((k) => k.equals(found));
   if (onList()) return true;
   try {
-    const known = readPreviousKeys(file, current).map((k) => k.toString('hex'));
+    const known = mergedKeys(file, current, openList);
     const dir = path.dirname(file);
     const asides = fs.readdirSync(dir).filter((n) => n.startsWith(`${path.basename(file)}.unreadable`)).map((n) => path.join(dir, n));
     const under = [file, next, ...asides].flatMap((source) => openList(source, found) || []);
-    for (const source of [file, next]) if (fs.existsSync(source) && !openList(source, current) && !openList(source, found)) setAside(file, source);
+    for (const source of [file, next]) if (readTextIfPresent(source) !== null && !openList(source, current) && !openList(source, found)) setAside(file, source);
     const keys = [...new Set([...known, hex, ...under])].slice(0, MAX_PREVIOUS_KEYS);
     if (!keys.includes(hex)) keys[keys.length - 1] = hex;
     // The same two steps as for a password change: a list left in `.next` would otherwise replace this one later.
@@ -143,7 +154,7 @@ function adoptPreviousKey(file, found, current) {
   }
 }
 
-const opensList = (file, key) => openList(file, key) != null;
+const opensList = (file, key) => tryOpenList(file, key) != null;
 
 /** Step 3: the account record is saved, so the staged list becomes the file. */
 function commitPreviousKey(file) {
@@ -167,7 +178,6 @@ function discardPreviousKey(file) {
 /** Finish a swap that was cut short, using the key the user just signed in with. */
 function finalizePreviousKeys(file, current) {
   const next = `${file}${NEXT}`;
-  if (!fs.existsSync(next)) return;
   if (openList(next, current)) commitPreviousKey(file);
   else if (openList(file, current)) discardPreviousKey(file);
 }

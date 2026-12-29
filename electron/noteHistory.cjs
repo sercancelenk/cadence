@@ -12,6 +12,7 @@
  */
 
 const fs = require('fs');
+const { readTextIfPresent } = require('./persistence/readIfPresent.cjs');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -64,7 +65,7 @@ function initNoteHistory(getUserDataPathFn, getDataKeyFn, getPreviousKeysFn) {
   resolvePreviousKeys = typeof getPreviousKeysFn === 'function' ? getPreviousKeysFn : () => [];
 }
 
-/** Returned by `readStoredJson` for a sealed file that cannot be opened with the key in hand. */
+/** Returned by `readStoredJson` for a file that is there but cannot be read just now, or not opened with the key in hand. */
 const UNREADABLE = Symbol('note-history-unreadable');
 
 function sanitizeNoteId(noteId) {
@@ -101,18 +102,18 @@ function revisionPathForNote(userId, noteId, revisionId) {
 /**
  * Parsed JSON of a history file. Files written by older versions are plaintext
  * and read as before; sealed files need the user's key. `null` means absent or
- * not JSON; `UNREADABLE` means sealed and not openable, which callers must treat
+ * not JSON; `UNREADABLE` means there but not readable or not openable, which callers must treat
  * as "do not overwrite, do not delete", never as empty.
  */
 function readStoredJson(userId, filePath) {
-  if (!filePath || !fs.existsSync(filePath)) return null;
+  if (!filePath) return null;
   let text;
   try {
-    text = fs.readFileSync(filePath, 'utf8');
+    text = readTextIfPresent(filePath);
   } catch {
-    return null;
+    return UNREADABLE;
   }
-  return parseStored(userId, text);
+  return text === null ? null : parseStored(userId, text);
 }
 
 function parseStored(userId, text) {
@@ -337,9 +338,11 @@ function appendNoteRevision(userId, payload) {
   const dir = noteHistoryDirForNote(userId, noteId);
   if (!dir) return { ok: false, error: 'invalid note path' };
 
-  // An index we cannot open must not be replaced by a fresh one: that would orphan every saved revision.
-  if (readIndex(userId, noteId).unreadable) {
-    return { ok: false, error: 'note history is sealed under another key and cannot be extended' };
+  // An index we cannot open must not be replaced by a fresh one: that would orphan every saved revision. Read once,
+  // so the one that was checked is the one that is written back.
+  const index = readIndex(userId, noteId);
+  if (index.unreadable) {
+    return { ok: false, error: 'note history cannot be read or is sealed under another key, so it cannot be extended' };
   }
 
   const revisionId = crypto.randomUUID();
@@ -381,7 +384,6 @@ function appendNoteRevision(userId, payload) {
     const revPath = path.join(dir, `${revisionId}.json`);
     writeStoredJson(userId, revPath, revisionFile);
 
-    const index = readIndex(userId, noteId);
     index.revisions.unshift(meta);
     const { kept, prunedIds } = pruneRevisionList(index.revisions);
     index.revisions = kept;
@@ -408,7 +410,7 @@ function listNoteRevisions(userId, noteId) {
   const safe = sanitizeNoteId(noteId);
   if (!safe) return { ok: false, error: 'invalid noteId', revisions: [] };
   const index = readIndex(userId, safe);
-  if (index.unreadable) return { ok: false, error: 'note history is sealed under another key', revisions: [] };
+  if (index.unreadable) return { ok: false, error: 'note history cannot be read or is sealed under another key', revisions: [] };
   return { ok: true, revisions: index.revisions };
 }
 
