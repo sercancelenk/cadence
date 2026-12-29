@@ -9,8 +9,6 @@
  * hook is ever skipped, publishing stops with "token is not set".
  */
 const GATE_JOB = 'CI gate passed';
-/** Creates the GitHub release; it goes first so that two jobs never try to create the same release at the same moment. */
-const FIRST_PUBLISHER = 'win';
 
 /**
  * @param {Array<{ name: string, status: string, conclusion: string | null }>} jobs
@@ -22,8 +20,7 @@ function decide(jobs) {
   const gate = jobs.find((job) => job.name === GATE_JOB);
   if (!gate || gate.status !== 'completed') return 'wait';
   if (gate.conclusion !== 'success') throw new Error(`CI gate: "${GATE_JOB}" ended with "${gate.conclusion}". Nothing was uploaded.`);
-  const first = jobs.find((job) => job.name === FIRST_PUBLISHER);
-  return first && first.status === 'completed' ? 'publish' : 'wait';
+  return 'publish';
 }
 
 async function waitForGate({ env = process.env, fetchJobs, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log, everyMs = 10_000, limitMs = 40 * 60_000 } = {}) {

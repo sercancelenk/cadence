@@ -139,7 +139,7 @@ A quick tour of the desktop app. Every page below is the **macOS Electron build*
 |---|---|
 | 🖥️ **macOS desktop** | Universal signed + notarized DMG (Apple Silicon + Intel). Auto-updates via GitHub Releases with an in-app progress dialog. Optional PIN lock at launch with rate-limited account-password recovery. |
 | 📱 **PWA** | Installable on iOS / Android / desktop browsers. Slide-in drawer sidebar, full-screen content, iOS safe-area aware. Offline-capable. Data lives in the browser's storage on that device. |
-| 🐧 **Windows / Linux** | Code is fully cross-platform — encryption + backup + auto-update behave identically. No CI binaries yet; [build locally](#windows--linux-builds-experimental-not-in-ci) when you need one. |
+| 🐧 **Windows / Linux** | Code is fully cross-platform — encryption + backup + auto-update behave identically. No downloads at the moment; [build locally](#windows--linux-builds-experimental-not-in-ci) when you need one. |
 
 ---
 
@@ -749,7 +749,7 @@ CSC_IDENTITY_AUTO_DISCOVERY=false npm run build
 
 ### Windows / Linux builds (experimental, not in CI)
 
-GitHub Releases ship signed macOS DMG + ZIP only. The renderer and the Electron main process are platform-agnostic (atomic fsync'ed writes, scrypt + AES-256-GCM, Google Drive sync, auto-updater all work on Windows and Linux), but the project's `electron-builder` config and release workflow only target macOS by design — adding Windows code signing infrastructure and ongoing CI minutes isn't worth it until there's real demand.
+GitHub Releases ship signed macOS DMG + ZIP only (Windows is switched off: [RELEASING](docs/RELEASING.md#windows-is-switched-off)). The renderer and the Electron main process are platform-agnostic (atomic fsync'ed writes, scrypt + AES-256-GCM, Google Drive sync, auto-updater all work on Windows and Linux), but the project's `electron-builder` config and release workflow only target macOS by design — adding Windows code signing infrastructure and ongoing CI minutes isn't worth it until there's real demand.
 
 If you want to run Cadence on Windows or Linux today, you can build locally:
 

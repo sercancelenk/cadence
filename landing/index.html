@@ -89,7 +89,7 @@
           <div class="hero__copy">
             <p class="kicker">
               <span class="kicker__dot" aria-hidden></span>
-              Local-first · macOS, Windows and the browser
+              Local-first · macOS and the browser
             </p>
 
             <h1 class="display">
@@ -118,15 +118,15 @@
                 href="https://github.com/sercancelenk/cadence/releases/latest"
                 rel="noopener noreferrer"
                 target="_blank"
-                data-download="auto"
+                data-download="mac"
               >
-                Download the desktop app
-                <span class="btn__hint" data-download-hint>macOS .dmg · Windows .exe</span>
+                Download for macOS
+                <span class="btn__hint" data-download-hint>.dmg, Apple Silicon and Intel</span>
               </a>
             </div>
 
             <ul class="hero__bullets" aria-label="Highlights">
-              <li><span aria-hidden>●</span> macOS and Windows desktop · iOS / Android PWA</li>
+              <li><span aria-hidden>●</span> macOS desktop · iOS / Android PWA</li>
               <li><span aria-hidden>●</span> Portable backups to move between devices</li>
               <li><span aria-hidden>●</span> Auto-snapshots + boot integrity checks</li>
               <li><span aria-hidden>●</span> Teams, planning, notes + activity report</li>
@@ -1029,27 +1029,7 @@ ERD / Sketch → Export PNG or JSON
             <a class="btn btn--ghost btn--lg" href="./app/">Open the web app</a>
             <p class="download-card__hint">
               No account in the cloud. Data stays on the device's storage.
-            </p>
-          </article>
-
-          <article class="download-card">
-            <div class="download-card__platform">Windows</div>
-            <h3>Desktop installer</h3>
-            <p>
-              A 64-bit installer (.exe) is published with every release,
-              next to the macOS build. Encryption, backups and auto-update
-              work the same way. Linux: build from source.
-            </p>
-            <a
-              class="btn btn--ghost btn--lg"
-              href="https://github.com/sercancelenk/cadence/releases/latest"
-              rel="noopener noreferrer"
-              target="_blank"
-              data-download="win"
-              >Download .exe</a
-            >
-            <p class="download-card__hint">
-              Newer than the macOS build and less widely tested.
+              On Windows and Linux, use Cadence this way.
             </p>
           </article>
         </div>
@@ -1101,17 +1081,11 @@ ERD / Sketch → Export PNG or JSON
 
     <script>
       // Point the download buttons at the files of the latest release, so a click starts the download.
-      // "auto" follows the visitor's system; "mac" and "win" are fixed. If GitHub cannot be reached, or the
-      // release has no such file, a button keeps its link to the Releases page.
+      // If GitHub cannot be reached, or the release has no such file, a button keeps its link to the Releases page.
       (function () {
         var buttons = document.querySelectorAll('[data-download]');
         if (!buttons.length || !window.fetch) return;
 
-        var ua = navigator.userAgent || '';
-        var platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
-        // An iPad reports itself as a Mac; touch points tell them apart.
-        var handheld = /iPhone|iPad|iPod|Android/i.test(ua) || (/Mac/i.test(platform) && navigator.maxTouchPoints > 1);
-        var system = handheld ? null : /Win/i.test(platform) ? 'win' : /Mac/i.test(platform) ? 'mac' : null;
         var prefix = 'https://github.com/sercancelenk/cadence/releases/download/';
 
         fetch('https://api.github.com/repos/sercancelenk/cadence/releases/latest', {
@@ -1122,24 +1096,21 @@ ERD / Sketch → Export PNG or JSON
             return res.json();
           })
           .then(function (release) {
-            var files = { mac: null, win: null };
+            var files = { mac: null };
             (release.assets || []).forEach(function (asset) {
               var url = asset.browser_download_url || '';
               if (url.indexOf(prefix) !== 0) return;
               if (/\.dmg$/i.test(asset.name)) files.mac = url;
-              if (/\.exe$/i.test(asset.name)) files.win = url;
             });
             var version = String(release.tag_name || '').replace(/^v/, '');
 
             buttons.forEach(function (button) {
-              var wanted = button.getAttribute('data-download');
-              var key = wanted === 'auto' ? system : wanted;
-              var url = key ? files[key] : null;
+              var url = files[button.getAttribute('data-download')];
               if (!url) return;
               button.href = url;
               button.removeAttribute('target');
               var hint = button.querySelector('[data-download-hint]');
-              if (hint) hint.textContent = (key === 'mac' ? 'macOS .dmg' : 'Windows .exe') + (version ? ' · ' + version : '');
+              if (hint) hint.textContent = '.dmg' + (version ? ' · ' + version : '');
             });
           })
           .catch(function () {

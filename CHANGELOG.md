@@ -32,6 +32,11 @@ rather than per build number.
 - **The calendar is whole in every window**, on To-dos and in a team member's workspace: its last row (*Done*) stays in sight, and it no longer opens under the sidebar.
 - **Menus stand out from the list** in both themes: the menus of a task and of a list and the calendar have a background, border and shadow of their own.
 
+### Platforms
+
+- **Downloads are for macOS only for now.** No Windows installer is published any more; on Windows and Linux Cadence runs in the
+  browser. The Windows code stays, so it can come back (docs/RELEASING.md).
+
 ### Sub-tasks
 
 - **A task can have sub-tasks**, one level deep. They stand under their task, one step in, and the arrow before the task opens and closes them; Cadence remembers which are closed. A sub-task is a full task with its own status, date, reminder and description. The parent shows how many are done, and nothing closes by itself: when all are done, Cadence offers to finish the parent.

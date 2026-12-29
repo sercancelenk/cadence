@@ -6,8 +6,9 @@
 #      a beta gets the tag -beta.1 and is published as a GitHub pre-release on the "beta" channel
 #      and guard it against the latest published release so a lower/equal
 #      version can never freeze auto-updates (scripts/validate-release-config.mjs).
-#   3. Windows after the gate; macOS starts next to the gate, because signing and Apple's notarization take longer than
-#      the gate does. It uploads nothing before the gate is green: see scripts/ci/publish-gate.cjs.
+#   3. macOS starts next to the gate, because signing and Apple's notarization take longer than the gate does. It uploads
+#      nothing before the gate is green: see scripts/ci/publish-gate.cjs.
+# macOS only. Windows is switched off, not deleted: docs/RELEASING.md, "Windows is switched off".
 
 name: Release
 
@@ -73,7 +74,7 @@ jobs:
       # Skip `npm ci` when node_modules for this exact lockfile is cached.
       # The cached tree includes the extracted Electron binary (in
       # node_modules/electron/dist), and the `runner.os` key segment keeps
-      # the macOS and Windows trees separate. `npm pkg set version` above
+      # the trees of different systems separate. `npm pkg set version` above
       # only edits package.json, not package-lock.json, so the cache key is
       # stable release-to-release until a dependency actually changes.
       - name: Cache node_modules
@@ -127,64 +128,3 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-
-  win:
-    needs: gate
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Cache Electron downloads
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~\AppData\Local\electron\Cache
-            ~\AppData\Local\electron-builder\Cache
-          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-
-      - name: Publish hedefini repo sahibiyle eşle
-        run: node scripts/patch-publish.mjs "${{ github.repository_owner }}" "${{ inputs.channel }}"
-
-      - name: Otomatik sürüm numarası (CalVer YYYY.M.<run_number>, beta ise -beta.1)
-        run: node scripts/compute-version.mjs "${{ github.run_number }}" "${{ inputs.channel }}"
-
-      # Skip `npm ci` when node_modules for this exact lockfile is cached.
-      # The cached tree includes the extracted Electron binary (in
-      # node_modules/electron/dist), and the `runner.os` key segment keeps
-      # the macOS and Windows trees separate. `npm pkg set version` above
-      # only edits package.json, not package-lock.json, so the cache key is
-      # stable release-to-release until a dependency actually changes.
-      - name: Cache node_modules
-        id: node-modules
-        uses: actions/cache@v5
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies
-        if: steps.node-modules.outputs.cache-hit != 'true'
-        run: npm ci --no-audit --no-fund --prefer-offline
-
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '8.x'
-          # No packages.lock.json — helper csproj has no NuGet deps; cache would fail the job.
-
-      - name: Validate release config and helper
-        run: |
-          node scripts/validate-release-config.mjs --check-version
-          npm run build:reminder-helper-win
-          node scripts/validate-release-config.mjs --check-helper
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Derle ve GitHub Release oluştur (Windows)
-        run: npm run build:web && npx electron-builder --win --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}

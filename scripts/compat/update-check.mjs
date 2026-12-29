@@ -4,6 +4,7 @@
  *
  *   node scripts/compat/update-check.mjs                     # every beta tagged after the latest stable
  *   node scripts/compat/update-check.mjs v2026.12.97-beta.1  # only these
+ *   ... --windows                                            # Windows too (switched off: docs/RELEASING.md)
  *
  * It runs the real `electron-updater` (MacUpdater and NsisUpdater, the same version the betas were built with)
  * against a fake GitHub on 127.0.0.1. Only the edges are stubbed: Electron's `net`, the native macOS updater (it
@@ -228,7 +229,8 @@ const gets = (r, version) => r.offered === version && r.intact === true && !r.er
 
 const tags = git('tag', '-l', 'v2*').split('\n').map((t) => t.slice(1)).filter((v) => semver.valid(v)).sort(semver.rcompare);
 const lastStable = tags.find((v) => !semver.prerelease(v));
-const wanted = process.argv.slice(2).map((t) => t.replace(/^v/, ''));
+const systems = process.argv.includes('--windows') ? ['mac', 'win'] : ['mac'];
+const wanted = process.argv.slice(2).filter((a) => a !== '--windows').map((t) => t.replace(/^v/, ''));
 const betas = (wanted.length ? wanted : tags.filter((v) => semver.prerelease(v) && semver.gt(v, lastStable))).sort(semver.compare);
 if (!betas.length) throw new Error('no beta tags found (git fetch --tags?)');
 
@@ -249,7 +251,7 @@ console.log(`betas: ${betas.join(', ')}\nlatest stable: ${lastStable}; next stab
 for (const next of nexts) {
   const stable = release(next);
   const laterBeta = release(`${semver.major(next)}.${semver.minor(next)}.${run + 1}-beta.1`);
-  for (const os_ of ['mac', 'win']) {
+  for (const os_ of systems) {
     const yml = os_ === 'mac' ? 'latest-mac.yml' : 'latest.yml';
     for (const v of betas) {
       const who = `${v} on ${os_} -> ${next}`;
@@ -297,15 +299,17 @@ expect('the feed order case behaves differently now', below.offered === null, be
 console.log(`! if GitHub's feed listed ${last} ABOVE the stable, ${last} would be told "you're on the latest version".`);
 console.log('  The feed goes by the date of the tagged commit: tag the stable on a commit NEWER than the last beta\'s.');
 
-windowsSays = 1;
-const untrusted = await once(last, 'win', [stable, ...past]);
-expect('Windows not trusting the signature', untrusted.offered === null && untrusted.error === 'ERR_UPDATER_INVALID_SIGNATURE', untrusted);
-const later = `${y + 1}.2.${run + 9}`;
-const after = await once(nexts[0], 'win', [release(later), stable, ...past]);
-expect(`${nexts[0]} on Windows -> ${later}`, nextChecksSigner ? after.error === 'ERR_UPDATER_INVALID_SIGNATURE' : gets(after, later), after);
-console.log('! Windows: the results above assume Windows answers "Valid" for the installer\'s signature. If it does not trust the');
-console.log(`  certificate ("${SIGNER}"), every copy installed so far refuses the download (${untrusted.error}).`);
-console.log(nextChecksSigner ? '  So would every copy of the next release.' : '✓ Windows copies of the next release update whatever Windows says about the signature.');
+if (systems.includes('win')) {
+  windowsSays = 1;
+  const untrusted = await once(last, 'win', [stable, ...past]);
+  expect('Windows not trusting the signature', untrusted.offered === null && untrusted.error === 'ERR_UPDATER_INVALID_SIGNATURE', untrusted);
+  const later = `${y + 1}.2.${run + 9}`;
+  const after = await once(nexts[0], 'win', [release(later), stable, ...past]);
+  expect(`${nexts[0]} on Windows -> ${later}`, nextChecksSigner ? after.error === 'ERR_UPDATER_INVALID_SIGNATURE' : gets(after, later), after);
+  console.log('! Windows: the results above assume Windows answers "Valid" for the installer\'s signature. If it does not trust the');
+  console.log(`  certificate ("${SIGNER}"), every copy installed so far refuses the download (${untrusted.error}).`);
+  console.log(nextChecksSigner ? '  So would every copy of the next release.' : '✓ Windows copies of the next release update whatever Windows says about the signature.');
+}
 
 server.close();
 fs.rmSync(scratch, { recursive: true, force: true });
