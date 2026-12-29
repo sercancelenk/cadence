@@ -22,6 +22,7 @@ rather than per build number.
 - **A workspace that did not open once is never saved over.** If the disk was busy at start, Cadence showed an empty workspace and a "data may be missing" message; closing it and typing one note wrote that single note over everything else. Now Cadence says that the workspace could not be opened, saves nothing until it opens, and offers **Try again**.
 - **A note's version history is erased only after its delete is saved**, so a note that comes back after a failed save has its history with it.
 - **An account list that could not be read is no longer taken for "no accounts".** On a busy disk Cadence signed you out, and an account created at that moment replaced the ones you had. Now nobody is signed out, nothing is written, and the sign-in page offers **Try again**. Note versions, keys of earlier passwords and the daily backup folder are protected the same way.
+- **Very old accounts no longer open empty after signing in again.** An account made before Cadence encrypted its data could be stored in a form the app did not find the notes in. They open again, also where that already happened and nothing new was saved.
 - **"Delete locked notes & reset" offers recovery first** when your account password can still open the notes, instead of saying that there is no way back.
 - **Checkboxes in a 1:1 agenda, a task's description and other text inside a card look like checkboxes again**, not like white
   circles over the words.

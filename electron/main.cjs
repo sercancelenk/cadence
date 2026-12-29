@@ -6907,7 +6907,9 @@ ipcMain.handle('account:login', (_evt, { email, password } = {}) => {
     // If the data file is currently plaintext (legacy in-place), upgrade it transparently now.
     try {
       const text = readTextIfPresent(file);
-      if (text !== null && !isEncryptedFile(text)) commitUserData(u.id, JSON.parse(text));
+      // Through the normal reader: the file can be in its commit envelope already, with months beside it.
+      const loaded = text !== null && !isEncryptedFile(text) ? readUserDataResult(u.id) : null;
+      if (loaded?.ok && loaded.data) commitUserData(u.id, loaded.data);
     } catch {
       /* best effort; a file that cannot be read right now does not make the password wrong */
     }
