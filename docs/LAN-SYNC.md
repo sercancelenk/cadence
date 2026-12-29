@@ -1,7 +1,7 @@
 # Moving data between devices — companion guide
 
 **Audience:** One person, multiple devices (desktop + phone/PWA)
-**Related:** [README § Move data between devices](../README.md#move-data-between-devices-offline-no-cloud), [USER-GUIDE § Moving data between devices](./USER-GUIDE.md#moving-data-between-devices)
+**Related:** [Data and storage § Move data between devices](./DATA-AND-STORAGE.md#move-data-between-devices-offline-no-cloud), [USER-GUIDE § Moving data between devices](./USER-GUIDE.md#moving-data-between-devices)
 
 > **History note:** Earlier releases shipped a same-Wi-Fi "LAN sync" server with
 > QR pairing and a Google Drive sync. Both have been **removed**; there is no

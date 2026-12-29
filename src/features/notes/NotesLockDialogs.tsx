@@ -381,11 +381,40 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
             />
           }
         >
-          <p>
-            {t(
-              "There is no recovery path for the Notes passphrase — that's the whole point of at-rest encryption. If you proceed, we will:",
-            )}
-          </p>
+          {data.notesLock?.recovery ? (
+            <>
+              <p>
+                {tx(
+                  'You may not need to delete anything: account-password recovery is on for these notes. <b>Try it first</b>; it can open your locked notes and deletes nothing.',
+                  { b: (c) => <strong>{c}</strong> },
+                )}
+              </p>
+              <p>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setForceResetOpen(false);
+                    setForceResetInput('');
+                    setConfirmDisableLock(false);
+                    setDisableErr(null);
+                    setRecoverErr(null);
+                    setRecoverPw('');
+                    setRecoverOpen(true);
+                  }}
+                >
+                  {t('Recover with your account password')}
+                </button>
+              </p>
+              <p>{t('Continue only if the account password does not open them either. We will then:')}</p>
+            </>
+          ) : (
+            <p>
+              {t(
+                "There is no recovery path for the Notes passphrase — that's the whole point of at-rest encryption. If you proceed, we will:",
+              )}
+            </p>
+          )}
           <ul>
             <li>{t("Permanently delete every note that's currently locked (ciphertext gone, unrecoverable).")}</li>
             <li>{t('Remove the workspace passphrase so you can start fresh.')}</li>
@@ -404,7 +433,7 @@ export function NotesLockDialogs({ notes, data, lock }: NotesLockDialogsProps) {
               value={forceResetInput}
               onChange={(e) => setForceResetInput(e.target.value)}
               placeholder={FORCE_RESET_PHRASE}
-              autoFocus
+              autoFocus={!data.notesLock?.recovery}
             />
           </label>
         </NotesDialog>

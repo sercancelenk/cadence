@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeData } from '../../core/model';
-import { STORAGE_PREFIX } from '../../lib/appBranding';
 import { UI_LANGUAGE_STORAGE_KEY } from '../../lib/i18n/language';
 import { hasUnsavedEdits } from '../../lib/pendingSaveFlush';
 
@@ -113,25 +112,15 @@ describe('LanguageSetting with a workspace', () => {
     expect(storedLanguage()).toBe('tr');
   });
 
-  it('stays when something was typed into that empty workspace and saving stopped again', async () => {
-    const shape = { teams: 0, people: 0, items: 0, todoGroups: 0, todoItems: 0, notes: 5, total: 5 };
-    localStorage.setItem(`${STORAGE_PREFIX}-last-shape-user-1`, JSON.stringify(shape));
-    let onError: (e: Record<string, unknown>) => void = () => {};
-    await mount({
-      loadDataResult: failedLoad,
-      saveData: async () => ({ ok: false, reason: 'parse', error: 'unreadable' }),
-      onSaveError: (cb: typeof onError) => {
-        onError = cb;
-        return () => {};
-      },
-    });
+  it('nothing can be typed into that empty workspace, so nothing holds the language back', async () => {
+    const saveData = vi.fn();
+    await mount({ loadDataResult: failedLoad, saveData });
     act(() => api.dismissDataLossSuspicion());
     type('typed after dismissing');
-    act(() => onError({ reason: 'write-conflict', writeGeneration: 4 }));
     expect(api.isPersistBlocked()).toBe(true);
     chooseTurkish();
-    expect(await screen.findByText(/Saving has stopped/)).toBeTruthy();
-    expect(reload).not.toHaveBeenCalled();
-    expect(storedLanguage()).toBeNull();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(saveData).not.toHaveBeenCalled();
+    expect(storedLanguage()).toBe('tr');
   });
 });

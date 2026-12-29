@@ -20,6 +20,7 @@
  */
 
 const fs = require('fs');
+const { readTextIfPresent } = require('./readIfPresent.cjs');
 const { isEncryptedEnvelope } = require('./dataEnvelope.cjs');
 
 const STAGE_SUFFIX = '.rekey';
@@ -148,8 +149,13 @@ function finalizeStaged(files, key, codec) {
     const staged = stagedPath(file);
     if (!fs.existsSync(staged)) continue;
     const stagedText = readText(staged);
+    let liveText;
+    try {
+      liveText = readTextIfPresent(file);
+    } catch {
+      continue; // It may hold newer content than the copy. Settled at the next sign-in.
+    }
     if (stagedText != null && codec.open(stagedText, key) != null) {
-      const liveText = readText(file);
       if (liveText != null && isEncryptedEnvelope(liveText) && codec.open(liveText, key) != null) {
         fs.rmSync(staged, { force: true });
         result.dropped += 1;
@@ -163,7 +169,6 @@ function finalizeStaged(files, key, codec) {
       }
       continue;
     }
-    const liveText = readText(file);
     if (liveText != null && isEncryptedEnvelope(liveText) && codec.open(liveText, key) != null) {
       fs.rmSync(staged, { force: true });
       result.dropped += 1;

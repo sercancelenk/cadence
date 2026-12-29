@@ -841,6 +841,8 @@ interface CadenceApi {
         requiresAuth?: boolean;
         email?: string;
         displayName?: string;
+        /** The accounts file is there but could not be read just now. Nobody was signed out. */
+        accountsUnreadable?: boolean;
       }>;
       accountRegister: (payload: {
         email: string;

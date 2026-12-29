@@ -601,6 +601,31 @@ describe('setting, changing and removing', () => {
     expect(await enabled(next)).toBe(false);
   });
 
+  it.each([true, false])('a disk error at one start costs neither the sign-in nor the cached key (PIN: %s)', async (pin) => {
+    const { uid } = pin ? await withPin() : await signUp(start());
+    const base = at(`cadence-data-${uid}.json`);
+    const real = { statSync: fs.statSync, readFileSync: fs.readFileSync, existsSync: fs.existsSync };
+    const busy = (f: unknown) => {
+      if (f === base) throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+    };
+    const h = start();
+    try {
+      Object.assign(fs, {
+        statSync: (...a: Parameters<typeof fs.statSync>) => (busy(a[0]), real.statSync(...a)),
+        readFileSync: (...a: Parameters<typeof fs.readFileSync>) => (busy(a[0]), real.readFileSync(...a)),
+        existsSync: (f: fs.PathLike) => f !== base && real.existsSync(f),
+      });
+      // The password is asked for, not an empty workspace shown.
+      expect(await h.invoke('account:session')).toMatchObject({ user: null, requiresAuth: true });
+    } finally {
+      Object.assign(fs, real);
+    }
+    const next = start();
+    expect(await resumed(next)).toBe(true);
+    if (pin) expect(await unlock(next)).toBe(true);
+    expect(await titles(next)).toEqual(['Private']);
+  });
+
   it('a sealed record that cannot be read for a moment never costs the user the cached key', async () => {
     for (const act of [
       (h: Harness) => h.invoke('auth:setPin', { pin: '8642', currentPin: PIN }),

@@ -10,7 +10,7 @@ import { AuthLanguageLink } from '../components/auth/AuthLanguageLink';
 import { t, tx } from '../lib/i18n';
 
 export function LoginPage() {
-  const { user, loading, login, pendingReauth } = useAccount();
+  const { user, loading, login, pendingReauth, accountsUnreadable, refresh } = useAccount();
   usePageTitle(t('Sign in'));
   const navigate = useNavigate();
   const location = useLocation();
@@ -48,6 +48,17 @@ export function LoginPage() {
       <div className="auth-card auth-card--wide">
         <h1 className="auth-card__title">{t('Sign in')}</h1>
         <AuthLocalFirstNotice variant="login" />
+        {accountsUnreadable ? (
+          <div className="auth-banner" role="alert">
+            {t(
+              'The accounts on this computer could not be read just now. Your data was not changed, and there is no need to create a new account. If this keeps happening, restore the file {file} from a backup of your computer.',
+              { file: 'cadence-accounts.json' },
+            )}{' '}
+            <button type="button" className="auth-link auth-link--inline" onClick={() => void refresh()}>
+              {t('Try again')}
+            </button>
+          </div>
+        ) : null}
         {pendingReauth ? (
           <div className="auth-banner" role="status" aria-live="polite">
             {pendingReauth.displayName

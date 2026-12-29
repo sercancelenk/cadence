@@ -53,6 +53,7 @@ export const shell: Readonly<Record<string, string>> = {
   'Save is blocked — resolve the workspace issue first.': 'Kaydetme engellendi. Önce çalışma alanındaki sorunu çözün.',
   // src/providers/AccountContext.tsx
   'Sign-in failed.': 'Giriş yapılamadı.',
+  'The accounts on this computer could not be read just now. Your data was not changed, and there is no need to create a new account. If this keeps happening, restore the file {file} from a backup of your computer.': 'Bu bilgisayardaki hesaplar şu anda okunamadı. Verileriniz değişmedi, yeni bir hesap açmanız gerekmiyor. Sorun sürerse {file} dosyasını bilgisayarınızın bir yedeğinden geri getirin.',
   'No account is registered for {email} on this device. Did you create the account in another browser, or in private/incognito mode?': 'Bu cihazda {email} için kayıtlı bir hesap yok. Hesabı başka bir tarayıcıda ya da gizli pencerede mi oluşturdunuz?',
   'Incorrect password for this account.': 'Bu hesabın parolası yanlış girildi.',
   'Password must be at least 8 characters.': 'Parola en az 8 karakter olmalı.',
@@ -114,6 +115,8 @@ export const shell: Readonly<Record<string, string>> = {
   'Dismiss (accept current state and resume autosave)': 'Kapat (şu anki durumu kabul et ve otomatik kaydetmeyi sürdür)',
   'Browser storage is full.': 'Tarayıcının depolama alanı dolu.',
   'Autosave failed.': 'Otomatik kaydetme yapılamadı.',
+  'Your workspace could not be opened.': 'Çalışma alanınız açılamadı.',
+  'Your saved notes and tasks were not changed, and nothing is saved until they open. If trying again does not help, restart Cadence. (reason: {reason})': 'Kayıtlı notlarınız ve görevleriniz değişmedi; açılana kadar hiçbir şey kaydedilmez. Yeniden denemek işe yaramazsa Cadence’i kapatıp açın. (neden: {reason})',
   '{detail} (reason: {reason})': '{detail} (neden: {reason})',
   'Dismiss': 'Kapat',
   // src/components/SaveStatusIndicator.tsx

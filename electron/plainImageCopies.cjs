@@ -49,10 +49,11 @@ function isStoredImage(bytes) {
 function createPlainImageCopies(deps) {
   const { fs } = deps;
 
-  /** Repaired images the clean-up must leave alone until no snapshot needs them. */
+  /** Repaired images the clean-up must leave alone until no snapshot needs them. Throws when that cannot be read just now. */
   function repairedIds(uid) {
+    const text = readText(deps.recordPathFor(uid, REPAIRED_RECORD_NAME));
     try {
-      const ids = JSON.parse(readText(deps.recordPathFor(uid, REPAIRED_RECORD_NAME)) ?? '[]');
+      const ids = JSON.parse(text ?? '[]');
       return new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []);
     } catch {
       return new Set();

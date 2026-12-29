@@ -47,4 +47,14 @@ describe('commitEnvelope', () => {
     expect(isCommitEnvelope({ magic: COMMIT_MAGIC })).toBe(false);
     expect(isCommitEnvelope(wrapCommitEnvelope(1, workspace))).toBe(true);
   });
+
+  it('opens a workspace that was wrapped twice, at the generation of the file', () => {
+    const r = unwrapStoredWorkspace(wrapCommitEnvelope(9, wrapCommitEnvelope(4, workspace)));
+    expect(r).toEqual({ workspace, writeGeneration: 9, enveloped: true });
+  });
+
+  it('never looks past content that stands beside an inner envelope', () => {
+    const workedIn = { ...wrapCommitEnvelope(4, workspace), notes: [{ id: 'fresh' }], people: [{ id: 'p' }] };
+    expect(unwrapStoredWorkspace(wrapCommitEnvelope(9, workedIn)).workspace).toBe(workedIn);
+  });
 });

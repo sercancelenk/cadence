@@ -13,6 +13,7 @@
  */
 
 const { envelopeId } = require('./codeSafe/codeSafe.cjs');
+const { readTextIfPresent } = require('./persistence/readIfPresent.cjs');
 
 /** An older copy misses too much of the user's work to count as a way back. */
 const RECENT_COPY_DAYS = 30;
@@ -20,10 +21,18 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** @param {{ fs: typeof import('fs'); fileFor: (uid: string) => string; writeFile: (file: string, text: string) => { ok: boolean } }} deps */
 function createWayBack(deps) {
+  function parse(text) {
+    try {
+      const o = JSON.parse(text);
+      return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+    } catch {
+      return {};
+    }
+  }
+
   function read(uid) {
     try {
-      const o = JSON.parse(deps.fs.readFileSync(deps.fileFor(uid), 'utf8'));
-      return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+      return parse(readTextIfPresent(deps.fileFor(uid), deps.fs));
     } catch {
       return {};
     }
@@ -31,7 +40,8 @@ function createWayBack(deps) {
 
   function patch(uid, fields) {
     try {
-      return deps.writeFile(deps.fileFor(uid), JSON.stringify({ ...read(uid), v: 1, ...fields })).ok === true;
+      const text = readTextIfPresent(deps.fileFor(uid), deps.fs); // Throws when it cannot be read just now: then it is left as it is.
+      return deps.writeFile(deps.fileFor(uid), JSON.stringify({ ...parse(text), v: 1, ...fields })).ok === true;
     } catch (err) {
       console.warn('[cadence] could not note the state of the ways back in', err);
       return false;

@@ -521,18 +521,7 @@ const ActionsCtx = createContext<Omit<
   'data' | 'ready' | 'lastSaveError' | 'lastSavedAt' | 'saving' | 'hasPendingSave' | 'dataLossSuspicion' | 'currentShape'
 > | null>(null);
 
-/** Load failures that must not be overwritten by an empty in-memory workspace. */
-const PERSIST_BLOCK_LOAD_REASONS = new Set([
-  'unsupported-version',
-  'bad-key',
-  'no-key',
-  'parse',
-  'io',
-]);
-
-function shouldBlockPersistOnLoad(reason: string | undefined): boolean {
-  return !!reason && PERSIST_BLOCK_LOAD_REASONS.has(reason);
-}
+const keepUnreadable = (err: PersistError | null) => (err?.unreadable ? err : null);
 
 function storageKeyForUser(userId: string) {
   return `${STORAGE_PREFIX}-data-${userId}`;
@@ -1642,7 +1631,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     void (async () => {
       const loaded = await loadInitial(userId);
       if (cancelled) return;
-      persistBlockedRef.current = shouldBlockPersistOnLoad(loaded.loadError?.reason);
+      // Every failed load blocks saving, whatever its reason: what is in memory is an empty scaffold. A workspace that
+      // does not exist yet is not a failure and carries no `loadError`.
+      persistBlockedRef.current = !!loaded.loadError;
       workspaceUnreadableRef.current = persistBlockedRef.current;
       writeGenerationRef.current = loaded.writeGeneration;
       localWriteFailedRef.current = false;
@@ -1652,6 +1643,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           reason: loaded.loadError.reason,
           error: loaded.loadError.error,
           at: Date.now(),
+          unreadable: workspaceUnreadableRef.current,
         });
       }
       let merged = loaded.data;
@@ -1673,7 +1665,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       try {
         const currentShape = shapeOfData(merged);
         const lastShape = readLastShape(userId);
-        if (shouldBlockPersistOnSuspiciousShrink(currentShape, lastShape)) {
+        // A load that failed read nothing: its scaffold is not "less data", and offering to accept it would let
+        // autosave write that scaffold over a file that opens again a moment later.
+        if (!workspaceUnreadableRef.current && shouldBlockPersistOnSuspiciousShrink(currentShape, lastShape)) {
           setDataLossSuspicion({
             current: currentShape,
             previous: lastShape!,
@@ -1801,7 +1795,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const prepareForExternalWorkspaceReplace = useCallback(async () => {
     suppressSaveErrorsUntilRef.current = Date.now() + 10_000;
-    setLastSaveError(null);
+    // A replace that then fails must not leave an unreadable workspace without its message; one that works clears it.
+    setLastSaveError(keepUnreadable);
     // Pending edits are dropped here by design. Drop them BEFORE the awaits: a save timer an editor hook
     // scheduled a moment ago could otherwise fire while the disk generation is being read and write the
     // pre-replace workspace.
@@ -1811,10 +1806,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     persistQueueRef.current.cancelPending();
     await syncWriteGenerationFromDisk();
     await discardPendingLocalEdits();
-    setLastSaveError(null);
+    setLastSaveError(keepUnreadable);
   }, [discardPendingLocalEdits, syncWriteGenerationFromDisk]);
 
-  const applyLoadedWorkspace = useCallback((uid: string, loaded: LoadInitialResult) => {
+  const applyLoadedWorkspace = useCallback((uid: string, loaded: LoadInitialResult, replaced = false) => {
     // The workspace in memory is about to be replaced wholesale. An edit queued
     // while it was being re-read was built on the old snapshot; saving it later
     // would write that snapshot back over what was just loaded.
@@ -1824,15 +1819,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     writeGenerationRef.current = loaded.writeGeneration;
     localWriteFailedRef.current = false;
     ownSyncWriteGenRef.current = null;
-    persistBlockedRef.current = loaded.loadError
-      ? shouldBlockPersistOnLoad(loaded.loadError.reason)
-      : false;
+    const wasUnreadable = workspaceUnreadableRef.current;
+    persistBlockedRef.current = !!loaded.loadError;
     workspaceUnreadableRef.current = persistBlockedRef.current;
     if (loaded.loadError) {
       setLastSaveError({
         reason: loaded.loadError.reason,
         error: loaded.loadError.error,
         at: Date.now(),
+        unreadable: workspaceUnreadableRef.current,
       });
       // Keep last-known-good shape + suspicion so a failed reload cannot
       // erase the integrity marker with an empty scaffold shape.
@@ -1846,10 +1841,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     lastWrittenRef.current = loaded.asStored ? loaded.data : null;
     commitData(loaded.data);
     setReady(true);
+    // The first load that opens after a failed one is this session's boot load: it gets the same check, unless
+    // the user just restored or imported this workspace.
+    const shape = shapeOfData(loaded.data);
+    const lastShape = readLastShape(uid);
+    if (wasUnreadable && !replaced && lastShape && shouldBlockPersistOnSuspiciousShrink(shape, lastShape)) {
+      persistBlockedRef.current = true;
+      setDataLossSuspicion({ current: shape, previous: lastShape, at: Date.now() });
+      return;
+    }
     setDataLossSuspicion(null);
     setLastSavedAt(Date.now());
     try {
-      writeLastShape(uid, shapeOfData(loaded.data));
+      writeLastShape(uid, shape);
     } catch {
       /* best effort */
     }
@@ -1881,7 +1885,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     await prepareForExternalWorkspaceReplace();
     setReady(false);
     const loaded = await loadInitial(uid);
-    applyLoadedWorkspace(uid, loaded);
+    applyLoadedWorkspace(uid, loaded, opts?.afterExternalReplace);
     recreatePersistQueue();
   }, [applyLoadedWorkspace, flushIfPending, prepareForExternalWorkspaceReplace, recreatePersistQueue]);
 
@@ -1954,7 +1958,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
       setReady(false);
       const loaded = await loadInitial(uid);
-      applyLoadedWorkspace(uid, loaded);
+      applyLoadedWorkspace(uid, loaded, true);
       recreatePersistQueue();
       revokeAttachmentBlobUrls();
       return { ok: true, attachmentsRestored };
@@ -2023,6 +2027,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const dismissDataLossSuspicion = useCallback(() => {
     setDataLossSuspicion(null);
+    // Nothing was read, so there is nothing to accept: only a load, an import or a restore lifts that block.
+    if (workspaceUnreadableRef.current) return;
     // Explicit accept of the shrunk workspace — allow saves again.
     persistBlockedRef.current = false;
     const uid = userIdRef.current;

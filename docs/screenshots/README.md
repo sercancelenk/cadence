@@ -1,71 +1,29 @@
-# Marketing screenshots
+# Pictures of the landing page and the README
 
-PNG files here are copied to `dist/screenshots/` when you run `npm run build:pages` and appear on the GitHub Pages landing page.
-
-## Before you capture
-
-1. Use the demo workspace (optional but recommended):
-   ```bash
-   node scripts/generate-screenshot-demo.mjs
-   ```
-2. **Settings → Data & backup → Import backup** → choose `docs/demo/cadence-screenshot-demo.json`, then **Replace what's here**
-3. Use a **throwaway test account** — import replaces the whole workspace.
-4. **Dark theme** (`data-theme="dark"`) matches the landing page.
-5. Desktop window ~1280×800 or wider; avoid devtools in frame.
-
-## Required — landing page (replace these six)
-
-| File | Route / view | What to show |
-|------|----------------|--------------|
-| `home.png` | `/` | Stat cards, today schedule, quick access |
-| `notes.png` | `/notes` | Two-pane notes; one note selected; optional version-history button visible |
-| `todos.png` | `/todos` | Mixed statuses; one task with details open |
-| `agenda.png` | `/agenda` | Overdue + today + upcoming |
-| `planning.png` | `/planning` | Eisenhower matrix + today focus strip |
-| `settings.png` | `/settings` | Scroll to show **Account & security** + **Data & backup** (Export backup / Import backup) |
-
-## Recommended — docs & future landing sections
-
-| File | Route | What to show |
-|------|--------|--------------|
-| `settings-backup.png` | `/settings` → Backup & recovery expanded | Platform-aware export/import (ZIP + folder on desktop) |
-| `settings-recovery.png` | `/settings` → Recovery codes | Active status or “Generate codes” form |
-| `analytics.png` | `/analytics` | Overview charts |
-| `profile.png` | `/profile` | Avatar + profile fields |
-| `recover.png` | `/recover` | Recovery codes + new password form (no real codes in frame) |
-
-## Added with the AI release (used on the landing page)
-
-| File | What it shows |
-|------|----------------|
-| `analytics.png` | Overview charts (window, 1440×1100) |
-| `ai-classify.png` | *Classify with AI* dialog on Planning (cropped to the dialog) |
-| `ai-ask.png` | *Ask your workspace* answer with its numbered, clickable sources (cropped) |
-| `sketch-ai.png` | A board made by *Draw from a description* (cropped to the canvas) |
-
-These were captured from the web build in a headless browser with the demo workspace; the AI replies were canned, so the pictures show the real interface, not live model output.
-
-## Refreshed 2026-12-06 from the 2026.12.93 desktop build
-
-`home`, `notes`, `todos`, `agenda`, `planning`, `settings` and `analytics` were retaken, and these were added:
-
-| File | What it shows | On the landing page |
-|------|----------------|---------------------|
-| `team.png` | A team overview (`/teams/<id>`) | Teams |
-| `games-sudoku.png` | Sudoku, Mini grid | Games |
-| `games.png` | Games hub with the break reminder | not yet |
-| `games-2048.png` | 2048 after a few moves | not yet |
-| `archive.png` | The Archive page | not yet |
-
-How: the released macOS build was started with Playwright (`_electron`) in a throwaway data folder
-(`CADENCE_USER_DATA_DIR`), a new account imported the demo workspace with **Replace what's here**, window 1360×1040
-(pictures are 2720×2080), dark theme. They show the page content only: the macOS window buttons are not in the
-picture, so the top-left corner has an empty gap where they sit. The three AI pictures were not retaken.
-
-## After adding files
+One command takes them all, from the real desktop app, in the dark and the light theme:
 
 ```bash
-npm run preview:landing   # optional local check at http://localhost:3000
+npm run screenshots                       # on a Mac, or with a screen
+xvfb-run -a npm run screenshots           # on a Linux machine without one
 ```
 
-When files are in place, tell the agent to refresh `landing/index.html` alt text and README screenshot captions if needed.
+It builds the app, starts it in a throwaway data folder, imports a made-up workspace and writes `<name>-dark.webp`,
+`<name>-light.webp` here and `landing/share.png` (the picture in link previews). It takes about a minute after the build. Look
+at every picture before you commit it.
+
+| Picture | What it shows |
+|---|---|
+| `notes` | Notes, all lists open, a note with an attached file, checkboxes and a table |
+| `sticky` | The same note pinned to the desktop |
+| `todos` | One list with a task and its sub-tasks |
+| `planning` | Today focus and the boxes of Planning |
+| `assistant` | Choosing what a connected assistant may see and change |
+
+- **The people and texts are invented** (`scripts/generate-screenshot-demo.mjs`). Never use a real workspace.
+- The window's clock stands still, so the dates are the same each time.
+- `--only notes,todos` takes a few, `--out <folder>` writes somewhere else, `--no-build` uses the `dist/` that is there.
+- When a page changes so much that the script stops, it leaves `cadence-screenshots-failed.png` in the temp folder.
+- Taken on Linux, the three window buttons are drawn in, because there macOS does not draw them.
+- If a picture changes its size, change `width` and `height` in `landing/index.html` too.
+
+`npm run build:pages` copies this folder into the site.

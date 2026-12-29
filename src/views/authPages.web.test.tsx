@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,6 +6,8 @@ const account = vi.hoisted(() => ({
   user: null,
   loading: false,
   pendingReauth: null,
+  accountsUnreadable: false,
+  refresh: vi.fn(() => Promise.resolve()),
   hasLegacyData: false,
   login: () => Promise.resolve({ ok: true }),
   register: () => Promise.resolve({ ok: true }),
@@ -75,6 +77,20 @@ describe.each(pages)('$name page', ({ Page, label, title }) => {
     mount(Page);
     expect(document.querySelector('.auth-brand')).toBeNull();
     expect(document.title).toBe('Cadence');
+  });
+});
+
+describe('accounts that could not be read', () => {
+  it('are not "no account": the sign-in page says so and reads them again', () => {
+    account.accountsUnreadable = true;
+    try {
+      mount(LoginPage);
+      expect(screen.getByRole('alert').textContent).toContain('could not be read just now');
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(account.refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      account.accountsUnreadable = false;
+    }
   });
 });
 

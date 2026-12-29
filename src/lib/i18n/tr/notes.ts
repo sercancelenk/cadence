@@ -83,6 +83,8 @@ export const notes: Readonly<Record<string, string>> = {
   'Forgot the Notes passphrase?': 'Notlar parolasını mı unuttunuz?',
   'Delete locked notes & reset': 'Kilitli notları sil ve sıfırla',
   "There is no recovery path for the Notes passphrase — that's the whole point of at-rest encryption. If you proceed, we will:": 'Notlar parolası kurtarılamaz; diskteki şifrelemenin amacı da budur. Devam ederseniz:',
+  'You may not need to delete anything: account-password recovery is on for these notes. <b>Try it first</b>; it can open your locked notes and deletes nothing.': 'Hiçbir şeyi silmeniz gerekmeyebilir: bu notlar için hesap parolasıyla kurtarma açık. <b>Önce onu deneyin</b>; kilitli notlarınızı açabilir ve hiçbir şeyi silmez.',
+  'Continue only if the account password does not open them either. We will then:': 'Yalnızca hesap parolası da notları açmıyorsa devam edin. Bu durumda:',
   "Permanently delete every note that's currently locked (ciphertext gone, unrecoverable).": 'Şu anda kilitli olan tüm notlar kalıcı olarak silinir (şifreli içerikleri de silinir, geri getirilemez).',
   'Remove the workspace passphrase so you can start fresh.': 'Çalışma alanının Notlar parolası kaldırılır; sıfırdan başlayabilirsiniz.',
   'Leave every plaintext note untouched.': 'Kilitli olmayan notlarınıza dokunulmaz.',

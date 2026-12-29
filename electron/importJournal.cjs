@@ -13,6 +13,7 @@
  */
 
 const crypto = require('crypto');
+const { readTextIfPresent } = require('./persistence/readIfPresent.cjs');
 
 const KINDS = ['zip', 'folder', 'snapshot'];
 
@@ -31,10 +32,11 @@ const KINDS = ['zip', 'folder', 'snapshot'];
  * @param {{ fs: typeof import('fs'); fileFor: (uid: string) => string; writeFile: (file: string, text: string) => { ok: boolean } }} deps
  */
 function createImportJournal(deps) {
-  /** @returns {ImportEntry[]} */
+  /** Throws when the file is there but cannot be read just now: what it holds must then not be written over. @returns {ImportEntry[]} */
   function read(uid) {
+    const text = readTextIfPresent(deps.fileFor(uid), deps.fs);
     try {
-      const { imports } = JSON.parse(deps.fs.readFileSync(deps.fileFor(uid), 'utf8'));
+      const { imports } = JSON.parse(text ?? '');
       return imports.filter(
         (e) => e && typeof e.id === 'string' && KINDS.includes(e.kind) && typeof e.path === 'string' && Number.isFinite(e.size) && Number.isFinite(e.fromGeneration),
       );
@@ -43,8 +45,12 @@ function createImportJournal(deps) {
     }
   }
 
-  function write(uid, imports) {
+  /** @param {(imports: ImportEntry[]) => ImportEntry[]} change */
+  function update(uid, change) {
     try {
+      const before = read(uid);
+      const imports = change(before);
+      if (imports === before) return true;
       if (imports.length) return deps.writeFile(deps.fileFor(uid), JSON.stringify({ v: 1, imports })).ok === true;
       deps.fs.rmSync(deps.fileFor(uid), { force: true });
       return true;
@@ -62,7 +68,7 @@ function createImportJournal(deps) {
      */
     begin(uid, source) {
       const entry = { ...source, id: crypto.randomUUID(), replaced: false, startedAt: new Date().toISOString() };
-      return write(uid, [...read(uid), entry]) ? entry.id : null;
+      return update(uid, (all) => [...all, entry]) ? entry.id : null;
     },
 
     /**
@@ -70,23 +76,34 @@ function createImportJournal(deps) {
      * @param {boolean} whole nothing of the earlier workspace was kept, so what earlier imports still missed is moot
      */
     replaced(uid, id, whole) {
-      write(uid, read(uid).filter((e) => e.id === id || !whole).map((e) => (e.id === id ? { ...e, replaced: true } : e)));
+      update(uid, (all) => all.filter((e) => e.id === id || !whole).map((e) => (e.id === id ? { ...e, replaced: true } : e)));
     },
 
-    end: (uid, id) => write(uid, read(uid).filter((e) => e.id !== id)),
+    end: (uid, id) => update(uid, (all) => all.filter((e) => e.id !== id)),
 
     /**
      * Before the first save of a session: an import that stopped before it wrote the workspace changed nothing.
      * @param {number} generation the one the workspace on disk is at
      */
     settle(uid, generation) {
-      const all = read(uid);
-      if (all.every((e) => e.replaced)) return;
-      write(uid, all.filter((e) => e.replaced || generation > e.fromGeneration).map((e) => ({ ...e, replaced: true })));
+      update(uid, (all) =>
+        all.every((e) => e.replaced)
+          ? all
+          : all.filter((e) => e.replaced || generation > e.fromGeneration).map((e) => ({ ...e, replaced: true })),
+      );
     },
 
-    /** Imports that replaced the workspace and did not get to their end. */
-    unfinished: (uid) => read(uid).filter((e) => e.replaced),
+    /** Imports that replaced the workspace and did not get to their end; none when that cannot be read just now. */
+    unfinished(uid) {
+      try {
+        return read(uid).filter((e) => e.replaced);
+      } catch {
+        return [];
+      }
+    },
+
+    /** The same for a clean-up, which must not go on without the answer: throws when it cannot be read just now. */
+    unfinishedOrThrow: (uid) => read(uid).filter((e) => e.replaced),
   };
 }
 

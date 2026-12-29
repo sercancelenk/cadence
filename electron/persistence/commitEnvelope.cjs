@@ -36,6 +36,13 @@ function isCommitEnvelope(obj) {
   );
 }
 
+const ENVELOPE_KEYS = ['magic', 'writeGeneration', 'updatedAt', 'workspace'];
+
+/** An envelope and nothing else. */
+function isBareEnvelope(obj) {
+  return isCommitEnvelope(obj) && Object.keys(/** @type {object} */ (obj)).every((key) => ENVELOPE_KEYS.includes(key));
+}
+
 /**
  * Split a parsed JSON value into workspace payload + optional generation.
  *
@@ -47,8 +54,12 @@ function unwrapStoredWorkspace(parsed) {
     const gen = /** @type {{ writeGeneration?: unknown }} */ (parsed).writeGeneration;
     const writeGeneration =
       typeof gen === 'number' && Number.isFinite(gen) && gen >= 0 ? gen : 0;
+    // Builds up to 2026.12.104-beta.1 could wrap an envelope a second time when an account from before encryption
+    // signed in. The notes are in the innermost one. One that has content beside it was worked in since: left as it is.
+    let workspace = /** @type {{ workspace: unknown }} */ (parsed).workspace;
+    while (isBareEnvelope(workspace)) workspace = /** @type {{ workspace: unknown }} */ (workspace).workspace;
     return {
-      workspace: /** @type {{ workspace: unknown }} */ (parsed).workspace,
+      workspace,
       writeGeneration,
       enveloped: true,
     };

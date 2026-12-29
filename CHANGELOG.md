@@ -12,6 +12,12 @@ rather than per build number.
 
 ## Unreleased
 
+### Website, README and privacy policy
+
+- **The website and the README are shorter and up to date**, with new pictures in the light and the dark theme. The page follows the system theme and loads nothing from Google any more: its font comes with it.
+- **A plain table says what is encrypted, what is not, and what leaves the computer.** The privacy policy no longer describes Google Drive sync, which was removed, and names two files it left out (account list, sign-in key). All of them, and the user guide, now say that with recovery on your account password opens locked notes too.
+- The long parts of the README moved to `docs/DATA-AND-STORAGE.md`, `docs/DEVELOPMENT.md` and `docs/ROADMAP.md`. `npm run screenshots` retakes every picture.
+
 ### Assistants link notes to tasks
 
 - **"Make a task from this note" now keeps the two together.** An assistant you connected can link a note it can read to a task in a list it may change, for a new task or one you have. Reading a task names its linked notes, and reading a note its linked tasks, only from the lists you opened. *Undo* takes away exactly the link the assistant made; assistants cannot remove links.
@@ -19,7 +25,11 @@ rather than per build number.
 ### Fixed
 
 - **Deleting your only note no longer freezes Cadence.** With nothing else in the workspace, the delete was taken for lost data: saving stopped, new notes did not open, and the note was back after a restart. The same happened with the only task. The protection against an empty file replacing your data stays.
+- **A workspace that did not open once is never saved over.** If the disk was busy at start, Cadence showed an empty workspace and a "data may be missing" message; closing it and typing one note wrote that single note over everything else. Now Cadence says that the workspace could not be opened, saves nothing until it opens, and offers **Try again**.
 - **A note's version history is erased only after its delete is saved**, so a note that comes back after a failed save has its history with it.
+- **An account list that could not be read is no longer taken for "no accounts".** On a busy disk Cadence signed you out, and an account created at that moment replaced the ones you had. Now nobody is signed out, nothing is written, and the sign-in page offers **Try again**. Note versions, keys of earlier passwords and the daily backup folder are protected the same way.
+- **Very old accounts no longer open empty after signing in again.** An account made before Cadence encrypted its data could be stored in a form the app did not find the notes in. They open again, also where that already happened and nothing new was saved.
+- **"Delete locked notes & reset" offers recovery first** when your account password can still open the notes, instead of saying that there is no way back.
 - **Checkboxes in a 1:1 agenda, a task's description and other text inside a card look like checkboxes again**, not like white
   circles over the words.
 
