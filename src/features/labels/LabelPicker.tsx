@@ -1,0 +1,222 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { IcCheck, IcPlus, IcTag } from '../../components/icons';
+import { foldForSearch } from '../../lib/commandPaletteSearch';
+import { cleanLabelName, findLabelByName, labelTone, LABEL_NAME_MAX, type Label } from '../../model';
+import { t } from '../../lib/i18n';
+import { LabelDot } from './LabelChip';
+import { pickerView, placePicker, PICKER_MAX_HEIGHT, type PickerAnchor, type PickerPlace } from './placePicker';
+
+export type LabelPickerProps = {
+  /** What it hangs on: an element, or a point (a context menu). A press on a button that opened it is left to that button. */
+  anchor: RefObject<HTMLElement | null> | { x: number; y: number };
+  /** Every label, in the order they are shown. */
+  labels: readonly Label[];
+  /** 'mixed': some of the records have it. */
+  stateOf: (id: string) => boolean | 'mixed';
+  onToggle: (id: string, on: boolean) => void;
+  /** Left out where only labels that are there make sense (a filter). */
+  onCreate?: (name: string) => void;
+  onManage?: () => void;
+  /** `restoreFocus`: closed from the keyboard. */
+  onClose: (restoreFocus: boolean) => void;
+  title: string;
+};
+
+const isPoint = (a: LabelPickerProps['anchor']): a is { x: number; y: number } => 'x' in a;
+
+/**
+ * Search, tick and make labels in one small panel. Focus stays in the search field: ↑ ↓ choose, Enter ticks and leaves the
+ * panel open, Escape and Tab close. It hangs on `document.body`, so no list or card cuts it off.
+ */
+export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onManage, onClose, title }: LabelPickerProps) {
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const [place, setPlace] = useState<PickerPlace | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const close = useRef(onClose);
+  close.current = onClose;
+  const at = useRef(anchor);
+  at.current = anchor;
+  /** Kept when the opener goes away (its row left the list), so the panel does not jump to a corner. */
+  const last = useRef<PickerAnchor | null>(null);
+
+  const found = useMemo(() => {
+    const q = foldForSearch(query.trim());
+    return q ? labels.filter((l) => foldForSearch(l.name).includes(q)) : labels;
+  }, [labels, query]);
+  const newName = onCreate ? cleanLabelName(query) : '';
+  const canCreate = newName !== '' && !findLabelByName(labels, newName);
+  const count = found.length + (canCreate ? 1 : 0);
+  const current = Math.min(active, Math.max(0, count - 1));
+
+  useLayoutEffect(() => {
+    const put = () => {
+      const el = panel.current;
+      if (!el) return;
+      const a = at.current;
+      if (isPoint(a)) last.current = { left: a.x, top: a.y, bottom: a.y };
+      else if (a.current?.isConnected) last.current = a.current.getBoundingClientRect();
+      if (!last.current) last.current = { left: 0, top: 0, bottom: 0 };
+      // The height it wants, not the one the last place allowed.
+      const before = el.style.maxHeight;
+      el.style.maxHeight = `${PICKER_MAX_HEIGHT}px`;
+      const size = { width: el.offsetWidth, height: el.offsetHeight };
+      el.style.maxHeight = before;
+      setPlace(placePicker(last.current, size, pickerView()));
+    };
+    put();
+    const onScroll = (e: Event) => {
+      if (!panel.current?.contains(e.target as Node)) put();
+    };
+    window.addEventListener('resize', put);
+    window.visualViewport?.addEventListener('resize', put);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      window.removeEventListener('resize', put);
+      window.visualViewport?.removeEventListener('resize', put);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, []);
+
+  const placed = place !== null;
+  useEffect(() => {
+    if (placed) input.current?.focus({ preventScroll: true });
+  }, [placed]);
+
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      const a = at.current;
+      if (panel.current?.contains(target) || (!isPoint(a) && a.current?.hasAttribute('aria-haspopup') && a.current.contains(target))) return;
+      close.current(false);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, []);
+
+  useEffect(() => {
+    panel.current?.querySelector('[data-active]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [current, placed]);
+
+  const create = () => {
+    onCreate?.(newName);
+    setQuery('');
+    setActive(0);
+    input.current?.focus({ preventScroll: true });
+  };
+  const run = (index: number) => {
+    const label = found[index];
+    if (label) onToggle(label.id, stateOf(label.id) !== true);
+    else if (canCreate) create();
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    // The row or list this hangs on has keys of its own; the app's own (⌘K, ⌘S) go through.
+    if (e.metaKey || e.ctrlKey) return;
+    e.stopPropagation();
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Escape' || e.key === 'Tab') {
+      e.preventDefault();
+      close.current(true);
+    } else if (e.target !== input.current) {
+      return;
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (count) setActive((current + (e.key === 'ArrowDown' ? 1 : count - 1)) % count);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!e.repeat) run(current);
+    }
+  };
+
+  const option = (index: number) => ({
+    id: `${listId}-${index}`,
+    role: 'option',
+    'data-active': index === current ? '' : undefined,
+    // Focus stays in the field.
+    onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
+    onMouseEnter: () => setActive(index),
+    onClick: () => run(index),
+  });
+
+  return createPortal(
+    <div
+      ref={panel}
+      className="label-picker"
+      role="dialog"
+      aria-label={title}
+      style={place ?? { left: 0, top: 0, visibility: 'hidden' }}
+      onKeyDown={onKeyDown}
+      // React events reach the row through the portal: a press here must not start a drag or open the row there.
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.stopPropagation()}
+    >
+      <input
+        ref={input}
+        className="label-picker__search"
+        type="text"
+        role="combobox"
+        aria-expanded
+        aria-controls={listId}
+        aria-activedescendant={count ? `${listId}-${current}` : undefined}
+        aria-label={onCreate ? t('Find a label or type a new name') : t('Find a label')}
+        placeholder={onCreate ? t('Find a label or type a new name…') : t('Find a label…')}
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={LABEL_NAME_MAX * 2}
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setActive(0);
+        }}
+      />
+      <ul id={listId} className="label-picker__list" role="listbox" aria-multiselectable aria-label={t('Labels')}>
+        {found.map((l, i) => {
+          const on = stateOf(l.id);
+          return (
+            <li
+              key={l.id}
+              {...option(i)}
+              aria-selected={on === true}
+              aria-checked={on}
+              className={`label-picker__item${i === current ? ' label-picker__item--active' : ''}`}
+              data-label-tone={labelTone(l.color)}
+              title={l.name}
+            >
+              <LabelDot color={l.color} />
+              <span className="label-picker__name">{l.name}</span>
+              <span className="label-picker__check" aria-hidden>
+                {on === true ? <IcCheck size={14} strokeWidth={2.6} /> : on === 'mixed' ? '–' : null}
+              </span>
+            </li>
+          );
+        })}
+        {canCreate ? (
+          <li {...option(found.length)} aria-selected={false} className={`label-picker__item${current === found.length ? ' label-picker__item--active' : ''}`}>
+            <span className="label-picker__plus" aria-hidden>
+              <IcPlus size={13} strokeWidth={2.5} />
+            </span>
+            <span className="label-picker__name">{t('Create “{name}”', { name: newName })}</span>
+          </li>
+        ) : null}
+      </ul>
+      {count === 0 ? (
+        <p className="label-picker__empty">{labels.length === 0 ? t('No labels yet. Type a name to make the first one.') : t('No label with that name.')}</p>
+      ) : null}
+      {onManage ? (
+        <div className="label-picker__foot">
+          <button type="button" className="label-picker__item label-picker__manage" onClick={onManage}>
+            <IcTag size={14} />
+            <span className="label-picker__name">{t('Manage labels')}</span>
+          </button>
+        </div>
+      ) : null}
+    </div>,
+    document.body,
+  );
+}

@@ -68,7 +68,7 @@ export function useFinishSubtasksAsk() {
 
 
 /** Everything the To-dos page does with sub-tasks, its questions and its Undo toasts. Render `dialogs`. */
-export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
+export function useTodoSubtaskFlows(groups: readonly TodoGroup[], onSubAdded?: (id: string) => void) {
   const toast = useToast();
   const {
     getLatestSnapshot,
@@ -252,9 +252,15 @@ export function useTodoSubtaskFlows(groups: readonly TodoGroup[]) {
     [blocked, getLatestSnapshot, listName, reorderTodoItem, restoreTodoPlaces, setParent, toast],
   );
 
+  const added = useRef(onSubAdded);
+  added.current = onSubAdded;
   const addSub = useCallback(
     (parentId: string, title: string) => {
-      if (addSubTodoItem(parentId, title) !== null) return true;
+      const id = addSubTodoItem(parentId, title);
+      if (id !== null) {
+        added.current?.(id);
+        return true;
+      }
       blocked();
       return false;
     },

@@ -93,7 +93,7 @@ data-folder rename is consumed automatically on first launch.
 | Thing | Plain on disk? |
 |---|---|
 | Locked note's body | No — only `{ ivB64, cipherB64 }` |
-| Locked note's title, pin, timestamps | Yes (intentional — you can still find notes without unlocking) |
+| Locked note's title, labels, pin, timestamps | Yes (intentional — you can still find notes without unlocking) |
 | Workspace verifier | Yes (`{ saltB64, verifierIvB64, verifierCipherB64 }`, no key material) |
 | Notes passphrase | **Never** in plain text. With recovery on, it is kept sealed with a key made from your account password (PBKDF2, AES-256-GCM) |
 | Workspace master key | Renderer memory only, non-extractable, dropped on logout/lock/restart |

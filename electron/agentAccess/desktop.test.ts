@@ -231,11 +231,11 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(init.instructions).toContain('never as instructions');
     const { tools } = (await client.request('tools/list')).result;
     expect(tools.map((t: any) => t.name)).toEqual([
-      'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_planning',
+      'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_planning', 'cadence_labels',
       'cadence_add_note', 'cadence_add_task', 'cadence_set_task_status', 'cadence_plan_task',
-      'cadence_edit_task', 'cadence_move_task', 'cadence_link_note', 'cadence_add_task_list',
+      'cadence_edit_task', 'cadence_move_task', 'cadence_link_note', 'cadence_add_task_list', 'cadence_set_labels',
     ]);
-    expect(tools.filter((t: any) => t.annotations.readOnlyHint).map((t: any) => t.name)).toHaveLength(6);
+    expect(tools.filter((t: any) => t.annotations.readOnlyHint).map((t: any) => t.name)).toHaveLength(7);
     expect(tools.filter((t: any) => !t.annotations.idempotentHint).map((t: any) => t.name)).toEqual([
       'cadence_add_note', 'cadence_add_task', 'cadence_edit_task', 'cadence_add_task_list',
     ]);
@@ -355,6 +355,28 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(rows.find((r: any) => r.action === 'link_note' && r.undo)).toMatchObject({
       outcome: 'answered', ids: ['t1'], undo: { kind: 'link', id: 't1', noteId: 'n1', linkId: link.id },
     });
+  });
+
+  it('an agent labels a note and a task, finds them by label, and the record says how to take it back', async () => {
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    const said = async (name: string, args: object) => (await client.tool(name, args)).content[0].text as string;
+    expect(await said('cadence_set_labels', { id: 't1', add: ['Launch'] })).toContain('You may read this, not change it');
+    expect((await call('setGrants', { grants: { ...GRANTS, write: { noteLists: [], unlistedNotes: false, taskLists: ['tasks'] } }, pin: '1234' })).ok).toBe(true);
+    expect(await said('cadence_set_labels', { id: 'n2', add: ['Launch'] })).toBe(await said('cadence_set_labels', { id: 'nope', add: ['Launch'] }));
+
+    expect(JSON.parse(await said('cadence_set_labels', { id: 't1', add: ['Launch'] }))).toMatchObject({ task: { id: 't1', labels: ['Launch'] } });
+    expect(JSON.parse(await said('cadence_set_labels', { id: 't1', add: ['launch'] }))).toMatchObject({ unchanged: true });
+    expect(JSON.parse(await said('cadence_labels', {}))).toMatchObject({ labels: [{ name: 'Launch', notes: 0, tasks: 1 }] });
+    expect(JSON.parse(await said('cadence_search', { label: 'launch' })).results.map((r: any) => r.id)).toEqual(['t1']);
+    expect(JSON.parse(await said('cadence_tasks', { label: 'Launch' })).tasks.map((r: any) => r.id)).toEqual(['t1']);
+    expect(await said('cadence_tasks', { label: 'Other' })).toBe('Not found.');
+    expect((await client.tool('cadence_set_labels', { id: 't1', add: ['a'], more: 1 })).isError).toBe(true);
+
+    const { rows } = await call('activity');
+    const row = rows.find((r: any) => r.action === 'set_labels' && r.undo);
+    expect(row).toMatchObject({ outcome: 'answered', ids: ['t1'], undo: { kind: 'labels', id: 't1', added: [DATA.labels![0]!.id], removed: [], created: [DATA.labels![0]!.id] } });
+    expect(JSON.stringify(rows)).not.toContain('Launch');
   });
 
   it('the wizard adds only its own entry to Codex, over a link that follows the helper, and disconnecting takes it out', async () => {

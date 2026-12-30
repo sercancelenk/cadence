@@ -1313,7 +1313,8 @@ export function addNote(data: AppData, id: string, groupId?: string): AppData {
 export function replaceNote(data: AppData, note: Note): AppData {
   return {
     ...data,
-    notes: data.notes.map((n) => (n.id === note.id ? { ...note, updatedAt: nowIso() } : n)),
+    // The whole note comes from a snapshot; labels changed meanwhile have their own actions and stay as they are now.
+    notes: data.notes.map((n) => (n.id === note.id ? { ...note, labelIds: n.labelIds, updatedAt: nowIso() } : n)),
   };
 }
 

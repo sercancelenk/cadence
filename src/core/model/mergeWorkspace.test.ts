@@ -182,19 +182,19 @@ describe('mergeAppendWorkspace', () => {
 
   it('describes an empty merge and a populated one', () => {
     expect(describeMergeSummary({
-      notes: 0, noteGroups: 0, todoItems: 0, todoGroups: 0, noteTodoLinks: 0,
+      notes: 0, noteGroups: 0, todoItems: 0, todoGroups: 0, noteTodoLinks: 0, labels: 0,
       items: 0, people: 0, teams: 0,
       notifiedReminderIds: 0, total: 0, skippedLockedNotes: 0,
     })).toMatch(/up to date/i);
 
     expect(describeMergeSummary({
-      notes: 2, noteGroups: 0, todoItems: 1, todoGroups: 0, noteTodoLinks: 0,
+      notes: 2, noteGroups: 0, todoItems: 1, todoGroups: 0, noteTodoLinks: 0, labels: 0,
       items: 0, people: 0, teams: 0,
       notifiedReminderIds: 0, total: 3, skippedLockedNotes: 0,
     })).toBe('Imported 2 notes, 1 to-do.');
 
     expect(describeMergeSummary({
-      notes: 0, noteGroups: 0, todoItems: 0, todoGroups: 0, noteTodoLinks: 2,
+      notes: 0, noteGroups: 0, todoItems: 0, todoGroups: 0, noteTodoLinks: 2, labels: 0,
       items: 0, people: 0, teams: 0,
       notifiedReminderIds: 0, total: 2, skippedLockedNotes: 0,
     })).toBe('Imported 2 links.');
@@ -375,5 +375,37 @@ describe('sub-tasks in a merge', () => {
     expect(data.todoItems.map((x) => x.id)).toEqual(['mine', 's']);
     expect(todoTree(data.todoItems).parentOf.get('s')).toBe('mine');
     expect(mergeAppendWorkspace(data, remote).summary.todoItems).toBe(0);
+  });
+});
+
+describe('labels in a merge', () => {
+  const label = (id: string, name: string, color = 'blue') => ({ id, name, color, createdAt: T, updatedAt: T });
+
+  it('brings the labels of the notes and tasks it adds, and one of the same name is the one that is there', () => {
+    const local: AppData = { ...baseData(), labels: [label('here', 'Baskı', 'pink')], notes: [note('mine', { labelIds: ['here'] })] };
+    const remote: AppData = {
+      ...baseData(),
+      labels: [label('there', 'BASKI'), label('new', 'Fikir'), label('unused', 'Ada')],
+      notes: [note('mine', { labelIds: ['new'] }), note('theirs', { labelIds: ['there', 'new', 'dangling'] })],
+      todoGroups: [{ id: 'g1', name: 'G', sortOrder: 0, createdAt: T } as never],
+      todoItems: [todo('t', { labelIds: ['there'] })],
+    };
+    const { data, summary } = mergeAppendWorkspace(local, remote);
+    expect(data.labels!.map((l) => [l.id, l.name, l.color])).toEqual([['here', 'Baskı', 'pink'], ['new', 'Fikir', 'blue'], ['unused', 'Ada', 'blue']]);
+    expect(data.notes.map((n) => [n.id, n.labelIds])).toEqual([['mine', ['here']], ['theirs', ['here', 'new', 'dangling']]]);
+    expect(data.todoItems[0]!.labelIds).toEqual(['here']);
+    expect(summary.labels).toBe(2);
+    expect(describeMergeSummary(summary)).toContain('2 labels');
+    const again = mergeAppendWorkspace(data, remote);
+    expect(again.data.labels).toEqual(data.labels);
+    expect(again.summary.total).toBe(0);
+  });
+
+  it('works with a side that has no labels', () => {
+    const plain = { ...baseData(), notes: [note('a')] };
+    const labelled = { ...baseData(), labels: [label('l', 'X')], notes: [note('b', { labelIds: ['l'] })] };
+    expect(mergeAppendWorkspace(plain, labelled).data.labels).toHaveLength(1);
+    expect(mergeAppendWorkspace(labelled, plain).data.labels).toHaveLength(1);
+    expect(mergeAppendWorkspace(plain, { ...baseData(), notes: [note('c')] }).data).not.toHaveProperty('labels');
   });
 });

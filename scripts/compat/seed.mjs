@@ -216,6 +216,34 @@ const agentRecords = () => {
   };
 };
 
+/**
+ * Labels, which no build up to 2026.12.105 knows. `LABELLED` says which records have which: a note the older build edits,
+ * archived, locked and listed notes, a parent and its sub-tasks, and an id whose label is not there.
+ */
+export const LABELS = [
+  { id: 'label-compat-0001', name: 'Baskı', color: 'orange', createdAt: T, updatedAt: T },
+  { id: 'label-compat-0002', name: 'İstanbul 🎈', color: 'teal', createdAt: T, updatedAt: T },
+  { id: 'label-compat-0003', name: 'On nothing', color: 'a-later-colour', createdAt: T, updatedAt: T },
+];
+const [ONE, TWO] = LABELS.map((l) => l.id);
+export const LABELLED = {
+  [EDITED_NOTE_ID]: [ONE, TWO], 'note-compat-0003': [TWO], 'note-arch-0001': [TWO, ONE], 'note-arch-0002': [ONE], 'note-arch-0003': [ONE],
+  'note-locked-0001': [ONE], 'note-agent-0001': [TWO], 'todo-compat-0001': [ONE], 'td-arch-0001': [ONE], 'td-arch-0003': [TWO, 'label-not-here'],
+  ...Object.fromEntries(FAMILIES.flatMap((name) => [[`td-${name}-parent0`, [ONE]], [`td-${name}-sub1`, [ONE, TWO]], [`td-${name}-sub4`, [TWO]]])),
+};
+export const withLabels = (d) => {
+  const on = (r) => (LABELLED[r.id] ? { ...r, labelIds: LABELLED[r.id] } : r);
+  return { ...d, labels: LABELS, notes: d.notes.map(on), todoItems: d.todoItems.map(on) };
+};
+/** Ids of the records in a stored workspace that lost or changed their labels. */
+export const labelsLost = (stored) => {
+  const records = new Map([...stored.notes, ...stored.todoItems].map((r) => [r.id, r]));
+  return [
+    ...(canon(stored.labels) === canon(LABELS) ? [] : ['labels']),
+    ...Object.entries(LABELLED).filter(([id, ids]) => records.has(id) && canon(records.get(id).labelIds) !== canon(ids)).map(([id]) => id),
+  ];
+};
+
 /** What the archive actions are applied to. `allTabs`: the second scenario, where no visible Document / JSON tab is left. */
 export const ARCHIVE_TARGETS = (actions, allTabs) => [
   (d) => actions.setDocumentTabArchived(d, 'doc-arch-0001', true),
@@ -307,7 +335,7 @@ export async function seedArchive(h, uid, renderer, { allTabs }) {
   // Loaded here, not at the top: renderer.mjs needs esbuild, which the vitest (jsdom) import of this file must not pull in.
   const { rendererSave } = await import('./renderer.mjs');
   await rendererSave(h, renderer, uid, (d) => {
-    const records = withLockedNotes(withArchiveRecords(d));
+    const records = withLabels(withLockedNotes(withArchiveRecords(d)));
     let next = renderer.model.normalizeData({ ...records, notes: [...records.notes, fileNote()] });
     for (const apply of ARCHIVE_TARGETS(renderer.actions, allTabs)) next = apply(next);
     return next;

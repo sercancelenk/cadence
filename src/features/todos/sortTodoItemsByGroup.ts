@@ -1,5 +1,5 @@
-import { priorityRank, todoStatusRank } from '../../model';
-import type { TodoGroup, TodoItem } from '../../model';
+import { labelNameKey, labelsOf, priorityRank, todoStatusRank } from '../../model';
+import type { Label, TodoGroup, TodoItem } from '../../model';
 import { legacyBodyPlainText } from './todoBody';
 import type { SortMode } from './todoPreferences';
 
@@ -68,11 +68,13 @@ export function buildItemsByGroup(
   return m;
 }
 
-export function todoMatchesSearchQuery(item: TodoItem, query: string): boolean {
+/** Title, description or, with the labels given, the name of one of its labels. */
+export function todoMatchesSearchQuery(item: TodoItem, query: string, labels?: ReadonlyMap<string, Label>): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return (
     item.title.toLowerCase().includes(q) ||
-    legacyBodyPlainText(item).toLowerCase().includes(q)
+    legacyBodyPlainText(item).toLowerCase().includes(q) ||
+    (!!labels && !!item.labelIds && labelsOf(item, labels).some((l) => labelNameKey(l.name).includes(labelNameKey(query))))
   );
 }

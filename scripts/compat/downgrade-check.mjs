@@ -17,6 +17,7 @@
  * reported: docs/COMPATIBILITY.md lists what an older build is known to hide or replace. The second scenario has
  * every Document and JSON/YAML tab archived. A third one changes the password in the older build: images and files
  * must then open here, either directly or after the screen that asks for the earlier password or codes (electron/earlierPassword.cjs).
+ * The records carry labels, which no older build shows: each has to keep its own through all of it.
  * A last one has the older build edit, delete, move, archive, finish and drag tasks that have sub-tasks, with its own
  * actions: every other task must still be there, unchanged, and no sub-task may be hidden behind a parent it lost.
  */
@@ -27,7 +28,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { editorRoundTrip, loadRenderer, rendererSave } from './renderer.mjs';
-import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, FAMILIES, FILE_DOC, FILE_ID, PASSWORD, PIN, REPAIRED_ID, canon, compareArchive, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
+import { ARCHIVE_IMAGES, EDITED_NOTE_ID, EMAIL, FAMILIES, FILE_DOC, FILE_ID, PASSWORD, PIN, REPAIRED_ID, canon, compareArchive, labelsLost, readArchive, readBack, seed, seedArchive, wait } from './seed.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -149,6 +150,10 @@ async function scenario(name, { allTabs }, ctx) {
     printComparison(`a -> b (current wrote, ${commit.slice(0, 7)} saved)`, compareArchive(a, b), { strict: true });
     const ac = compareArchive(a, c);
     printComparison('a -> c (current opened and saved the result)', ac, { strict: true });
+    for (const [step, x] of [['as written', a], ['after the older build saved', b], ['after the current build saved again', c]]) {
+      const lost = labelsLost(x.stored);
+      if (lost.length) fail(`labels lost ${step}: ${lost.join(', ')}`);
+    }
     // The edited note is the only expected change.
     const edited = (x) => x.stored.notes.find((n) => n.id === EDITED_NOTE_ID)?.body;
     if (edited(c) !== EDITED_BODY) fail('the edit was lost between b and c');
@@ -310,7 +315,10 @@ async function parentsChangedThere(ctx) {
     const relogin = await again.invoke('account:login', { email: EMAIL, password: PASSWORD });
     if (!relogin.ok) throw new Error(`the current build cannot sign in again: ${relogin.error}`);
     await rendererSave(again, ctx.current, uid, (d) => d);
-    const c = (await readArchive(again)).stored.todoItems;
+    const stored = (await readArchive(again)).stored;
+    const c = stored.todoItems;
+    const unlabelled = labelsLost(stored);
+    if (unlabelled.length) fail(`labels lost: ${unlabelled.join(', ')}`);
     const now = new Map(c.map((t) => [t.id, t]));
     const missing = a.filter((t) => !now.has(t.id)).map((t) => t.id);
     if (!same(missing, [parent('deleted')])) fail(`tasks missing: ${missing.join(', ') || 'not even the deleted one'}`);

@@ -38,7 +38,7 @@ export const agentAccess: Readonly<Record<string, string>> = {
   'Cadence is set up for {agent}': 'Cadence, {agent} için hazır',
   'Cadence runs Claude Code’s own command:': "Cadence, Claude Code'un kendi komutunu çalıştırır:",
   'Can add and change tasks': 'Görev ekleyip değiştirebilir',
-  'Can add notes': 'Not ekleyebilir',
+  'Can add and label notes': 'Not ekleyip etiketleyebilir',
   'Change': 'Değiştir',
   'Change what assistants can see': 'Asistanların görebileceklerini değiştir',
   'Changed a task': 'Bir görevi değiştirdi',

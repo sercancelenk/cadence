@@ -40,6 +40,7 @@ export function AgentPreviewDialog({ target, grants, onHide, onClose }: {
           <details key={r.id} className="agent-access__record">
             <summary>
               <span className={r.hiddenFromAgents ? 'muted' : undefined}>{r.title || t('Untitled')}</span>
+              {r.labels.length > 0 ? <span className="muted small"> · {t('Labels: {names}', { names: r.labels.join(', ') })}</span> : null}
               {r.hidden > 0 ? <span className="muted small"> · {t('{n} hidden', { n: r.hidden })}</span> : null}
             </summary>
             <label className="row">

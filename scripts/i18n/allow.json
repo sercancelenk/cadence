@@ -189,6 +189,7 @@
   "Go to Agenda",
   "Go to Planning",
   "Go to Notes",
+  "Go to Labels",
   "Go to Document (Utilities)",
   "Go to JSON / YAML (Utilities)",
   "Go to Tools (Utilities)",
@@ -204,6 +205,7 @@
   "Teams",
   "People",
   "Items",
+  "Labels",
   "Notes"
  ],
  "src/components/Layout.tsx": [
@@ -309,6 +311,7 @@
   "List",
   "Default team",
   "Genel",
+  "Label",
   "Notes",
   "Untitled {}",
   "Untitled",

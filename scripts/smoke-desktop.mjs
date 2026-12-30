@@ -29,9 +29,9 @@ const PASSWORD = 'smoke-password-123';
 const PIN = '4826';
 /** What an agent is offered (electron/agentAccess/tools.cjs). By name: a new tool is added here on purpose. */
 const AGENT_TOOLS = [
-  'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_planning',
+  'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_planning', 'cadence_labels',
   'cadence_add_note', 'cadence_add_task', 'cadence_set_task_status', 'cadence_plan_task',
-  'cadence_edit_task', 'cadence_move_task', 'cadence_link_note', 'cadence_add_task_list',
+  'cadence_edit_task', 'cadence_move_task', 'cadence_link_note', 'cadence_add_task_list', 'cadence_set_labels',
 ];
 
 const temp = [];

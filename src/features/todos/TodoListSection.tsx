@@ -6,8 +6,8 @@ import type { ListTone } from '../../lib/listTones';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import { t, tc, tn } from '../../lib/i18n';
 import type { EntityLinkPickerOption } from '../../components/ui/EntityLinkPicker';
-import { PRIORITY_OPTIONS, isTodoOpen, subtaskRefusal, todoTree } from '../../model';
-import type { NoteTodoLink, Priority, TodoGroup, TodoItem } from '../../model';
+import { PRIORITY_OPTIONS, hasEveryLabel, isTodoOpen, subtaskRefusal, todoTree } from '../../model';
+import type { Label, NoteTodoLink, Priority, TodoGroup, TodoItem } from '../../model';
 import { isTodoEditorBusy, subscribeTodoEditorBusy, todoEditorBusyVersion } from '../../lib/todoEditorBusy';
 import { AssistantListTag } from '../agentAccess/AssistantListTag';
 import { prefetchRichTextEditor } from './prefetchRichTextEditor';
@@ -56,6 +56,10 @@ export type TodoListSectionCallbacks = {
   onAddExisting?: (id: string) => void;
   /** Goes to a task (the "↳ parent" tag). */
   onOpenTask?: (id: string) => void;
+  /** Goes to everything that has a label. */
+  onOpenLabel?: (labelId: string) => void;
+  /** Opens the label picker of a task at `anchor`. */
+  onEditLabels?: (id: string, anchor: HTMLElement | null) => void;
 };
 
 export type TodoListSectionProps = {
@@ -92,6 +96,9 @@ export type TodoListSectionProps = {
   onParentOpenChange?: (id: string, open: boolean) => void;
   /** How many rows mount first and per step; defaults suit the real page. */
   progressive?: ProgressiveConfig;
+  labelsById?: ReadonlyMap<string, Label>;
+  /** Only tasks with all of these labels are shown. */
+  labelFilter?: readonly string[];
   attachmentUserId: string;
   totalGroupCount: number;
   isGroupDragSrc: boolean;
@@ -109,6 +116,7 @@ export type TodoListSectionProps = {
 };
 
 const NO_CLOSED: ReadonlySet<string> = new Set();
+const NO_LABELS: readonly string[] = [];
 const unitRow = (u: TodoRowUnit) => ({ id: u.item.id });
 
 /**
@@ -181,6 +189,8 @@ export function TodoListSection(props: TodoListSectionProps) {
     closedParents = NO_CLOSED,
     onParentOpenChange,
     progressive = DEFAULT_PROGRESSIVE,
+    labelsById,
+    labelFilter = NO_LABELS,
     attachmentUserId,
     totalGroupCount,
     isGroupDragSrc: isDragSrc,
@@ -225,10 +235,13 @@ export function TodoListSection(props: TodoListSectionProps) {
 
   // The full lists. Counts, search, status filter, hide-done and sort all run
   // against these; progressive mounting below only limits what is in the DOM.
-  const matchedList = useMemo(
-    () => list.filter((it) => todoMatchesSearchQuery(it, q) && matchesStatusFilter(it.status, statusFilter)),
-    [list, q, statusFilter],
+  const labelled = labelFilter.length > 0;
+  const matches = useCallback(
+    (it: TodoItem) =>
+      hasEveryLabel(it, labelFilter) && todoMatchesSearchQuery(it, q, labelsById) && matchesStatusFilter(it.status, statusFilter),
+    [labelFilter, labelsById, q, statusFilter],
   );
+  const matchedList = useMemo(() => list.filter(matches), [list, matches]);
   const closed = useMemo(() => matchedList.filter((x) => !isTodoOpen(x.status)), [matchedList]);
   const editorVersion = useSyncExternalStore(subscribeTodoEditorBusy, todoEditorBusyVersion);
   // Rows with their groups. Each task is judged by itself; a sub-task whose parent is not shown is a row of its own.
@@ -236,9 +249,9 @@ export function TodoListSection(props: TodoListSectionProps) {
     const built = buildTodoRows({
       list,
       allItems,
-      matches: (it) => todoMatchesSearchQuery(it, q) && matchesStatusFilter(it.status, statusFilter),
+      matches,
       hideDone,
-      filtering: q.trim() !== '' || statusFilter !== 'all',
+      filtering: q.trim() !== '' || statusFilter !== 'all' || labelled,
       closedParents,
       focusedId: focusedTaskId,
       isEditing: isTodoEditorBusy,
@@ -246,7 +259,7 @@ export function TodoListSection(props: TodoListSectionProps) {
     });
     return [...built.active, ...built.closed];
     // editorVersion: a folded group keeps a sub-task that is being edited until that edit ends.
-  }, [editorVersion, list, allItems, q, statusFilter, hideDone, closedParents, focusedTaskId, sortMode]);
+  }, [editorVersion, list, allItems, matches, q, statusFilter, labelled, hideDone, closedParents, focusedTaskId, sortMode]);
   const unitRows = useMemo(() => units.map(unitRow), [units]);
   const mounted = useProgressiveRows(unitRows, unitIdHolding(units, focusedTaskId), progressive);
   const unitById = useMemo(() => new Map(units.map((u) => [u.item.id, u])), [units]);
@@ -359,13 +372,15 @@ export function TodoListSection(props: TodoListSectionProps) {
   };
 
   if (archivedView && list.length === 0) return null;
-  if (q.trim() && matchedList.length === 0) return null;
+  if ((q.trim() || labelled) && matchedList.length === 0) return null;
 
   const totalActive = list.filter((x) => isTodoOpen(x.status)).length;
   const totalClosed = list.filter((x) => !isTodoOpen(x.status)).length;
   const sectionOpen = isSectionOpen(sectionOpenMap, g.id);
   const clearable = archivedView ? [] : clearableClosedTodos({ todoItems: allItems }, g.id);
   const isAdding = addingOpen;
+  // These two act on the whole list. With a label filter on, most of it may be out of sight, so they wait.
+  const wholeListTitle = labelled ? t('This acts on the whole list, also on tasks the label filter hides. Clear the filter first.') : undefined;
 
   const peers = allGroupsSorted.filter(
     (p) => !!p.pinned === !!g.pinned && !!p.archived === !!g.archived,
@@ -411,6 +426,9 @@ export function TodoListSection(props: TodoListSectionProps) {
         menu={menu}
         subtaskCount={unit?.subtasks.length ?? 0}
         nestable={nestable}
+        labelsById={labelsById}
+        onOpenLabel={actions.onOpenLabel}
+        onEditLabels={actions.onEditLabels}
         onAskAI={actions.onAskAI}
         onBreakDown={actions.onBreakDown}
         onOpenLinkedNote={actions.onOpenSourceNote}
@@ -615,7 +633,8 @@ export function TodoListSection(props: TodoListSectionProps) {
             <button
               type="button"
               className="todos-section__menu-item"
-              disabled={totalActive === 0}
+              disabled={labelled || totalActive === 0}
+              title={wholeListTitle}
               onClick={async () => {
                 if (
                   await confirm({
@@ -633,8 +652,8 @@ export function TodoListSection(props: TodoListSectionProps) {
             <button
               type="button"
               className="todos-section__menu-item"
-              disabled={clearable.length === 0}
-              title={t('Removes the done and cancelled tasks from this list')}
+              disabled={labelled || clearable.length === 0}
+              title={wholeListTitle ?? t('Removes the done and cancelled tasks from this list')}
               onClick={async () => {
                 if (await confirm(clearClosedQuestion(g.name, clearable, allItems, g.id))) {
                   actions.clearCompletedInGroup(g.id);

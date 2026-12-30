@@ -16,6 +16,8 @@ export type NotesListContextMenuProps = {
   onUnpin: (noteIds: string[]) => void;
   onMoveToGroup: (noteIds: string[], groupId: string | undefined) => void;
   onDelete: (noteIds: string[]) => void;
+  /** Opens the label picker where the menu was. */
+  onLabels?: (noteIds: string[]) => void;
   /** "Pin to desktop" / "Unpin from desktop" for a single note (macOS desktop); omit to hide it. */
   stickyAction?: NotesStickyAction;
 };
@@ -31,6 +33,7 @@ export function NotesListContextMenu({
   onUnpin,
   onMoveToGroup,
   onDelete,
+  onLabels,
   stickyAction,
 }: NotesListContextMenuProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -126,6 +129,20 @@ export function NotesListContextMenu({
         >
           {stickyAction.label}
         </button>
+      ) : null}
+      {onLabels && count > 0 ? (
+        <>
+          <div className="notes-context-menu__sep" role="separator" />
+          <button
+            type="button"
+            className="notes-context-menu__item"
+            role="menuitem"
+            aria-haspopup="dialog"
+            onClick={() => run(() => onLabels(noteIds))}
+          >
+            {t('Labels…')}
+          </button>
+        </>
       ) : null}
       {sortedGroups.length > 0 ? (
         <>

@@ -7,6 +7,7 @@ import { patchNote, updateTodoGroup, updateTodoItem } from '../../core/actions';
 import { restoreTodoPlaces, type TodoPlace } from '../../core/actions/todoTree';
 import { isTodoOpen, todoSubtasks, type AppData, type TodoItem } from '../../core/model';
 import { bodyOf, sameBody } from './edit';
+import { undoLabels } from './labels';
 import { AGENT_MARK } from './view';
 import { PRIORITIES, STATUSES, type AgentStep, type AgentUndo, type AgentWords, type EditFields, type PlanFields } from './writeCommon';
 
@@ -100,6 +101,7 @@ export function undoForAgent(data: AppData, undo: AgentUndo, options: AgentUndoO
     // Not `unlinkNoteTodo`: that takes away any link of the two, and the task's older `sourceNoteId`, which are the user's.
     return left.length === links.length ? { ok: false, error: 'gone' } : { ok: true, data: { ...data, noteTodoLinks: left } };
   }
+  if (undo.kind === 'labels') return undoLabels(data, undo);
   const task = data.todoItems.find((t) => t.id === undo.id);
   if (!task || task.archived) return { ok: false, error: 'gone' };
   if (undo.kind === 'added_task') return undoAddedTask(data, undo, task, { ...options, anyway, steps });
@@ -167,7 +169,7 @@ const isStep = (s: unknown): s is AgentStep => !!s && typeof s === 'object' && t
 export function agentSteps(rows: ActivityRows, id: string): AgentStep[] {
   return rows.flatMap((row) => {
     const undo = parseAgentUndo(row.undo);
-    if (!undo || undo.id !== id || undo.kind === 'added_note' || undo.kind === 'added_task' || undo.kind === 'added_list' || undo.kind === 'link') return [];
+    if (!undo || undo.id !== id || undo.kind === 'added_note' || undo.kind === 'added_task' || undo.kind === 'added_list' || undo.kind === 'link' || undo.kind === 'labels') return [];
     return [undo.step, row.undoneStep].filter(isStep);
   });
 }
@@ -183,6 +185,11 @@ export function parseAgentUndo(raw: unknown): AgentUndo | null {
   if (!u || typeof u !== 'object' || !text(u.id)) return null;
   if (u.kind === 'added_note') return text(u.updatedAt) ? u : null;
   if (u.kind === 'added_list') return u;
+  if (u.kind === 'labels') {
+    const idList = (l: unknown) => Array.isArray(l) && l.length <= 50 && l.every(text);
+    const places = Array.isArray(u.removed) && u.removed.length <= 50 && u.removed.every((p) => text(p?.id) && Number.isInteger(p.at) && p.at >= 0);
+    return idList(u.added) && places && (u.created === undefined || idList(u.created)) ? u : null;
+  }
   if (u.kind === 'link') return text(u.noteId) && text(u.linkId) ? u : null;
   if (u.kind === 'added_task') {
     const subtasks = u.subtasks === undefined || (Array.isArray(u.subtasks) && u.subtasks.length <= 50 && u.subtasks.every((s) => text(s?.id) && text(s?.updatedAt)));

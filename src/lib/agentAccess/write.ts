@@ -1,7 +1,7 @@
 /**
  * What an agent may change: add a note or a task to a list the user opened for writing, change a task there (status,
- * place in Planning, title, date, priority, details in part, its parent or list, notes linked to it), and make a task
- * list when the user allows it. Nothing here deletes, and nothing rewrites a text the user has as a whole.
+ * place in Planning, title, date, priority, details in part, its parent or list, notes linked to it), label a note or
+ * task there, and make a task list when the user allows it. Nothing here deletes, and nothing rewrites a text the user has as a whole.
  *
  * Pure functions over the whole workspace, so the caller can run them inside one update: what is checked is what is
  * changed. Each change says how to take it back. A record that is closed answers like one that is missing.
@@ -19,6 +19,7 @@ import {
 import { reminderNotifyKey } from '../reminderNotify';
 import { editTask } from './edit';
 import { linkBetween, linkNote } from './link';
+import { setLabels } from './labels';
 import { addTaskList } from './lists';
 import { moveTask } from './move';
 import { agentScope, NO_WRITE, type AgentGrants } from './scope';
@@ -217,6 +218,8 @@ function change(data: AppData, grants: AgentGrants, request: AgentWriteRequest, 
       return linkNote(data, grants, request);
     case 'add_task_list':
       return addTaskList(data, grants, request, ctx);
+    case 'set_labels':
+      return setLabels(data, grants, request, ctx);
     default:
       return fail('bad_request');
   }

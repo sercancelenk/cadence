@@ -12,6 +12,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppData, Note } from '../model';
 import { normalizeData } from '../model';
+import { matchCommands, tokenizeQuery } from '../lib/commandPaletteSearch';
 import type { PaletteData } from './CommandPalette';
 
 const AT = '2024-01-01T00:00:00.000Z';
@@ -370,5 +371,25 @@ describe('buildCommands', () => {
       expect(opened).toHaveBeenCalledWith('weekly-digest');
       off();
     });
+  });
+});
+
+describe('labels in the palette', () => {
+  it('finds a label by name, and the notes and tasks that have it, a locked note by its label but never by its text', () => {
+    const label = { id: 'press', name: 'Baskı', color: 'orange', createdAt: AT, updatedAt: AT };
+    const navigate = vi.fn();
+    const commands = buildCommands(
+      paletteData({
+        labels: [label],
+        notes: [{ ...titledNote('n1', 'Plan'), labelIds: ['press'] }, { ...titledNote('n2', 'Other') }, { ...titledNote('n3', 'Safe'), locked: true, body: 'secret', labelIds: ['press'] }],
+        todoItems: [{ id: 't1', groupId: 'g', title: 'Call', status: 'todo', done: false, labelIds: ['press'], createdAt: AT, updatedAt: AT }],
+      }),
+      navigate,
+    );
+    const ids = matchCommands(commands, tokenizeQuery('baski')).map((c) => c.id);
+    expect(ids.sort()).toEqual(['label-press', 'note-n1', 'note-n3', 'todo-t1']);
+    expect(commands.find((c) => c.id === 'note-n3')!.searchText).toBe('Baskı');
+    commands.find((c) => c.id === 'label-press')!.run();
+    expect(navigate).toHaveBeenCalledWith('/labels?label=press');
   });
 });

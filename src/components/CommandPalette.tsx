@@ -26,6 +26,7 @@ import {
   PATH_ANALYTICS,
   PATH_ANALYTICS_ACTIVITY,
   PATH_HOME,
+  PATH_LABELS,
   PATH_NOTES,
   PATH_PLANNING,
   PATH_PROFILE,
@@ -40,8 +41,10 @@ import {
 } from '../lib/routes';
 import { plainTextFromBodyFields } from '../lib/richTextBody';
 import { teamBase, teamPeople, teamPersonWorkspacePath, withItemFocus } from '../lib/teamPaths';
-import type { AppData, Item, Note, NoteGroup, Person, Team, TodoItem } from '../model';
-import { isTodoItemArchived, noteArchiveLens, todoTree } from '../model';
+import type { AppData, Item, Label, Note, NoteGroup, Person, Team, TodoItem } from '../model';
+import { isTodoItemArchived, labelsById, labelsOf, noteArchiveLens, sortedLabels, todoTree } from '../model';
+import { LabelDot } from '../features/labels/LabelChip';
+import { labelPath } from '../features/labels/labelPath';
 import { openQuickAdd, openQuickAddMenu } from '../lib/quickAddEvents';
 import { openShortcutsSheet } from '../features/shortcuts/shortcutsState';
 import { availableAiActions } from '../lib/ai/entryPoints';
@@ -64,6 +67,7 @@ import {
   IcSparkles,
   IcSliders,
   IcStickyNote,
+  IcTag,
   IcTarget,
   IcUser,
   IcUsers,
@@ -72,7 +76,7 @@ import { t, uiLanguage } from '../lib/i18n';
 
 type Command = {
   id: string;
-  group: 'Create' | 'AI' | 'Navigate' | 'Teams' | 'People' | 'Items' | 'To-dos' | 'Notes' | 'Help';
+  group: 'Create' | 'AI' | 'Navigate' | 'Teams' | 'People' | 'Items' | 'Labels' | 'To-dos' | 'Notes' | 'Help';
   label: string;
   hint?: string;
   /**
@@ -100,6 +104,7 @@ const GROUP_LABELS: Record<Command['group'], string> = {
   Teams: t('Teams'),
   People: t('People'),
   Items: t('Items'),
+  Labels: t('Labels'),
   'To-dos': t('To-dos'),
   Notes: t('Notes'),
   Help: t('Help'),
@@ -342,6 +347,7 @@ export type PaletteData = {
   todoItems: TodoItem[];
   notes: Note[];
   noteGroups: NoteGroup[];
+  labels?: Label[];
 };
 
 function selectPaletteData(d: AppData): PaletteData {
@@ -352,6 +358,7 @@ function selectPaletteData(d: AppData): PaletteData {
     todoItems: d.todoItems,
     notes: d.notes,
     noteGroups: d.noteGroups,
+    labels: d.labels,
   };
 }
 
@@ -362,7 +369,8 @@ function paletteDataUnchanged(a: PaletteData, b: PaletteData): boolean {
     a.items === b.items &&
     a.todoItems === b.todoItems &&
     a.notes === b.notes &&
-    a.noteGroups === b.noteGroups
+    a.noteGroups === b.noteGroups &&
+    a.labels === b.labels
   );
 }
 
@@ -479,6 +487,14 @@ export function buildCommands(
       searchText: withEnglish(undefined, 'Go to Notes'),
       icon: <IcStickyNote size={16} />,
       run: () => navigate(PATH_NOTES),
+    },
+    {
+      id: 'nav-labels',
+      group: 'Navigate',
+      label: t('Go to Labels'),
+      searchText: withEnglish('tags', 'Go to Labels'),
+      icon: <IcTag size={16} />,
+      run: () => navigate(PATH_LABELS),
     },
     {
       id: 'nav-utilities-document',
@@ -620,6 +636,20 @@ export function buildCommands(
     });
   }
 
+  const labelMap = labelsById(data.labels);
+  const labelNames = (record: { labelIds?: readonly string[] }) =>
+    record.labelIds ? labelsOf(record, labelMap).map((l) => l.name).join(' ') : '';
+  for (const label of sortedLabels(data.labels)) {
+    cmds.push({
+      id: `label-${label.id}`,
+      group: 'Labels',
+      label: label.name,
+      hint: t('Everything with this label'),
+      icon: <LabelDot color={label.color} />,
+      run: () => navigate(labelPath(label.id)),
+    });
+  }
+
   const { parentOf } = todoTree(data.todoItems);
   const todoTitleById = new Map(data.todoItems.map((todo) => [todo.id, todo.title]));
   for (const todo of data.todoItems) {
@@ -645,7 +675,7 @@ export function buildCommands(
       label: title || (bodyPlain.length > 80 ? `${bodyPlain.slice(0, 77)}…` : bodyPlain) || t('Untitled task'),
       // A sub-task names its parent, and is found by it too.
       hint: parentTitle ? `${hint} · ↳ ${parentTitle}` : hint,
-      searchText: [bodyPlain, parentTitle].filter(Boolean).join(' ') || undefined,
+      searchText: [bodyPlain, parentTitle, labelNames(todo)].filter(Boolean).join(' ') || undefined,
       icon: <IcListTodo size={16} />,
       run: () => navigate(`${PATH_TODOS}?focus=${encodeURIComponent(todo.id)}`),
     });
@@ -671,7 +701,7 @@ export function buildCommands(
       group: 'Notes',
       label: title || t('Untitled note'),
       hint: n.locked ? t('Locked') : undefined,
-      searchText: n.locked ? undefined : plainTextFromBodyFields(n) || n.body,
+      searchText: [n.locked ? '' : plainTextFromBodyFields(n) || n.body, labelNames(n)].filter(Boolean).join(' ') || undefined,
       icon: n.locked ? <IcLock size={16} /> : <IcStickyNote size={16} />,
       run: () => navigate(`${PATH_NOTES}?id=${encodeURIComponent(n.id)}`),
     });

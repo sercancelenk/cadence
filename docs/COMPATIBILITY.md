@@ -66,6 +66,11 @@ new thing must exist in every fixture from now on) for anything new that older d
   release's own actions). One limit: *Add* (not *Replace*) from a backup there skips a task that looks the same as one
   already present, and it does not look at the parent. Two sub-tasks with the same title, dates and text under different
   parents of one list then count as one. The backup keeps both, and this build adds both.
+- **Labels, in an older build.** `labels` in the workspace and `labelIds` on notes and tasks are optional and absent until the
+  first label is made. Every release in the window keeps both through load, edit, move, archive, lock and save, and shows
+  neither (`downgrade-check.mjs` labels notes and tasks of every kind and compares them after each release's own changes).
+  One limit: *Add* (not *Replace*) from a backup there brings notes and tasks with their `labelIds` but not the labels
+  themselves, so such an id has no label; this build keeps the id and shows nothing for it.
 - **Images after a downgrade, without the second copy.** This build removes the unencrypted IndexedDB copy older desktop
   versions kept of every image, once the encrypted one is proven. Every release in the window reads the encrypted image
   first, so images that notes and tasks use show there as before (`downgrade-check.mjs` reads them without any IndexedDB). What is

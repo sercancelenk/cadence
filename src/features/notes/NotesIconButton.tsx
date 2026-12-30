@@ -15,7 +15,7 @@ export type NotesIconButtonProps = {
   /** For panel toggles — mirrors `aria-expanded` on the underlying button. */
   ariaExpanded?: boolean;
   /** Set on buttons that open a menu. */
-  ariaHasPopup?: 'menu';
+  ariaHasPopup?: 'menu' | 'dialog';
   /** Round instead of rounded-square (the header's primary `+`). */
   circle?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;

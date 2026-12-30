@@ -39,7 +39,11 @@ import {
   useSidebarResize,
   type NoteRevisionCapture,
 } from '../features/notes';
-import { buildGroupForest, flattenForestNoteIds } from '../features/notes/noteGroupForest';
+import { buildGroupForest, flattenForestNoteIds, withoutEmptyGroups } from '../features/notes/noteGroupForest';
+import { NoteLabels, RecordLabelPicker } from '../features/labels/RecordLabels';
+import { useLabelFilter } from '../features/labels/useLabelFilter';
+import { useLabels } from '../features/labels/useLabels';
+import { changeLabels } from '../core/actions/labels';
 import { addTodoItem as appendTodoItem, moveNoteToGroup, reorderNoteGroup } from '../core/actions';
 import {
   importDroppedFile,
@@ -141,7 +145,44 @@ export function NotesPage() {
     noteIds: string[];
   } | null>(null);
 
-  const { isExpanded, toggleExpanded, expandGroup } = useNoteGroupExpand(user?.id ?? '');
+  const { labels, byId: labelsById } = useLabels();
+  const labelFilter = useLabelFilter(labelsById);
+  const [labelsFor, setLabelsFor] = useState<{ x: number; y: number; noteIds: string[] } | null>(null);
+  // While the list is narrowed to a label, lists stand open, and folding one is not remembered.
+  const [foldedWhileFiltered, setFoldedWhileFiltered] = useState<ReadonlySet<string>>(() => new Set());
+  const filtering = labelFilter.on;
+  const setLabelFilterIds = labelFilter.setIds;
+  const onLabelFilterChange = useCallback(
+    (ids: readonly string[]) => {
+      setLabelFilterIds(ids);
+      setFoldedWhileFiltered(new Set());
+    },
+    [setLabelFilterIds],
+  );
+
+  const stored = useNoteGroupExpand(user?.id ?? '');
+  const isExpanded = useCallback(
+    (id: string) => (filtering ? !foldedWhileFiltered.has(id) : stored.isExpanded(id)),
+    [filtering, foldedWhileFiltered, stored.isExpanded],
+  );
+  const toggleExpanded = useCallback(
+    (id: string) => {
+      if (!filtering) return stored.toggleExpanded(id);
+      setFoldedWhileFiltered((was) => {
+        const next = new Set(was);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      });
+    },
+    [filtering, stored.toggleExpanded],
+  );
+  const expandGroup = useCallback(
+    (id: string) => {
+      stored.expandGroup(id);
+      setFoldedWhileFiltered((was) => (was.has(id) ? new Set([...was].filter((x) => x !== id)) : was));
+    },
+    [stored.expandGroup],
+  );
   const groups = useMemo(
     () => [...notesWorkspace.noteGroups].sort((a, b) => a.sortOrder - b.sortOrder),
     [notesWorkspace.noteGroups],
@@ -169,7 +210,14 @@ export function NotesPage() {
   const [heldSortNoteId, setHeldSortNoteId] = useState<string | null>(null);
   const { sortMode, setSortMode, notes } = useNotesSort(visibleNotes, user?.id, heldSortNoteId);
   // Built once and shared: the sidebar draws it, bulk selection orders by it.
-  const forest = useMemo(() => buildGroupForest({ groups, notes }), [groups, notes]);
+  const matchesLabels = labelFilter.matches;
+  const forest = useMemo(
+    () =>
+      filtering
+        ? withoutEmptyGroups(buildGroupForest({ groups, notes: notes.filter(matchesLabels) }))
+        : buildGroupForest({ groups, notes }),
+    [groups, notes, filtering, matchesLabels],
+  );
   const orderedNoteIds = useMemo(() => flattenForestNoteIds(forest), [forest]);
   const bulkSelection = useNotesBulkSelection(orderedNoteIds);
   const { selectedId, setSelectedId, selected } = useNotesSelection(
@@ -182,6 +230,22 @@ export function NotesPage() {
     pendingSelectNoteIdRef,
   );
   useFlushOnNoteSwitch(selectedId, flushIfPending);
+
+  // A note opened from elsewhere (search, a task, the Labels page) is shown in the list, so a filter that hides it goes.
+  const linkedNoteId = searchParams.get('id') ?? searchParams.get('focus');
+  useEffect(() => {
+    if (!linkedNoteId || !filtering) return;
+    const linked = notesWorkspace.notes.find((n) => n.id === linkedNoteId);
+    if (linked && !matchesLabels(linked)) onLabelFilterChange([]);
+  }, [linkedNoteId, filtering, matchesLabels, notesWorkspace.notes, onLabelFilterChange]);
+
+  // Actions on several notes must never reach one the filter hides.
+  const { bulkIds, clearBulk } = bulkSelection;
+  useEffect(() => {
+    if (!filtering || bulkIds.size === 0) return;
+    const shown = new Set(orderedNoteIds);
+    if ([...bulkIds].some((id) => !shown.has(id))) clearBulk();
+  }, [filtering, bulkIds, orderedNoteIds, clearBulk]);
 
   // Layout, not passive: a passive effect runs *after* paint, which leaves a
   // window where the new note is on screen and selectable but not yet held.
@@ -296,7 +360,14 @@ export function NotesPage() {
     if (selectedId !== pendingId) setSelectedId(pendingId);
   }, [notesWorkspace.notes, selectedId, setSelectedId, expandGroup]);
 
-  const clearBulk = bulkSelection.clearBulk;
+  // What is made while the list is narrowed to a label gets it; it would be missing from the list otherwise.
+  const filterIds = labelFilter.ids;
+  const labelNewNote = useCallback(
+    (id: string) => {
+      if (filterIds.length) update((d) => changeLabels(d, { noteIds: [id] }, { add: filterIds }));
+    },
+    [filterIds, update],
+  );
 
   const onCreate = useCallback(
     (groupId?: string) => {
@@ -310,6 +381,7 @@ export function NotesPage() {
         );
         return;
       }
+      labelNewNote(id);
       setDecrypted(null);
       clearBulk();
       setListContextMenu(null);
@@ -318,7 +390,7 @@ export function NotesPage() {
       setSelectedId(id);
       if (groupId) expandGroup(groupId);
     },
-    [addNote, clearBulk, expandGroup, getLatestSnapshot, setDecrypted, setSelectedId, toast],
+    [addNote, clearBulk, expandGroup, getLatestSnapshot, labelNewNote, setDecrypted, setSelectedId, toast],
   );
 
   const createImportedNote = useCallback(
@@ -327,6 +399,7 @@ export function NotesPage() {
       // `addNote` hands back an id even when the workspace refused the write.
       if (!getLatestSnapshot().notes.some((n) => n.id === id)) return false;
       patchNote(id, fields);
+      labelNewNote(id);
       setDecrypted(null);
       clearBulk();
       setListContextMenu(null);
@@ -334,7 +407,7 @@ export function NotesPage() {
       setSelectedId(id);
       return true;
     },
-    [addNote, getLatestSnapshot, patchNote, clearBulk, setDecrypted, setSelectedId],
+    [addNote, getLatestSnapshot, patchNote, labelNewNote, clearBulk, setDecrypted, setSelectedId],
   );
 
   const onOpenFile = useCallback(() => {
@@ -504,6 +577,10 @@ export function NotesPage() {
     [update, expandGroup],
   );
 
+  const onLabelNotes = (noteIds: string[]) => {
+    if (listContextMenu) setLabelsFor({ x: listContextMenu.x, y: listContextMenu.y, noteIds });
+  };
+
   const { confirm } = useConfirm();
 
   const onBulkDelete = useCallback(
@@ -629,6 +706,13 @@ export function NotesPage() {
         }
       : undefined;
 
+  // Kept while the note's labels stay the same: the editor pane under it is memoized.
+  const selectedLabelIds = selected?.labelIds;
+  const noteLabels = useMemo(
+    () => (selectedNoteId ? <NoteLabels key={selectedNoteId} noteId={selectedNoteId} labelIds={selectedLabelIds} byId={labelsById} /> : null),
+    [selectedNoteId, selectedLabelIds, labelsById],
+  );
+
   return (
     <div
       onDragOver={(e) => {
@@ -678,6 +762,10 @@ export function NotesPage() {
         decrypted={decrypted}
         onNoteDrop={onNoteDrop}
         onCollapseSidebar={collapseSidebar}
+        labels={labels}
+        labelsById={labelsById}
+        labelFilter={labelFilter.ids}
+        onLabelFilterChange={onLabelFilterChange}
       />
 
       {!sidebarCollapsed ? (
@@ -751,7 +839,7 @@ export function NotesPage() {
             />
 
             {selected.locked && !editorReady ? (
-              <NotesLockedView busy={lock.busy} onRequestAction={lock.requestAction} />
+              <NotesLockedView busy={lock.busy} onRequestAction={lock.requestAction} labels={noteLabels} />
             ) : (
               <NotesBodyEditor
                 noteId={selected.id}
@@ -771,6 +859,7 @@ export function NotesPage() {
                 onCreateTaskFromSelection={onCreateTaskFromSelection}
                 aiEnabled={aiEnabled}
                 onAiAction={onAiAction}
+                labels={noteLabels}
               />
             )}
           </>
@@ -789,8 +878,13 @@ export function NotesPage() {
           onUnpin={onBulkUnpin}
           onMoveToGroup={onBulkMoveToGroup}
           onDelete={onBulkDelete}
+          onLabels={onLabelNotes}
           stickyAction={toStickyMenuAction(contextStickyAction)}
         />
+      ) : null}
+
+      {labelsFor ? (
+        <RecordLabelPicker targets={labelsFor} anchor={labelsFor} onClose={() => setLabelsFor(null)} />
       ) : null}
 
       {extractorContext ? (

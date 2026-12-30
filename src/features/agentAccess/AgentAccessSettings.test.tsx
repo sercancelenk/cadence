@@ -161,10 +161,10 @@ describe('AgentAccessSettings', () => {
     await show();
     expect(screen.getByText('They can’t change anything.')).toBeTruthy();
     await openLists();
-    expect(screen.queryByRole('checkbox', { name: 'Can add notes in Home' })).toBeNull();
-    fireEvent.click(box('Can add notes in Work'));
-    expect(box('Can add notes in Kafka').checked).toBe(true);
-    fireEvent.click(box('Can add notes in Kafka'));
+    expect(screen.queryByRole('checkbox', { name: 'Can add and label notes in Home' })).toBeNull();
+    fireEvent.click(box('Can add and label notes in Work'));
+    expect(box('Can add and label notes in Kafka').checked).toBe(true);
+    fireEvent.click(box('Can add and label notes in Kafka'));
     fireEvent.click(box('Can add and change tasks in Tasks'));
     press('Save lists');
     await screen.findByLabelText('PIN');
@@ -686,6 +686,20 @@ describe('AgentAccessSettings', () => {
       await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k8' }));
       expect(store.data.noteTodoLinks).toEqual([mine]);
       expect(store.data.todoItems).toEqual([task]);
+    });
+
+    it('names the labels an assistant changed and takes the change back', async () => {
+      const label = (id: string, name: string) => ({ id, name, color: 'blue', createdAt: AT, updatedAt: AT });
+      const tasks = store.data.todoItems;
+      store.data = { ...store.data, labels: [label('l1', 'Launch'), label('l2', 'Idea')], todoItems: tasks.map((t) => (t.id === 't1' ? { ...t, labelIds: ['l1'] } : t)) };
+      const change = { ...done, action: 'set_labels', ids: ['t1'], key: 'k8', undo: { kind: 'labels', id: 't1', added: ['l1'], removed: [{ id: 'l2', at: 0 }, { id: 'gone', at: 1 }] } };
+      const [button] = await open(change, { ...done, action: 'set_labels', ids: ['t1'], key: 'k9' }, { ...done, action: 'labels', ids: [], records: 0 });
+      expect(button!.closest('li')!.textContent).toContain('Changed labels · Call · + Launch, − Idea, − a deleted label');
+      expect(screen.getByText(/Changed labels: nothing to change · Call/)).toBeTruthy();
+      expect(screen.getByText(/Looked at the labels/)).toBeTruthy();
+      fireEvent.click(button!);
+      await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k8' }));
+      expect(store.data.todoItems.find((t) => t.id === 't1')!.labelIds).toEqual(['l2']);
     });
 
     it('says that an added task was linked to notes', async () => {

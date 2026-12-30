@@ -2,6 +2,7 @@ import { agentAccess } from './agentAccess';
 import { ai } from './ai';
 import { common } from './common';
 import { editor } from './editor';
+import { labels } from './labels';
 import { notes } from './notes';
 import { people } from './people';
 import { settings } from './settings';
@@ -18,6 +19,7 @@ export const CATALOG_FILES: Readonly<Record<string, Readonly<Record<string, stri
   ai,
   common,
   editor,
+  labels,
   notes,
   people,
   settings,
