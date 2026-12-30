@@ -35,7 +35,7 @@ export function RecordLabelPicker({ targets, anchor, onClose }: { targets: Label
       labels={labels}
       stateOf={has}
       onToggle={(id, on) => actions.change(targets, on ? { add: [id] } : { remove: [id] })}
-      onCreate={(name) => actions.create(name, targets)}
+      onCreate={(name) => !!actions.create(name, targets)}
       onManage={() => {
         onClose(false);
         actions.manage();

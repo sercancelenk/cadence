@@ -175,7 +175,11 @@ describe('labels an agent changes', () => {
     expect(error({ remove: ['⟦hidden:password#1⟧'] })).toBe('has_mask');
     expect(error({ add: [SECRET] })).toBe('hidden_value');
     // Checked as it would be stored: a character nobody sees does not carry a secret past the check.
-    for (const unseen of ['\u3164', '\u115f', '\u1160', '\uffa0', '\u2800']) expect(error({ add: [`PIN${unseen} 0042`] })).toBe('hidden_value');
+    for (const unseen of ['\u3164', '\u115f', '\u1160', '\uffa0', '\u2800', '\u034f', '\u180e', '\u061c', '\u206a', '\u17b4', '\u{e0020}', '\ufe0e', '\ufe0f', '\u200c', '\u200d']) {
+      expect(error({ add: [`PIN${unseen} 0042`] }), unseen.codePointAt(0)!.toString(16)).toBe('hidden_value');
+    }
+    // The same letters written in two parts.
+    for (const name of ['PI\u0307N 0042', 'S\u0327ifre: abcd']) expect(error({ add: [name] })).toBe('hidden_value');
     for (const bad of [
       {}, { add: [] }, { add: ['  '] }, { add: ['\u200b'] }, { add: ['\u200d'] }, { add: ['\u3164'] }, { add: ['\u2800\u2800'] }, { add: ['\ufe0f'] }, { add: 'Baskı' }, { add: [5] }, { add: ['a'], remove: ['A'] },
       { add: ['x'.repeat(LABEL_NAME_MAX + 1)] }, { add: Array.from({ length: AGENT_LABELS_CHANGE_MAX + 1 }, (_, i) => `l${i}`) },

@@ -158,9 +158,9 @@ export function TodosPage() {
   const editLabels = useCallback((id: string, anchor: HTMLElement | null) => {
     // Where focus goes when the filter hides the row meanwhile: the rows after it, else the ones before it, nearest first.
     const titles = [...document.querySelectorAll<HTMLElement>('.todos-row__title')];
-    const after = titles.filter((el) => !!anchor && !!(anchor.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
-    const before = titles.filter((el) => !after.includes(el)).reverse();
-    setLabelsFor({ todoIds: [id], anchor: { current: anchor }, near: [...after, ...before] });
+    const next = titles.findIndex((el) => !!anchor && !!(anchor.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const from = next < 0 ? titles.length : next;
+    setLabelsFor({ todoIds: [id], anchor: { current: anchor }, near: [...titles.slice(from), ...titles.slice(0, from).reverse()] });
   }, []);
 
   // ⌘K "AI: Extract tasks from notes" arrives as /todos?ai=extract: open the extractor, then

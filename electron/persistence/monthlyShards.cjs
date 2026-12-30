@@ -264,10 +264,13 @@ function isStrictlyNewer(a, b) {
 function keepBaseLabels(fromBase, merged) {
   /** @type {Map<string, Record<string, unknown>>} */
   const base = new Map();
-  for (const r of fromBase) if (r && typeof r === 'object') base.set(String(/** @type {{ id?: unknown }} */ (r).id), /** @type {Record<string, unknown>} */ (r));
+  for (const r of fromBase) {
+    const id = r && typeof r === 'object' ? /** @type {{ id?: unknown }} */ (r).id : undefined;
+    if (typeof id === 'string') base.set(id, /** @type {Record<string, unknown>} */ (r));
+  }
   return merged.map((r) => {
     const rec = /** @type {Record<string, unknown>} */ (r);
-    const from = base.get(String(rec?.id));
+    const from = typeof rec?.id === 'string' ? base.get(rec.id) : undefined;
     if (!from || from === rec || typeof rec.updatedAt !== 'string' || from.updatedAt !== rec.updatedAt) return r;
     if (JSON.stringify(from.labelIds) === JSON.stringify(rec.labelIds)) return r;
     const { labelIds: _stale, ...rest } = rec;

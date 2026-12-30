@@ -138,9 +138,10 @@ button.label-chip:hover {
 }
 
 /* On a row a long name gives way and a short one stays readable. The limit is on the name, so chips shrink from what they show. */
-.note-row-labels .label-chip:not(.label-chip--short),
-.labels-page__row-labels .label-chip:not(.label-chip--short) {
-  flex-shrink: 30;
+.note-row-labels .label-chip--short,
+.labels-page__row-labels .label-chip--short {
+  /* Not 1: a fraction of a pixel less, and the ellipsis takes whole letters. */
+  flex-shrink: 0;
 }
 
 .note-row-labels .label-chip__name {
@@ -613,13 +614,13 @@ button.label-chip:hover {
 }
 
 .labels-page__row-labels {
-  /* The title gets the room first. */
+  /* The title gets the room first, but one short label stays. */
   flex: 0 6 auto;
   max-width: 45%;
   display: flex;
   align-items: center;
   gap: 5px;
-  min-width: 0;
+  min-width: 112px;
   overflow: hidden;
 }
 

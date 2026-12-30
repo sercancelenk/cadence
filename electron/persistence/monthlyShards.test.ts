@@ -200,6 +200,9 @@ describe('monthlyShards', () => {
         { id: 'no date' },
       ]);
       expect(merged.todoItems[0].labelIds).toEqual(['l', 'm']);
+      // A record without a proper id has no other copy to take labels from.
+      const odd = [{ title: 'A', updatedAt: T1, labelIds: ['x'] }, { title: 'B', updatedAt: T1 }, { id: 5, updatedAt: T1, labelIds: ['x'] }];
+      expect(mergeMonthlyShardPartials(base({ notes: odd }), shardsOf([{ id: '5', updatedAt: T1, labelIds: ['y'] }])).notes).toEqual([{ id: '5', updatedAt: T1, labelIds: ['y'] }, ...odd]);
     });
 
     it('ignores an unparsable timestamp instead of letting it win', () => {

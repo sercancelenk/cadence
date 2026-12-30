@@ -25,21 +25,21 @@ export function labelTone(color: string | undefined): LabelColor {
   return (LABEL_COLORS as readonly string[]).includes(color ?? '') ? (color as LabelColor) : 'slate';
 }
 
-/** Characters nobody sees: with one, two labels would look the same. Joiners stay, emoji and some scripts need them. */
-const UNSEEN = /[\u0080-\u009f\u00ad\u115f\u1160\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\uffa0\ufffc]/g;
+/** Characters nobody sees: with one, two labels would look the same. The joiners and U+FE0F stay, emoji and some scripts need them. */
+const UNSEEN = /(?![\u200c\u200d\ufe0f])[\p{Default_Ignorable_Code_Point}\u0080-\u009f\ufffc]/gu;
 /** Something of the name can be seen: a joiner alone would be a blank label. */
 const SEEN = /[\p{L}\p{N}\p{P}\p{S}]/u;
 
 /** The name as it is stored: one line, no edge spaces, not longer than the limit. '' when nothing is left. */
 export function cleanLabelName(raw: string): string {
   // U+2800 is the blank of Braille: a space, though it counts as a sign.
-  const line = raw.replace(UNSEEN, '').replace(/[\u0000-\u001f\u007f\u2028\u2029\u2800]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const line = raw.normalize('NFC').replace(UNSEEN, '').replace(/[\u0000-\u001f\u007f\u2028\u2029\u2800]+/g, ' ').replace(/\s+/g, ' ').trim();
   return SEEN.test(line) ? Array.from(line).slice(0, LABEL_NAME_MAX).join('').trim() : '';
 }
 
 /** Two names with the same key are the same label. The Turkish and English i's count as one letter. */
 export function labelNameKey(name: string): string {
-  return cleanLabelName(name.normalize('NFC')).replace(/[İIı]/g, 'i').toLowerCase();
+  return cleanLabelName(name).replace(/[İIı]/g, 'i').toLowerCase();
 }
 
 export function findLabelByName(labels: readonly Label[] | undefined, name: string): Label | undefined {

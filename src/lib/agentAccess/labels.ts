@@ -61,7 +61,7 @@ export function setLabels(data: AppData, grants: AgentGrants, r: LabelRequest, c
   if (!writable) return fail('read_only');
   if (hasMask(...add, ...remove)) return fail('has_mask');
   // It would come back masked, and a label is no place for a secret.
-  if (add.some((n) => maskText(n).hidden > 0)) return fail('hidden_value');
+  if (add.some((n) => maskText(n).hidden > 0 || maskText(n.replace(/[\u200c\u200d\ufe0f]/g, '')).hidden > 0)) return fail('hidden_value');
 
   const has = new Set(record.labelIds);
   const removed = labelsOf(record, labelsById(data.labels))

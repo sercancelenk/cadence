@@ -15,8 +15,8 @@ export type LabelPickerProps = {
   /** 'mixed': some of the records have it. */
   stateOf: (id: string) => boolean | 'mixed';
   onToggle: (id: string, on: boolean) => void;
-  /** Left out where only labels that are there make sense (a filter). */
-  onCreate?: (name: string) => void;
+  /** Whether it was made. Left out where only labels that are there make sense (a filter). */
+  onCreate?: (name: string) => boolean;
   onManage?: () => void;
   /** `restoreFocus`: closed from the keyboard. */
   onClose: (restoreFocus: boolean) => void;
@@ -111,8 +111,7 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
   }, [current, placed]);
 
   const create = () => {
-    onCreate?.(newName);
-    setMade(newName);
+    setMade(onCreate?.(newName) ? newName : '');
     setQuery('');
     setActive(0);
     input.current?.focus({ preventScroll: true });

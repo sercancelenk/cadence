@@ -23,6 +23,8 @@ describe('label names', () => {
     expect(cleanLabelName('  Yeni \n iş\u200b ')).toBe('Yeni iş');
     expect(cleanLabelName('\u200b \t')).toBe('');
     expect(cleanLabelName('\u2800\u2800')).toBe('');
+    expect(cleanLabelName('I\u0307s\u0327')).toBe('İş');
+    expect(cleanLabelName('❤️ 👩‍💻')).toBe('❤️ 👩‍💻');
     expect([...cleanLabelName('x'.repeat(99))]).toHaveLength(LABEL_NAME_MAX);
     expect(cleanLabelName('👩‍💻'.repeat(30))).not.toMatch(/[\ud800-\udbff]$/);
   });

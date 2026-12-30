@@ -42,6 +42,8 @@ rather than per build number.
 
 ### Fixed
 
+- **What stands after “PİN” is hidden from assistants too.** Written with the Turkish capital İ, the word was not recognized, so the number after it was readable in lists you opened.
+- **Quick Add shows what it made**, also when a filter on the page would hide it.
 - **Deleting your only note no longer freezes Cadence.** With nothing else in the workspace, the delete was taken for lost data: saving stopped, new notes did not open, and the note was back after a restart. The same happened with the only task. The protection against an empty file replacing your data stays.
 - **A workspace that did not open once is never saved over.** If the disk was busy at start, Cadence showed an empty workspace and a "data may be missing" message; closing it and typing one note wrote that single note over everything else. Now Cadence says that the workspace could not be opened, saves nothing until it opens, and offers **Try again**.
 - **A note's version history is erased only after its delete is saved**, so a note that comes back after a failed save has its history with it.
