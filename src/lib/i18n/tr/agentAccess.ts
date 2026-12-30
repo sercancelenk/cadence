@@ -109,6 +109,7 @@ export const agentAccess: Readonly<Record<string, string>> = {
   'no assistant': 'asistan yok',
   'no list': 'liste yok',
   'No text.': 'Metin yok.',
+  'Assistants see only the title and the date you finished it.': 'Asistanlar yalnızca başlığı ve görevi bitirdiğiniz tarihi görür.',
   'None connected.': 'Bağlı asistan yok.',
   'Not finished': 'Tamamlanmadı',
   'Not saved yet': 'Henüz kaydedilmedi',

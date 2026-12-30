@@ -62,7 +62,7 @@ function setup() {
         remove: (id: string, key: string) => w.words.delete(`${id}|${key}`),
         prune: () => {},
       },
-      keepNoteVersion: (id: string, note: unknown, options: unknown) => (w.versions.push([id, note, options]), w.historyOk),
+      keepNoteVersion: (id: string, note: unknown, after: unknown) => (w.versions.push([id, note, after]), w.historyOk),
       relay: {
         ask: async (body: unknown, options?: { onLate?: (o: any) => void }) => {
           w.relayed.push(body);
@@ -682,12 +682,8 @@ describe('agent access', () => {
         w.reply = (b: { key: string }) => ((kept = w.access.keepWords({ key: b.key, words })), done);
         expect((await w.access.handle(session, edit)).ok).toBe(true);
         expect(kept).toEqual({ ok: true });
-        expect(w.versions).toEqual([['a', { noteId: 'note-one', title: 'Old', ...body }, { byAgent: false }]]);
+        expect(w.versions).toEqual([['a', { noteId: 'note-one', title: 'Old', ...body }, { title: words.title.after, body: words.details.after.body, bodyFormat: words.details.after.bodyFormat }]]);
         expect(decryptPayload(w.files.get('log-a')!, KEY)).not.toMatch(/Old|old text|new text/);
-        // The text the agent left is marked as its own; once anybody changed it, it is not.
-        await w.access.handle(session, { ...edit, updatedAt: LATER });
-        await w.access.handle(session, { ...edit, updatedAt: '2026-12-20T09:06:00.000Z' });
-        expect(w.versions.slice(1).map((v) => v[2])).toEqual([{ byAgent: true }, { byAgent: false }]);
       });
 
       it('are not made when the earlier version could not be kept', async () => {

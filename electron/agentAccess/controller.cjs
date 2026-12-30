@@ -65,7 +65,7 @@ function kindName(kind) {
  *   store: ReturnType<typeof import('./accessStore.cjs').createAccessStore>;
  *   activity: ReturnType<typeof import('./activityLog.cjs').createActivityLog>;
  *   words: ReturnType<typeof import('./undoWords.cjs').createUndoWords>;
- *   keepNoteVersion?: (accountId: string, note: { noteId: string; title: string; body: string; bodyFormat?: string; bodyPlainText?: string }, options: { byAgent: boolean }) => boolean;
+ *   keepNoteVersion?: (accountId: string, note: { noteId: string; title: string; body: string; bodyFormat?: string; bodyPlainText?: string }, after: { title: string; body?: string; bodyFormat?: string }) => boolean;
  *   relay: { ask: (body: object, options?: { onLate?: (o: import('./requestRelay.cjs').RelayOutcome) => void }) => Promise<import('./requestRelay.cjs').RelayOutcome>; failAll: (error: string) => void };
  *   channel: { start: () => Promise<{ ok: boolean; error?: string }>; stop: () => void; disconnect: (id?: string) => void; connectedClients: () => string[] };
  *   clientFiles: { write: (client: { id: string; secret: string }) => string; remove: (id: string) => void };
@@ -712,18 +712,14 @@ function createAgentAccess(deps) {
 
   const unlocked = () => account !== null && deps.gate.contentAllowed() && deps.currentAccount() === account;
 
-  /**
-   * What a note says before an agent changes it, into the note's own version history. `byAgent`: an agent wrote that text,
-   * the user did not touch it since; such versions make room before the user's do.
-   */
+  /** What a note says before an agent changes it, into the note's own version history. */
   function keepNote(request, words) {
     const { title, details } = words ?? {};
-    if (typeof request.id !== 'string' || typeof title?.before !== 'string' || !details?.before || typeof details.before !== 'object') return false;
+    if (typeof request.id !== 'string' || typeof title?.before !== 'string' || typeof title.after !== 'string') return false;
+    if (![details?.before, details?.after].every((d) => d && typeof d === 'object')) return false;
     const { body = '', bodyFormat, bodyPlainText } = details.before;
-    const byAgent = deps.activity
-      .list(account, state()?.recorded === true)
-      .rows.some((r) => ['edit_note', 'added_note'].includes(r.undo?.kind) && r.undo.id === request.id && (r.undo.step?.to ?? r.undo.updatedAt) === request.updatedAt);
-    return deps.keepNoteVersion?.(account, { noteId: request.id, title: title.before, body, bodyFormat, bodyPlainText }, { byAgent }) === true;
+    const after = { title: title.after, body: details.after.body, bodyFormat: details.after.bodyFormat };
+    return deps.keepNoteVersion?.(account, { noteId: request.id, title: title.before, body, bodyFormat, bodyPlainText }, after) === true;
   }
 
   /**

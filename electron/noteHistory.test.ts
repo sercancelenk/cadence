@@ -57,44 +57,78 @@ describe('noteHistory', () => {
   });
 
   describe('before an agent changes a note', () => {
-    const says = (body: string, title = 'T') => ({ noteId, title, body, bodyFormat: 'markdown', bodyPlainText: body });
-    const saved = () => listNoteRevisions(userId, noteId).revisions.map((r: { id: string }) => readNoteRevision(userId, noteId, r.id).revision.body);
+    type Says = { noteId: string; title: string; body: string; bodyFormat: string; bodyPlainText: string };
+    const says = (body: string, title = 'T'): Says => ({ noteId, title, body, bodyFormat: 'markdown', bodyPlainText: body });
+    const list = () => listNoteRevisions(userId, noteId).revisions as Array<{ id: string; agentText?: true }>;
+    const saved = () => list().map((r) => readNoteRevision(userId, noteId, r.id).revision.body as string);
     const files = () => fs.readdirSync(path.join(tmpRoot, 'note-history', userId, noteId)).filter((f) => f !== 'index.json').length;
+    const change = (from: string, to: string) => keepVersionBeforeAgent(userId, says(from), says(to));
+    const typed = (body: string) => appendNoteRevision(userId, { ...says(body), trigger: 'autosave', summary: 's', locked: false });
+    const texts = (name: string, from: number, count: number) => Array.from({ length: count }, (_x, i) => `${name} ${from - i}`);
 
     it('keeps the text as it is, labelled, and not twice when the latest version already says it', () => {
-      expect(keepVersionBeforeAgent(userId, says('mine')).ok).toBe(true);
-      expect(keepVersionBeforeAgent(userId, says('mine')).ok).toBe(true);
+      expect(change('mine', 'x').ok).toBe(true);
+      expect(change('mine', 'y').ok).toBe(true);
       expect(saved()).toEqual(['mine']);
-      expect(listNoteRevisions(userId, noteId).revisions[0]).toMatchObject({ trigger: 'manual', label: 'Before an assistant’s change', title: 'T', locked: false });
-      expect(keepVersionBeforeAgent(userId, says('mine', 'Other')).ok).toBe(true);
+      expect(list()[0]).toMatchObject({ trigger: 'manual', label: 'Before an assistant’s change', title: 'T', locked: false });
+      expect(keepVersionBeforeAgent(userId, says('mine', 'Other'), says('z')).ok).toBe(true);
       expect(saved()).toHaveLength(2);
+      // The first change was undone and the second made "y" of it: that is the text known as an agent's, "x" is not.
+      change('x', 'z');
+      change('y', 'z');
+      expect(list().slice(0, 2).map((r) => r.agentText)).toEqual([true, undefined]);
     });
 
-    it('a long run of agent changes never pushes out what the user wrote', () => {
-      for (let i = 0; i < 30; i += 1) appendNoteRevision(userId, { ...says(`user ${i}`), trigger: 'autosave', summary: 's', locked: false });
-      keepVersionBeforeAgent(userId, says('user last'));
-      for (let i = 0; i < 60; i += 1) expect(keepVersionBeforeAgent(userId, says(`agent ${i}`), { byAgent: true }).ok).toBe(true);
-      expect(saved()).toEqual([...[59, 58, 57, 56, 55].map((i) => `agent ${i}`), 'user last', ...Array.from({ length: 30 }, (_x, i) => `user ${29 - i}`)]);
-      expect(files()).toBe(36);
+    it('a long run of agent changes never pushes out what the user wrote, at the limit of 40 either', () => {
+      for (let i = 0; i < 40; i += 1) typed(`user ${i}`);
+      change('user last', 'agent 0');
+      for (let i = 0; i < 60; i += 1) expect(change(`agent ${i}`, `agent ${i + 1}`).ok).toBe(true);
+      expect(saved()).toEqual([...texts('agent', 59, 5), 'user last', ...texts('user', 39, 40)]);
+      expect(files()).toBe(46);
+      // The user's own next version makes room as ever: 40 of the user's, and the agent's apart.
+      typed('user next');
+      expect(saved()).toEqual(['user next', ...texts('agent', 59, 5), 'user last', ...texts('user', 39, 38)]);
+      expect(files()).toBe(45);
+    });
+
+    it('versions of more than 90 days ago stay when an agent changes the note, images and all', () => {
+      const old = [1, 2, 3].map((i) => typed(`old ${i} cadence-attachment://note-old-${i}`).revisionId);
+      const index = path.join(tmpRoot, 'note-history', userId, noteId, 'index.json');
+      const raw = JSON.parse(fs.readFileSync(index, 'utf8'));
+      raw.revisions.forEach((r: { createdAt: string }) => (r.createdAt = '2020-01-01T00:00:00.000Z'));
+      fs.writeFileSync(index, JSON.stringify(raw));
+      const images = [...collectReferencedAttachmentIdsFromNoteHistory(userId)].sort();
+      for (let i = 0; i < 9; i += 1) change(`agent ${i}`, `agent ${i + 1}`);
+      expect(list().map((r) => r.id)).toEqual(expect.arrayContaining(old));
+      expect([...collectReferencedAttachmentIdsFromNoteHistory(userId)].sort()).toEqual(images);
+    });
+
+    it('a text the user changed after the agent, or that a refused change was to leave, is the user’s', () => {
+      change('mine', 'agent');
+      change('agent and me', 'agent 2');
+      change('agent 2', 'never made');
+      change('agent 2, mine', 'x');
+      expect(list().map((r) => r.agentText)).toEqual([undefined, true, undefined, undefined]);
     });
 
     it('says no when the history cannot be read, and leaves it as it is', () => {
-      keepVersionBeforeAgent(userId, says('mine'));
+      change('mine', 'x');
       const index = path.join(tmpRoot, 'note-history', userId, noteId, 'index.json');
       fs.rmSync(index);
       fs.mkdirSync(index);
-      expect(keepVersionBeforeAgent(userId, says('next')).ok).toBe(false);
+      expect(change('next', 'y').ok).toBe(false);
       expect(fs.statSync(index).isDirectory()).toBe(true);
     });
 
     it('says no for a note too large to keep, or without a proper id', () => {
-      expect(keepVersionBeforeAgent(userId, says('x'.repeat(2 * 1024 * 1024))).ok).toBe(false);
-      expect(keepVersionBeforeAgent(userId, { ...says('x'), noteId: '../x' }).ok).toBe(false);
+      expect(change('x'.repeat(2 * 1024 * 1024), 'x').ok).toBe(false);
+      expect(keepVersionBeforeAgent(userId, { ...says('x'), noteId: '../x' }, says('y')).ok).toBe(false);
     });
 
     it('a window cannot mark a version as an agent’s', () => {
-      appendNoteRevision(userId, { ...says('mine'), trigger: 'manual', summary: 's', locked: false, agentText: true });
-      expect(listNoteRevisions(userId, noteId).revisions[0]).not.toHaveProperty('agentText');
+      appendNoteRevision(userId, { ...says('mine'), trigger: 'manual', summary: 's', locked: false, agentText: true, agentLeft: 'x' });
+      expect(list()[0]).not.toHaveProperty('agentText');
+      expect(list()[0]).not.toHaveProperty('agentLeft');
     });
   });
 

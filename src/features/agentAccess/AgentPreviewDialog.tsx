@@ -40,6 +40,7 @@ export function AgentPreviewDialog({ target, grants, onHide, onClose }: {
           <details key={r.id} className="agent-access__record">
             <summary>
               <span className={r.hiddenFromAgents ? 'muted' : undefined}>{r.title || t('Untitled')}</span>
+              {r.archived ? <span className="muted small"> · {t('archived')}</span> : null}
               {r.hidden > 0 ? <span className="muted small"> · {t('{n} hidden', { n: r.hidden })}</span> : null}
             </summary>
             <label className="row">
@@ -47,7 +48,7 @@ export function AgentPreviewDialog({ target, grants, onHide, onClose }: {
               <span>{t('Hide from assistants')}</span>
             </label>
             <pre className="agent-access__code">
-              {r.text.slice(0, TEXT_CHARS) || t('No text.')}
+              {r.text.slice(0, TEXT_CHARS) || (r.archived ? t('Assistants see only the title and the date you finished it.') : t('No text.'))}
               {r.text.length > TEXT_CHARS ? '…' : ''}
             </pre>
           </details>

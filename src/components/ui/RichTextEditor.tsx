@@ -612,7 +612,8 @@ export function RichTextEditor({
   // 'editor' phase so locked-note encryption (default phase) sees this content.
   useEffect(() => registerBeforeFlushHook(() => flushPending(), 'editor'), [flushPending]);
 
-  useEffect(() => {
+  // Before paint: an agent's change must not slip in between an editor that took the text and this check.
+  useLayoutEffect(() => {
     if (!busyProbeNoteId) return;
     return registerNoteEditorBusyProbe(busyProbeNoteId, () => {
       const ed = editorRef.current;

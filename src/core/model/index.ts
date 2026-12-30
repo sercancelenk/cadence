@@ -1169,7 +1169,8 @@ function parseTodoItems(raw: unknown[]): TodoItem[] {
         status,
         done: resolvedDone,
         doneAt: typeof x.doneAt === 'string' ? x.doneAt : undefined,
-        cancelledAt: typeof x.cancelledAt === 'string' ? x.cancelledAt : undefined,
+        // An older build carries it along when it opens the task again.
+        cancelledAt: status === 'cancelled' && typeof x.cancelledAt === 'string' ? x.cancelledAt : undefined,
         dueAt: typeof x.dueAt === 'string' ? x.dueAt : undefined,
         priority: parsePriority(x.priority),
         remindAt: typeof x.remindAt === 'string' ? x.remindAt : undefined,

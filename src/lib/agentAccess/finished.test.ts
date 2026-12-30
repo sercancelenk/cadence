@@ -4,7 +4,7 @@ import { emptyData, normalizeData, type AppData, type TodoGroup, type TodoItem }
 import { registerTodoEditorBusy } from '../todoEditorBusy';
 import { agentNoteBody, agentTaskBody } from './noteBody';
 import type { AgentGrants } from './scope';
-import { AGENT_TASKS_MAX, answerAgent, type AgentRequest } from './view';
+import { AGENT_TASKS_MAX, answerAgent, previewForAgent, type AgentRequest } from './view';
 import { agentSteps, parseAgentUndo, undoForAgent, writeForAgent, type AgentWriteRequest } from './write';
 
 const AT = '2026-12-01T09:00:00.000Z';
@@ -43,6 +43,20 @@ describe('the report of finished tasks', () => {
     expect(ids(d)).toEqual(['late', 'b', 'c', 'a']);
     expect(result(d)).toMatchObject({ done: 3, cancelled: 1, more: false });
     expect(result(d).tasks[1]).toEqual({ id: 'b', listId: 'work', title: 'Task b', status: 'done', finishedAt: at(25), archived: true });
+  });
+
+  it('is what the preview shows of the archive, so each task can be hidden first', () => {
+    const d = data(task('open', { body: 'words' }), done('b', 25, { ...arch, body: 'secret words' }), task('shelved', arch), done('hid', 25, arch), done('shut', 25, { groupId: 'closed', ...arch }));
+    const rows = previewForAgent(d, grants, { taskList: 'work' });
+    expect(rows.map((r) => [r.id, r.archived, r.hiddenFromAgents])).toEqual([['open', undefined, false], ['b', true, false], ['hid', true, true]]);
+    expect(JSON.stringify(rows)).not.toContain('secret');
+    expect(ids(d)).toEqual(rows.filter((r) => r.archived && !r.hiddenFromAgents).map((r) => r.id));
+  });
+
+  it('forgets a cancel date an older build carried along when it opened the task again', () => {
+    const [t] = normalizeData(JSON.parse(JSON.stringify(data(task('a', { cancelledAt: at(3) }))))).todoItems;
+    expect(t!.cancelledAt).toBeUndefined();
+    expect(updateTodoItem(data(t!), 'a', { status: 'cancelled' }).todoItems[0]!.cancelledAt).not.toBe(at(3));
   });
 
   it('opens nothing else: closed, archived and hidden lists and tasks stay out, and so does open work in the archive', () => {

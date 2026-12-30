@@ -220,6 +220,22 @@ describe('AgentAccessSettings', () => {
     await waitFor(() => expect(api.setGrants).toHaveBeenCalledWith({ grants: { ...EMPTY, hiddenNotes: ['n1'] } }));
   });
 
+  it('previews the finished tasks of the archive by title only, to hide them one by one', async () => {
+    const task = { groupId: 'Tasks', status: 'done', done: true, doneAt: AT, createdAt: AT, updatedAt: AT, archived: true, body: 'details' };
+    store.data = { ...store.data, todoItems: [{ ...task, id: 't1', title: 'Paid the rent' }, { ...task, id: 't2', title: 'Shelved', status: 'todo', done: false }] } as unknown as AppData;
+    await show();
+    await openLists();
+    press('Preview Tasks as an assistant');
+    const dialog = await screen.findByRole('dialog', { name: /as an assistant sees it/ });
+    expect(dialog.textContent).toContain('Paid the rent · archived');
+    expect(dialog.textContent).toContain('Assistants see only the title and the date you finished it.');
+    expect(dialog.textContent).not.toMatch(/details|Shelved/);
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Hide from assistants', hidden: true }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /close/i }));
+    press('Save lists');
+    await waitFor(() => expect(api.setGrants).toHaveBeenCalledWith({ grants: { ...EMPTY, hiddenTasks: ['t1'] } }));
+  });
+
   it('asks for a new confirmation when the workspace carries another stamp', async () => {
     store.data = { ...store.data, agentAccessStamp: 'other' };
     status = { ...status, grants: { ...EMPTY, noteLists: ['Home'] } };
