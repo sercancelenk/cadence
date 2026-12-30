@@ -26,12 +26,14 @@ export function labelTone(color: string | undefined): LabelColor {
 }
 
 /** Characters nobody sees: with one, two labels would look the same. Joiners stay, emoji and some scripts need them. */
-const UNSEEN = /[\u0080-\u009f\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufffc]/g;
+const UNSEEN = /[\u0080-\u009f\u00ad\u115f\u1160\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\uffa0\ufffc]/g;
+/** Something of the name can be seen: a joiner alone would be a blank label. */
+const SEEN = /[\p{L}\p{N}\p{P}\p{S}]/u;
 
 /** The name as it is stored: one line, no edge spaces, not longer than the limit. '' when nothing is left. */
 export function cleanLabelName(raw: string): string {
   const line = raw.replace(UNSEEN, '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return Array.from(line).slice(0, LABEL_NAME_MAX).join('').trim();
+  return SEEN.test(line) ? Array.from(line).slice(0, LABEL_NAME_MAX).join('').trim() : '';
 }
 
 /** Two names with the same key are the same label. The Turkish and English i's count as one letter. */

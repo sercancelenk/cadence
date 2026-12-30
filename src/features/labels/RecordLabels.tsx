@@ -6,6 +6,7 @@ import { labelsOf, type Label, type Note, type TodoItem } from '../../model';
 import { t } from '../../lib/i18n';
 import { EditableLabelChip } from './LabelChip';
 import { LabelPicker, type LabelPickerProps } from './LabelPicker';
+import { useFocusWhenLost } from './useFocusWhenLost';
 import { useLabelActions, useLabels } from './useLabels';
 
 const NONE: readonly string[] = [];
@@ -51,6 +52,7 @@ export function NoteLabels({ noteId, labelIds = NONE, byId }: { noteId: string; 
   const [picking, setPicking] = useState(false);
   const add = useRef<HTMLButtonElement>(null);
   const targets = { noteIds: [noteId] };
+  useFocusWhenLost(labelIds.length, add);
   return (
     <div className="note-labels" role="group" aria-label={t('Labels')}>
       {labelsOf({ labelIds }, byId).map((l) => (

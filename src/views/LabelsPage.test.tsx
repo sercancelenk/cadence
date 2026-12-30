@@ -200,6 +200,14 @@ describe('To-dos', () => {
     expect(taskRows()).toContain(made.id);
   });
 
+  it('blames the label filter only when it is the one that hides everything', async () => {
+    await open('/todos');
+    await filterBy('Baskı');
+    await act(async () => void fireEvent.change(screen.getByRole('searchbox', { name: 'Search tasks' }), { target: { value: 'zzzz' } }));
+    await waitFor(() => expect(taskRows()).toEqual([]));
+    expect(screen.queryByText('No tasks match the label filter')).toBeNull();
+  });
+
   it('search finds a label name, and a link to a hidden task clears the filter', async () => {
     await open('/todos');
     const field = screen.getByRole('searchbox', { name: 'Search tasks' });
@@ -219,7 +227,7 @@ describe('Notes', () => {
     await press(button(/^Launch/));
     const row = document.querySelector('[data-note-id="plan"]')!;
     expect(chips(row)).toEqual(['Baskı', 'Fikir']);
-    expect(row.querySelector('.note-row-labels__more')!.textContent).toBe('+1');
+    expect(row.querySelector('.row-labels__more')!.textContent).toBe('+1');
     expect(chips(document.querySelector('[data-note-id="safe"]')!)).toEqual(['Ada']);
   });
 
@@ -290,6 +298,87 @@ describe('Notes', () => {
     const made = data().notes.find((n) => !labelledWorkspace().notes.some((o) => o.id === n.id))!;
     expect(made.labelIds).toEqual(['idea']);
     expect(noteRows()).toContain(made.id);
+  });
+});
+
+describe('Notes under a filter', () => {
+  it('deleting the open note opens the next one in the list, never one the filter hides', async () => {
+    await open('/notes?id=mail');
+    await filterBy('Baskı');
+    const remove = async () => {
+      await press(button('Delete note'));
+      await press(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    };
+    await remove();
+    await waitFor(() => expect(noteRows()).toEqual(['plan']));
+    await waitFor(() => expect(document.querySelector('.notes-page__list-item--active')?.getAttribute('data-note-id')).toBe('plan'));
+    await remove();
+    await waitFor(() => expect(noteRows()).toEqual([]));
+    expect(screen.getByText('No note has this label.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Delete note' })).toBeNull();
+    expect(data().notes.map((n) => n.id)).toEqual(['cake', 'safe', 'old']);
+  });
+
+  it('making a list clears the filter, so the empty list is seen', async () => {
+    await open('/notes');
+    await filterBy('Baskı');
+    await press(button('New note or list'));
+    await press(screen.getByRole('menuitem', { name: 'New list' }));
+    const field = screen.getByRole('textbox', { name: 'New list name' });
+    await act(async () => void fireEvent.change(field, { target: { value: 'Brand new' } }));
+    await press(button('Create'));
+    expect(screen.queryByRole('group', { name: 'Label filter' })).toBeNull();
+    expect(button(/^Brand new/)).toBeTruthy();
+  });
+});
+
+describe('the picker', () => {
+  it('puts the label of exactly that name first, so Enter takes it', async () => {
+    const workspace = labelledWorkspace();
+    workspace.labels = [label('x', 'Acil iş'), label('y', 'Alış'), label('z', 'İş')];
+    await open('/todos', workspace);
+    await key(title('p'), 't');
+    await type('iş');
+    expect(within(picker()!).getAllByRole('option').map((o) => o.textContent)).toEqual(['İş', 'Acil iş', 'Alış']);
+    await key(search(), 'Enter');
+    expect(labelIdsOf('p')).toEqual(['z']);
+  });
+
+  it('a mouse that rests on the list does not take the choice from the arrow keys', async () => {
+    await open('/todos');
+    await key(title('p'), 't');
+    const active = () => picker()!.querySelector('[data-active]')!.textContent;
+    await act(async () => void fireEvent.mouseMove(option('Baskı'), { clientX: 5, clientY: 5 }));
+    expect(active()).toBe('Baskı');
+    await key(search(), 'ArrowDown');
+    await act(async () => void fireEvent.mouseMove(option('Baskı'), { clientX: 5, clientY: 5 }));
+    expect(active()).toBe('Fikir');
+  });
+
+  it('Tab reaches "Manage labels" and then closes; the palette key closes it at once', async () => {
+    await open('/todos');
+    await key(title('p'), 't');
+    await key(search(), 'Tab');
+    expect(document.activeElement!.textContent).toBe('Manage labels');
+    await key(document.activeElement!, 'Tab');
+    expect(picker()).toBeNull();
+    await key(title('p'), 't');
+    await key(search(), 'k', { metaKey: true });
+    expect(picker()).toBeNull();
+  });
+
+  it('when what had focus goes, focus stays on the page', async () => {
+    await open('/todos');
+    await filterBy('Fikir');
+    await key(title('b'), 't');
+    await press(option('Fikir'));
+    expect(taskRows()).toEqual([]);
+    await key(search(), 'Escape');
+    expect(document.activeElement).not.toBe(document.body);
+    const clear = within(screen.getByRole('group', { name: 'Label filter' })).getByRole('button', { name: 'Clear filter' });
+    clear.focus();
+    await press(clear);
+    expect(document.activeElement!.getAttribute('title')).toBe('Filter by label');
   });
 });
 

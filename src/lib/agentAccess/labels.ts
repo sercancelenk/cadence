@@ -3,10 +3,11 @@
  * nothing else in the record changes, not even its date. A name that is not there yet becomes a new label.
  *
  * Whether a name was already there is not said: a label that is only on closed records would show itself that way. What
- * the agent may do with it is the same in both cases.
+ * the agent may do with it is the same in both cases. A label whose name is hidden from agents is never matched, not even
+ * with an error: guesses in another case or with the other i would find out what it says.
  */
-import { addLabel, changeLabels } from '../../core/actions/labels';
-import { findLabelByName, LABEL_NAME_MAX, labelNameKey, labelsById, labelsOf, type AppData } from '../../core/model';
+import { changeLabels } from '../../core/actions/labels';
+import { cleanLabelName, LABEL_NAME_MAX, labelNameKey, labelsById, labelsOf, nextLabelColor, type AppData } from '../../core/model';
 import { maskedLabel, labelNamer, labelsField } from './labelNames';
 import { maskText } from './mask';
 import { agentScope, NO_WRITE, type AgentGrants } from './scope';
@@ -64,18 +65,20 @@ export function setLabels(data: AppData, grants: AgentGrants, r: LabelRequest, c
     .filter((l) => !maskedLabel(l).hidden && removeKeys.has(labelNameKey(l.name)))
     .map((l) => l.id);
   let next = data;
+  const readable = new Map((data.labels ?? []).filter((l) => !maskedLabel(l).hidden).map((l) => [labelNameKey(l.name), l.id]));
   const added: string[] = [];
   const created: string[] = [];
   for (const name of add) {
-    let label = findLabelByName(next.labels, name);
-    if (!label) {
-      const id = created.length === 0 ? ctx.newId : derivedId(ctx.newId, created.length);
-      next = addLabel(next, { id, name });
-      label = next.labels?.find((l) => l.id === id);
-      if (!label) return fail('bad_request');
+    let id = readable.get(labelNameKey(name));
+    if (id === undefined) {
+      id = created.length === 0 ? ctx.newId : derivedId(ctx.newId, created.length);
+      if (next.labels?.some((l) => l.id === id)) return fail('bad_request');
+      const at = ctx.now.toISOString();
+      const label = { id, name: cleanLabelName(name), color: nextLabelColor(next.labels), createdAt: at, updatedAt: at };
+      next = { ...next, labels: [...(next.labels ?? []), label] };
       created.push(id);
     }
-    if (!has.has(label.id)) added.push(label.id);
+    if (!has.has(id)) added.push(id);
   }
   next = changeLabels(next, note ? { noteIds: [note.id] } : { todoIds: [task!.id] }, { add: added, remove: removed });
 

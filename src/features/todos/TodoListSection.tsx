@@ -6,13 +6,13 @@ import type { ListTone } from '../../lib/listTones';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import { t, tc, tn } from '../../lib/i18n';
 import type { EntityLinkPickerOption } from '../../components/ui/EntityLinkPicker';
-import { PRIORITY_OPTIONS, hasEveryLabel, isTodoOpen, subtaskRefusal, todoTree } from '../../model';
+import { PRIORITY_OPTIONS, isTodoOpen, subtaskRefusal, todoTree } from '../../model';
 import type { Label, NoteTodoLink, Priority, TodoGroup, TodoItem } from '../../model';
 import { isTodoEditorBusy, subscribeTodoEditorBusy, todoEditorBusyVersion } from '../../lib/todoEditorBusy';
 import { AssistantListTag } from '../agentAccess/AssistantListTag';
 import { prefetchRichTextEditor } from './prefetchRichTextEditor';
-import { matchesStatusFilter, isSectionOpen, type SortMode, type StatusFilter, type TodoItemViewMode } from './todoPreferences';
-import { todoMatchesSearchQuery } from './sortTodoItemsByGroup';
+import { isSectionOpen, type SortMode, type StatusFilter, type TodoItemViewMode } from './todoPreferences';
+import { todoPassesFilters } from './sortTodoItemsByGroup';
 import { uuid } from '../../lib/uuid';
 import { TodoAddField } from './TodoAddField';
 import { TodoTaskRow, type TodoDropPlacement, type TodoRowPatch } from './TodoTaskRow';
@@ -237,8 +237,7 @@ export function TodoListSection(props: TodoListSectionProps) {
   // against these; progressive mounting below only limits what is in the DOM.
   const labelled = labelFilter.length > 0;
   const matches = useCallback(
-    (it: TodoItem) =>
-      hasEveryLabel(it, labelFilter) && todoMatchesSearchQuery(it, q, labelsById) && matchesStatusFilter(it.status, statusFilter),
+    (it: TodoItem) => todoPassesFilters(it, { query: q, status: statusFilter, labels: labelFilter, labelsById }),
     [labelFilter, labelsById, q, statusFilter],
   );
   const matchedList = useMemo(() => list.filter(matches), [list, matches]);

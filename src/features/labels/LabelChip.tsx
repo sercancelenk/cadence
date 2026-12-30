@@ -6,19 +6,22 @@ export function LabelDot({ color }: { color: string }) {
   return <span className="label-dot" data-label-tone={labelTone(color)} aria-hidden />;
 }
 
-/** A label as a row shows it. With `onOpen` it leads to everything that has it. */
-export function LabelChip({ label, onOpen }: { label: Label; onOpen?: (id: string) => void }) {
-  const body = (
+function DotAndName({ label }: { label: Label }) {
+  return (
     <>
       <LabelDot color={label.color} />
       <span className="label-chip__name">{label.name}</span>
     </>
   );
+}
+
+/** A label as a row shows it. With `onOpen` it leads to everything that has it. */
+export function LabelChip({ label, onOpen }: { label: Label; onOpen?: (id: string) => void }) {
   const tone = labelTone(label.color);
   if (!onOpen) {
     return (
       <span className="label-chip" data-label-tone={tone} title={label.name}>
-        {body}
+        <DotAndName label={label} />
       </span>
     );
   }
@@ -31,22 +34,23 @@ export function LabelChip({ label, onOpen }: { label: Label; onOpen?: (id: strin
       aria-label={t('Everything labelled “{name}”', { name: label.name })}
       onClick={() => onOpen(label.id)}
     >
-      {body}
+      <DotAndName label={label} />
     </button>
   );
 }
 
-/** Labels on a note's row: words only (the row itself is the button), the first few and how many more. */
-export function NoteRowLabels({ labels, most = 2 }: { labels: readonly Label[]; most?: number }) {
+/** Labels on a row that is itself a button or link: words only, the first two and how many more. */
+export function RowLabels({ labels, className }: { labels: readonly Label[]; className: string }) {
+  const most = 2;
   if (labels.length === 0) return null;
   const rest = labels.slice(most);
   return (
-    <span className="note-row-labels">
+    <span className={className}>
       {labels.slice(0, most).map((l) => (
         <LabelChip key={l.id} label={l} />
       ))}
       {rest.length ? (
-        <span className="note-row-labels__more" title={rest.map((l) => l.name).join(', ')}>
+        <span className="row-labels__more" title={rest.map((l) => l.name).join(', ')}>
           +{rest.length}
         </span>
       ) : null}
@@ -66,12 +70,6 @@ export function EditableLabelChip({
   onRemove: (id: string) => void;
   removeLabel: string;
 }) {
-  const body = (
-    <>
-      <LabelDot color={label.color} />
-      <span className="label-chip__name">{label.name}</span>
-    </>
-  );
   return (
     <span className="label-chip label-chip--editable" data-label-tone={labelTone(label.color)}>
       {onOpen ? (
@@ -82,11 +80,11 @@ export function EditableLabelChip({
           aria-label={t('Everything labelled “{name}”', { name: label.name })}
           onClick={() => onOpen(label.id)}
         >
-          {body}
+          <DotAndName label={label} />
         </button>
       ) : (
         <span className="label-chip__open label-chip__open--still" title={label.name}>
-          {body}
+          <DotAndName label={label} />
         </span>
       )}
       <button type="button" className="label-chip__remove" title={removeLabel} aria-label={removeLabel} onClick={() => onRemove(label.id)}>

@@ -32,7 +32,7 @@ describe('label colours', () => {
     for (const color of LABEL_COLORS) {
       const tone = hex(block, `--tone-${color}`);
       for (const ground of [panel, hover]) {
-        for (const selector of ['.label-chip', 'a.label-chip:hover']) expect(contrast(text, over(tone, wash(selector), ground)), `${color} ${selector}`).toBeGreaterThanOrEqual(4.5);
+        for (const selector of ['.label-chip', 'button.label-chip:hover']) expect(contrast(text, over(tone, wash(selector), ground)), `${color} ${selector}`).toBeGreaterThanOrEqual(4.5);
       }
       expect(contrast(tone, over(tone, wash('.label-chip'), panel)), `${color} dot`).toBeGreaterThanOrEqual(2.4);
       expect(contrast(tone, panel), `${color} dot`).toBeGreaterThanOrEqual(3);
@@ -46,7 +46,7 @@ describe('label colours', () => {
   it('in a note row takes the row text colour without a wash, so the selected row keeps its contrast (notesActiveRow.test.ts)', () => {
     expect(rule('.note-row-labels .label-chip')).toMatch(/background: none;/);
     expect(rule('.note-row-labels .label-chip')).toMatch(/color: inherit;/);
-    expect(rule('.notes-page__list-item--active .note-row-labels__more')).toMatch(/color: inherit;/);
+    expect(rule('.notes-page__list-item--active .row-labels__more')).toMatch(/color: inherit;/);
     expect(rule('.notes-page__list-item--active .label-dot')).toMatch(/var\(--note-active-text\)/);
   });
 });

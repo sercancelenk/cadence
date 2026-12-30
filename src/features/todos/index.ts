@@ -11,7 +11,7 @@ export {
   todoHasBody,
 } from './todoBody';
 export { prefetchRichTextEditor } from './prefetchRichTextEditor';
-export { buildItemsByGroup, todoMatchesSearchQuery } from './sortTodoItemsByGroup';
+export { buildItemsByGroup, todoMatchesSearchQuery, todoPassesFilters } from './sortTodoItemsByGroup';
 export { useTodoFocus } from './useTodoFocus';
 export { useTodoPagePreferences } from './useTodoPagePreferences';
 export {

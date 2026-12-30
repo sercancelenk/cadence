@@ -70,7 +70,8 @@ new thing must exist in every fixture from now on) for anything new that older d
   first label is made. Every release in the window keeps both through load, edit, move, archive, lock and save, and shows
   neither (`downgrade-check.mjs` labels notes and tasks of every kind and compares them after each release's own changes).
   One limit: *Add* (not *Replace*) from a backup there brings notes and tasks with their `labelIds` but not the labels
-  themselves, so such an id has no label; this build keeps the id and shows nothing for it.
+  themselves, so such an id has no label; this build keeps the id and shows nothing for it. Adding the backup again here
+  brings the labels, unless this device has another label of the same name; then *Replace* or labelling by hand is the way.
 - **Images after a downgrade, without the second copy.** This build removes the unencrypted IndexedDB copy older desktop
   versions kept of every image, once the encrypted one is proven. Every release in the window reads the encrypted image
   first, so images that notes and tasks use show there as before (`downgrade-check.mjs` reads them without any IndexedDB). What is

@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef } from 'react';
 import { IcGrip, IcLock, IcUnlock } from '../../components/icons';
 import { labelsOf, type Label, type Note } from '../../model';
-import { NoteRowLabels } from '../labels/LabelChip';
+import { RowLabels } from '../labels/LabelChip';
 import { noteDisplayTitle, noteSidebarPreview, noteTimeLabel } from './noteDisplay';
 import { noteDragId } from './sidebarDragRules';
 import { PLACEHOLDER_TITLE } from './notePreferences';
@@ -124,7 +124,7 @@ export const NotesListRow = memo(function NotesListRow({
         </div>
         {labels.length ? (
           <div className="notes-page__list-second">
-            <NoteRowLabels labels={labels} />
+            <RowLabels labels={labels} className="note-row-labels" />
             <div className="notes-page__list-preview">{preview}</div>
           </div>
         ) : (

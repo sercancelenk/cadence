@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Label } from '../../model';
+import { useFocusWhenLost } from './useFocusWhenLost';
 import { t } from '../../lib/i18n';
 import { EditableLabelChip } from './LabelChip';
 import { LabelPicker } from './LabelPicker';
@@ -23,6 +24,8 @@ export function LabelFilterButton({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const { manage } = useLabelActions();
+  // The last × or "Clear filter" takes its own row away.
+  useFocusWhenLost(value.length === 0, ref);
   useEffect(() => {
     if (!open || !onOpenChange) return;
     onOpenChange(true);
@@ -62,6 +65,8 @@ export function LabelFilterRow({
   className?: string;
 }) {
   const shown = value.flatMap((id) => byId.get(id) ?? []);
+  const clear = useRef<HTMLButtonElement>(null);
+  useFocusWhenLost(shown.length, clear);
   if (shown.length === 0) return null;
   return (
     <div className={`label-filter-row${className ? ` ${className}` : ''}`} role="group" aria-label={t('Label filter')}>
@@ -74,7 +79,7 @@ export function LabelFilterRow({
           removeLabel={t('Remove {name} from the filter', { name: l.name })}
         />
       ))}
-      <button type="button" className="label-filter-row__clear" onClick={() => onChange([])}>
+      <button ref={clear} type="button" className="label-filter-row__clear" onClick={() => onChange([])}>
         {t('Clear filter')}
       </button>
     </div>

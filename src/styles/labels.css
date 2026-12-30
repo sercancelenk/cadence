@@ -50,13 +50,11 @@
   min-width: 0;
 }
 
-button.label-chip,
-a.label-chip {
+button.label-chip {
   cursor: pointer;
 }
 
-button.label-chip:hover,
-a.label-chip:hover {
+button.label-chip:hover {
   background: color-mix(in srgb, var(--label-tone) 26%, transparent);
 }
 
@@ -129,6 +127,9 @@ a.label-chip:hover {
   align-items: center;
   gap: 8px;
   max-width: 68%;
+  /* Room for the ring around the first dot of the selected note. */
+  margin-left: -2px;
+  padding-left: 2px;
   overflow: hidden;
 }
 
@@ -147,7 +148,7 @@ a.label-chip:hover {
   color: inherit;
 }
 
-.note-row-labels__more {
+.row-labels__more {
   flex: none;
   font-size: 11px;
   font-weight: 600;
@@ -158,7 +159,7 @@ a.label-chip:hover {
   box-shadow: 0 0 0 1.5px var(--note-active-text);
 }
 
-.notes-page__list-item--active .note-row-labels__more {
+.notes-page__list-item--active .row-labels__more {
   color: inherit;
 }
 
@@ -379,6 +380,26 @@ a.label-chip:hover {
 
 .labels-page__main {
   padding: 18px 20px 20px;
+  scroll-margin-top: 16px;
+}
+
+/* A long list scrolls by itself, so the chosen label and the field for a new one stay in sight. */
+.labels-page__side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 210px);
+}
+
+.labels-page__side-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.labels-page h1:focus,
+.labels-page h2:focus {
+  outline: none;
 }
 
 .labels-page__side-list {
@@ -574,8 +595,10 @@ a.label-chip:hover {
 }
 
 .labels-page__row-labels {
-  flex: 0 1 auto;
+  flex: none;
+  max-width: 45%;
   display: flex;
+  align-items: center;
   gap: 5px;
   min-width: 0;
   overflow: hidden;
@@ -663,9 +686,18 @@ a.label-chip:hover {
   .labels-page__main {
     padding: 14px;
   }
+
+  .labels-page__side {
+    position: static;
+    max-height: none;
+  }
 }
 
 @media (max-width: 560px) {
+  .todo-row-labels .label-chip {
+    max-width: 128px;
+  }
+
   /* The name comes first; where it stands goes under it. */
   .labels-page__row {
     flex-wrap: wrap;

@@ -2462,7 +2462,7 @@ describe('normalizeData — forward-compatible unknown-field passthrough', () =>
       'notesLock', 'utilityDocument', 'utilityDocumentTabs', 'activeDocumentTabId',
       'utilityDocumentLegacySeenAt', 'utilityStructuredText',
       'utilityStructuredTabs', 'activeStructuredTabId', 'noteTodoLinks',
-      'utilityErdDocuments', 'utilitySketchDocuments', 'agentAccessStamp',
+      'utilityErdDocuments', 'utilitySketchDocuments', 'agentAccessStamp', 'labels',
     ]);
     for (const key of Object.keys(norm)) {
       expect(allowed.has(key)).toBe(true);

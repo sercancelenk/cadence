@@ -673,7 +673,7 @@ export function AgentAccessSettings() {
                   <li>{t('Connecting an assistant with your PIN is the permission. It lasts until you disconnect it. Nothing is shared while Cadence is locked.')}</li>
                   <li>
                     {t(
-                      'Assistants can’t delete anything. In lists you let them change, they can add tasks and sub-tasks, change a title, date or priority, add to the details or change a phrase in them, move tasks, and link notes you opened to them. What they add or change is listed above, with Undo, for 30 days.',
+                      'Assistants can’t delete anything. In lists you let them change, they can add tasks and sub-tasks, change a title, date or priority, add to the details or change a phrase in them, move tasks, link notes you opened to them, and put labels on notes and tasks or take them off. What they add or change is listed above, with Undo, for 30 days.',
                     )}
                   </li>
                 </ul>

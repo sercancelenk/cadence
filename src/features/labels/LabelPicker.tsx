@@ -27,7 +27,7 @@ const isPoint = (a: LabelPickerProps['anchor']): a is { x: number; y: number } =
 
 /**
  * Search, tick and make labels in one small panel. Focus stays in the search field: ↑ ↓ choose, Enter ticks and leaves the
- * panel open, Escape and Tab close. It hangs on `document.body`, so no list or card cuts it off.
+ * panel open, Tab goes to *Manage labels* and then closes, Escape closes. It hangs on `document.body`, so no list or card cuts it off.
  */
 export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onManage, onClose, title }: LabelPickerProps) {
   const [query, setQuery] = useState('');
@@ -42,10 +42,17 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
   at.current = anchor;
   /** Kept when the opener goes away (its row left the list), so the panel does not jump to a corner. */
   const last = useRef<PickerAnchor | null>(null);
+  const manageButton = useRef<HTMLButtonElement>(null);
+  /** Where the mouse was: rows that scroll under a mouse that rests are not chosen by it. */
+  const mouse = useRef('');
 
   const found = useMemo(() => {
     const q = foldForSearch(query.trim());
-    return q ? labels.filter((l) => foldForSearch(l.name).includes(q)) : labels;
+    if (!q) return labels;
+    // The one that is called just this comes first, so Enter takes it.
+    const exact = findLabelByName(labels, query);
+    const rest = labels.filter((l) => l !== exact && foldForSearch(l.name).includes(q));
+    return exact ? [exact, ...rest] : rest;
   }, [labels, query]);
   const newName = onCreate ? cleanLabelName(query) : '';
   const canCreate = newName !== '' && !findLabelByName(labels, newName);
@@ -79,7 +86,8 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
       window.visualViewport?.removeEventListener('resize', put);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, []);
+    // Again when the list grows or shrinks: the room was measured for the rows of then.
+  }, [count]);
 
   const placed = place !== null;
   useEffect(() => {
@@ -115,10 +123,17 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
 
   const onKeyDown = (e: KeyboardEvent) => {
     // The row or list this hangs on has keys of its own; the app's own (⌘K, ⌘S) go through.
-    if (e.metaKey || e.ctrlKey) return;
+    if (e.metaKey || e.ctrlKey) {
+      // The palette opens over the page, not under this.
+      if (e.key.toLowerCase() === 'k') close.current(false);
+      return;
+    }
     e.stopPropagation();
     if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Escape' || e.key === 'Tab') {
+    if (e.key === 'Tab' && !e.shiftKey && e.target === input.current && manageButton.current) {
+      e.preventDefault();
+      manageButton.current.focus();
+    } else if (e.key === 'Escape' || e.key === 'Tab') {
       e.preventDefault();
       close.current(true);
     } else if (e.target !== input.current) {
@@ -138,7 +153,12 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
     'data-active': index === current ? '' : undefined,
     // Focus stays in the field.
     onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
-    onMouseEnter: () => setActive(index),
+    onMouseMove: (e: React.MouseEvent) => {
+      const now = `${e.clientX},${e.clientY}`;
+      if (now === mouse.current) return;
+      mouse.current = now;
+      setActive(index);
+    },
     onClick: () => run(index),
   });
 
@@ -210,7 +230,7 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
       ) : null}
       {onManage ? (
         <div className="label-picker__foot">
-          <button type="button" className="label-picker__item label-picker__manage" onClick={onManage}>
+          <button ref={manageButton} type="button" className="label-picker__item label-picker__manage" onClick={onManage}>
             <IcTag size={14} />
             <span className="label-picker__name">{t('Manage labels')}</span>
           </button>

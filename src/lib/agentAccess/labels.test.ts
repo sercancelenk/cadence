@@ -153,6 +153,19 @@ describe('labels an agent changes', () => {
     expect(ok(set(base(), 't', { add: ['Zebra closedList'] })).data.labels).toHaveLength(base().labels!.length);
   });
 
+  it('never matches a label whose name is hidden, so guessing finds out nothing', () => {
+    const d = base({ labels: [label('pin', 'PIN 0042')], todoItems: [task('t', 'work', ['pin']), task('u', 'work')], notes: [] });
+    for (const id of ['t', 'u']) {
+      const said = (guess: string) => {
+        const o = set(d, id, { add: [guess] });
+        return JSON.stringify(o.ok ? o.answer : o.error).replaceAll(guess, 'GUESS');
+      };
+      expect(said('pın 0042')).toBe(said('pın 0043'));
+      expect(set(d, id, { remove: ['pın 0042'] })).toMatchObject({ ok: true, undo: null });
+    }
+    expect(ok(set(d, 'u', { add: ['pın 0042'] })).data.labels).toHaveLength(2);
+  });
+
   it('refuses masks, secrets, long, empty and contradicting names, and too many', () => {
     const error = (change: object) => {
       const o = set(base(), 'n', change);
@@ -162,7 +175,7 @@ describe('labels an agent changes', () => {
     expect(error({ remove: ['⟦hidden:password#1⟧'] })).toBe('has_mask');
     expect(error({ add: [SECRET] })).toBe('hidden_value');
     for (const bad of [
-      {}, { add: [] }, { add: ['  '] }, { add: ['\u200b'] }, { add: 'Baskı' }, { add: [5] }, { add: ['a'], remove: ['A'] },
+      {}, { add: [] }, { add: ['  '] }, { add: ['\u200b'] }, { add: ['\u200d'] }, { add: ['\u3164'] }, { add: ['\ufe0f'] }, { add: 'Baskı' }, { add: [5] }, { add: ['a'], remove: ['A'] },
       { add: ['x'.repeat(LABEL_NAME_MAX + 1)] }, { add: Array.from({ length: AGENT_LABELS_CHANGE_MAX + 1 }, (_, i) => `l${i}`) },
     ]) expect(error(bad)).toBe('bad_request');
   });

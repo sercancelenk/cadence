@@ -49,7 +49,7 @@ Labels group notes and tasks across lists. One set of colored labels serves both
 
 - **Add or remove:** on an open note with **Add label** above the text, on one or more selected notes with a right-click and **Labels…**, on a task with **T** or ⋯ → **Labels…**. Type to find a label; a name that is not there yet becomes a new one.
 - **See everything with a label:** choose it on the **Labels** page (sidebar), on a task, on an open note or with ⌘K. Its notes and tasks stand together there; **Show archived** adds those in the archive.
-- **Filter a list:** the label button above the notes, or **Labels** next to the search in To-dos. With several labels, only what has all of them is shown. What you add meanwhile gets those labels. *Mark all complete* and *Clear closed* wait until you clear the filter, because they act on the whole list. The filter is not remembered. Search in To-dos and ⌘K also find label names.
+- **Filter a list:** the label button above the notes, or **Labels** next to the search in To-dos. With several labels, only what has all of them is shown. What you add meanwhile gets those labels. *Mark all complete* and *Clear closed* wait until you clear the filter, because they act on the whole list. The filter is not remembered, and making a new list clears it. Search in To-dos and ⌘K also find label names.
 - **Rename, recolor, delete:** on the Labels page. Deleting a label takes it off its notes and tasks and deletes none of them; **Undo** puts it back.
 - A locked note's labels can be read without unlocking it, like its title. Quick note and quick add have no label field; add labels afterwards.
 

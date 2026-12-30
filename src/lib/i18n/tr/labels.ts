@@ -11,11 +11,11 @@ export const labels: Readonly<Record<string, string>> = {
 
   // src/features/labels
   'Everything labelled “{name}”': '“{name}” etiketini taşıyan her şey',
-  'Filter by label': 'Etikete göre süz',
-  'Label filter': 'Etiket süzgeci',
+  'Filter by label': 'Etikete göre filtrele',
+  'Label filter': 'Etiket filtresi',
   'Only:': 'Yalnızca:',
-  'Remove {name} from the filter': '{name} etiketini süzgeçten çıkar',
-  'Clear filter': 'Süzgeci temizle',
+  'Remove {name} from the filter': '{name} etiketini filtreden çıkar',
+  'Clear filter': 'Filtreyi temizle',
   'Find a label or type a new name': 'Etiket arayın ya da yeni bir ad yazın',
   'Find a label or type a new name…': 'Etiket arayın ya da yeni ad yazın…',
   'Find a label': 'Etiket arayın',
@@ -38,9 +38,9 @@ export const labels: Readonly<Record<string, string>> = {
   'No note has all these labels.': 'Bu etiketlerin hepsini taşıyan bir not yok.',
   'No note has this label.': 'Bu etiketi taşıyan bir not yok.',
   'This acts on the whole list, also on tasks the label filter hides. Clear the filter first.':
-    'Bu işlem listenin tamamına uygulanır, süzgecin gizlediği görevlere de. Önce süzgeci temizleyin.',
-  'No tasks match the label filter': 'Etiket süzgecine uyan görev yok',
-  'Your tasks are all still here. Clear the filter to see them.': 'Görevlerinizin hepsi yerinde. Görmek için süzgeci temizleyin.',
+    'Bu işlem listenin tamamına uygulanır, filtrenin gizlediği görevlere de. Önce filtreyi temizleyin.',
+  'No tasks match the label filter': 'Etiket filtresiyle eşleşen görev yok',
+  'Your tasks are all still here. Clear the filter to see them.': 'Görevlerinizin hepsi yerinde. Görmek için filtreyi temizleyin.',
   '{n} label chosen': '{n} etiket seçili',
   '{n} labels chosen': '{n} etiket seçili',
 

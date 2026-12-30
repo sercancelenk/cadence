@@ -209,19 +209,18 @@ export function NotesPage() {
   // layout effect below.
   const [heldSortNoteId, setHeldSortNoteId] = useState<string | null>(null);
   const { sortMode, setSortMode, notes } = useNotesSort(visibleNotes, user?.id, heldSortNoteId);
-  // Built once and shared: the sidebar draws it, bulk selection orders by it.
   const matchesLabels = labelFilter.matches;
-  const forest = useMemo(
-    () =>
-      filtering
-        ? withoutEmptyGroups(buildGroupForest({ groups, notes: notes.filter(matchesLabels) }))
-        : buildGroupForest({ groups, notes }),
-    [groups, notes, filtering, matchesLabels],
-  );
+  // What the list holds now. When the open note goes, the next one opens from here, never one the filter hides.
+  const listedNotes = useMemo(() => (filtering ? notes.filter(matchesLabels) : notes), [filtering, notes, matchesLabels]);
+  // Built once and shared: the sidebar draws it, bulk selection orders by it.
+  const forest = useMemo(() => {
+    const all = buildGroupForest({ groups, notes: listedNotes });
+    return filtering ? withoutEmptyGroups(all) : all;
+  }, [groups, listedNotes, filtering]);
   const orderedNoteIds = useMemo(() => flattenForestNoteIds(forest), [forest]);
   const bulkSelection = useNotesBulkSelection(orderedNoteIds);
   const { selectedId, setSelectedId, selected } = useNotesSelection(
-    notes,
+    listedNotes,
     notesWorkspace.notes,
     searchParams,
     setSearchParams,
@@ -613,11 +612,13 @@ export function NotesPage() {
 
   const onCreateGroup = useCallback(
     (name: string, parentId?: string) => {
+      // A new list is empty, so a label filter would hide it.
+      onLabelFilterChange([]);
       const id = addNoteGroup(name, parentId);
       if (parentId) expandGroup(parentId);
       expandGroup(id);
     },
-    [addNoteGroup, expandGroup],
+    [addNoteGroup, expandGroup, onLabelFilterChange],
   );
 
   const onSetGroupArchived = useCallback(
@@ -884,7 +885,11 @@ export function NotesPage() {
       ) : null}
 
       {labelsFor ? (
-        <RecordLabelPicker targets={labelsFor} anchor={labelsFor} onClose={() => setLabelsFor(null)} />
+        <RecordLabelPicker targets={labelsFor} anchor={labelsFor} onClose={(restore) => {
+            setLabelsFor(null);
+            // The menu it came from is gone; its note's row is what was in use.
+            if (restore) document.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(labelsFor.noteIds[0] ?? '')}"]`)?.focus({ preventScroll: true });
+          }} />
       ) : null}
 
       {extractorContext ? (

@@ -3,8 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useAppDataSelector } from '../AppDataContext';
 import { IcArrowLeft, IcCheck, IcHalfCircle, IcListTodo, IcLock, IcStickyNote } from '../components/icons';
 import { useConfirm } from '../components/ui/ConfirmProvider';
-import { LabelChip, LabelDot } from '../features/labels/LabelChip';
+import { LabelDot, RowLabels } from '../features/labels/LabelChip';
 import { archivedLens, labelCounts, recordsWithLabel } from '../features/labels/labelledRecords';
+import { useFocusWhenLost } from '../features/labels/useFocusWhenLost';
 import { labelPath } from '../features/labels/labelPath';
 import { useLabelActions, useLabels } from '../features/labels/useLabels';
 import { noteDisplayTitle } from '../features/notes/noteDisplay';
@@ -56,6 +57,8 @@ export function LabelsPage() {
   const chosen = wanted ? byId.get(wanted) : undefined;
   const counts = useMemo(() => labelCounts(data), [data]);
   const actions = useLabelActions();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useFocusWhenLost(chosen?.id, heading);
   const [name, setName] = useState('');
   const taken = name.trim() ? findLabelByName(labels, name) : undefined;
 
@@ -72,7 +75,9 @@ export function LabelsPage() {
     <div className={`page page--wide labels-page${chosen ? ' labels-page--chosen' : ''}`}>
       <header className="page-head labels-page__top">
         <div>
-          <h1>{t('Labels')}</h1>
+          <h1 ref={heading} tabIndex={-1}>
+            {t('Labels')}
+          </h1>
           <p className="muted">{t('Your notes and tasks share these labels. Choose one to see both together.')}</p>
         </div>
       </header>
@@ -140,6 +145,13 @@ function ChosenLabel({ label, data, labels, byId, archived }: { label: Label; da
   const [showArchived, setShowArchived] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  // Chosen from far down a long list: its top comes into sight. In one column the list is gone, and focus goes along.
+  useEffect(() => {
+    card.current?.scrollIntoView?.({ block: 'nearest' });
+    if (window.matchMedia?.('(max-width: 860px)').matches) title.current?.focus({ preventScroll: true });
+  }, []);
   const { notes, tasks } = useMemo(() => recordsWithLabel(data, label.id, showArchived), [data, label.id, showArchived]);
   const lens = useMemo(() => archivedLens(data), [data]);
   const noteLists = useMemo(() => new Map(data.noteGroups.map((g) => [g.id, g.name])), [data.noteGroups]);
@@ -177,11 +189,13 @@ function ChosenLabel({ label, data, labels, byId, archived }: { label: Label; da
   };
 
   return (
-    <section className="card labels-page__main" data-label-tone={labelTone(label.color)} aria-label={label.name}>
+    <section ref={card} className="card labels-page__main" data-label-tone={labelTone(label.color)} aria-label={label.name}>
       <div className="labels-page__head">
         <LabelDot color={label.color} />
         {draft === null ? (
-          <h2>{label.name}</h2>
+          <h2 ref={title} tabIndex={-1}>
+            {label.name}
+          </h2>
         ) : (
           <form className="labels-page__rename" onSubmit={onRename}>
             <input
@@ -313,13 +327,7 @@ function Row({ to, icon, title, labels, where, closed = false }: { to: string; i
           {icon}
         </span>
         <span className="labels-page__row-title">{title}</span>
-        {labels.length ? (
-          <span className="labels-page__row-labels">
-            {labels.map((l) => (
-              <LabelChip key={l.id} label={l} />
-            ))}
-          </span>
-        ) : null}
+        <RowLabels labels={labels} className="labels-page__row-labels" />
         <span className="labels-page__row-where">{where}</span>
       </Link>
     </li>

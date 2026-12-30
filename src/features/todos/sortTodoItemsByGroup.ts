@@ -1,7 +1,7 @@
-import { labelNameKey, labelsOf, priorityRank, todoStatusRank } from '../../model';
+import { hasEveryLabel, labelNameKey, labelsOf, priorityRank, todoStatusRank } from '../../model';
 import type { Label, TodoGroup, TodoItem } from '../../model';
 import { legacyBodyPlainText } from './todoBody';
-import type { SortMode } from './todoPreferences';
+import { matchesStatusFilter, type SortMode, type StatusFilter } from './todoPreferences';
 
 function cmpDateDesc(a?: string, b?: string): number {
   const ta = a ? Date.parse(a) : NaN;
@@ -77,4 +77,11 @@ export function todoMatchesSearchQuery(item: TodoItem, query: string, labels?: R
     legacyBodyPlainText(item).toLowerCase().includes(q) ||
     (!!labels && !!item.labelIds && labelsOf(item, labels).some((l) => labelNameKey(l.name).includes(labelNameKey(query))))
   );
+}
+
+export type TodoFilters = { query: string; status: StatusFilter; labels: readonly string[]; labelsById?: ReadonlyMap<string, Label> };
+
+/** Whether the search, the status filter and the label filter all let a task through. */
+export function todoPassesFilters(item: TodoItem, f: TodoFilters): boolean {
+  return hasEveryLabel(item, f.labels) && todoMatchesSearchQuery(item, f.query, f.labelsById) && matchesStatusFilter(item.status, f.status);
 }

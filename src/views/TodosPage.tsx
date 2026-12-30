@@ -17,8 +17,7 @@ import {
   TodosToolbar,
   todoBodyPatchFromFields,
   buildItemsByGroup,
-  matchesStatusFilter,
-  todoMatchesSearchQuery,
+  todoPassesFilters,
   filterTodoItemsForView,
   useTodoFocus,
   useTodoPagePreferences,
@@ -245,11 +244,14 @@ export function TodosPage() {
   const tones = useMemo(() => listTones(allGroupsSorted), [allGroupsSorted]);
 
   const openTask = useCallback((id: string) => navigate(`/todos?focus=${encodeURIComponent(id)}`), [navigate]);
+  // The label filter alone empties the page: without it something would show.
   const nothingLabelled = useMemo(() => {
     if (!labelFilter.on) return false;
     const shown = new Set(visibleGroups.map((g) => g.id));
-    return !visibleTodoItems.some((it) => shown.has(it.groupId) && matchesLabels(it) && todoMatchesSearchQuery(it, deferredSearch, labelsById) && matchesStatusFilter(it.status, statusFilter));
-  }, [labelFilter.on, visibleGroups, visibleTodoItems, matchesLabels, deferredSearch, labelsById, statusFilter]);
+    const passes = (labels: readonly string[]) =>
+      visibleTodoItems.some((it) => shown.has(it.groupId) && todoPassesFilters(it, { query: deferredSearch, status: statusFilter, labels, labelsById }));
+    return !passes(filterIds) && passes([]);
+  }, [labelFilter.on, visibleGroups, visibleTodoItems, filterIds, deferredSearch, labelsById, statusFilter]);
 
   const listActions = useMemo(
     () => ({
@@ -353,6 +355,8 @@ export function TodosPage() {
         newGroupName={newGroupName}
         onNewGroupNameChange={setNewGroupName}
         onCreateList={(name) => {
+          // A new list is empty, so a label filter would hide it.
+          setLabelFilter([]);
           addTodoGroup(name);
           setNewGroupName('');
           setNewListOpen(false);
@@ -486,7 +490,10 @@ export function TodosPage() {
           anchor={labelsFor.anchor}
           onClose={(restore) => {
             setLabelsFor(null);
-            if (restore && labelsFor.anchor.current?.isConnected) labelsFor.anchor.current.focus({ preventScroll: true });
+            if (!restore) return;
+            // Its row is gone when the filter hides it by now.
+            const back = labelsFor.anchor.current?.isConnected ? labelsFor.anchor.current : document.querySelector<HTMLElement>('.todos-row__title, .todos-toolbar__search');
+            back?.focus({ preventScroll: true });
           }}
         />
       ) : null}
