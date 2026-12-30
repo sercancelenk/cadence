@@ -173,9 +173,11 @@ async function scenario(name, ctx, { passwordChanged }) {
   await wait(800);
   const dir = path.join(scratch, name);
   fs.cpSync(beta.userDataDir, dir, { recursive: true });
-  writeSettings(settingsOf(worktree, dir, uid));
-  const settings = readSettings(settingsOf(worktree, dir, uid));
-  if (settings.access.status !== 'ok' || settings.activity.length !== 2 || Object.keys(settings.stickies.entries).length !== 2) throw new Error('the beta did not write its settings');
+  // 2026.12.96 and older have neither assistant access nor pinned notes.
+  const hasSettings = fs.existsSync(path.join(worktree, 'electron', 'agentAccess', 'accessStore.cjs'));
+  if (hasSettings) writeSettings(settingsOf(worktree, dir, uid));
+  const settings = hasSettings ? readSettings(settingsOf(worktree, dir, uid)) : null;
+  if (settings && (settings.access.status !== 'ok' || settings.activity.length !== 2 || Object.keys(settings.stickies.entries).length !== 2)) throw new Error('the beta did not write its settings');
 
   // The update: the current code on the same folder, still signed in. Twice, with a save in between.
   listening = true;
@@ -212,14 +214,16 @@ async function scenario(name, ctx, { passwordChanged }) {
     const listed = canon(await snapshots(now));
     for (const one of kept) if (!listed.includes(canon(one))) fail(`${time} start: a snapshot of the beta is gone or reads differently: ${canon(one)}`);
     const mine = settingsOf(root, dir, uid);
-    same(`${time} start: assistant access, its record or pinned notes`, settings, readSettings(mine));
-    const { editNoteLists, editUnlistedNotes } = mine.access.load(uid).state.grants.write;
+    if (settings) same(`${time} start: assistant access, its record or pinned notes`, settings, readSettings(mine));
+    const access = mine.access.load(uid);
+    if (!settings && access.state?.enabled) fail(`${time} start: assistant access is on although the older build did not have it`);
+    const { editNoteLists, editUnlistedNotes } = access.state?.grants?.write ?? {};
     if (editNoteLists?.length || editUnlistedNotes) fail(`${time} start: an assistant may edit notes although nobody allowed it`);
 
     if (time === 'first') {
       await rendererSave(now, ctx.current, uid, (d) => d);
       const s = mine.readStickies();
-      if (!mine.saveStickies(s.raw, s.prefs).ok || !mine.access.save(uid, mine.access.load(uid).state)) fail('the settings are not saved again');
+      if (settings && (!mine.saveStickies(s.raw, s.prefs).ok || !mine.access.save(uid, mine.access.load(uid).state))) fail('the settings are not saved again');
       await now.invoke('attachment:gc', {});
       await wait(500);
     } else {
@@ -239,7 +243,7 @@ async function scenario(name, ctx, { passwordChanged }) {
   listening = false;
   for (const line of new Set(complaints.splice(0))) fail(`the app logged: ${line}`);
   const versions = Object.values(before.history).flat().length;
-  if (!failed) console.log(`✓ ${name}: ${a.stored.notes.length} notes, ${a.stored.todoItems.length} tasks with sub-tasks, 6 images and files, ${versions} versions, ${kept.length} snapshots, PIN, passphrase, pinned notes and assistant access are as the beta left them, twice; no warning`);
+  if (!failed) console.log(`✓ ${name}: ${a.stored.notes.length} notes, ${a.stored.todoItems.length} tasks with sub-tasks, 6 images and files, ${versions} versions, ${kept.length} snapshots, PIN, passphrase${hasSettings ? ', pinned notes and assistant access' : ''} are as the beta left them, twice; no warning`);
 }
 
 try {
