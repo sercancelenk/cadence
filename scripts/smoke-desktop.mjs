@@ -178,6 +178,7 @@ async function createPin(page) {
   await page.getByLabel('Confirm PIN').fill(PIN);
   await page.getByLabel('Account password (to create a PIN)').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create PIN' }).click();
+  await page.getByRole('button', { name: 'Lock now' }).first().waitFor();
 }
 
 async function workspaceScenario() {

@@ -2507,8 +2507,9 @@ function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = nul
     return path.join(dir, `data-${label}-${ts}.json`);
   } catch (err) {
     console.warn('[cadence] snapshot failed (continuing)', err);
-    // Half a set would count like a whole one, and with a file that never reads one more at every start.
-    for (const file of made) {
+    // With a file that never reads, every start would add half a set and push a whole one out. Before a write half a
+    // copy is better than none, so there it stays.
+    for (const file of label === 'launch' ? made : []) {
       try {
         fs.rmSync(file, { force: true });
       } catch {

@@ -660,7 +660,9 @@ final class McpBridge {
         wake.unlock()
         guard nobody else { return .notReached(nil) }
         let last = Date(timeIntervalSinceNow: Opener.questionSeconds)
-        switch opener.open() {
+        let outcome = opener.open()
+        if takenBack(id) { return .takenBack }
+        switch outcome {
         case .closed(let reason):
             return .notReached(reason)
         case .running(let since):
