@@ -136,7 +136,7 @@ export const agentAccess: Readonly<Record<string, string>> = {
   'Preview {list} as an assistant': '{list}: asistanın gördüğü hâliyle önizle',
   'Quit the ChatGPT app and open it again (or start Codex again)': "ChatGPT uygulamasından çıkıp yeniden açın (ya da Codex'i yeniden başlatın)",
   'Read your open lists from a terminal, for example with {example}.': 'Açık listelerinizi terminalden okuyabilirsiniz; örneğin {example} komutuyla.',
-  'Ready, not open now': 'Hazır, şu an açık değil',
+  'Ready': 'Hazır',
   'Repeat PIN': "PIN'i tekrarlayın",
   'Resume': 'Sürdür',
   'Resume all': 'Tümünü sürdür',

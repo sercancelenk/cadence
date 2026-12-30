@@ -36,6 +36,9 @@ First the beta installs get it, then everyone, with the very same files.
 
 1. On the code to be released, run `node scripts/compat/update-check.mjs` and `node scripts/compat/upgrade-check.mjs`: every
    beta since the last stable finds the next one, and its data opens unchanged.
+   The CI checks that run before anything is published must be green too, the two for assistants among them: many chats at
+   once (`electron/agentAccess/manyAgents.test.ts`) and the real helper program (job `agent-helper`, or
+   `npm run check:agent-helper` on a Mac). **Any red: no release** (`docs/rules/assistant-access.md`).
 2. `main` must have a commit **newer** than the last beta's. A beta install takes the first entry of GitHub's release feed;
    two releases on one commit have no order there that we can rely on.
 3. Run **Release** with channel **stable-trial**. Beta installs are offered it within hours, or at once with **Check for

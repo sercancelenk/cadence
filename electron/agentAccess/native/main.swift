@@ -162,6 +162,10 @@ struct Hello: Encodable {
     let v: Int
     let client: String
     let nonce: String
+    /// This helper connects again by itself when its agent asks something, so Cadence may let an unused connection go.
+    let lazy = true
+
+    private enum CodingKeys: String, CodingKey { case v, client, nonce, lazy }
 }
 
 struct Answer: Decodable {
@@ -172,6 +176,16 @@ struct Answer: Decodable {
 
 struct Finish: Encodable {
     let proof: String
+}
+
+/// Waits until something can be read, or the other side has closed. False once the time is up.
+func waitReadable(_ fd: Int32, _ milliseconds: Int32) -> Bool {
+    while true {
+        var entry = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        let result = poll(&entry, 1, milliseconds)
+        if result >= 0 { return result > 0 }
+        if errno != EINTR { return true }
+    }
 }
 
 func connectSocket(_ path: String) throws -> Int32 {
@@ -185,15 +199,17 @@ func connectSocket(_ path: String) throws -> Int32 {
         target.copyBytes(from: bytes)
     }
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-    guard fd >= 0 else { throw AgentError("no socket available") }
+    guard fd >= 0 else { throw NotReachable(refused: false) }
     let result = withUnsafePointer(to: &address) { pointer in
         pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { generic in
             Darwin.connect(fd, generic, socklen_t(MemoryLayout<sockaddr_un>.size))
         }
     }
     guard result == 0 else {
+        // Without the file nobody listens. With it Cadence may have too many callers at this very moment.
+        let closed = errno == ENOENT
         close(fd)
-        throw NotReachable()
+        throw NotReachable(refused: closed)
     }
     return fd
 }
@@ -204,7 +220,9 @@ func openSession(_ clientFilePath: String) throws -> (fd: Int32, toApp: FrameCip
         file.v == protocolVersion,
         let secret = Data(base64Encoded: file.secret), secret.count == 32
     else {
-        throw AgentError("this client is not connected to Cadence. Connect it again in Cadence.")
+        throw AgentError(
+            "this assistant is no longer connected to Cadence. The user can connect it again in Cadence, in Settings > Integrations > "
+                + "Agent access, and then start a new chat.")
     }
 
     let fd = try connectSocket(file.socket)
@@ -213,10 +231,11 @@ func openSession(_ clientFilePath: String) throws -> (fd: Int32, toApp: FrameCip
     // Ended before any answer: Cadence is closing, busy with other connections or slow. A client that was disconnected
     // has no client file, so that ends above.
     guard (try? writeFrame(fd, try JSONEncoder().encode(hello))) != nil,
+        waitReadable(fd, answerMilliseconds),
         let frame = try? readFrame(fd, limit: maxHandshakeFrame)
     else {
         close(fd)
-        throw NotReachable()
+        throw NotReachable(refused: false)
     }
     guard let answer = try? JSONDecoder().decode(Answer.self, from: frame),
         answer.v == protocolVersion,
@@ -231,13 +250,20 @@ func openSession(_ clientFilePath: String) throws -> (fd: Int32, toApp: FrameCip
     }
     guard (try? writeFrame(fd, try JSONEncoder().encode(Finish(proof: session.clientProof.base64EncodedString())))) != nil else {
         close(fd)
-        throw NotReachable()
+        throw NotReachable(refused: false)
     }
     return (fd, FrameCipher(key: session.toAppKey), FrameCipher(key: session.toHelperKey))
 }
 
 /// Cadence can be opened later or again: worth another try. Every other failure is final.
-struct NotReachable: Error {}
+struct NotReachable: Error {
+    /// Nobody listens: Cadence is closed, locked since it started, or agent access is off. Otherwise it listens, but did
+    /// not take this connection, and the next try may be better.
+    let refused: Bool
+}
+
+/// How long the app may take for its first answer.
+let answerMilliseconds: Int32 = 5_000
 
 /// INSTRUCTIONS in ../tools.cjs, word for word (protocol.test.ts compares them): a client
 /// that started while Cadence was closed never gets the app's own.
@@ -260,11 +286,13 @@ let instructions = [
 
 /// Carries MCP messages, one JSON object per line, between the client and the app.
 ///
-/// Desktop apps start this program once and keep it, often before Cadence is open. So it stays while Cadence is away,
-/// answers that itself, and connects again. The messages it carries are not looked at, except for their method and id.
+/// Desktop apps start this program once and keep it, often before Cadence is open and for days. So it stays while
+/// Cadence is away, answers that itself, and connects again when the client asks something. Agent apps keep one for every
+/// chat, long after it is over: a connection nobody uses goes back to Cadence when Cadence says so (`letGo`). The messages it carries are not looked at, except for their method and id.
 ///
 /// Two threads: one reads the client, one reads the app. `state` guards what both use and is never held while writing,
-/// so a side that is slow to read cannot stop the other. Taken in the order `sending`, `state`; `writing` is taken last.
+/// so a side that is slow to read cannot stop the other. Taken in the order `sending`, `state`; `writing` is taken last,
+/// and `wake` alone.
 final class McpBridge {
     private let clientFilePath: String
     private let state = NSLock()
@@ -280,13 +308,25 @@ final class McpBridge {
     /// The answer to a repeated `initialize`, which the client already had.
     private var swallow: String?
     /// Requests the app has not answered yet.
-    private var open: [String: Any] = [:]
+    private var open: [String: (id: Any, message: [String: Any]?)] = [:]
+
+    /// Guards the four below, which the two threads use to wait for each other.
+    private let wake = NSCondition()
+    /// The client asked something while Cadence was away: try now.
+    private var wanted = false
+    private var tries = 0
+    private var refused = false
+    /// The client was told that there are no tools: Cadence never wrote them down here. It hears of them once they are known.
+    private var toldNone = false
+    /// Why the last try cannot get better by itself, such as a client the user disconnected.
+    private var hopeless: String?
 
     init(_ clientFilePath: String) { self.clientFilePath = clientFilePath }
 
     func run() throws {
         try connect()
         Thread.detachNewThread { self.keepConnected() }
+        Thread.detachNewThread { self.leaveWithClient() }
         var rest = Data()
         while true {
             let chunk = try readSome(STDIN_FILENO, maxChunk)
@@ -297,6 +337,19 @@ final class McpBridge {
                 rest = Data(rest[rest.index(after: end)...])
                 fromClient(line)
             }
+        }
+    }
+
+    /// The client closed our input: this program is over, also when `run` is held up by an app that does not read.
+    private func leaveWithClient() {
+        while true {
+            var entry = pollfd(fd: STDIN_FILENO, events: 0, revents: 0)
+            let result = poll(&entry, 1, -1)
+            if result < 0 && errno == EINTR { continue }
+            // Not something that can be waited for; `run` sees the end by itself.
+            guard result > 0, Int32(entry.revents) & POLLHUP != 0 else { return }
+            sleep(2)
+            exit(0)
         }
     }
 
@@ -314,8 +367,13 @@ final class McpBridge {
     private func connect() throws {
         do {
             link = try openSession(clientFilePath)
-        } catch is NotReachable {
+        } catch let failure as NotReachable {
             link = nil
+            tried(refused: failure.refused)
+        } catch let failure as AgentError where initialize != nil {
+            // A chat that is under way hears why. This program must not end: the agent would only see that it is gone.
+            link = nil
+            tried(refused: true, hopeless: failure.message)
         }
         guard let link = link else { return }
         locked(sending) {
@@ -328,20 +386,72 @@ final class McpBridge {
             }
             for line in again { toAppNow(line) }
         }
+        tried(refused: false)
+    }
+
+    private func tried(refused: Bool, hopeless: String? = nil) {
+        wake.lock()
+        tries += 1
+        self.refused = refused
+        self.hopeless = hopeless
+        wake.broadcast()
+        wake.unlock()
+    }
+
+    /// The client asked and Cadence is away. Asks for a try right now and waits for it, so that a question never fails only
+    /// because the connection was let go, or because Cadence was busy for a moment.
+    private func reach() {
+        for pause in [0, 0.3, 0.7, 1.5] {
+            if pause > 0 { Thread.sleep(forTimeInterval: pause) }
+            if locked(state, { toApp != nil }) { return }
+            wake.lock()
+            let before = tries
+            wanted = true
+            wake.broadcast()
+            let limit = Date(timeIntervalSinceNow: 6)
+            while tries == before, wake.wait(until: limit) {}
+            let closed = tries == before || refused
+            wake.unlock()
+            if closed { return }
+        }
+    }
+
+    /// Between two tries: until the client asks something, or a little while when it is still without tools.
+    private func pause(_ seconds: Double) {
+        let limit = Date(timeIntervalSinceNow: seconds)
+        wake.lock()
+        while !wanted {
+            if !toldNone { wake.wait() } else if !wake.wait(until: limit) { break }
+        }
+        wanted = false
+        wake.unlock()
+    }
+
+    /// Cadence wants the connection back. Not while a request is open: Cadence has not seen it yet, and keeps the connection
+    /// once it does. Under `sending`, so nothing the client says goes into a connection that is closing.
+    private func letGo(_ fd: Int32) {
+        let gone: Bool = locked(sending) {
+            locked(state) {
+                guard open.isEmpty, swallow == nil else { return false }
+                toApp = nil
+                return true
+            }
+        }
+        if gone { shutdown(fd, SHUT_RDWR) }
     }
 
     private func keepConnected() {
-        var tries: UInt32 = 0
+        var failed = 0
         while true {
             if let link = link {
-                tries = 0
+                failed = 0
                 var rest = Data()
                 while let frame = try? readFrame(link.fd, limit: maxFrame), let plain = try? link.toHelper.open(frame) {
                     rest.append(plain)
                     while let end = rest.firstIndex(of: 0x0a) {
                         let line = Data(rest[rest.startIndex...end])
                         rest = Data(rest[rest.index(after: end)...])
-                        fromApp(line)
+                        fromApp(line, link.fd)
                     }
                 }
                 // Ends a write that is still waiting, so that `lost` can go on.
@@ -350,8 +460,8 @@ final class McpBridge {
                 close(link.fd)
                 self.link = nil
             }
-            sleep(tries < 60 ? 1 : 5)
-            tries += 1
+            pause(failed < 60 ? 1 : 5)
+            failed += 1
             do {
                 try connect()
             } catch {
@@ -361,27 +471,43 @@ final class McpBridge {
     }
 
     private func lost() {
-        let unanswered: [Any] = locked(sending) {
-            locked(state) {
+        let unanswered = locked(sending) {
+            locked(state) { () -> [(id: Any, message: [String: Any]?)] in
                 toApp = nil
                 swallow = nil
                 defer { open = [:] }
                 return Array(open.values)
             }
         }
-        for id in unanswered { reply(id, ["error": failure("Cadence closed. Ask the user to open it, then try again.")]) }
+        for (id, message) in unanswered {
+            let method = message?["method"] as? String ?? ""
+            if method == "tools/call" {
+                // It was sent, so a change may have been made: never "try again" as if nothing had happened.
+                refuse(
+                    id, message,
+                    "The connection to Cadence ended before its answer came. If you asked for a change, it may or may not have been made: "
+                        + "read the list again before you try once more, and tell the user.")
+            } else {
+                answerAlone(method, id, message)
+            }
+        }
     }
 
-    private func fromApp(_ line: Data) {
+    private func fromApp(_ line: Data, _ fd: Int32) {
         var repeated = false
-        if let message = parse(line), message["method"] == nil, let id = key(message["id"]) {
+        let message = parse(line)
+        if message?["method"] as? String == "cadence/let_go" { return letGo(fd) }
+        if let message = message, message["method"] == nil, let id = key(message["id"]) {
             locked(state) {
                 repeated = id == swallow
                 if repeated { swallow = nil } else { open[id] = nil }
             }
         }
         if repeated {
-            // It may have been told there are no tools while Cadence was away.
+            // It may have been told there are no tools while Cadence was away, or an update may have brought new ones.
+            wake.lock()
+            toldNone = false
+            wake.unlock()
             toClient(["jsonrpc": "2.0", "method": "notifications/tools/list_changed"])
         } else {
             writeOut(line)
@@ -394,12 +520,14 @@ final class McpBridge {
         let message = parse(line)
         let method = message?["method"] as? String
         let id = message?["id"]
+        // Only once per message: what is lost after this is answered in `lost`.
+        if method != nil, key(id) != nil, locked(state, { toApp == nil }) { reach() }
         let sent: Bool = locked(sending) {
             let connected: Bool = locked(state) {
                 if method == "initialize" { initialize = line }
                 if method == "notifications/initialized" { initialized = line }
                 guard toApp != nil else { return false }
-                if method != nil, let id = id, let known = key(id) { open[known] = id }
+                if method != nil, let id = id, let known = key(id) { open[known] = (id, message) }
                 return true
             }
             if connected { toAppNow(line) }
@@ -417,18 +545,55 @@ final class McpBridge {
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": true]],
                 "serverInfo": ["name": "cadence", "version": "0"],
-                "instructions": instructions + " Cadence is not open now. Its tools appear once the user opens it.",
+                "instructions": instructions + " Cadence is not open now. Its tools answer once the user opens it.",
             ] as [String: Any]])
         case "ping":
-            reply(id, ["result": [String: Any]()])
+            reply(id, ["result": whole([:], message)])
         case "tools/list":
-            reply(id, ["result": ["tools": [Any]()]])
+            // Named although nothing answers yet: an app that asks only once would otherwise have no tools in this chat for good.
+            let tools = knownTools()
+            if tools.isEmpty {
+                wake.lock()
+                toldNone = true
+                wake.broadcast()
+                wake.unlock()
+            }
+            var result = whole(["tools": tools], message)
+            if result["resultType"] != nil { result.merge(["ttlMs": 0, "cacheScope": "private"]) { $1 } }
+            reply(id, ["result": result])
         case "tools/call":
-            let text = "Cadence is not open, or agent access is off. Ask the user to open Cadence, then try again."
-            reply(id, ["result": ["content": [["type": "text", "text": text]], "isError": true] as [String: Any]])
+            wake.lock()
+            let reason = hopeless ?? (refused ? nil : "Cadence did not take the connection. It may be very busy or closing. Try again in a moment.")
+            wake.unlock()
+            refuse(
+                id, message,
+                reason.map { "Nothing was read or changed: " + $0 }
+                    ?? "Cadence is not open, or it was not unlocked since it started, or agent access is off. Nothing was read or changed. "
+                    + "Ask the user to open and unlock Cadence, then try again.")
         default:
             reply(id, ["error": failure("Cadence is not open.")])
         }
+    }
+
+    /// The answer to a tool call as text: some clients show nothing of an error that is not in the result.
+    private func refuse(_ id: Any, _ message: [String: Any]?, _ text: String) {
+        reply(id, ["result": whole(["content": [["type": "text", "text": text]], "isError": true], message)])
+    }
+
+    /// Since the 2026-07-28 protocol a result says that it is complete. Those clients name the version in every request.
+    private func whole(_ result: [String: Any], _ message: [String: Any]?) -> [String: Any] {
+        let meta = (message?["params"] as? [String: Any])?["_meta"] as? [String: Any]
+        guard meta?["io.modelcontextprotocol/protocolVersion"] is String else { return result }
+        return result.merging(["resultType": "complete"]) { $1 }
+    }
+
+    /// What the app wrote down beside the client files (clientFile.cjs). An app from before that wrote nothing.
+    private func knownTools() -> [Any] {
+        let folder = URL(fileURLWithPath: clientFilePath).deletingLastPathComponent().deletingLastPathComponent()
+        guard let contents = try? Data(contentsOf: folder.appendingPathComponent("tools.json")),
+            let file = parse(contents), file["v"] as? Int == 1
+        else { return [] }
+        return file["tools"] as? [Any] ?? []
     }
 
     // MARK: Lines

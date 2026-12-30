@@ -3392,6 +3392,9 @@ function createWindow(options = {}) {
   // next close, sign-out, quit or start-up (a 'recovered' copy may hold text nobody was asked about).
   mainWindow.webContents.on('render-process-gone', () => {
     quitSave.setReady(false);
+    // Nobody is there to answer an agent: say so at once, not after a wait for each request.
+    agentAccess.relay.setReady(false);
+    agentAccess.relay.failAll('not_ready');
     externalFiles.onMainRendererReset('crashed');
   });
 

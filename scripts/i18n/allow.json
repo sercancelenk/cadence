@@ -64,7 +64,11 @@
  "electron/agentAccess/index.cjs": [
   "Cadence {} is running and {}.",
   "agent access: {}",
-  "agent access: refresh failed"
+  "agent access: refresh failed",
+  "agent access: the list of tools could not be written: {}"
+ ],
+ "electron/agentAccess/mcpSession.cjs": [
+  "a message was too long"
  ],
  "electron/agentAccess/setup.cjs": [
   "claude mcp add --scope user {} -- {}",

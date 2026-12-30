@@ -34,8 +34,15 @@ const BRAKE_YES_MS = 60 * 60_000;
 const WRITES = Object.freeze(['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list', 'set_labels', 'edit_note', 'archive_task']);
 /** Lists agents made are marked in the sealed settings; the mark stays small. */
 const MAX_MADE_LISTS = 1_000;
-/** A person's agent does not come near this; one stuck in a loop, or flooding the activity record, does. */
+/**
+ * For one stuck in a loop, or flooding the activity record. All chats of an agent count together, and a few of them at work
+ * at once can come near it: so there is a reserve for bursts, and a request over it waits its turn (`TURN_MS`) and is
+ * refused only when the wait would be long.
+ */
 const MAX_REQUESTS_PER_MINUTE = 60;
+const REQUEST_RESERVE = 300;
+/** Agent apps wait at least 60 seconds for an answer. */
+const TURN_MS = 30_000;
 /** Two times no in a row pause a client. */
 const MAX_DENIALS = 2;
 
@@ -75,6 +82,7 @@ function kindName(kind) {
  *   log?: (message: string) => void;
  *   now?: () => number;
  *   patienceMs?: number;
+ *   turnMs?: number;
  * }} deps
  */
 function createAgentAccess(deps) {
@@ -97,8 +105,8 @@ function createAgentAccess(deps) {
   const brakes = new Map();
   /** @type {Map<string, number>} */
   const denials = new Map();
-  /** @type {Map<string, number[]>} when each client asked, in the last minute */
-  const recent = new Map();
+  /** @type {Map<string, { left: number; at: number }>} what each client may still ask right away; below 0: how many wait */
+  const reserves = new Map();
   /** @type {Map<string, object>} changes on their way, by key, with their request: only they may keep words (`keepWords`) */
   const underway = new Map();
 
@@ -122,7 +130,7 @@ function createAgentAccess(deps) {
     sessions.clear();
     brakes.clear();
     denials.clear();
-    recent.clear();
+    reserves.clear();
     deps.activity.forget();
     underway.clear();
     loaded = null;
@@ -198,13 +206,18 @@ function createAgentAccess(deps) {
     return deps.activity.append(account, line, { expected });
   }
 
-  function tooMany(clientId) {
+  /** @returns {Promise<boolean>} whether the client may ask now, after waiting its turn if need be */
+  async function turnFor(clientId) {
+    const perMs = MAX_REQUESTS_PER_MINUTE / 60_000;
     const moment = now();
-    const times = (recent.get(clientId) ?? []).filter((at) => moment - at < 60_000);
-    recent.set(clientId, times);
-    if (times.length >= MAX_REQUESTS_PER_MINUTE) return true;
-    times.push(moment);
-    return false;
+    const r = reserves.get(clientId) ?? { left: REQUEST_RESERVE, at: moment };
+    // A clock that was set back only stops the refill for a moment.
+    const left = Math.min(REQUEST_RESERVE, r.left + Math.max(0, moment - r.at) * perMs) - 1;
+    const wait = left >= 0 ? 0 : -left / perMs;
+    if (wait > (deps.turnMs ?? TURN_MS)) return false;
+    reserves.set(clientId, { left, at: moment });
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    return true;
   }
 
   function countAnswer(clientId, action, answer) {
@@ -363,7 +376,8 @@ function createAgentAccess(deps) {
    */
   async function handle(session, request, options = {}) {
     const refuse = (error) => ({ ok: false, error });
-    if (tooMany(session.clientId)) return refuse('too_many');
+    if (!(await turnFor(session.clientId))) return refuse('too_many');
+    if (!sessions.has(session)) return refuse('not_ready');
     const how = { action: request.tool, ...options };
     let closed = closedReason(session.clientId) ?? (await consent(session, how)) ?? closedReason(session.clientId);
     if (closed) return refuse(closed);
@@ -474,7 +488,7 @@ function createAgentAccess(deps) {
 
   /** `cadence session`: a token that spares one terminal the question for a while. */
   async function startTerminal(session) {
-    if (tooMany(session.clientId)) return { ok: false, error: 'too_many' };
+    if (!(await turnFor(session.clientId))) return { ok: false, error: 'too_many' };
     const closed =
       closedReason(session.clientId) ??
       (await consent(session, { action: 'session', command: 'session' })) ??
@@ -779,4 +793,4 @@ function createAgentAccess(deps) {
   };
 }
 
-module.exports = { createAgentAccess, WRITES, BRAKE_RECORDS, BRAKE_CHANGES, BRAKE_YES_MS, MAX_REQUESTS_PER_MINUTE, CONSENT_MS, TERMINAL_MS };
+module.exports = { createAgentAccess, WRITES, BRAKE_RECORDS, BRAKE_CHANGES, BRAKE_YES_MS, MAX_REQUESTS_PER_MINUTE, REQUEST_RESERVE, CONSENT_MS, TERMINAL_MS };

@@ -27,8 +27,9 @@ const json = (value) => encodeFrame(Buffer.from(JSON.stringify(value), 'utf8'));
 /**
  * @param {{ clientId: string; secret: Buffer; socketPath: string }} client
  * @param {(plain: Buffer) => void} onPlain
+ * @param {{ lazy?: boolean }} [options] lazy: as helpers since 2026.12 say; without it, as the ones before
  */
-function connectHelper(client, onPlain = () => {}) {
+function connectHelper(client, onPlain = () => {}, { lazy = false } = {}) {
   return new Promise((resolve, reject) => {
     const socket = net.connect(client.socketPath);
     const nonce = crypto.randomBytes(32);
@@ -43,7 +44,7 @@ function connectHelper(client, onPlain = () => {}) {
     socket.on('error', fail);
     socket.on('close', () => fail(new Error('closed')));
     socket.on('connect', () => {
-      socket.write(json({ v: PROTOCOL_VERSION, client: client.clientId, nonce: nonce.toString('base64') }));
+      socket.write(json({ v: PROTOCOL_VERSION, client: client.clientId, nonce: nonce.toString('base64'), ...(lazy ? { lazy } : {}) }));
     });
     socket.on('data', (chunk) => {
       reader.push(chunk);

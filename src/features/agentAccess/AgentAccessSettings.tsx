@@ -517,7 +517,7 @@ export function AgentAccessSettings() {
         <div className="agent-access__who">
           <strong>{name}</strong>
           <span className="muted small">
-            {c.paused ? t('Paused after you said no twice') : c.connected ? t('Connected') : unfinished ? t('Not finished') : t('Ready, not open now')}
+            {c.paused ? t('Paused after you said no twice') : c.connected ? t('Connected') : unfinished ? t('Not finished') : t('Ready')}
             {twice ? ` · ${t('added {date}', { date: new Date(c.createdAt).toLocaleDateString(displayLocale()) })}` : ''}
           </span>
         </div>

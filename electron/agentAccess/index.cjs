@@ -13,10 +13,11 @@ const { createAccessStore, CLIENT_KINDS } = require('./accessStore.cjs');
 const { createActivityLog } = require('./activityLog.cjs');
 const { createUndoWords, wordFiles } = require('./undoWords.cjs');
 const { createAgentChannel } = require('./channel.cjs');
-const { clientFilePath, writeClientFile, removeClientFile } = require('./clientFile.cjs');
+const { clientFilePath, writeClientFile, writeToolList, removeClientFile } = require('./clientFile.cjs');
 const { createAgentAccess } = require('./controller.cjs');
 const { createRequestRelay } = require('./requestRelay.cjs');
 const { serveCli } = require('./cli.cjs');
+const { createClientPace } = require('./lineGate.cjs');
 const { connectSteps, createCommandFile } = require('./setup.cjs');
 const { t } = require('../i18n/index.cjs');
 const { createHelperLink, isTemporaryPlace } = require('./helperLink.cjs');
@@ -100,11 +101,40 @@ function createDesktopAgentAccess(deps) {
     open: deps.open,
   });
 
+  /** At most one word to the window for many connections at once. */
+  let telling = null;
+  function tellChanged() {
+    telling ??= setTimeout(() => {
+      telling = null;
+      deps.sendToMain('agent-access:changed', null);
+    }, 100);
+    telling.unref?.();
+  }
+
   const relay = createRequestRelay({
     newId: deps.newId,
     currentAccount: deps.currentAccount,
     send: (payload) => deps.sendToMain('agent-access:request', payload),
   });
+
+  /** One for all connections of a client. @type {Map<string, ReturnType<typeof createClientPace>>} */
+  const paces = new Map();
+  const paceOf = (clientId) => {
+    if (!paces.has(clientId)) paces.set(clientId, createClientPace());
+    return paces.get(clientId);
+  };
+
+  let toolListKept = false;
+  /** Once per start, when the folder is there: an update may have brought new tools. */
+  function keepToolList() {
+    if (toolListKept) return;
+    toolListKept = true;
+    try {
+      writeToolList(rootDir(), require('./tools.cjs').toolList(), fs);
+    } catch (err) {
+      log(`agent access: the list of tools could not be written: ${err instanceof Error ? err.message : 'error'}`);
+    }
+  }
 
   /** Created on first use: the data folder can still move while the app starts. */
   let channel = null;
@@ -142,7 +172,11 @@ function createDesktopAgentAccess(deps) {
     keepNoteVersion: deps.keepNoteVersion,
     relay,
     channel: {
-      start: () => getChannel().start(),
+      start: async () => {
+        const started = await getChannel().start();
+        if (started.ok) keepToolList();
+        return started;
+      },
       stop: () => channel?.stop(),
       disconnect: (id) => channel?.disconnect(id),
       connectedClients: () => channel?.connectedClients() ?? [],
@@ -153,7 +187,7 @@ function createDesktopAgentAccess(deps) {
       remove: (id) => removeClientFile(rootDir(), id, fs),
     },
     showQuestion: deps.showQuestion,
-    onChanged: () => deps.sendToMain('agent-access:changed', null),
+    onChanged: tellChanged,
     onRestamped: (from, to) => deps.sendToMain('agent-access:restamped', { from, to }),
     log,
     patienceMs: deps.patienceMs,
@@ -162,30 +196,45 @@ function createDesktopAgentAccess(deps) {
   const command = () => createCommandFile({ dir: path.join(deps.homeDir(), '.local', 'bin'), name: name(), fs });
 
   /** A client proved its secret: speak the command's or MCP's language with it. */
-  function serve({ clientId, stream }) {
+  function serve(connection) {
+    const { clientId, stream } = connection;
     const session = access.openSession(clientId);
+    let underway = 0;
+    const counted = async (work) => {
+      underway += 1;
+      try {
+        return await work;
+      } finally {
+        underway -= 1;
+      }
+    };
+    const handle = (request, options) => counted(access.handle(session, request, options));
+    connection.isBusy = () => underway > 0;
     stream.on('close', () => access.closeSession(session));
     if (access.clientKind(clientId) === 'cli') {
       serveCli({
         stream,
         app: {
-          handle: (request, options) => access.handle(session, request, options),
-          startTerminal: () => access.startTerminal(session),
+          handle,
+          startTerminal: () => counted(access.startTerminal(session)),
           status: () => `Cadence ${deps.version()} is running and ${deps.gate.contentAllowed() ? 'unlocked' : 'locked'}.`,
         },
       });
       return;
     }
     // Loaded only when an agent connects: most launches never need the MCP package.
-    const { serveMcp } = require('./mcpSession.cjs');
+    const { serveMcp, LET_GO } = require('./mcpSession.cjs');
     const { INSTRUCTIONS, registerTools } = require('./tools.cjs');
-    serveMcp({
+    connection.letGo = () => stream.write(LET_GO);
+    const served = serveMcp({
       stream,
+      pace: paceOf(clientId),
       version: deps.version(),
       instructions: INSTRUCTIONS,
-      registerTools: (server) => registerTools(server, (request) => access.handle(session, request)),
+      registerTools: (server) => registerTools(server, (request) => handle(request)),
       onError: (err) => log(`agent access: ${err.message}`),
     });
+    connection.isBusy = () => underway > 0 || served.isWaiting();
   }
 
   function status() {

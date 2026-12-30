@@ -13,8 +13,9 @@ const REFUSALS = Object.freeze({
   no_answer: 'Nobody answered the question in Cadence. Ask the user to watch for it, then try again.',
   confirm_again:
     'The agent access settings in Cadence need to be confirmed again. The user can do it in Settings > Integrations > Agent access.',
-  not_ready: 'Cadence is not ready to answer. Try again in a moment.',
-  too_many: 'Too many requests in a short time. Wait a minute, then ask for less.',
+  not_ready:
+    'Cadence is not ready to answer, so nothing was read or changed. Try again in a moment. If this stays, ask the user to look at the Cadence window.',
+  too_many: 'Too many requests in a short time, so nothing was read or changed. Wait a minute, then go on with fewer at a time.',
   not_found: 'Not found.',
   read_only:
     'You may read this, not change it. The user can allow changes for a list in Settings > Integrations > Agent access. Ask them; do not try another list instead.',

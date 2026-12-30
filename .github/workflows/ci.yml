@@ -203,6 +203,31 @@ jobs:
         if: github.event_name != 'workflow_call' || inputs.profile == 'full'
         run: npm run build:pwa
 
+  # The program agent apps start, from its own Swift source, against the app's own channel (docs/rules/assistant-access.md).
+  # The image brings Swift and OpenSSL's headers.
+  agent-helper:
+    if: inputs.profile != 'desktop'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - name: Cache node_modules
+        id: node-modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies (no electron binary)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund --prefer-offline
+      - name: Build the helper for Linux
+        run: node scripts/build-agent-helper-linux.mjs "$RUNNER_TEMP/helper"
+      - name: Many chats, long silences, restarts and cut connections
+        run: CADENCE_AGENT_HELPER="$RUNNER_TEMP/helper/cadence-agent" npm run check:agent-helper
+
   e2e:
     # Pinned: ubuntu-latest moved to 26.04, where Playwright 1.60 has no
     # Chromium build ("does not support chromium on ubuntu26.04-x64").

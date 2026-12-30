@@ -2,7 +2,6 @@
 
 /** The tools an AI client sees. They only shape requests; what may be read or changed is decided elsewhere. */
 
-const { fromJsonSchema } = require('@modelcontextprotocol/server');
 const { refusalText } = require('./messages.cjs');
 
 const INSTRUCTIONS = [
@@ -320,6 +319,23 @@ const WRITE_TOOLS = Object.freeze([
   },
 ]);
 
+/** The tools as `tools/list` names them. The same for everybody: which lists are open, and for what, is not in it. */
+function toolList() {
+  return [...TOOLS, ...WRITE_TOOLS].map((tool) => ({
+    name: tool.name,
+    title: tool.title,
+    description: tool.description,
+    inputSchema: tool.schema,
+    // Nothing is destroyed: there is no deleting, and what a change replaces is kept and can be put back.
+    annotations: {
+      readOnlyHint: TOOLS.includes(tool),
+      destructiveHint: false,
+      idempotentHint: !tool.name.startsWith('cadence_add_') && tool.name !== 'cadence_edit_task' && tool.name !== 'cadence_edit_note',
+      openWorldHint: false,
+    },
+  }));
+}
+
 const text = (value) => ({ content: [{ type: 'text', text: value }] });
 
 /**
@@ -327,23 +343,15 @@ const text = (value) => ({ content: [{ type: 'text', text: value }] });
  * @param {(request: object) => Promise<{ ok: true; result: Record<string, unknown> } | { ok: false; error: string }>} handle
  */
 function registerTools(server, handle) {
-  for (const tool of [...TOOLS, ...WRITE_TOOLS]) {
+  // Here, so that naming the tools (`toolList`) does not load the MCP package.
+  const { fromJsonSchema } = require('@modelcontextprotocol/server');
+  const requestOf = new Map([...TOOLS, ...WRITE_TOOLS].map((tool) => [tool.name, tool.toRequest]));
+  for (const { name, inputSchema, ...rest } of toolList()) {
     server.registerTool(
-      tool.name,
-      {
-        title: tool.title,
-        description: tool.description,
-        inputSchema: fromJsonSchema(tool.schema),
-        // Nothing is destroyed: there is no deleting, and what a change replaces is kept and can be put back.
-        annotations: {
-          readOnlyHint: TOOLS.includes(tool),
-          destructiveHint: false,
-          idempotentHint: !tool.name.startsWith('cadence_add_') && tool.name !== 'cadence_edit_task' && tool.name !== 'cadence_edit_note',
-          openWorldHint: false,
-        },
-      },
+      name,
+      { ...rest, inputSchema: fromJsonSchema(inputSchema) },
       async (args) => {
-        const outcome = await handle(tool.toRequest(args ?? {}));
+        const outcome = await handle(requestOf.get(name)(args ?? {}));
         if (!outcome.ok) return { ...text(refusalText(outcome.error)), isError: true };
         return text(JSON.stringify({ notice: DATA_NOTICE, ...outcome.result }));
       },
@@ -351,4 +359,4 @@ function registerTools(server, handle) {
   }
 }
 
-module.exports = { TOOLS, WRITE_TOOLS, INSTRUCTIONS, registerTools };
+module.exports = { TOOLS, WRITE_TOOLS, INSTRUCTIONS, toolList, registerTools };

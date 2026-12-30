@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_WRITES } from '../../src/lib/agentAccess/scope';
 
 const require = createRequire(import.meta.url);
-const { createAgentAccess, BRAKE_CHANGES, BRAKE_RECORDS, BRAKE_YES_MS, WRITES, CONSENT_MS, MAX_REQUESTS_PER_MINUTE, TERMINAL_MS } = require('./controller.cjs');
+const { createAgentAccess, BRAKE_CHANGES, BRAKE_RECORDS, BRAKE_YES_MS, WRITES, CONSENT_MS, MAX_REQUESTS_PER_MINUTE, REQUEST_RESERVE, TERMINAL_MS } = require('./controller.cjs');
 const { createAccessStore } = require('./accessStore.cjs');
 const { createActivityLog } = require('./activityLog.cjs');
 const { encryptPayload, decryptPayload } = require('../persistence/dataEnvelope.cjs');
@@ -14,7 +14,7 @@ const GRANTS = { noteLists: ['n'], unlistedNotes: false, taskLists: ['t'], hidde
 type Result = { ok: boolean; error?: string; result?: unknown; needsPin?: boolean; status?: any; clientId?: string };
 
 /** The controller with everything around it in memory. */
-function setup() {
+function setup(options: { turnMs?: number } = {}) {
   const files = new Map<string, string>();
   const w = {
     account: 'a' as string | null,
@@ -86,6 +86,7 @@ function setup() {
       onRestamped: (from: string[], to: string) => w.restamped.push([from, to]),
       now: () => w.time,
       patienceMs: 40,
+      ...options,
     });
   w.access = make();
   return { w, restart: async () => { w.access = make(); await w.access.refresh(); } };
@@ -847,15 +848,44 @@ describe('agent access', () => {
   });
 
   it('limits how often a client may ask, whatever connection it uses', async () => {
+    ({ w, restart } = setup({ turnMs: 0 }));
+    await w.access.refresh();
     const { id, session } = await turnOn();
-    const all = await Promise.all(Array.from({ length: MAX_REQUESTS_PER_MINUTE + 5 }, () => w.access.handle(session, read)));
-    expect(all.filter((r) => r.ok)).toHaveLength(MAX_REQUESTS_PER_MINUTE);
+    const all = await Promise.all(Array.from({ length: REQUEST_RESERVE }, () => w.access.handle(session, read)));
+    expect(all.filter((r) => r.ok)).toHaveLength(REQUEST_RESERVE);
     expect(await w.access.handle(w.access.openSession(id), read)).toEqual({ ok: false, error: 'too_many' });
     expect(await w.access.startTerminal(session)).toEqual({ ok: false, error: 'too_many' });
     // The same request over and over is one line.
-    expect(log()).toMatchObject([{ action: 'read', times: MAX_REQUESTS_PER_MINUTE }]);
+    expect(log()).toMatchObject([{ action: 'read', times: REQUEST_RESERVE }]);
+    // From then on so many a minute, not all of them again.
     w.time += 60_000;
-    expect((await w.access.handle(session, read)).ok).toBe(true);
+    const later = await Promise.all(Array.from({ length: MAX_REQUESTS_PER_MINUTE + 5 }, () => w.access.handle(session, read)));
+    expect(later.filter((r) => r.ok)).toHaveLength(MAX_REQUESTS_PER_MINUTE);
+  });
+
+  it('a request over the limit waits its turn, and is refused only when the wait would be long', async () => {
+    ({ w, restart } = setup({ turnMs: 3_000 }));
+    await w.access.refresh();
+    const { id, session } = await turnOn();
+    await Promise.all(Array.from({ length: REQUEST_RESERVE }, () => w.access.handle(session, read)));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const done: string[] = [];
+      const ask = (name: string, by = session) => w.access.handle(by, read).then((r) => done.push(`${name} ${r.ok ? 'ok' : r.error}`));
+      // One second each, whatever chat asks; what ends while it waits gets nothing.
+      const other = w.access.openSession(id);
+      const all = [ask('a'), ask('b', other), ask('c'), ask('d')];
+      await vi.advanceTimersByTimeAsync(0);
+      expect(done).toEqual(['d too_many']);
+      w.access.closeSession(other);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(done).toEqual(['d too_many', 'a ok']);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await Promise.all(all);
+      expect(done).toEqual(['d too_many', 'a ok', 'b not_ready', 'c ok']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stays paused over a restart, and works again after a resume', async () => {

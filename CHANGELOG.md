@@ -42,6 +42,7 @@ rather than per build number.
 
 ### Fixed
 
+- **An assistant no longer connects and then gets nothing.** Its app starts a helper for every chat and keeps the old ones. After 16 of them Cadence turned each new one away, and a chat that began while Cadence was closed had no tools for good. Now Cadence lets connections go that nobody uses, and they come back by themselves with the next question: no PIN, no new permission. Many requests at once wait their turn instead of being refused, and when Cadence cannot answer, the assistant hears why. Chats that were open before this update keep the old helper; a new chat has the new one.
 - **What stands after “PİN” is hidden from assistants too.** Written with the Turkish capital İ, the word was not recognized, so the number after it was readable in lists you opened.
 - **Quick Add shows what it made**, also when a filter on the page would hide it.
 - **Deleting your only note no longer freezes Cadence.** With nothing else in the workspace, the delete was taken for lost data: saving stopped, new notes did not open, and the note was back after a restart. The same happened with the only task. The protection against an empty file replacing your data stays.
@@ -57,6 +58,7 @@ rather than per build number.
 
 - **One line for everything.** The list's icon, all circles and the line to the sub-tasks share one centre; the list's name and all titles start at the same place. Sub-tasks stand one step in, tied to their task by a line with round corners.
 - **Actions where the pointer is.** Edit, priority, status, add sub-task, link a note, ⋯ and delete show next to the date while you point at a task. They never move the row, cover the title or leave an empty line. On a narrow window what does not fit is in ⋯, one click each.
+- **No more upright bar beside the circle** of urgent and high tasks. The flag and the word under the title say the priority.
 - **Edit in place** with the pencil, a double-click or E. Enter or ⌘/Ctrl+Enter saves. **What you type is not lost:** Esc offers *Undo*; another window, a lock, quitting, leaving the page or folding the list saves the words; a save that is refused keeps the editor open. A task that was changed somewhere else meanwhile keeps the newer words until you press Save.
 - **Undo after a delete**, also for a single task.
 - **Add several tasks in a row:** the field under **+** stays open after Enter and keeps the order you type in. ⇧ Enter opens the new task on its description.
