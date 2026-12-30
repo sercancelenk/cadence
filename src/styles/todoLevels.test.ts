@@ -56,8 +56,8 @@ describe('columns of a To-dos list', () => {
 
   it('nothing of a parent takes room in front of the circle', () => {
     for (const s of ['.todos-row__arrow-btn', '.todos-row__handle']) expect(value(rows, s, 'position'), s).toBe('absolute');
-    // The mark of a priority stands in the gutter, clear of the circle.
-    expect(px(value(rows, '.todos-row::before', 'left')) + px(value(rows, '.todos-row::before', 'width'))).toBeLessThan(0);
+    // No bar for the priority either: the line under the title says it.
+    expect(value(rows, '.todos-row::before', 'content')).toBe('');
   });
 
   it('the line goes down from the centre of the parent circle and reaches every sub-task from there', () => {

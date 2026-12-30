@@ -440,7 +440,6 @@ export const TodoTaskRow = memo(function TodoTaskRow({
     item.status === 'cancelled' && 'todos-row--cancelled',
     item.status === 'in_progress' && 'todos-row--wip',
     isArchived && 'todos-row--archived-item',
-    item.priority && `todos-row--prio-${item.priority}`,
     editing && 'todos-row--editing',
     (openMenu || scheduleOpen) && 'todos-row--menu-open',
     confirmDelete && 'todos-row--confirming',

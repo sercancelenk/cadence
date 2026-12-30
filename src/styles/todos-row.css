@@ -4,7 +4,7 @@
  *   14   the one centre line: list icon (28px wide), every top-level circle, the line down to the sub-tasks
  *   38   titles, and the list name above them
  *   26 / 34 / 60   a sub-task's fill, circle and title
- * The gutter before the fill holds the grip (18px), the arrow of a parent (24px) and the priority mark. */
+ * The gutter before the fill holds the grip (18px) and the arrow of a parent (24px). The priority is said in the line under the title. */
 
 /* Do NOT put `content-visibility: auto` on `.todos-row`. The row is the
    setDragImage source and the drop target for HTML5 reorder; Chromium's
@@ -44,26 +44,6 @@
 .todos-row:has(:focus-visible),
 .todos-row--menu-open {
   background: var(--surface-hover);
-}
-
-/* Priority urgent and high: a mark beside the circle, in the gutter. */
-.todos-row::before {
-  content: '';
-  position: absolute;
-  left: -5px;
-  top: calc(var(--row-mid) - 8px);
-  width: 3px;
-  height: 16px;
-  border-radius: 3px;
-  background: var(--todo-stripe, transparent);
-}
-
-.todos-row--prio-urgent {
-  --todo-stripe: var(--task-urgent);
-}
-
-.todos-row--prio-high {
-  --todo-stripe: var(--task-high);
 }
 
 /* A menu paints above the rows after it, and the other rows stay quiet while it is open. */
