@@ -174,6 +174,7 @@ export const notes: Readonly<Record<string, string>> = {
   'The version is restored, but it could not be saved to disk yet. Press Cmd/Ctrl+S to try saving again.': 'Bu sürüme dönüldü, ancak henüz diske kaydedilemedi. Yeniden kaydetmek için Cmd/Ctrl+S tuşlarına basın.',
   'Could not restore this version.': 'Bu sürüme dönülemedi.',
   'Before AI change': 'Yapay zekâ değişikliğinden önce',
+  'Before an assistant’s change': 'Asistanın değişikliğinden önce',
   'Manual save': 'Elle kaydedildi',
   'Before restore': 'Sürüme dönmeden önce',
   'revision::Locked': 'Kilitlendi',

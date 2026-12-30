@@ -36,6 +36,8 @@ function setup() {
     access: null as any,
     restamped: [] as [string[], string][],
     words: new Map<string, unknown>(),
+    versions: [] as [string, any, any][],
+    historyOk: true,
   };
   const sealed = (prefix: string) => ({
     readText: (id: string) => files.get(prefix + id) ?? null,
@@ -60,6 +62,7 @@ function setup() {
         remove: (id: string, key: string) => w.words.delete(`${id}|${key}`),
         prune: () => {},
       },
+      keepNoteVersion: (id: string, note: unknown, options: unknown) => (w.versions.push([id, note, options]), w.historyOk),
       relay: {
         ask: async (body: unknown, options?: { onLate?: (o: any) => void }) => {
           w.relayed.push(body);
@@ -635,6 +638,72 @@ describe('agent access', () => {
       expect(w.words.size).toBe(0);
       w.unlocked = false;
       expect(w.access.undoWords({ key }).ok).toBe(false);
+    });
+
+    describe('of notes that are there already', () => {
+      const EDIT = { ...GRANTS, write: { noteLists: [], unlistedNotes: false, taskLists: [], editNoteLists: ['n'] } };
+      const AT = '2026-12-20T09:00:00.000Z';
+      const LATER = '2026-12-20T09:05:00.000Z';
+      const body = { body: 'old text', bodyFormat: 'markdown', bodyPlainText: 'old text' };
+      const words = { title: { before: 'Old', after: 'New' }, details: { before: body, after: { body: 'new text' } } };
+      const edit = { tool: 'edit_note', id: 'note-one', updatedAt: AT, title: 'New' };
+      const done = { ok: true, answer: { result: {}, recordIds: ['note-one'], hidden: 0 }, undo: { kind: 'edit_note', id: 'note-one', step: { from: AT, to: LATER } } };
+
+      it('need the PIN once, apart from adding notes, and none to be stopped; then nothing asks again', async () => {
+        const { session } = await turnOn();
+        const adding = { ...GRANTS, write: { noteLists: ['n'], unlistedNotes: false, taskLists: ['t'] } };
+        expect((await w.access.setGrants({ grants: adding, pin: '1234' })).ok).toBe(true);
+        const both = { ...adding, write: { ...adding.write, editNoteLists: ['n'] } };
+        expect(await w.access.setGrants({ grants: both })).toMatchObject({ ok: false, needsPin: true });
+        expect((await w.access.setGrants({ grants: both, pin: '1234' })).ok).toBe(true);
+        w.reply = (b: { key: string }) => (w.access.keepWords({ key: b.key, words }), done);
+        await restart();
+        const again = w.access.openSession(session.clientId);
+        for (let i = 0; i < 3; i += 1) expect((await w.access.handle(again, edit)).ok).toBe(true);
+        expect(w.asked).toEqual([]);
+        expect((await w.access.setGrants({ grants: adding })).ok).toBe(true);
+        expect(w.access.status().grants.write.editNoteLists).toBeUndefined();
+        const loose = { ...GRANTS, unlistedNotes: true };
+        expect((await w.access.setGrants({ grants: loose, pin: '1234' })).ok).toBe(true);
+        expect(await w.access.setGrants({ grants: { ...loose, write: { noteLists: [], unlistedNotes: false, taskLists: [], editUnlistedNotes: true } } })).toMatchObject({ needsPin: true });
+      });
+
+      it('never go wider than the lists open for reading, and close everything when malformed', async () => {
+        await turnOn();
+        expect((await w.access.setGrants({ grants: { ...EDIT, write: { ...EDIT.write, editNoteLists: ['n', 'closed'], editUnlistedNotes: true } }, pin: '1234' })).ok).toBe(true);
+        expect(w.access.status().grants.write).toEqual(EDIT.write);
+        expect((await w.access.setGrants({ grants: { ...EDIT, write: { ...EDIT.write, editNoteLists: 'n' } }, pin: '1234' })).ok).toBe(false);
+      });
+
+      it('put what the note said into its version history first, of the note the agent asked for', async () => {
+        const { session } = await turnOn();
+        await w.access.setGrants({ grants: EDIT, pin: '1234' });
+        let kept: Result | null = null;
+        w.reply = (b: { key: string }) => ((kept = w.access.keepWords({ key: b.key, words })), done);
+        expect((await w.access.handle(session, edit)).ok).toBe(true);
+        expect(kept).toEqual({ ok: true });
+        expect(w.versions).toEqual([['a', { noteId: 'note-one', title: 'Old', ...body }, { byAgent: false }]]);
+        expect(decryptPayload(w.files.get('log-a')!, KEY)).not.toMatch(/Old|old text|new text/);
+        // The text the agent left is marked as its own; once anybody changed it, it is not.
+        await w.access.handle(session, { ...edit, updatedAt: LATER });
+        await w.access.handle(session, { ...edit, updatedAt: '2026-12-20T09:06:00.000Z' });
+        expect(w.versions.slice(1).map((v) => v[2])).toEqual([{ byAgent: true }, { byAgent: false }]);
+      });
+
+      it('are not made when the earlier version could not be kept', async () => {
+        const { session } = await turnOn();
+        await w.access.setGrants({ grants: EDIT, pin: '1234' });
+        w.historyOk = false;
+        let kept: any = null;
+        w.reply = (b: { key: string }) => ((kept = w.access.keepWords({ key: b.key, words })), { ok: false, error: 'no_history' });
+        expect(await w.access.handle(session, edit)).toEqual({ ok: false, error: 'no_history' });
+        expect(kept).toMatchObject({ ok: false, reason: 'history' });
+        expect(w.words.size).toBe(0);
+        w.historyOk = true;
+        w.reply = (b: { key: string }) => ((kept = w.access.keepWords({ key: b.key, words: { title: words.title } })), done);
+        await w.access.handle(session, edit);
+        expect(kept.ok).toBe(false);
+      });
     });
 
     describe('lists made by agents', () => {

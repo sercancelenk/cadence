@@ -2,7 +2,7 @@
  * The answers of the read tools an AI agent gets. This is the only exit: everything here starts from
  * `agentScope`, is masked before it is searched or cut, and a closed record answers exactly like a missing one.
  */
-import { isTodoOpen, todoProgress, todoTree, type Note, type TodoItem, type TodoStatus } from '../../core/model';
+import { isTodoOpen, todoFinishedAt, todoProgress, todoTree, type Note, type TodoItem, type TodoStatus } from '../../core/model';
 import {
   filterFocusTodayItems,
   filterPlanningHubItems,
@@ -15,7 +15,7 @@ import {
 import type { RichTextBodyFields } from '../richTextBody';
 import { maskText } from './mask';
 import { agentPlainText } from './plainText';
-import { agentScope, NO_WRITE, type AgentGrants, type AgentScope, type AgentScopeData } from './scope';
+import { agentScope, finishedTasks, NO_WRITE, type AgentGrants, type AgentScope, type AgentScopeData } from './scope';
 
 export const AGENT_SEARCH_MAX = 20;
 export const AGENT_TASKS_MAX = 50;
@@ -29,7 +29,9 @@ export type AgentRequest =
   | { tool: 'read'; id: string; page?: number }
   | { tool: 'tasks'; listId?: string; status?: TodoStatus | 'open' | 'all'; dueWithinDays?: number; page?: number }
   | { tool: 'today' }
-  | { tool: 'planning'; box?: AgentBox; page?: number };
+  | { tool: 'planning'; box?: AgentBox; page?: number }
+  /** Days as the user's clock has them, both included. `to`: today when left out. */
+  | { tool: 'finished'; from: string; to?: string; listId?: string; page?: number };
 
 /** The five boxes of Planning as agents name them. */
 export const AGENT_BOXES = ['do_first', 'schedule', 'delegate', 'eliminate', 'unsorted'] as const;
@@ -114,12 +116,14 @@ const isPage = (page: unknown): page is number | undefined =>
 function lists(scope: AgentScope, grants: AgentGrants): AgentAnswer {
   const write = grants.write ?? NO_WRITE;
   const writable = (yes: boolean) => (yes ? { canWrite: true } : {});
+  const editable = (yes: boolean | undefined) => (yes ? { canEditNotes: true } : {});
   const inList = (id: string | undefined) => scope.notes.filter((n) => (n.groupId || undefined) === id).length;
   return answer(
     {
-      noteLists: scope.noteLists.map((g) => ({ id: g.id, name: listName(g.name), notes: inList(g.id), ...writable(write.noteLists.includes(g.id)) })),
+      noteLists: scope.noteLists.map((g) => ({ id: g.id, name: listName(g.name), notes: inList(g.id), ...writable(write.noteLists.includes(g.id)), ...editable(write.editNoteLists?.includes(g.id)) })),
       ...(grants.unlistedNotes ? { notesInNoList: inList(undefined) } : {}),
       ...(write.unlistedNotes ? { canAddNotesInNoList: true } : {}),
+      ...(write.editUnlistedNotes ? { canEditNotesInNoList: true } : {}),
       ...(write.createTaskLists ? { canCreateTaskLists: true } : {}),
       taskLists: scope.taskLists.map((g) => ({
         id: g.id,
@@ -315,6 +319,57 @@ function planning(scope: AgentScope, rows: TaskRows, req: Extract<AgentRequest, 
   );
 }
 
+/** A day as a person writes it, at its local midnight; null when there is no such day. */
+function localDay(value: unknown): Date | null {
+  const m = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (!m) return null;
+  const day = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  // 31 February becomes a day in March; a year below 100 one in the 1900s.
+  return day.getFullYear() === Number(m[1]) && day.getMonth() === Number(m[2]) - 1 && day.getDate() === Number(m[3]) ? day : null;
+}
+
+/** What was finished from one day to another, latest first. Archived tasks are in it, without their details. */
+function finished(data: AgentScopeData, grants: AgentGrants, scope: AgentScope, req: Extract<AgentRequest, { tool: 'finished' }>, now: Date): AgentAnswer {
+  const { listId, page = 1 } = req;
+  const from = localDay(req.from);
+  const last = req.to === undefined ? new Date(now.getFullYear(), now.getMonth(), now.getDate()) : localDay(req.to);
+  if (!from || !last || last < from || (listId !== undefined && typeof listId !== 'string')) return refusal('bad_request');
+  if (listId !== undefined && !scope.taskLists.some((g) => g.id === listId)) return refusal('not_found');
+  const end = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
+  const all = finishedTasks(data, grants);
+  const nameable = new Map([...scope.tasks, ...all].map((t) => [t.id, t]));
+  const { parentOf } = todoTree(data.todoItems ?? []);
+  const found = all
+    .flatMap((task) => {
+      const at = new Date(todoFinishedAt(task) ?? '');
+      return at >= from && at < end && (listId === undefined || task.groupId === listId) ? [{ task, at: at.toISOString() }] : [];
+    })
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  const shown = found.slice((page - 1) * AGENT_TASKS_MAX, page * AGENT_TASKS_MAX);
+  const count = (status: TodoStatus) => found.filter(({ task }) => task.status === status).length;
+  return answer(
+    {
+      done: count('done'),
+      cancelled: count('cancelled'),
+      tasks: shown.map(({ task, at }) => {
+        const parent = nameable.get(parentOf.get(task.id) ?? '');
+        return {
+          id: task.id,
+          listId: task.groupId,
+          ...(parent ? { parentId: parent.id, parentTitle: maskedRecord(parent).title } : {}),
+          title: maskedRecord(task).title,
+          status: task.status,
+          finishedAt: at,
+          ...(task.archived ? { archived: true } : {}),
+        };
+      }),
+      page,
+      more: found.length > page * AGENT_TASKS_MAX,
+    },
+    [...new Set(shown.flatMap(({ task }) => [task.id, nameable.get(parentOf.get(task.id) ?? '')?.id ?? task.id]))],
+  );
+}
+
 export type AgentPreviewRow = { id: string; title: string; text: string; hidden: number; hiddenFromAgents: boolean };
 
 /** One list as an agent would read it, for the settings screen. Records the user hid are included and marked. */
@@ -357,6 +412,8 @@ export function answerAgent(data: AgentScopeData, grants: AgentGrants, request: 
       return today(scope, rows, now);
     case 'planning':
       return isPage(request.page) ? planning(scope, rows, request) : refusal('bad_request');
+    case 'finished':
+      return isPage(request.page) ? finished(data, grants, scope, request, now) : refusal('bad_request');
     default:
       return refusal('bad_request');
   }

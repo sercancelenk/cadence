@@ -27,6 +27,7 @@ vi.mock('../../providers/AppDataContext', () => ({
   }),
 }));
 
+import { registerNoteEditorBusyProbe } from '../../lib/noteEditorBusy';
 import { withoutAgentWrites } from '../../lib/agentAccess/hold';
 import { AgentAccessBridge } from './AgentAccessBridge';
 
@@ -183,7 +184,7 @@ describe('AgentAccessBridge', () => {
       const taskGrants = { ...grants, taskLists: ['work'], write: { noteLists: [], unlistedNotes: false, taskLists: ['work'] } };
       const edit = { request: { tool: 'edit_task', id: 't', updatedAt: AT, title: 'New' }, grants: taskGrants, newId: add.newId, key: '11111111-1111-4111-8111-111111111111' };
       let kept: unknown[];
-      let keep: () => Promise<{ ok: boolean }>;
+      let keep: () => Promise<{ ok: boolean; reason?: string }>;
       beforeEach(() => {
         store.data = {
           ...store.data,
@@ -201,6 +202,35 @@ describe('AgentAccessBridge', () => {
         expect(await send(edit)).toMatchObject({ ok: true, undo: { kind: 'edit', fields: ['title'] } });
         expect(kept).toEqual([{ key: edit.key, words: { title: { before: 'Old', after: 'New' } } }]);
         expect(store.data.todoItems[0]!.title).toBe('New');
+      });
+
+      describe('of a note', () => {
+        const editGrants = { ...grants, write: { noteLists: [], unlistedNotes: false, taskLists: [], editNoteLists: ['open'] } };
+        const change = { ...edit, request: { tool: 'edit_note', id: 'n1', updatedAt: AT, appendText: 'more' }, grants: editGrants };
+
+        it('keep title and text whole, then change it', async () => {
+          render(<AgentAccessBridge />);
+          expect(await send(change)).toMatchObject({ ok: true, undo: { kind: 'edit_note', id: 'n1' } });
+          expect(kept).toEqual([{ key: edit.key, words: { title: { before: 'Seen', after: 'Seen' }, details: { before: { body: 'x' }, after: { body: 'x\n\nmore' } } } }]);
+          expect(store.data.notes[0]).toMatchObject({ title: 'Seen', body: 'x\n\nmore' });
+        });
+
+        it('change nothing without the version, with an open editor, or when the user typed meanwhile', async () => {
+          const before = store.data.notes[0];
+          keep = async () => ({ ok: false, reason: 'history' });
+          render(<AgentAccessBridge />);
+          expect(await send(change)).toMatchObject({ ok: false, error: 'no_history' });
+          // Opened while main kept the words.
+          let close = () => {};
+          keep = async () => ((close = registerNoteEditorBusyProbe('n1', () => false)), { ok: true });
+          expect(await send(change)).toMatchObject({ ok: false, error: 'note_in_use' });
+          close();
+          expect(store.data.notes[0]).toBe(before);
+          keep = async () => ((store.data = { ...store.data, notes: store.data.notes.map((n) => ({ ...n, body: 'mine' })) }), { ok: true });
+          expect(await send(change)).toMatchObject({ ok: false, error: 'note_changed_since' });
+          expect(store.data.notes[0]!.body).toBe('mine');
+          expect(flush).not.toHaveBeenCalled();
+        });
       });
 
       it('change nothing when main cannot keep them', async () => {

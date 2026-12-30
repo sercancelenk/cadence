@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 const {
   initNoteHistory,
   appendNoteRevision,
+  keepVersionBeforeAgent,
   listNoteRevisions,
   readNoteRevision,
   purgeNoteHistory,
@@ -53,6 +54,48 @@ describe('noteHistory', () => {
     const purge = purgeNoteHistory(userId, noteId);
     expect(purge.ok).toBe(true);
     expect(listNoteRevisions(userId, noteId).revisions).toHaveLength(0);
+  });
+
+  describe('before an agent changes a note', () => {
+    const says = (body: string, title = 'T') => ({ noteId, title, body, bodyFormat: 'markdown', bodyPlainText: body });
+    const saved = () => listNoteRevisions(userId, noteId).revisions.map((r: { id: string }) => readNoteRevision(userId, noteId, r.id).revision.body);
+    const files = () => fs.readdirSync(path.join(tmpRoot, 'note-history', userId, noteId)).filter((f) => f !== 'index.json').length;
+
+    it('keeps the text as it is, labelled, and not twice when the latest version already says it', () => {
+      expect(keepVersionBeforeAgent(userId, says('mine')).ok).toBe(true);
+      expect(keepVersionBeforeAgent(userId, says('mine')).ok).toBe(true);
+      expect(saved()).toEqual(['mine']);
+      expect(listNoteRevisions(userId, noteId).revisions[0]).toMatchObject({ trigger: 'manual', label: 'Before an assistant’s change', title: 'T', locked: false });
+      expect(keepVersionBeforeAgent(userId, says('mine', 'Other')).ok).toBe(true);
+      expect(saved()).toHaveLength(2);
+    });
+
+    it('a long run of agent changes never pushes out what the user wrote', () => {
+      for (let i = 0; i < 30; i += 1) appendNoteRevision(userId, { ...says(`user ${i}`), trigger: 'autosave', summary: 's', locked: false });
+      keepVersionBeforeAgent(userId, says('user last'));
+      for (let i = 0; i < 60; i += 1) expect(keepVersionBeforeAgent(userId, says(`agent ${i}`), { byAgent: true }).ok).toBe(true);
+      expect(saved()).toEqual([...[59, 58, 57, 56, 55].map((i) => `agent ${i}`), 'user last', ...Array.from({ length: 30 }, (_x, i) => `user ${29 - i}`)]);
+      expect(files()).toBe(36);
+    });
+
+    it('says no when the history cannot be read, and leaves it as it is', () => {
+      keepVersionBeforeAgent(userId, says('mine'));
+      const index = path.join(tmpRoot, 'note-history', userId, noteId, 'index.json');
+      fs.rmSync(index);
+      fs.mkdirSync(index);
+      expect(keepVersionBeforeAgent(userId, says('next')).ok).toBe(false);
+      expect(fs.statSync(index).isDirectory()).toBe(true);
+    });
+
+    it('says no for a note too large to keep, or without a proper id', () => {
+      expect(keepVersionBeforeAgent(userId, says('x'.repeat(2 * 1024 * 1024))).ok).toBe(false);
+      expect(keepVersionBeforeAgent(userId, { ...says('x'), noteId: '../x' }).ok).toBe(false);
+    });
+
+    it('a window cannot mark a version as an agent’s', () => {
+      appendNoteRevision(userId, { ...says('mine'), trigger: 'manual', summary: 's', locked: false, agentText: true });
+      expect(listNoteRevisions(userId, noteId).revisions[0]).not.toHaveProperty('agentText');
+    });
   });
 
   it('stores locked revisions with cipher only', () => {

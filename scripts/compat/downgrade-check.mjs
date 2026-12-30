@@ -219,8 +219,11 @@ async function passwordChangedThere(ctx, how) {
       await wait(500);
       await older.invoke('account:logout');
     }
-    if (!fs.existsSync(record) || !fs.readFileSync(record).equals(recorded)) fail('the older build touched the salt record');
-    else console.log('✓ the salt record is as it was');
+    // A build that has the record itself (2026.12.97 on) keeps it up to date with the new password.
+    const knowsRecord = mainJs.includes("'./keySalts.cjs'");
+    if (!fs.existsSync(record)) fail('the salt record is gone');
+    else if (!knowsRecord && !fs.readFileSync(record).equals(recorded)) fail('the older build touched the salt record');
+    else console.log(`✓ the salt record is ${knowsRecord ? 'kept by the older build itself' : 'as it was'}`);
 
     const again = start(currentMain, { userDataDir: copy });
     const login = await again.invoke('account:login', { email: EMAIL, password: NEW_PASSWORD });

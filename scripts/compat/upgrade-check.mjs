@@ -213,6 +213,8 @@ async function scenario(name, ctx, { passwordChanged }) {
     for (const one of kept) if (!listed.includes(canon(one))) fail(`${time} start: a snapshot of the beta is gone or reads differently: ${canon(one)}`);
     const mine = settingsOf(root, dir, uid);
     same(`${time} start: assistant access, its record or pinned notes`, settings, readSettings(mine));
+    const { editNoteLists, editUnlistedNotes } = mine.access.load(uid).state.grants.write;
+    if (editNoteLists?.length || editUnlistedNotes) fail(`${time} start: an assistant may edit notes although nobody allowed it`);
 
     if (time === 'first') {
       await rendererSave(now, ctx.current, uid, (d) => d);

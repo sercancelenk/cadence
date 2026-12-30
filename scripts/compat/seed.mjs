@@ -130,6 +130,7 @@ const fileNote = () => ({
 export const EDITED_NOTE_ID = 'note-compat-0001';
 
 const T = '2026-03-01T10:00:00.000Z';
+const FINISHED = '2026-02-20T15:30:00.000Z';
 const rich = (text) => JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 const erd = {
   version: 1,
@@ -182,6 +183,9 @@ export const archiveRecords = () => ({
     { id: 'td-arch-0001', groupId: 'tg-arch-0001', title: 'Archived todo', status: 'todo', done: false, createdAt: T, updatedAt: T },
     { id: 'td-arch-0002', groupId: 'tg-arch-0001', title: 'Active todo', status: 'todo', done: false, createdAt: T, updatedAt: T },
     { id: 'td-arch-0003', groupId: 'tg-arch-0002', title: 'Todo inside archived list', status: 'todo', done: false, createdAt: T, updatedAt: T },
+    // Finished before it was archived: Activity and the agent's report date it by `cancelledAt` / `doneAt`.
+    { id: 'td-arch-0004', groupId: 'tg-arch-0001', title: 'Cancelled, then archived', status: 'cancelled', done: false, cancelledAt: FINISHED, createdAt: T, updatedAt: T },
+    { id: 'td-arch-0005', groupId: 'tg-arch-0001', title: 'Done, then archived', status: 'done', done: true, doneAt: FINISHED, createdAt: T, updatedAt: T },
     ...FAMILIES.flatMap(family),
   ],
   utilityDocumentTabs: [
@@ -226,6 +230,8 @@ export const ARCHIVE_TARGETS = (actions, allTabs) => [
   (d) => actions.patchNote(d, 'note-arch-0001', { archived: true }),
   (d) => actions.updateNoteGroup(d, 'ng-arch-0002', { archived: true }),
   (d) => actions.updateTodoItem(d, 'td-arch-0001', { archived: true }),
+  (d) => actions.updateTodoItem(d, 'td-arch-0004', { archived: true }),
+  (d) => actions.updateTodoItem(d, 'td-arch-0005', { archived: true }),
   (d) => actions.updateTodoGroup(d, 'tg-arch-0002', { archived: true }),
   (d) => FAMILIES.reduce((x, name) => actions.updateTodoItem(x, `td-${name}-sub4`, { archived: true }), d),
   ...(allTabs

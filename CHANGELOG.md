@@ -12,6 +12,17 @@ rather than per build number.
 
 ## Unreleased
 
+### Finished work stays in your records
+
+- **Tasks you finished stay in Analytics → Activity after you archive them**, at the date you finished them, marked *Archived*. They used to disappear from the report. Cancelled tasks now keep the date you cancelled them, so a later edit does not move them. For tasks cancelled and archived in an earlier version that date was not recorded; they show at their last change.
+- **An assistant can tell you what you finished** between two dates, also the tasks you archived since, only from the task lists you opened. So the titles of finished, archived tasks in those lists can now be read by the assistants you connected. Everything else in the archive stays closed.
+- **An assistant can archive a finished task** in a list it may change. *Undo* brings it back.
+
+### Assistants can edit notes, where you allow it
+
+- **A new permission, *Can edit notes*, off for every list until you turn it on** under *What they can see*, once, with your PIN. The permission to add notes does not include it. In those lists an assistant can change a note's title, add text at the end, or change one phrase. It cannot delete a note or replace it as a whole; tables, pictures and files stay as they are.
+- **The old version goes into the version history first** (*Before an assistant’s change*); if that fails, nothing is changed. *Undo* puts the text back as long as you have not changed the note since. A note you have open or pinned to the desktop is left alone.
+
 ### Website, README and privacy policy
 
 - **The website and the README are shorter and up to date**, with new pictures in the light and the dark theme. The page follows the system theme and loads nothing from Google any more: its font comes with it.

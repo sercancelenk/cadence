@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "salts": [
+    {
+      "salt": "d0132b91ec5f79721b25c1b7e82505eb",
+      "kdf": {
+        "name": "scrypt",
+        "N": 16384,
+        "r": 8,
+        "p": 1,
+        "keyLength": 32
+      },
+      "since": "2026-12-30T15:08:03.152Z",
+      "recoveryEnvelope": {
+        "v": 1,
+        "kdfSaltB64": "LNdli9GdEypCC5a5LkgTDQ==",
+        "ivB64": "0lD9Y9L6CJDPnLAg",
+        "tagB64": "/aEMcZ4d+Lu4Lx1yBnPCJQ==",
+        "ctB64": "JJtzj337XuZGybX2LKXfJ1vRQsc6RoKWjXrQkr3xSRo="
+      }
+    }
+  ]
+}

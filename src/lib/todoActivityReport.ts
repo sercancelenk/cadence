@@ -1,10 +1,9 @@
 import type { AppData, Item, Person, Team, TodoGroup, TodoStatus } from '../model';
-import { isTodoItemArchived, isTodoOpen, todoTree } from '../model';
+import { isTodoItemArchived, isTodoOpen, todoFinishedAt, todoTree } from '../model';
 import { isPlanningHubItem } from './planningMatrix';
 import { calendarStartOfDay, formatCalendarRangeLabel } from './calendarGrid';
 import { PATH_TODOS } from './routes';
 import { teamPersonWorkspacePath, withItemFocus } from './teamPaths';
-import { activePersonItems } from './archive/activeRecords';
 import { displayLocale, t } from './i18n';
 
 export type ActivityPeriodPreset =
@@ -41,8 +40,12 @@ export type ActivityRecord = {
   createdAt: Date;
   updatedAt: Date;
   doneAt: Date | null;
+  /** When it was cancelled, or its last change where that is not known. */
+  cancelledAt: Date | null;
   dueAt: Date | null;
   contextLabel: string;
+  /** In the archive. Finished work stays in the report; open work leaves it while it is archived. */
+  archived?: true;
   teamId?: string;
   planInHub?: boolean;
   /** In-app navigation when the row is clicked. */
@@ -253,10 +256,12 @@ export function collectActivityRecords(
     const { parentOf } = todoTree(data.todoItems);
     const titleById = new Map(data.todoItems.map((todo) => [todo.id, todo.title]));
     for (const item of data.todoItems) {
-      if (isTodoItemArchived(item)) continue;
+      const archived = isTodoItemArchived(item);
+      if (archived && isTodoOpen(item.status)) continue;
       if (planningHubOnly && !isPlanningHubItem(item)) continue;
       const createdAt = parseActivityDate(item.createdAt);
       if (!createdAt) continue;
+      const finishedAt = parseActivityDate(todoFinishedAt(item)) ?? parseActivityDate(item.updatedAt) ?? createdAt;
       out.push({
         id: item.id,
         source: 'todo',
@@ -264,12 +269,11 @@ export function collectActivityRecords(
         status: item.status,
         createdAt,
         updatedAt: parseActivityDate(item.updatedAt) ?? createdAt,
-        doneAt:
-          item.status === 'done'
-            ? parseActivityDate(item.doneAt) ?? parseActivityDate(item.updatedAt) ?? createdAt
-            : null,
+        doneAt: item.status === 'done' ? finishedAt : null,
+        cancelledAt: item.status === 'cancelled' ? finishedAt : null,
         dueAt: parseActivityDate(item.dueAt),
         contextLabel: withParent(groupById.get(item.groupId)?.name ?? t('List'), titleById.get(parentOf.get(item.id) ?? '')),
+        ...(archived ? { archived } : {}),
         planInHub: item.planInHub === true,
         navPath: `${PATH_TODOS}?focus=${encodeURIComponent(item.id)}`,
       });
@@ -277,7 +281,7 @@ export function collectActivityRecords(
     return out;
   }
 
-  for (const item of activePersonItems(data)) {
+  for (const item of data.items) {
     if (item.kind !== 'task' && item.kind !== 'goal') continue;
     const person = personById.get(item.personId);
     if (teamId && person?.teamId !== teamId) continue;
@@ -285,18 +289,25 @@ export function collectActivityRecords(
     if (!createdAt) continue;
     const team = person ? teamById.get(person.teamId) : undefined;
     const status = teamItemStatus(item);
+    const archived = item.archived === true;
+    if (archived && isTodoOpen(status)) continue;
+    const updatedAt = parseActivityDate(item.updatedAt) ?? createdAt;
     out.push({
       id: item.id,
       source: 'team',
       title: item.title,
       status,
       createdAt,
-      updatedAt: parseActivityDate(item.updatedAt) ?? createdAt,
+      updatedAt,
       doneAt: teamItemDoneAt(item),
+      // Archiving a team item leaves `updatedAt` alone.
+      cancelledAt: status === 'cancelled' ? updatedAt : null,
       dueAt: parseActivityDate(item.dueAt),
       contextLabel: team ? `${team.name} · ${person?.name ?? t('Member')}` : person?.name ?? t('Team'),
+      ...(archived ? { archived } : {}),
       teamId: person?.teamId,
-      navPath: person
+      // Its page does not show it while it is archived.
+      navPath: person && !archived
         ? withItemFocus(teamPersonWorkspacePath(person.teamId, person), item.id)
         : undefined,
     });
@@ -327,8 +338,8 @@ export function buildActivityReport(
     .sort(sortByDisplayAtDesc);
 
   const cancelled = records
-    .filter((r) => r.status === 'cancelled' && isWithinActivityPeriod(r.updatedAt, period))
-    .map((r) => ({ ...r, displayAt: r.updatedAt }))
+    .filter((r) => r.status === 'cancelled' && isWithinActivityPeriod(r.cancelledAt, period))
+    .map((r) => ({ ...r, displayAt: r.cancelledAt! }))
     .sort(sortByDisplayAtDesc);
 
   const stillOpen = records

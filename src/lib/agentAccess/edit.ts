@@ -9,7 +9,7 @@
  * sees the mask, so that answer tells it nothing.
  */
 import { updateTodoItem } from '../../core/actions';
-import type { AppData, TodoItem } from '../../core/model';
+import type { AppData } from '../../core/model';
 import { isTodoEditorBusy } from '../todoEditorBusy';
 import { appendToBody, replaceInBody, type BodyFields } from './bodyEdit';
 import { hiddenValues } from './mask';
@@ -33,10 +33,10 @@ import {
 
 type EditRequest = Extract<AgentWriteRequest, { tool: 'edit_task' }>;
 
-const FIND_MAX = 1_000;
-const WITH_MAX = 2_000;
+export const FIND_MAX = 1_000;
+export const WITH_MAX = 2_000;
 
-export const bodyOf = (t: Pick<TodoItem, 'body' | 'bodyFormat' | 'bodyPlainText'>): BodyFields => ({
+export const bodyOf = (t: BodyFields): BodyFields => ({
   body: t.body,
   bodyFormat: t.bodyFormat,
   bodyPlainText: t.bodyPlainText,
@@ -59,7 +59,7 @@ export function keepsHidden(before: string, after: string): boolean {
 }
 
 /** A phrase as the agent copied it from an answer: one line, nothing it could not have read. */
-const phrase = (value: unknown, min: number, max: number): string | null =>
+export const phrase = (value: unknown, min: number, max: number): string | null =>
   typeof value === 'string' && value.length >= min && value.length <= max && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(value) ? value : null;
 
 export function editTask(data: AppData, grants: AgentGrants, r: EditRequest, ctx: AgentWriteContext): AgentWriteOutcome {

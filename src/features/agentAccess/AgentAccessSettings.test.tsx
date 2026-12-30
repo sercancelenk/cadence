@@ -37,6 +37,7 @@ const session = { refresh: vi.fn(async () => {}) };
 vi.mock('../../providers/AuthContext', () => ({ useSession: () => session }));
 
 import { AgentAccessSettings, agentAccessAvailable } from './AgentAccessSettings';
+import { registerNoteEditorBusyProbe } from '../../lib/noteEditorBusy';
 import { askToConnect } from './connectRequest';
 
 const AT = '2026-12-20T09:00:00.000Z';
@@ -173,6 +174,25 @@ describe('AgentAccessSettings', () => {
     await waitFor(() => expect(order).toEqual(['stamp s1', 'flush']));
     expect(status.grants).toMatchObject({ noteLists: ['Work', 'Kafka'], write: { noteLists: ['Work'], unlistedNotes: false, taskLists: ['Tasks'] } });
     expect(await screen.findByText(/They can add and change: Work, Tasks/)).toBeTruthy();
+  });
+
+  it('lets assistants edit notes with a tick of its own and one PIN, and says so before and after', async () => {
+    status = { ...status, grants: { ...EMPTY, noteLists: ['Work', 'Kafka'] }, clients: [client()] };
+    await show();
+    await openLists();
+    expect(screen.queryByRole('checkbox', { name: 'Can edit notes in no list' })).toBeNull();
+    fireEvent.click(box('Can edit notes in Work'));
+    expect([box('Can edit notes in Kafka').checked, box('Can add notes in Work').checked]).toEqual([true, false]);
+    press('Save lists');
+    await screen.findByLabelText('PIN');
+    const asked = screen.getByRole('dialog').textContent;
+    expect(asked).toMatch(/In Work, Kafka they can also change notes that are already there/);
+    expect(asked).not.toMatch(/add and change things/);
+    await enterPin('Allow');
+    await waitFor(() => expect(order).toEqual(['stamp s1', 'flush']));
+    expect(status.grants!.write).toEqual({ noteLists: [], unlistedNotes: false, taskLists: [], editNoteLists: ['Work', 'Kafka'] });
+    expect(await screen.findByText(/They can edit the notes in: Work, Kafka/)).toBeTruthy();
+    expect(screen.queryByText('They can’t change anything.')).toBeNull();
   });
 
   it('closing a list closes what is inside it', async () => {
@@ -672,6 +692,31 @@ describe('AgentAccessSettings', () => {
       fireEvent.click(again!);
       expect(await screen.findByText(/no longer kept/)).toBeTruthy();
       expect(api.undone).not.toHaveBeenCalled();
+    });
+
+    it('puts a note back as it was, and not while it is open in the editor', async () => {
+      const edit = { ...done, action: 'edit_note', ids: ['n1'], key: 'k7', undo: { kind: 'edit_note', id: 'n1', step: { from: 'a', to: AT } } };
+      const now = store.data.notes[0]!;
+      api.undoWords = vi.fn(async () => ({ ok: true, words: { title: { before: 'Old', after: now.title }, details: { before: { body: 'old text' }, after: { body: now.body } } } }));
+      const close = registerNoteEditorBusyProbe('n1', () => false);
+      const [button] = await open(edit);
+      expect(button!.closest('li')!.textContent).toContain('Changed a note · Broker');
+      fireEvent.click(button!);
+      expect(await screen.findByText(/open in the editor/)).toBeTruthy();
+      expect(store.data.notes[0]).toBe(now);
+      close();
+      fireEvent.click(button!);
+      await waitFor(() => expect(api.undone).toHaveBeenCalledWith({ key: 'k7', step: expect.any(Object) }));
+      expect(store.data.notes[0]).toMatchObject({ title: 'Old', body: 'old text' });
+    });
+
+    it('brings an archived task back', async () => {
+      const [button] = await open({ ...done, action: 'archive_task', ids: ['t1'], key: 'k7', undo: { kind: 'archive', id: 't1', at: AT, tasks: [{ id: 't1' }], step: { from: 'a', to: AT } } });
+      expect(button!.closest('li')!.textContent).toContain('Archived a task · Call');
+      store.data = { ...store.data, todoItems: [{ ...task, archived: true, archivedAt: AT }] as never };
+      fireEvent.click(button!);
+      expect(await screen.findByText('Undone')).toBeTruthy();
+      expect(store.data.todoItems[0]).toMatchObject({ archived: undefined, status: 'done' });
     });
 
     it('names both ends of a link and takes only that link away', async () => {

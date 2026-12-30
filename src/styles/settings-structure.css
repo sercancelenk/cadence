@@ -458,6 +458,9 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.agent-access__list {
+  flex-wrap: wrap;
+}
 .agent-access__list > button {
   margin-inline-start: auto;
 }

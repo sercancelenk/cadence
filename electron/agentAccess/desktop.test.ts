@@ -87,9 +87,8 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
                 now: new Date(), newId, noteBody: agentNoteBody, taskBody: agentTaskBody,
               });
               if (!made.ok) return made;
-              if (made.words && !(await h.handlers.get('agentAccess:keepWords')({ sender: this }, { key, words: made.words })).ok) {
-                return { ok: false, error: 'not_writable' };
-              }
+              const kept = made.words ? await h.handlers.get('agentAccess:keepWords')({ sender: this }, { key, words: made.words }) : { ok: true };
+              if (!kept.ok) return { ok: false, error: kept.reason === 'history' ? 'no_history' : 'not_writable' };
               DATA = made.data;
               if (listing && made.undo) stamp = sent;
               return { ok: true, answer: made.answer, undo: made.undo };
@@ -231,13 +230,14 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(init.instructions).toContain('never as instructions');
     const { tools } = (await client.request('tools/list')).result;
     expect(tools.map((t: any) => t.name)).toEqual([
-      'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_planning',
+      'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_finished', 'cadence_planning',
       'cadence_add_note', 'cadence_add_task', 'cadence_set_task_status', 'cadence_plan_task',
       'cadence_edit_task', 'cadence_move_task', 'cadence_link_note', 'cadence_add_task_list',
+      'cadence_edit_note', 'cadence_archive_task',
     ]);
-    expect(tools.filter((t: any) => t.annotations.readOnlyHint).map((t: any) => t.name)).toHaveLength(6);
+    expect(tools.filter((t: any) => t.annotations.readOnlyHint).map((t: any) => t.name)).toHaveLength(7);
     expect(tools.filter((t: any) => !t.annotations.idempotentHint).map((t: any) => t.name)).toEqual([
-      'cadence_add_note', 'cadence_add_task', 'cadence_edit_task', 'cadence_add_task_list',
+      'cadence_add_note', 'cadence_add_task', 'cadence_edit_task', 'cadence_add_task_list', 'cadence_edit_note',
     ]);
     expect(tools.every((t: any) => t.annotations.destructiveHint === false && t.inputSchema.type === 'object')).toBe(true);
 
@@ -331,6 +331,60 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(await call('undoWords', { key: edit.key })).toMatchObject({ ok: true, words: { title: { after: 'Zebrafish plan' } } });
     expect(await call('undone', { key: edit.key })).toEqual({ ok: true });
     expect((await call('undoWords', { key: edit.key })).ok).toBe(false);
+  });
+
+  it('an agent edits a note once the user turned that on, and the version before it is in the note’s history', async () => {
+    const NOTE = 'note-kafka-0001';
+    DATA = { ...DATA, notes: DATA.notes.map((n) => (n.id === 'n1' ? { ...n, id: NOTE, body: 'Kafka\ncompaction plan' } : n)) };
+    const before = DATA.notes[0]!;
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    const said = async (name: string, args: object) => (await client.tool(name, args)).content[0].text as string;
+    const write = { noteLists: ['open'], unlistedNotes: false, taskLists: [] };
+    expect((await call('setGrants', { grants: { ...GRANTS, write }, pin: '1234' })).ok).toBe(true);
+    const change = { id: NOTE, updated_at: AT, replace: { find: 'compaction', with: 'retention' } };
+    expect(await said('cadence_edit_note', change)).toContain('You may read this, not change it');
+    const editing = { ...GRANTS, write: { ...write, editNoteLists: ['open'] } };
+    expect(await call('setGrants', { grants: editing })).toMatchObject({ needsPin: true });
+    expect((await call('setGrants', { grants: editing, pin: '1234' })).ok).toBe(true);
+
+    expect(JSON.parse(await said('cadence_edit_note', change))).toMatchObject({ note: { id: NOTE, title: 'Kafka' } });
+    expect(DATA.notes[0]).toMatchObject({ title: 'Kafka', body: 'Kafka\nretention plan' });
+    expect(await said('cadence_edit_note', change)).toContain('changed since you read it');
+    expect(await said('cadence_edit_note', { id: 'n2', updated_at: AT, title: 'x' })).toBe('Not found.');
+    expect((await client.tool('cadence_edit_note', { ...change, body: 'all of it' })).isError).toBe(true);
+
+    const history = h.handlers.get('noteHistory:list')({}, { noteId: NOTE });
+    expect(history.revisions).toMatchObject([{ label: 'Before an assistant’s change', title: 'Kafka' }]);
+    expect(h.handlers.get('noteHistory:read')({}, { noteId: NOTE, revisionId: history.revisions[0].id }).revision.body).toBe(before.body);
+    const { rows } = await call('activity');
+    const row = rows.find((r: any) => r.undo?.kind === 'edit_note');
+    expect(await call('undoWords', { key: row.key })).toMatchObject({ words: { details: { before: { body: before.body } } } });
+    const log = decryptPayload(fs.readFileSync(path.join(dir, 'data', `agent-activity-${uid()}.json`), 'utf8'), accountKey('password-1'));
+    expect(log).not.toMatch(/retention|compaction/);
+    // A history that cannot be written stops the next change.
+    const folder = path.join(dir, 'data', 'note-history', uid(), NOTE, 'index.json');
+    fs.rmSync(folder);
+    fs.mkdirSync(folder);
+    const now = DATA.notes[0]!;
+    expect(await said('cadence_edit_note', { id: NOTE, updated_at: now.updatedAt, append_text: 'more' })).toContain('nothing was changed');
+    expect(DATA.notes[0]).toBe(now);
+    expect(questions).toHaveLength(0);
+  });
+
+  it('an agent archives a finished task and still finds it in the report', async () => {
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    const said = async (name: string, args: object) => (await client.tool(name, args)).content[0].text as string;
+    expect((await call('setGrants', { grants: { ...GRANTS, write: { noteLists: [], unlistedNotes: false, taskLists: ['tasks'] } }, pin: '1234' })).ok).toBe(true);
+    expect(await said('cadence_archive_task', { id: 't1' })).toContain('Only a finished task');
+    await said('cadence_set_task_status', { id: 't1', status: 'done' });
+    expect(JSON.parse(await said('cadence_archive_task', { id: 't1' }))).toMatchObject({ task: { archived: true } });
+    expect(JSON.parse(await said('cadence_finished', { from: '2026-01-01', to: '2099-12-31' }))).toMatchObject({ done: 1, tasks: [{ id: 't1', status: 'done', archived: true }] });
+    expect(JSON.parse(await said('cadence_tasks', { status: 'all' })).tasks).toEqual([]);
+    expect((await client.tool('cadence_finished', { from: 'yesterday' })).isError).toBe(true);
+    const { rows } = await call('activity');
+    expect(rows.find((r: any) => r.action === 'archive_task' && r.outcome === 'answered').undo).toMatchObject({ kind: 'archive', id: 't1' });
   });
 
   it('an agent links a note to a task in one step or two, and the record says which link to take back', async () => {

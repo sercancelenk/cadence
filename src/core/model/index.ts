@@ -230,6 +230,12 @@ export interface TodoItem {
   done: boolean;
   /** Timestamp the item transitioned into `done` (used by analytics). */
   doneAt?: string;
+  /**
+   * When the task was cancelled, so archiving or editing it later does not move it in Activity. Optional and
+   * expand-only: older builds keep it (`withExtras`). It counts only while `status` is `cancelled`; without it, the
+   * task was cancelled in an older build and `updatedAt` is the best that is known.
+   */
+  cancelledAt?: string;
   dueAt?: string;
   /** Per-item priority (urgent / high / normal / low). */
   priority?: Priority;
@@ -294,6 +300,12 @@ export interface TodoItem {
   parentId?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** When a finished task was done or cancelled; undefined while it is open. Archiving does not move it. */
+export function todoFinishedAt(item: Pick<TodoItem, 'status' | 'doneAt' | 'cancelledAt' | 'updatedAt'>): string | undefined {
+  if (item.status === 'done') return item.doneAt ?? item.updatedAt;
+  return item.status === 'cancelled' ? item.cancelledAt ?? item.updatedAt : undefined;
 }
 
 /** True when the task is shelved in the archived view (not deleted). */
@@ -1157,6 +1169,7 @@ function parseTodoItems(raw: unknown[]): TodoItem[] {
         status,
         done: resolvedDone,
         doneAt: typeof x.doneAt === 'string' ? x.doneAt : undefined,
+        cancelledAt: typeof x.cancelledAt === 'string' ? x.cancelledAt : undefined,
         dueAt: typeof x.dueAt === 'string' ? x.dueAt : undefined,
         priority: parsePriority(x.priority),
         remindAt: typeof x.remindAt === 'string' ? x.remindAt : undefined,

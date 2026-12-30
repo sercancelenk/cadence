@@ -51,6 +51,7 @@ function listAgentAccessFiles(dataDir, accountId, fs = nodeFs) {
  *   seal: (plain: string, key: Buffer) => string;
  *   open: (sealed: string, key: Buffer) => string | null;
  *   writeFile: (file: string, bytes: Buffer) => boolean;
+ *   keepNoteVersion?: (accountId: string, note: object, options: { byAgent: boolean }) => boolean;
  *   newId: () => string;
  *   sendToMain: (channel: string, payload: unknown) => boolean;
  *   openLink?: (url: string) => Promise<void>;
@@ -138,6 +139,7 @@ function createDesktopAgentAccess(deps) {
       seal: deps.seal,
       open: deps.open,
     }),
+    keepNoteVersion: deps.keepNoteVersion,
     relay,
     channel: {
       start: () => getChannel().start(),
