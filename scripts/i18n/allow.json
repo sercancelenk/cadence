@@ -35,6 +35,7 @@
   "connection closed",
   "unknown client",
   "wrong proof",
+  "too many connections",
   "agent connection refused: {}",
   "something else is at the socket path",
   "agent channel error: {}"
