@@ -4,13 +4,14 @@ import { SIDEBAR_DESTINATIONS, destinationForPath, quickAccessCandidates, visibl
 const ids = (list: readonly { id: string }[]) => list.map((d) => d.id);
 
 describe('destination placement', () => {
-  it('puts the nine daily places in the sidebar, in the agreed order', () => {
+  it('puts the ten daily places in the sidebar, in the agreed order', () => {
     expect(ids(visibleDestinations({ mobileWeb: false, gamesEnabled: true, placement: 'sidebar' }))).toEqual([
       'home',
       'agenda',
       'planning',
       'todos',
       'notes',
+      'labels',
       'sketch',
       'document',
       'structured',
@@ -42,6 +43,7 @@ describe('destination placement', () => {
       'planning',
       'todos',
       'notes',
+      'labels',
     ]);
   });
 
@@ -63,6 +65,7 @@ describe('quick-access candidates', () => {
       'planning',
       'todos',
       'notes',
+      'labels',
       'sketch',
       'document',
       'structured',
@@ -73,7 +76,7 @@ describe('quick-access candidates', () => {
   });
 
   it('follow the lite mobile-web menu', () => {
-    expect(ids(quickAccessCandidates({ mobileWeb: true, gamesEnabled: true }))).toEqual(['agenda', 'planning', 'todos', 'notes']);
+    expect(ids(quickAccessCandidates({ mobileWeb: true, gamesEnabled: true }))).toEqual(['agenda', 'planning', 'todos', 'notes', 'labels']);
   });
 });
 

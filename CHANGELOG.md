@@ -20,8 +20,15 @@ rather than per build number.
 
 ### Assistants can edit notes, where you allow it
 
-- **A new permission, *Can edit notes*, off for every list until you turn it on** under *What they can see*, once, with your PIN. The permission to add notes does not include it. In those lists an assistant can change a note's title, add text at the end, or change one phrase. It cannot delete a note or replace it as a whole; tables, pictures and files stay as they are.
+- **A new permission, *Can edit notes*, off for every list until you turn it on** under *What they can see*, once, with your PIN. The permission to add (and label) notes does not include it. In those lists an assistant can change a note's title, add text at the end, or change one phrase. It cannot delete a note or replace it as a whole; tables, pictures and files stay as they are.
 - **The old version goes into the version history first** (*Before an assistant’s change*); if that fails, nothing is changed. *Undo* puts the text back as long as you have not changed the note since. A note you have open or pinned to the desktop is left alone.
+
+### Labels for notes and tasks
+
+- **One set of colored labels for notes and tasks**, several on each. Add them on an open note, on selected notes, or on a task (**T**); the new **Labels** page shows the notes and tasks of a label together, and renames, recolors or deletes it. Deleting a label deletes no note or task, and *Undo* puts it back.
+- **Filter Notes and To-dos by label**; search and ⌘K find label names. While a filter hides part of a list, *Mark all complete* and *Clear closed* wait.
+- **Assistants find by label and label for you**, in the lists you let them change, with *Undo* for each change. They see only the labels on what they may read. A note list's permission is now called *Can add and label notes*.
+- Notes and tasks you do not label are stored exactly as before. An older version shows no labels and keeps them.
 
 ### Website, README and privacy policy
 

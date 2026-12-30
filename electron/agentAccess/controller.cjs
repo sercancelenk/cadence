@@ -31,7 +31,7 @@ const BRAKE_RECORDS = 300;
 const BRAKE_CHANGES = 50;
 const BRAKE_YES_MS = 60 * 60_000;
 /** What changes the workspace. The same as `AGENT_WRITES` in src/lib/agentAccess/scope.ts. */
-const WRITES = Object.freeze(['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list', 'edit_note', 'archive_task']);
+const WRITES = Object.freeze(['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list', 'set_labels', 'edit_note', 'archive_task']);
 /** Lists agents made are marked in the sealed settings; the mark stays small. */
 const MAX_MADE_LISTS = 1_000;
 /** A person's agent does not come near this; one stuck in a loop, or flooding the activity record, does. */

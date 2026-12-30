@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { AiEditorTarget } from '../../lib/ai/editorTarget';
 import { EntityLinkPills } from '../../components/ui/EntityLinkPills';
 import { EntityLinkPicker } from '../../components/ui/EntityLinkPicker';
@@ -35,6 +35,8 @@ export type NotesBodyEditorProps = {
   /** AI actions in the slash menu and selection bubble. */
   aiEnabled?: boolean;
   onAiAction?: (actionId: string, text: string, target: AiEditorTarget) => void;
+  /** The note's labels, in front of its linked tasks. Pass the same element while nothing in it changes. */
+  labels?: ReactNode;
 };
 
 /**
@@ -65,6 +67,7 @@ export const NotesBodyEditor = memo(function NotesBodyEditor({
   onCreateTaskFromSelection,
   aiEnabled,
   onAiAction,
+  labels,
 }: NotesBodyEditorProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -109,6 +112,7 @@ export const NotesBodyEditor = memo(function NotesBodyEditor({
   return (
     <div className="notes-page__editor">
       <div className="notes-entity-links">
+        {labels}
         <EntityLinkPills
           items={pillItems}
           ariaLabel={t('Linked todos')}

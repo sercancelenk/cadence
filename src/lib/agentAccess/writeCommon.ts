@@ -13,6 +13,8 @@ export const AGENT_LIST_NAME_MAX = 80;
 export const AGENT_SUBTASKS_ADD_MAX = 20;
 /** Notes one new task can be linked to. */
 export const AGENT_NOTES_ADD_MAX = 20;
+/** Labels one change can put on, and take off. */
+export const AGENT_LABELS_CHANGE_MAX = 10;
 /** Main keeps no longer undo (`requestRelay.cjs`), and a change without one is not made. */
 export const AGENT_UNDO_MAX_CHARS = 16_000;
 /** The same thing added again within this time is a retry whose first answer got lost. */
@@ -62,7 +64,9 @@ export type AgentWriteRequest =
       appendText?: string;
       replace?: { find: string; with: string };
     }
-  | { tool: 'archive_task'; id: string };
+  | { tool: 'archive_task'; id: string }
+  /** `id`: a note's or a task's. Label names. */
+  | { tool: 'set_labels'; id: string; add?: string[]; remove?: string[] };
 
 type StatusFields = Pick<TodoItem, 'status' | 'doneAt' | 'cancelledAt' | 'remindAt' | 'remindRepeat'>;
 export type PlanFields = Pick<TodoItem, 'planInHub' | 'planImportant' | 'planUrgent' | 'planFocusToday' | 'planOrder'>;
@@ -88,7 +92,9 @@ export type AgentUndo =
   /** What the note said is kept apart (`AgentWords`), always its title and its body. */
   | { kind: 'edit_note'; id: string; step: AgentStep }
   /** `at`: the one archive stamp of all of them. `tasks`: the task and the sub-tasks that went with it. */
-  | { kind: 'archive'; id: string; at: string; tasks: { id: string; focus?: boolean }[]; step: AgentStep };
+  | { kind: 'archive'; id: string; at: string; tasks: { id: string; focus?: boolean }[]; step: AgentStep }
+  /** Label ids only, never a name. `removed` with the place each had; `created`: labels this change made. */
+  | { kind: 'labels'; id: string; added: string[]; removed: { id: string; at: number }[]; created?: string[] };
 
 /** The words a change replaced, and those it left, to take it back. Never in the activity record. */
 export type AgentWords = {

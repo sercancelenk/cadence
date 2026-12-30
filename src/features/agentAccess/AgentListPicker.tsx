@@ -54,7 +54,7 @@ export function AgentListPicker({ grants, onChange, onPreview, disabled }: {
               {closedInside > 0 ? (
                 <span className="muted small">{tn(closedInside, '1 list inside is closed', '{n} lists inside are closed')}</span>
               ) : null}
-              {open ? mayChange(row.name, t('Can add notes'), write.noteLists.includes(row.id), (on) => onChange(toggleNoteListWrite(grants, row, on))) : null}
+              {open ? mayChange(row.name, t('Can add and label notes'), write.noteLists.includes(row.id), (on) => onChange(toggleNoteListWrite(grants, row, on))) : null}
               {open ? mayChange(row.name, t('Can edit notes'), write.editNoteLists?.includes(row.id) === true, (on) => onChange(toggleNoteListEdit(grants, row, on))) : null}
               {preview(row.name, { name: row.name, list: { noteList: row.id } })}
             </div>
@@ -65,7 +65,7 @@ export function AgentListPicker({ grants, onChange, onPreview, disabled }: {
             <input type="checkbox" checked={grants.unlistedNotes} onChange={(e) => onChange(withWrite({ ...grants, unlistedNotes: e.target.checked }, grants.write))} />
             <span>{t('Notes in no list')}</span>
           </label>
-          {grants.unlistedNotes ? mayChange(tc('agent list', 'no list'), t('Can add notes'), write.unlistedNotes, (on) => onChange(withWrite(grants, { ...write, unlistedNotes: on }))) : null}
+          {grants.unlistedNotes ? mayChange(tc('agent list', 'no list'), t('Can add and label notes'), write.unlistedNotes, (on) => onChange(withWrite(grants, { ...write, unlistedNotes: on }))) : null}
           {grants.unlistedNotes ? mayChange(tc('agent list', 'no list'), t('Can edit notes'), write.editUnlistedNotes === true, (on) => onChange(withWrite(grants, { ...write, editUnlistedNotes: on }))) : null}
           {preview(t('notes in no list'), { name: t('Notes in no list'), list: 'unlistedNotes' })}
         </div>

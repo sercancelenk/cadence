@@ -11,6 +11,8 @@ type FocusSetters = {
   setShowArchived: (v: boolean) => void;
   setItemViewMode: (mode: TodoItemViewMode) => void;
   setSectionOpenMap: Dispatch<SetStateAction<Record<string, boolean>>>;
+  /** Drops a label filter that would hide this task. */
+  revealLabels?: (target: TodoItem) => void;
 };
 
 function stripFocusParam(
@@ -56,6 +58,7 @@ export function useTodoFocus(
       if (!isTodoOpen(target.status) && hideDone) {
         setters.setHideDone(false);
       }
+      setters.revealLabels?.(target);
       const group = todoGroups.find((g) => g.id === target.groupId);
       if (group?.archived && !showArchived) {
         setters.setShowArchived(true);
@@ -91,6 +94,7 @@ export function useTodoFocus(
     setters.setShowArchived,
     setters.setItemViewMode,
     setters.setSectionOpenMap,
+    setters.revealLabels,
   ]);
 
   useEffect(() => {

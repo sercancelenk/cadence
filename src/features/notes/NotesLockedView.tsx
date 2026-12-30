@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { IcLock, IcUnlock } from '../../components/icons';
 import type { PendingIntent } from './noteLockTypes';
 import { t } from '../../lib/i18n';
@@ -5,15 +6,18 @@ import { t } from '../../lib/i18n';
 export type NotesLockedViewProps = {
   busy: boolean;
   onRequestAction: (intent: PendingIntent) => void;
+  /** The note's labels: like its title, they are not part of what the lock hides. */
+  labels?: ReactNode;
 };
 
-export function NotesLockedView({ busy, onRequestAction }: NotesLockedViewProps) {
+export function NotesLockedView({ busy, onRequestAction, labels }: NotesLockedViewProps) {
   return (
     <div className="notes-page__locked">
       <div className="notes-page__locked-badge" aria-hidden>
         <IcLock size={28} />
       </div>
       <h3>{t('This note is locked')}</h3>
+      {labels}
       {busy ? (
         <p>{t('Decrypting…')}</p>
       ) : (

@@ -80,6 +80,13 @@ export function buildGroupForest(input: {
   return { roots, ungrouped };
 }
 
+/** While a filter is on: only the lists that hold a note it lets through, so matches are not lost among empty lists. */
+export function withoutEmptyGroups(forest: GroupForest): GroupForest {
+  const keep = (nodes: GroupNode[]): GroupNode[] =>
+    nodes.filter((n) => n.noteCount > 0).map((n) => ({ ...n, children: keep(n.children) }));
+  return { roots: keep(forest.roots), ungrouped: forest.ungrouped };
+}
+
 /** Note ids in the order the sidebar draws them (sub-lists, own notes, then ungrouped). */
 export function flattenForestNoteIds(forest: GroupForest): string[] {
   const out: string[] = [];

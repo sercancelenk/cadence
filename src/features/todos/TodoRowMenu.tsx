@@ -10,6 +10,7 @@ import {
   IcPencil,
   IcSparkles,
   IcSubtaskAdd,
+  IcTag,
   IcTrash,
 } from '../../components/icons';
 import { QUICK_PRESET_DEFS } from '../../components/ui/SchedulePopover';
@@ -110,6 +111,7 @@ export function TodoMoreMenu({
   onStatus,
   onAddSubtask,
   onLinkNote,
+  onLabels,
   onMoveToList,
   onAskAI,
   onBreakDown,
@@ -136,6 +138,7 @@ export function TodoMoreMenu({
   onStatus: (s: TodoStatus) => void;
   onAddSubtask?: () => void;
   onLinkNote?: () => void;
+  onLabels?: () => void;
   onMoveToList: (groupId: string) => void;
   onAskAI: () => void;
   onBreakDown: () => void;
@@ -215,6 +218,13 @@ export function TodoMoreMenu({
         </button>
       ) : null}
       {onAddSubtask || onLinkNote ? <hr className="todos-only-medium" /> : null}
+      {onLabels ? (
+        <button type="button" role="menuitem" className="todos-row__menu-item" onClick={choose(onLabels)}>
+          <IcTag size={15} />
+          {t('Labels…')}
+          <Key>T</Key>
+        </button>
+      ) : null}
       {!nested && groups.length > 1 ? (
         <>
           <button

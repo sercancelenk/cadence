@@ -23,9 +23,9 @@ export type AgentGrants = {
 };
 
 export type AgentWriteGrants = {
-  /** New notes may be added here. */
+  /** New notes may be added here, and the notes here labelled. */
   noteLists: readonly string[];
-  /** New notes may be added in no list. */
+  /** The same for notes in no list. */
   unlistedNotes: boolean;
   /** Tasks may be added here, and the tasks here changed. */
   taskLists: readonly string[];
@@ -40,7 +40,7 @@ export type AgentWriteGrants = {
 };
 
 /** The requests that change something. Kept here because this module is always loaded; main has the same list. */
-export const AGENT_WRITES: readonly string[] = ['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list', 'edit_note', 'archive_task'];
+export const AGENT_WRITES: readonly string[] = ['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list', 'set_labels', 'edit_note', 'archive_task'];
 
 export const NO_WRITE: AgentWriteGrants = Object.freeze({ noteLists: [], unlistedNotes: false, taskLists: [] });
 
@@ -113,7 +113,7 @@ export type AgentScope = {
   tasks: TodoItem[];
 };
 
-export type AgentScopeData = Pick<AppData, 'notes' | 'noteGroups' | 'todoGroups' | 'todoItems' | 'noteTodoLinks'>;
+export type AgentScopeData = Pick<AppData, 'notes' | 'noteGroups' | 'todoGroups' | 'todoItems' | 'noteTodoLinks' | 'labels'>;
 
 /** The only way agent code gets at notes and tasks. */
 export function agentScope(data: AgentScopeData, grants: AgentGrants): AgentScope {

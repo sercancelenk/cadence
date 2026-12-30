@@ -21,7 +21,7 @@ vi.mock('./AppSidebarFooter', () => ({ AppSidebarFooter: () => <div data-testid=
 import { AppSidebar } from './AppSidebar';
 import { setSidebarItemShown, sidebarItemsKey } from './sidebarPrefs';
 
-const DEFAULT_ROWS = ['Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Sketch', 'Document', 'JSON / YAML', 'Teams'];
+const DEFAULT_ROWS = ['Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Labels', 'Sketch', 'Document', 'JSON / YAML', 'Teams'];
 
 function mount(path = '/planning', opts: { userId?: string; allDestinations?: boolean } = {}) {
   return render(
@@ -53,7 +53,7 @@ describe('AppSidebar with the user’s chosen rows', () => {
       JSON.stringify({ agenda: false, sketch: false, document: false, structured: false, teams: false, time: true, home: false }),
     );
     mount();
-    expect(rowNames()).toEqual(['Home', 'Planning', 'To-dos', 'Notes', 'Time']);
+    expect(rowNames()).toEqual(['Home', 'Planning', 'To-dos', 'Notes', 'Labels', 'Time']);
     expect(screen.getByTestId('sidebar-footer')).toBeTruthy();
   });
 

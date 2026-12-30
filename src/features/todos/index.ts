@@ -2,7 +2,7 @@ export { TodoTaskRow, type TodoTaskRowProps } from './TodoTaskRow';
 export { TodoListSection, type TodoListSectionCallbacks, type TodoListSectionProps } from './TodoListSection';
 export { TodosPageHeader } from './TodosPageHeader';
 export { TodosToolbar } from './TodosToolbar';
-export { TodosFilteredEmptyHint, TodosArchivedEmptyHint, TodosGroupDropTail, TodosNoListsHint } from './TodosEmptyHints';
+export { TodosFilteredEmptyHint, TodosArchivedEmptyHint, TodosGroupDropTail, TodosNoLabelMatchHint, TodosNoListsHint } from './TodosEmptyHints';
 export {
   itemToBodyFields,
   legacyBodyPlainText,
@@ -11,7 +11,7 @@ export {
   todoHasBody,
 } from './todoBody';
 export { prefetchRichTextEditor } from './prefetchRichTextEditor';
-export { buildItemsByGroup, todoMatchesSearchQuery } from './sortTodoItemsByGroup';
+export { buildItemsByGroup, todoMatchesSearchQuery, todoPassesFilters } from './sortTodoItemsByGroup';
 export { useTodoFocus } from './useTodoFocus';
 export { useTodoPagePreferences } from './useTodoPagePreferences';
 export {

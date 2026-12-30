@@ -60,6 +60,7 @@ const Game2048Page = lazy(() => import('./features/games').then((m) => ({ defaul
 const PathwayPage = lazy(() => import('./features/games').then((m) => ({ default: m.PathwayPage })));
 const SudokuPage = lazy(() => import('./features/games').then((m) => ({ default: m.SudokuPage })));
 const NotesPage = lazy(() => import('./views/NotesPage').then((m) => ({ default: m.NotesPage })));
+const LabelsPage = lazy(() => import('./views/LabelsPage').then((m) => ({ default: m.LabelsPage })));
 const FileModePage = lazy(() =>
   import('./features/fileMode/FileModePage').then((m) => ({ default: m.FileModePage })),
 );
@@ -284,6 +285,7 @@ function AppRoutes() {
             <Route path="agenda" element={<AgendaPage />} />
             <Route path="planning" element={<PlanningPage />} />
             <Route path="notes" element={<NotesPage />} />
+            <Route path="labels" element={<LabelsPage />} />
             <Route path="file/:id" element={<FileModePage />} />
             <Route path="utilities/document" element={<UtilitiesDocumentPage />} />
             <Route path="utilities/structured" element={<UtilitiesStructuredPage />} />

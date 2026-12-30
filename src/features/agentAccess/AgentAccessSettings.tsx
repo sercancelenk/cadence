@@ -9,7 +9,7 @@ import { useToast } from '../../components/ui/Toast';
 import { useAppDataActions, useAppDataSelector } from '../../providers/AppDataContext';
 import { NO_GRANTS, NO_WRITE, type AgentGrants } from '../../lib/agentAccess/scope';
 import { agentSteps, parseAgentUndo, undoForAgent, undoNeedsWords, type AgentUndoOutcome, type AgentWords } from '../../lib/agentAccess/write';
-import type { AppData } from '../../model';
+import { labelsById, type AppData } from '../../model';
 import type { AgentAccessClient, AgentAccessResult, AgentAccessStatus, AgentActivityRow } from '../../vite-env';
 import { agentName } from './agents';
 import { editedNoteListNames, openListNames, sameGrants, toggleId, withCreateTaskLists, withoutGoneLists, withoutTaskList } from './agentLists';
@@ -53,6 +53,8 @@ const ACTIONS: Record<string, string> = {
   edit_note: t('Changed a note'),
   archive_task: t('Archived a task'),
   finished: t('Looked at finished tasks'),
+  labels: t('Looked at the labels'),
+  set_labels: t('Changed labels'),
 };
 
 function PinDialog({ title, detail, confirmLabel, onCancel, onSubmit }: {
@@ -381,6 +383,13 @@ export function AgentAccessSettings() {
     return (named ? named.title : data.todoGroups.find((g) => g.id === id)?.name) || t('Deleted or untitled');
   };
 
+  /** The record holds label ids only, so a label deleted since has no name here. */
+  const labelChanges = (undo: { added: string[]; removed: { id: string }[] }) => {
+    const byId = labelsById(getLatestSnapshot().labels);
+    const name = (id: string) => byId.get(id)?.name ?? t('a deleted label');
+    return [...undo.added.map((id) => `+ ${name(id)}`), ...undo.removed.map(({ id }) => `− ${name(id)}`)].join(', ');
+  };
+
   const activityText = (r: AgentActivityRow) => {
     if (r.action === 'restarted') return t('The record starts here. What was in it before was removed or could not be opened.');
     if (r.action === 'shortened') {
@@ -398,11 +407,15 @@ export function AgentAccessSettings() {
             ? t('{action}: Cadence closed or locked before this was confirmed', { action: done })
             : r.action === 'link_note' && !undo
               ? t('{action}: they were linked already', { action: done })
-              : done;
+              : r.action === 'set_labels' && !undo
+                ? t('{action}: nothing to change', { action: done })
+                : done;
     const links = undo?.kind === 'added_task' ? (undo.links ?? 0) : 0;
     const named =
       undo?.kind === 'link'
         ? ` · ${titleOf(undo.noteId)}`
+        : undo?.kind === 'labels'
+        ? ` · ${labelChanges(undo)}`
         : links
           ? ` · ${tn(links, 'linked to a note', 'linked to {n} notes')}`
           : r.action === 'read' && r.records > 1
@@ -683,7 +696,7 @@ export function AgentAccessSettings() {
                   <li>{t('Connecting an assistant with your PIN is the permission. It lasts until you disconnect it. Nothing is shared while Cadence is locked.')}</li>
                   <li>
                     {t(
-                      'Assistants can’t delete anything. In lists you let them change, they can add tasks and sub-tasks, change a title, date or priority, add to the details or change a phrase in them, move tasks, archive finished ones, and link notes you opened to them. Where you let them edit notes, they can change a title, add text or change a phrase. What they add or change is listed above, with Undo, for 30 days.',
+                      'Assistants can’t delete anything. In lists you let them change, they can add tasks and sub-tasks, change a title, date or priority, add to the details or change a phrase in them, move tasks, archive finished ones, link notes you opened to them, and put labels on notes and tasks or take them off. Where you let them edit notes, they can change a title, add text or change a phrase. What they add or change is listed above, with Undo, for 30 days.',
                     )}
                   </li>
                 </ul>

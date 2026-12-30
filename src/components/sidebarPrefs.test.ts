@@ -14,7 +14,7 @@ import {
 } from './sidebarPrefs';
 
 const ids = (list: readonly { id: string }[]) => list.map((d) => d.id);
-const DEFAULT_ROWS = ['home', 'agenda', 'planning', 'todos', 'notes', 'sketch', 'document', 'structured', 'teams'];
+const DEFAULT_ROWS = ['home', 'agenda', 'planning', 'todos', 'notes', 'labels', 'sketch', 'document', 'structured', 'teams'];
 const rows = (overrides: Record<string, boolean>, opts: { mobileWeb?: boolean; gamesEnabled?: boolean } = {}) =>
   ids(sidebarDestinationsFor({ mobileWeb: opts.mobileWeb ?? false, gamesEnabled: opts.gamesEnabled ?? true, overrides }));
 
@@ -22,7 +22,7 @@ beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
 
 describe('sidebarDestinationsFor', () => {
-  it('shows today’s nine rows when the user has chosen nothing', () => {
+  it('shows today’s ten rows when the user has chosen nothing', () => {
     expect(rows({})).toEqual(DEFAULT_ROWS);
   });
 
@@ -36,6 +36,7 @@ describe('sidebarDestinationsFor', () => {
       'planning',
       'todos',
       'notes',
+      'labels',
       'sketch',
       'document',
       'structured',
@@ -51,7 +52,7 @@ describe('sidebarDestinationsFor', () => {
   it('lets the Games flag and the lite mobile-web rules win over a stored choice', () => {
     expect(rows({ games: true }, { gamesEnabled: false })).not.toContain('games');
     // Mobile web lists only its short menu: Home, Sketch and Time are not in it even when chosen.
-    expect(rows({ sketch: true, time: true }, { mobileWeb: true })).toEqual(['agenda', 'planning', 'todos', 'notes']);
+    expect(rows({ sketch: true, time: true }, { mobileWeb: true })).toEqual(['agenda', 'planning', 'todos', 'notes', 'labels']);
   });
 
   it('gives a destination added later its default (shown when it is a sidebar place, hidden when a page)', () => {
@@ -66,11 +67,11 @@ describe('sidebarDestinationsFor', () => {
 });
 
 describe('sidebarItemChoices', () => {
-  it('offers the fixed four and seven optional places, never the top-bar ones', () => {
+  it('offers the fixed four and eight optional places, never the top-bar ones', () => {
     const { fixed, optional } = sidebarItemChoices();
     expect(ids(fixed)).toEqual(['home', 'planning', 'todos', 'notes']);
     expect(ids(fixed)).toEqual([...FIXED_SIDEBAR_IDS]);
-    expect(ids(optional)).toEqual(['agenda', 'sketch', 'document', 'structured', 'teams', 'time', 'erd']);
+    expect(ids(optional)).toEqual(['agenda', 'labels', 'sketch', 'document', 'structured', 'teams', 'time', 'erd']);
   });
 });
 

@@ -13,6 +13,7 @@ import {
   type PlanningQuadrant,
 } from '../planningMatrix';
 import type { RichTextBodyFields } from '../richTextBody';
+import { byLabelName, labelNamer, labelRows, labelsField } from './labelNames';
 import { maskText } from './mask';
 import { agentPlainText } from './plainText';
 import { agentScope, finishedTasks, NO_WRITE, type AgentGrants, type AgentScope, type AgentScopeData } from './scope';
@@ -25,9 +26,10 @@ const SNIPPET_CHARS = 200;
 
 export type AgentRequest =
   | { tool: 'lists' }
-  | { tool: 'search'; query?: string; listId?: string }
+  | { tool: 'labels' }
+  | { tool: 'search'; query?: string; listId?: string; label?: string }
   | { tool: 'read'; id: string; page?: number }
-  | { tool: 'tasks'; listId?: string; status?: TodoStatus | 'open' | 'all'; dueWithinDays?: number; page?: number }
+  | { tool: 'tasks'; listId?: string; status?: TodoStatus | 'open' | 'all'; dueWithinDays?: number; label?: string; page?: number }
   | { tool: 'today' }
   | { tool: 'planning'; box?: AgentBox; page?: number }
   /** Days as the user's clock has them, both included. `to`: today when left out. */
@@ -113,6 +115,8 @@ const listName = (name: string) => maskText(name.replace(/\s+/g, ' ')).text;
 const isPage = (page: unknown): page is number | undefined =>
   page === undefined || (typeof page === 'number' && Number.isInteger(page) && page >= 1 && page <= 100_000);
 
+const isLabel = (label: unknown) => label === undefined || (typeof label === 'string' && label.length <= AGENT_QUERY_MAX);
+
 function lists(scope: AgentScope, grants: AgentGrants): AgentAnswer {
   const write = grants.write ?? NO_WRITE;
   const writable = (yes: boolean) => (yes ? { canWrite: true } : {});
@@ -137,27 +141,32 @@ function lists(scope: AgentScope, grants: AgentGrants): AgentAnswer {
 }
 
 /** Without a query: the most recently changed notes, which is how an agent finds out what is there. */
-function search(scope: AgentScope, query: string | undefined, listId: string | undefined): AgentAnswer {
+function search(data: AgentScopeData, scope: AgentScope, { query, listId, label }: Extract<AgentRequest, { tool: 'search' }>): AgentAnswer {
   const wanted = fold((query ?? '').trim());
   if ((query !== undefined && !wanted) || wanted.length > AGENT_QUERY_MAX || wanted.includes('\u0000')) return refusal('bad_request');
   if (listId !== undefined && ![...scope.noteLists, ...scope.taskLists].some((g) => g.id === listId)) return refusal('not_found');
+  const labelled = label === undefined ? () => true : byLabelName(data, scope, label);
+  if (!labelled) return refusal('not_found');
+  const namesOf = labelNamer(data);
   const words = wanted ? wanted.split(/\s+/) : [];
-  const hits: { type: 'note' | 'task'; id: string; title: string; snippet: string; updatedAt: string }[] = [];
+  const hits: { type: 'note' | 'task'; id: string; title: string; labels?: string[]; snippet: string; updatedAt: string }[] = [];
   const consider = (type: 'note' | 'task', record: Note | TodoItem) => {
-    if (listId !== undefined && record.groupId !== listId) return;
+    if ((listId !== undefined && record.groupId !== listId) || !labelled(record)) return;
     const { title, body } = maskedRecord(record);
     const inTitle = searchable(title);
     const inBody = searchable(body);
-    if (!words.every((w) => inTitle.includes(w) || inBody.includes(w))) return;
+    const labels = namesOf(record);
+    const inLabels = searchable(labels.join('\n'));
+    if (!words.every((w) => inTitle.includes(w) || inBody.includes(w) || inLabels.includes(w))) return;
     const first = words.find((w) => inBody.includes(w));
     const at = first ? inBody.indexOf(first) : 0;
     const from = safeCut(body, Math.max(0, at - 60));
     const to = safeCut(body, from + SNIPPET_CHARS);
     const snippet = `${from > 0 ? '…' : ''}${body.slice(from, to)}${to < body.length ? '…' : ''}`;
-    hits.push({ type, id: record.id, title, snippet, updatedAt: record.updatedAt });
+    hits.push({ type, id: record.id, title, ...labelsField(labels), snippet, updatedAt: record.updatedAt });
   };
   for (const note of scope.notes) consider('note', note);
-  if (words.length || listId !== undefined) for (const task of scope.tasks) consider('task', task);
+  if (words.length || listId !== undefined || label !== undefined) for (const task of scope.tasks) consider('task', task);
   hits.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
   const shown = hits.slice(0, AGENT_SEARCH_MAX);
   return answer({ results: shown, more: hits.length > shown.length }, shown.map((h) => h.id));
@@ -173,20 +182,21 @@ export type TaskRows = {
   subtasks: (id: string) => TodoItem[];
 };
 
-export function taskRows(data: Pick<AgentScopeData, 'todoItems'>, scope: Pick<AgentScope, 'tasks'>): TaskRows {
+export function taskRows(data: Pick<AgentScopeData, 'todoItems' | 'labels'>, scope: Pick<AgentScope, 'tasks'>): TaskRows {
   const tree = todoTree(data.todoItems ?? []);
+  const namesOf = labelNamer(data);
   const visible = new Set(scope.tasks.map((t) => t.id));
   const subtasks = (id: string) => (tree.childrenOf.get(id) ?? []).filter((t) => visible.has(t.id));
   return {
     subtasks,
     row: (task) => {
       const parentId = tree.parentOf.get(task.id);
-      return taskRowWith(task, parentId !== undefined && visible.has(parentId) ? parentId : undefined, subtasks(task.id));
+      return taskRowWith(task, parentId !== undefined && visible.has(parentId) ? parentId : undefined, subtasks(task.id), namesOf(task));
     },
   };
 }
 
-function taskRowWith(task: TodoItem, parentId: string | undefined, subtasks: readonly TodoItem[]) {
+function taskRowWith(task: TodoItem, parentId: string | undefined, subtasks: readonly TodoItem[], labels: string[]) {
   const progress = subtasks.length ? todoProgress(subtasks) : null;
   return {
     id: task.id,
@@ -194,6 +204,7 @@ function taskRowWith(task: TodoItem, parentId: string | undefined, subtasks: rea
     ...(parentId ? { parentId } : {}),
     title: maskedRecord(task).title,
     status: task.status,
+    ...labelsField(labels),
     ...(progress ? { subtasks: { done: progress.done, total: progress.total } } : {}),
     updatedAt: task.updatedAt,
     ...(task.dueAt ? { dueAt: task.dueAt } : {}),
@@ -243,7 +254,7 @@ function read(data: AgentScopeData, scope: AgentScope, rows: TaskRows, id: strin
   const linked = linkedTo(data, scope, note ? { note: id } : { task: id });
   return answer(
     {
-      ...(task ? { type: 'task', ...rows.row(task) } : { type: 'note', id, title, listId: note?.groupId || null, ...madeByAgent(record) }),
+      ...(task ? { type: 'task', ...rows.row(task) } : { type: 'note', id, title, listId: note?.groupId || null, ...labelsField(labelNamer(data)(record)), ...madeByAgent(record) }),
       ...(shown.length
         ? {
             subtaskList: shown.map((t) => ({ id: t.id, title: maskedRecord(t).title, status: t.status })),
@@ -263,13 +274,16 @@ function read(data: AgentScopeData, scope: AgentScope, rows: TaskRows, id: strin
 
 const TASK_FILTERS = ['open', 'all', 'todo', 'in_progress', 'done', 'cancelled'];
 
-function tasks(scope: AgentScope, rows: TaskRows, req: Extract<AgentRequest, { tool: 'tasks' }>, now: Date): AgentAnswer {
-  const { listId, status = 'open', dueWithinDays: days, page = 1 } = req;
+function tasks(data: AgentScopeData, scope: AgentScope, rows: TaskRows, req: Extract<AgentRequest, { tool: 'tasks' }>, now: Date): AgentAnswer {
+  const { listId, status = 'open', dueWithinDays: days, label, page = 1 } = req;
   if (!TASK_FILTERS.includes(status)) return refusal('bad_request');
   if (days !== undefined && !(Number.isInteger(days) && days >= 0 && days <= 3_650)) return refusal('bad_request');
   if (listId !== undefined && !scope.taskLists.some((g) => g.id === listId)) return refusal('not_found');
+  const labelled = label === undefined ? () => true : byLabelName(data, scope, label);
+  if (!labelled) return refusal('not_found');
   const found = scope.tasks.filter(
     (t) =>
+      labelled(t) &&
       (listId === undefined || t.groupId === listId) &&
       (status === 'all' || (status === 'open' ? isTodoOpen(t.status) : t.status === status)) &&
       (days === undefined || isTodoDueWithinLocalDays(t.dueAt, days, now)),
@@ -370,8 +384,8 @@ function finished(data: AgentScopeData, grants: AgentGrants, scope: AgentScope, 
   );
 }
 
-/** `archived`: a finished task the report names; an agent gets its title and dates, not its details. */
-export type AgentPreviewRow = { id: string; title: string; text: string; hidden: number; hiddenFromAgents: boolean; archived?: true };
+/** `archived`: a finished task the report names; an agent gets its title and dates, not its details or labels. */
+export type AgentPreviewRow = { id: string; title: string; labels: string[]; text: string; hidden: number; hiddenFromAgents: boolean; archived?: true };
 
 /** One list as an agent would read it, for the settings screen. Records the user hid are included and marked. */
 export function previewForAgent(
@@ -387,16 +401,17 @@ export function previewForAgent(
     hiddenTasks: [],
   };
   const scope = agentScope(data, open);
+  const namesOf = labelNamer(data);
   const row = (record: Note | TodoItem, hiddenIds: readonly string[]): AgentPreviewRow => {
-    const { result, hidden } = answer(maskedRecord(record), []);
-    const { title, body } = result as Masked;
-    return { id: record.id, title, text: body, hidden, hiddenFromAgents: hiddenIds.includes(record.id) };
+    const { result, hidden } = answer({ ...maskedRecord(record), labels: namesOf(record) }, []);
+    const { title, body, labels } = result as Masked & { labels: string[] };
+    return { id: record.id, title, labels, text: body, hidden, hiddenFromAgents: hiddenIds.includes(record.id) };
   };
   const archived = finishedTasks(data, open)
     .filter((t) => t.archived)
     .map((t): AgentPreviewRow => {
       const { result, hidden } = answer({ title: maskedRecord(t).title }, []);
-      return { id: t.id, title: result.title as string, text: '', hidden, hiddenFromAgents: grants.hiddenTasks.includes(t.id), archived: true };
+      return { id: t.id, title: result.title as string, labels: [], text: '', hidden, hiddenFromAgents: grants.hiddenTasks.includes(t.id), archived: true };
     });
   return [...scope.notes.map((n) => row(n, grants.hiddenNotes)), ...scope.tasks.map((t) => row(t, grants.hiddenTasks)), ...archived];
 }
@@ -408,14 +423,16 @@ export function answerAgent(data: AgentScopeData, grants: AgentGrants, request: 
   switch (request.tool) {
     case 'lists':
       return lists(scope, grants);
+    case 'labels':
+      return answer(labelRows(data, scope), []);
     case 'search':
-      return [request.query, request.listId].every((v) => v === undefined || typeof v === 'string')
-        ? search(scope, request.query, request.listId)
+      return [request.query, request.listId].every((v) => v === undefined || typeof v === 'string') && isLabel(request.label)
+        ? search(data, scope, request)
         : refusal('bad_request');
     case 'read':
       return typeof request.id === 'string' && isPage(request.page) ? read(data, scope, rows, request.id, request.page) : refusal('bad_request');
     case 'tasks':
-      return isPage(request.page) ? tasks(scope, rows, request, now) : refusal('bad_request');
+      return isPage(request.page) && isLabel(request.label) ? tasks(data, scope, rows, request, now) : refusal('bad_request');
     case 'today':
       return today(scope, rows, now);
     case 'planning':

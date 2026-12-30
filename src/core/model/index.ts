@@ -1,8 +1,10 @@
 import { t, tc } from '../../lib/i18n';
 import { uuid } from '../../lib/uuid';
 import { parseErdDocument, type ErdDocument } from '../../lib/erd/erdModel';
+import type { Label } from './labels';
 import { UnsupportedDataVersionError } from './unsupportedDataVersion';
 
+export * from './labels';
 export { UnsupportedDataVersionError, isUnsupportedDataVersionError } from './unsupportedDataVersion';
 
 /** Legacy single-team self identifier (used during migration). */
@@ -298,6 +300,8 @@ export interface TodoItem {
    * plain task. Whether it counts is decided on every read (`todoTree.ts`), never by rewriting it.
    */
   parentId?: string;
+  /** Its labels, by id (`labels.ts`). Absent: none. Expand-only: older builds keep it (`withExtras`). */
+  labelIds?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -543,6 +547,8 @@ export interface Note {
    * quick capture, so a retry of the same capture (after a main window reload) finds it and creates nothing.
    */
   quickCaptureId?: string;
+  /** Its labels, by id (`labels.ts`). Absent: none. Expand-only; a locked note keeps them readable, as its title. */
+  labelIds?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -672,6 +678,8 @@ export interface AppData {
    * Unlink clears matching `sourceNoteId` so ensure cannot resurrect the pair.
    */
   noteTodoLinks?: NoteTodoLink[];
+  /** Labels shared by notes and tasks (`labels.ts`). Expand-only; absent until the first one is made. */
+  labels?: Label[];
   /**
    * Agent access (desktop): the stamp of the settings file these permissions belong to. A random value, new on every
    * change there. When the two differ (a restored backup, an old settings file put back) agents get nothing until the
@@ -1089,6 +1097,30 @@ function parseQuickCaptureId(value: unknown): string | undefined {
   return typeof value === 'string' && QUICK_CAPTURE_ID_RE.test(value) ? value : undefined;
 }
 
+/** Every id is kept, also one whose label is not here; only what is no id goes. */
+function parseLabelIds(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const ids = [...new Set(value.filter((id): id is string => typeof id === 'string' && id !== ''))];
+  return ids.length ? ids : undefined;
+}
+
+function parseLabels(raw: unknown): Label[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const labels = raw
+    .filter((l): l is Record<string, unknown> => !!l && typeof l === 'object' && typeof (l as { id?: unknown }).id === 'string' && (l as { id: string }).id !== '')
+    .map((l) =>
+      withExtras<Label>(l, {
+        id: l.id as string,
+        // Not cut or cleaned: what is stored is shown as it is.
+        name: typeof l.name === 'string' && l.name.trim() ? l.name : 'Label',
+        color: typeof l.color === 'string' ? l.color : 'slate',
+        createdAt: typeof l.createdAt === 'string' ? l.createdAt : nowIso(),
+        updatedAt: typeof l.updatedAt === 'string' ? l.updatedAt : nowIso(),
+      }),
+    );
+  return labels.length ? labels : undefined;
+}
+
 function parseOptionalBoolean(value: unknown): boolean | undefined {
   if (value === true || value === false) return value;
   return undefined;
@@ -1186,6 +1218,7 @@ function parseTodoItems(raw: unknown[]): TodoItem[] {
         archivedAt: parseArchivedAt(x.archivedAt),
         quickCaptureId: parseQuickCaptureId(x.quickCaptureId),
         parentId: typeof x.parentId === 'string' && x.parentId ? x.parentId : undefined,
+        labelIds: parseLabelIds(x.labelIds),
         createdAt: typeof x.createdAt === 'string' ? x.createdAt : nowIso(),
         updatedAt: typeof x.updatedAt === 'string' ? x.updatedAt : nowIso(),
       });
@@ -1447,6 +1480,10 @@ export function compactAppDataForPersist(input: AppData): Record<string, unknown
     const { utilitySketchDocuments: _drop, ...rest } = out;
     out = rest;
   }
+  if (data.labels && data.labels.length === 0) {
+    const { labels: _drop, ...rest } = out;
+    out = rest;
+  }
   return out;
 }
 
@@ -1555,6 +1592,7 @@ export function normalizeData(raw: unknown): AppData {
     utilityErdDocuments,
     utilitySketchDocuments,
     noteTodoLinks,
+    labels: parseLabels(o.labels),
     agentAccessStamp: typeof o.agentAccessStamp === 'string' ? o.agentAccessStamp : undefined,
     profile: parseProfile(o.profile),
   });
@@ -1850,6 +1888,7 @@ function parseNotes(raw: unknown): Note[] {
       ...parseArchiveStamp(o),
       groupId: typeof o.groupId === 'string' && o.groupId ? o.groupId : undefined,
       quickCaptureId: parseQuickCaptureId(o.quickCaptureId),
+      labelIds: parseLabelIds(o.labelIds),
       createdAt: typeof o.createdAt === 'string' ? o.createdAt : nowIso(),
       updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : nowIso(),
     }));
