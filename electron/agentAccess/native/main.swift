@@ -522,14 +522,20 @@ final class McpBridge {
         let method = message?["method"] as? String
         let id = message?["id"]
         let asks = method != nil && key(id) != nil
-        if asks, locked(state, { toApp == nil }) { reach() }
+        let connected = locked(state, { toApp != nil })
+        if asks, !connected { reach() }
         var handed = locked(sending) { hand(line, method, id, message) }
-        if asks, handed == .broken {
-            // Once more over a new connection: of a line that could not be written whole, Cadence did nothing.
+        if asks, handed == .broken || (handed == .away && connected && method != "initialize") {
+            // Once more over a new connection, when the one there was ended at this moment: of a line that could not be written
+            // whole, Cadence did nothing.
             reach()
             handed = locked(sending) { hand(line, method, id, message) }
         }
-        if handed != .whole, let asked = method, let id = id { answerAlone(asked, id, message) }
+        if handed != .whole, let asked = method, let id = id {
+            // Told to the app with the next connection.
+            if asked == "initialize" { locked(state) { initialize = line } }
+            answerAlone(asked, id, message)
+        }
     }
 
     private enum Handed { case whole, away, broken }

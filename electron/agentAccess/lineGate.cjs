@@ -16,6 +16,8 @@ const HELLO_LINES = 2;
 const HELLO = Object.freeze({ perSecond: 200, burst: 2_000 });
 /** Lines whose end has not come, of all connections of a client together. */
 const MAX_UNFINISHED_BYTES = 32 * 1024 * 1024;
+/** What a piece of such a line costs besides its bytes, so that single bytes do not come cheap. */
+const PIECE_BYTES = 256;
 
 /** @returns {{ take: () => number }} `take`: 0 for go, or how many ms to wait before asking again */
 function createPace({ perSecond, burst, now = () => performance.now() }) {
@@ -49,6 +51,7 @@ function gateLines(stream, { pace, onTooLong = () => {}, maxLineBytes = MAX_LINE
   /** @type {Buffer[]} the start of a line whose end has not come */
   let part = [];
   let partBytes = 0;
+  let partCost = 0;
   let wanted = false;
   let released = 0;
   let ended = false;
@@ -74,9 +77,10 @@ function gateLines(stream, { pace, onTooLong = () => {}, maxLineBytes = MAX_LINE
   });
 
   function forgetPart() {
-    pace.unfinished -= partBytes;
+    pace.unfinished -= partCost;
     part = [];
     partBytes = 0;
+    partCost = 0;
   }
 
   const hasLine = () => held.indexOf(0x0a) !== -1;
@@ -129,7 +133,8 @@ function gateLines(stream, { pace, onTooLong = () => {}, maxLineBytes = MAX_LINE
       // A copy: a few bytes must not keep the whole chunk they came in.
       part.push(Buffer.from(held));
       partBytes += held.length;
-      pace.unfinished += held.length;
+      partCost += held.length + PIECE_BYTES;
+      pace.unfinished += held.length + PIECE_BYTES;
       held = Buffer.alloc(0);
     }
     if (partBytes <= maxLineBytes && pace.unfinished <= MAX_UNFINISHED_BYTES) return true;

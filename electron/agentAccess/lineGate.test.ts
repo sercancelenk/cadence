@@ -77,6 +77,21 @@ describe('the gate for what an agent sends', () => {
     for (const s of [stream, ...parts]) s.destroy();
   });
 
+  it('a line that comes byte by byte costs more than its bytes', async () => {
+    const pace = { hello: none, talk: none, unfinished: 0 };
+    const all = Array.from({ length: 4 }, () => connection().stream);
+    for (const s of all) gateLines(s, { pace }).on('data', () => {});
+    let sent = 0;
+    for (; sent < 200_000 && !all.some((s) => s.destroyed); sent += 1) {
+      all[sent % 4].emit('data', Buffer.from('x'));
+      if (sent % 20_000 === 0) await settle();
+    }
+    expect(sent).toBeLessThan(140_000);
+    for (const s of all) s.destroy();
+    await settle();
+    expect(pace.unfinished).toBe(0);
+  });
+
   it('what a client leaves unfinished counts for all its connections together', async () => {
     const pace = { hello: none, talk: none, unfinished: 0 };
     const all = Array.from({ length: 80 }, () => connection().stream);

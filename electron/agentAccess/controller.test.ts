@@ -883,6 +883,15 @@ describe('agent access', () => {
       await vi.advanceTimersByTimeAsync(2_000);
       await Promise.all(all);
       expect(done).toEqual(['d too_many', 'a ok', 'b not_ready', 'c ok']);
+      // A terminal that is gone when its turn comes is not asked about either.
+      w.time += 3_000;
+      const asked = w.asked.length;
+      const terminal = w.access.openSession(id);
+      const token = w.access.startTerminal(terminal);
+      w.access.closeSession(terminal);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(await token).toEqual({ ok: false, error: 'not_ready' });
+      expect(w.asked).toHaveLength(asked);
     } finally {
       vi.useRealTimers();
     }
