@@ -53,6 +53,7 @@ describe('background prefs', () => {
       keepRunningOnClose: true,
       dockMode: 'dockAndMenuBar',
       showFocusInMenu: true,
+      openForAgents: true,
     });
   });
 
@@ -108,6 +109,7 @@ describe('background prefs', () => {
       keepRunningOnClose: true,
       dockMode: 'dockOnly',
       showFocusInMenu: true,
+      openForAgents: true,
     });
     expect(loadPrefs(fs, file).prefs.dockMode).toBe('dockOnly');
     expect(fs.existsSync(`${file}.tmp`)).toBe(false);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Runs the real `cadence-agent` against the app's own channel and MCP server, the way agent apps use it: many at once,
- * left open for days, started while Cadence is closed, cut off in the middle of a change.
+ * left open for days, started while Cadence is closed, cut off in the middle of a change, opening Cadence themselves.
  *
  *   npm run check:agent-helper            on a Mac, with the helper `npm run dev` or `npm run build:agent-helper` made
  *   CADENCE_AGENT_HELPER=<program> …      another build of it, such as the one for Linux (build-agent-helper-linux.mjs)
@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { running, startAgent as startAgentOf } from './smoke/agentClient.mjs';
 
 const require = createRequire(import.meta.url);
 const access = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'electron', 'agentAccess');
@@ -23,17 +24,21 @@ const { writeClientFile, writeToolList, removeClientFile, clientFilePath } = fro
 const { serveMcp, LET_GO } = from('mcpSession.cjs');
 const { createClientPace } = from('lineGate.cjs');
 const { INSTRUCTIONS, registerTools, toolList } = from('tools.cjs');
+const { createStartPermit, START_FLAG } = from('openForAgent.cjs');
+/** This script also plays Cadence itself, as a program of its own (`openedCadence`). */
+const AS_CADENCE = '--as-cadence';
 
-const helper = process.env.CADENCE_AGENT_HELPER ?? path.join(access, 'native', 'cadence-agent');
-if (!fs.existsSync(helper)) {
+let helper = process.env.CADENCE_AGENT_HELPER ?? path.join(access, 'native', 'cadence-agent');
+if (!fs.existsSync(helper) && process.argv[2] !== AS_CADENCE) {
   console.error(`No helper at ${helper}. Build it first: npm run build:agent-helper`);
   process.exit(1);
 }
 
 // Short: a socket path has room for 103 bytes on macOS.
-const root = fs.mkdtempSync('/tmp/cah-');
+const base = process.argv[2] === AS_CADENCE ? process.argv[3] : fs.mkdtempSync('/tmp/cah-');
+const root = path.join(base, 'agent-access');
 const socketPath = path.join(root, 'agent.sock');
-const secret = crypto.randomBytes(32);
+const secret = Buffer.alloc(32, 7);
 const client = { clientId: 'codex-check', secret, socketPath };
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(check, ms = 15_000) {
@@ -77,58 +82,40 @@ function openApp({ answer = async () => ({ ok: true, result: {} }), ...options }
   });
 }
 
-const running = new Set();
-/** One agent: a helper process with a client that speaks MCP to it. */
-function startAgent() {
-  const child = spawn(helper, ['mcp', clientFilePath(root, client.clientId)], {
-    stdio: ['pipe', 'pipe', 'pipe'],
+/**
+ * Cadence as a helper opens it: running at once, as Electron's lock says, and listening from the moment `unlocked` appears.
+ * It writes down how it was started and what it was asked.
+ */
+async function openedCadence() {
+  const lock = path.join(base, 'SingletonLock');
+  fs.appendFileSync(path.join(base, 'starts'), `${JSON.stringify({ args: process.argv.slice(4), env: Object.keys(process.env) })}\n`);
+  if (fs.existsSync(path.join(base, 'crashes'))) process.exit(1);
+  await wait(300);
+  fs.rmSync(lock, { force: true });
+  fs.symlinkSync(`some-mac.local-${process.pid}`, lock);
+  await until(() => fs.existsSync(path.join(base, 'unlocked')), 100_000);
+  await openApp({
+    answer: async (request) => {
+      fs.appendFileSync(path.join(base, 'asked'), `${request.tool}\n`);
+      return { ok: true, result: {} };
+    },
   });
-  running.add(child);
-  child.on('exit', () => running.delete(child));
-  child.stdin.on('error', () => {});
-  const waiting = new Map();
-  let text = '';
-  let id = 0;
-  const agent = { child, ended: new Promise((resolve) => child.on('exit', resolve)), answers: 0 };
-  child.stdout.on('data', (chunk) => {
-    text += chunk;
-    for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n')) {
-      const message = JSON.parse(text.slice(0, end));
-      text = text.slice(end + 1);
-      if (message.id === undefined) continue;
-      agent.answers += 1;
-      waiting.get(message.id)?.(message);
-      waiting.delete(message.id);
-    }
-  });
-  agent.write = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
-  agent.ask = (method, params, ms = 20_000) =>
-    new Promise((resolve, reject) => {
-      id += 1;
-      const timer = setTimeout(() => reject(new Error(`no answer to ${method}`)), ms);
-      waiting.set(id, (message) => {
-        clearTimeout(timer);
-        resolve(message);
-      });
-      agent.write({ id, method, params });
-    });
-  agent.open = async () => {
-    const hello = await agent.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check', version: '1' } });
-    agent.write({ method: 'notifications/initialized' });
-    return hello;
-  };
-  agent.tools = async () => (await agent.ask('tools/list')).result?.tools ?? [];
-  agent.call = async (name = 'cadence_lists', args = {}) => {
-    const { result } = await agent.ask('tools/call', { name, arguments: args });
-    return { error: result?.isError === true, text: result?.content?.[0]?.text ?? '' };
-  };
-  return agent;
+  await wait(100_000);
 }
+if (process.argv[2] === AS_CADENCE) {
+  await openedCadence();
+  process.exit(0);
+}
+
+const startAgent = (env) => startAgentOf(helper, clientFilePath(root, client.clientId), env);
 
 const total = toolList().length;
 let failed = 0;
+/** `CADENCE_CHECK_ONLY=<words>`: the checks whose name has them. */
+const only = process.env.CADENCE_CHECK_ONLY ?? '';
 async function check(name, run) {
-  fs.rmSync(root, { recursive: true, force: true });
+  if (!name.includes(only)) return;
+  fs.rmSync(base, { recursive: true, force: true });
   writeClientFile(root, client);
   writeToolList(root, toolList());
   const apps = [];
@@ -310,6 +297,231 @@ await check('says so when the user disconnected it, and reaches nothing any more
   expect((await Promise.race([late.ended.then(() => 'ended'), wait(8000)])) === 'ended', 'one without a key stays');
 });
 
-fs.rmSync(root, { recursive: true, force: true });
+// ---------- Opening Cadence ----------
+
+/**
+ * The helper inside an app of its own, with this script as the app and in the place of macOS's `open`. Only the build for
+ * Linux takes another `open`; on a Mac, scripts/smoke/agentStart.mjs does this with the packaged app.
+ */
+const apps = fs.mkdtempSync('/tmp/cap-');
+const bundle = path.join(apps, 'Cadence.app');
+const inside = path.join(bundle, 'Contents', 'MacOS');
+function buildBundle() {
+  fs.cpSync(path.dirname(helper), path.join(inside, 'helpers'), { recursive: true, filter: (f) => !/\.(swift\w*|abi\.json)$/.test(f) });
+  fs.copyFileSync(process.execPath, path.join(inside, 'Cadence'));
+  fs.chmodSync(path.join(inside, 'Cadence'), 0o755);
+  setVersion('2026.12.200');
+  helper = path.join(inside, 'helpers', 'cadence-agent');
+  const open = path.join(apps, 'open');
+  const run = [path.join(inside, 'Cadence'), fileURLToPath(import.meta.url), AS_CADENCE, base].map((part) => `'${part}'`).join(' ');
+  // Swift on Linux takes a program for running as long as one it started holds its files.
+  const letGo = 'for f in /proc/self/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n -lt 255 ] && eval "exec $n>&-"; done 2>/dev/null';
+  fs.writeFileSync(open, `#!/bin/bash\nprintf '%s\\n' "$*" >> '${apps}/opened'\n[ -e '${apps}/fails' ] && exit 1\n( ${letGo}; exec setsid ${run} "$@" >/dev/null 2>&1 ) &\n`, { mode: 0o755 });
+  process.env.CADENCE_CHECK_OPEN = open;
+}
+function setVersion(version) {
+  fs.writeFileSync(
+    path.join(bundle, 'Contents', 'Info.plist'),
+    `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Cadence</string><key>CFBundleShortVersionString</key><string>${version}</string></dict></plist>`,
+  );
+}
+const lines = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : []);
+const opened = () => lines(path.join(apps, 'opened')).length;
+const starts = () => lines(path.join(base, 'starts')).map((line) => JSON.parse(line));
+const asked = () => lines(path.join(base, 'asked'));
+const mark = (name) => fs.writeFileSync(path.join(base, name), '');
+const permitFile = path.join(root, 'start.json');
+const permit = (version = '2026.12.200', app = bundle) =>
+  createStartPermit({ file: () => permitFile, appBundle: () => app, version: () => version });
+/** As if the earlier starts were longer ago than the pause after one. */
+const forgetStarts = () => fs.rmSync(path.join(root, 'start.lock'), { force: true });
+async function quitCadence() {
+  const lock = path.join(base, 'SingletonLock');
+  try {
+    process.kill(Number(fs.readlinkSync(lock).split('-').pop()), 'SIGKILL');
+  } catch {
+    /* not running */
+  }
+  fs.rmSync(lock, { force: true });
+  await wait(100);
+}
+async function checkOpening(name, run) {
+  fs.rmSync(path.join(apps, 'opened'), { force: true });
+  setVersion('2026.12.200');
+  await check(name, async (tools) => {
+    try {
+      await run(tools);
+    } finally {
+      await quitCadence();
+    }
+  });
+}
+const saysLocked = (said) => said.error && said.text.includes('open in the background and locked') && said.text.includes('Nothing was read or changed');
+
+if (process.platform === 'linux') {
+  buildBundle();
+
+  await checkOpening('a question opens Cadence once, in the background, and is answered when the user unlocks it', async ({ expect }) => {
+    permit().set([client.clientId]);
+    const agent = startAgent({ ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '--no-warnings', CADENCE_USER_DATA_DIR: '/tmp/elsewhere' });
+    await agent.open();
+    await agent.tools();
+    await agent.ask('ping');
+    await wait(1500);
+    expect(opened() === 0, 'it was opened before anything was asked');
+    const call = agent.call('cadence_lists', {}, 40_000);
+    expect(await until(() => starts().length === 1), 'it was not opened');
+    await wait(2000);
+    mark('unlocked');
+    const said = await call;
+    expect(!said.error && asked().join() === 'lists', `it says: ${said.text}`);
+    const [{ args, env }] = starts();
+    expect(args.join(' ') === `-n -g ${bundle} --args ${START_FLAG}`, `it was opened with: ${args.join(' ')}`);
+    expect(!env.some((key) => /ELECTRON|NODE_OPTIONS|CADENCE/.test(key)), `the agent's environment came along: ${env}`);
+    expect(!(await agent.call()).error && opened() === 1, 'the next question is not answered');
+  });
+
+  await checkOpening('while it stays locked, one question waits and the next ones hear why at once', async ({ expect }) => {
+    permit().set([client.clientId]);
+    const agent = startAgent();
+    await agent.open();
+    const before = Date.now();
+    const first = await agent.call('cadence_lists', {}, 45_000);
+    const took = Date.now() - before;
+    expect(saysLocked(first), `it says: ${first.text}`);
+    expect(took > 25_000 && took < 40_000, `it waited ${took} ms`);
+    const again = Date.now();
+    expect(saysLocked(await agent.call()) && Date.now() - again < 2500, 'the next question waits too');
+    expect(opened() === 1, `it was opened ${opened()} times`);
+    mark('unlocked');
+    await wait(800);
+    expect(!(await agent.call()).error, 'no answer after it was unlocked');
+  });
+
+  await checkOpening('60 chats asking at once open one Cadence, and all get their answer', async ({ expect }) => {
+    permit().set([client.clientId]);
+    const agents = Array.from({ length: 60 }, () => startAgent());
+    await Promise.all(agents.map((agent) => agent.open()));
+    const calls = agents.map((agent) => agent.call('cadence_lists', {}, 45_000));
+    expect(await until(() => starts().length > 0), 'it was not opened');
+    await wait(4000);
+    mark('unlocked');
+    const said = await Promise.all(calls);
+    expect(said.every((one) => !one.error), `one says: ${said.find((one) => one.error)?.text}`);
+    expect(opened() === 1, `it was opened ${opened()} times`);
+  });
+
+  await checkOpening('does not open it: not on the list, right after a quit, during an update, another copy, an older one', async ({ expect }) => {
+    const agent = startAgent();
+    await agent.open();
+    const refused = async (what, words) => {
+      const said = await agent.call();
+      expect(said.error && said.text.includes(words) && said.text.includes('othing was read or changed'), `${what}: it says: ${said.text}`);
+      expect(opened() === 0, `${what}: it was opened`);
+    };
+    await refused('no list', 'Cadence is not open');
+    permit().set(['another-client']);
+    await refused('not on the list', 'Cadence is not open');
+    permit().set([client.clientId]);
+    const good = fs.readFileSync(permitFile);
+    for (const [what, spoil] of [
+      ['open to others', () => fs.chmodSync(permitFile, 0o644)],
+      ['not JSON', () => fs.writeFileSync(permitFile, '{', { mode: 0o600 })],
+      ['too long', () => fs.writeFileSync(permitFile, Buffer.concat([good, Buffer.alloc(20_000, 32)]), { mode: 0o600 })],
+      ['a link', () => (fs.renameSync(permitFile, `${permitFile}.real`), fs.symlinkSync(`${permitFile}.real`, permitFile))],
+    ]) {
+      fs.rmSync(permitFile, { force: true });
+      fs.writeFileSync(permitFile, good, { mode: 0o600 });
+      spoil();
+      await refused(what, 'Cadence is not open');
+    }
+    fs.rmSync(permitFile, { force: true });
+    permit('2026.12.200', '/Applications/Cadence.app').set([client.clientId]);
+    await refused('another copy', 'moved or replaced');
+    permit('2026.12.201').set([client.clientId]);
+    await refused('an older one', 'moved or replaced');
+    const quitting = permit();
+    quitting.set([client.clientId]);
+    quitting.closing('quit');
+    await refused('after a quit', 'closed Cadence a moment ago');
+    const updating = permit();
+    updating.set([client.clientId]);
+    updating.closing('update');
+    await refused('during an update', 'being updated');
+    // An update brings a higher number: that one is opened. The list says until when to wait.
+    fs.writeFileSync(permitFile, JSON.stringify({ ...JSON.parse(good), notBefore: Date.now() / 1000 - 1, closing: 'update' }), { mode: 0o600 });
+    setVersion('2026.12.201');
+    mark('unlocked');
+    expect(!(await agent.call('cadence_lists', {}, 40_000)).error && opened() === 1, 'the new version is not opened after the update');
+  });
+
+  await checkOpening('one that does not stay open is not opened over and over', async ({ expect }) => {
+    permit().set([client.clientId]);
+    mark('crashes');
+    const agent = startAgent();
+    await agent.open();
+    const first = await agent.call('cadence_lists', {}, 30_000);
+    expect(first.error && first.text.includes('could not be opened'), `it says: ${first.text}`);
+    const second = await agent.call();
+    expect(second.error && second.text.includes('did not stay open') && opened() === 1, `it says: ${second.text}`);
+  });
+
+  await checkOpening('one that runs is never opened again, also when it does not listen; what a crash left behind does not count', async ({ expect }) => {
+    permit().set([client.clientId]);
+    const agent = startAgent();
+    await agent.open();
+    const lock = path.join(base, 'SingletonLock');
+    const other = spawn(path.join(inside, 'Cadence'), ['-e', 'setInterval(() => {}, 1000)']);
+    fs.symlinkSync(`mac-${other.pid}`, lock);
+    // A socket file nobody listens on, as after a crash.
+    const { createServer } = await import('node:net');
+    const gone = createServer();
+    await new Promise((resolve) => gone.listen(socketPath, resolve));
+    fs.renameSync(socketPath, `${socketPath}.kept`);
+    await new Promise((resolve) => gone.close(resolve));
+    fs.renameSync(`${socketPath}.kept`, socketPath);
+    const busy = await agent.call();
+    expect(busy.error && opened() === 0, `it says: ${busy.text}`);
+    fs.rmSync(socketPath);
+    expect(saysLocked(await agent.call()) && opened() === 0, 'a running one is opened again');
+    other.kill('SIGKILL');
+    // The number belongs to another program now.
+    fs.rmSync(lock);
+    fs.symlinkSync(`mac-${process.pid}`, lock);
+    mark('unlocked');
+    expect(!(await agent.call('cadence_lists', {}, 40_000)).error && opened() === 1, 'it is not opened after a crash');
+  });
+
+  await checkOpening('a change taken back while Cadence was locked is not made after the unlock', async ({ expect }) => {
+    permit().set([client.clientId]);
+    const agent = startAgent();
+    await agent.open();
+    const call = agent.call('cadence_add_note', { title: 'x', list_id: 'l' }, 40_000);
+    expect(await until(() => starts().length === 1), 'it was not opened');
+    await wait(1000);
+    agent.write({ method: 'notifications/cancelled', params: { requestId: agent.lastId() } });
+    const said = await call;
+    expect(saysLocked(said), `it says: ${said.text}`);
+    mark('unlocked');
+    await wait(800);
+    expect(!(await agent.call()).error && asked().join() === 'lists', `Cadence was asked: ${asked()}`);
+  });
+
+  await checkOpening('opens it again for the next question after the user quit it a while ago', async ({ expect }) => {
+    permit().set([client.clientId]);
+    mark('unlocked');
+    const agent = startAgent();
+    await agent.open();
+    expect(!(await agent.call('cadence_lists', {}, 40_000)).error, 'no answer');
+    await quitCadence();
+    fs.rmSync(socketPath, { force: true });
+    forgetStarts();
+    await wait(500);
+    const said = await agent.call('cadence_lists', {}, 40_000);
+    expect(!said.error && opened() === 2, `opened ${opened()} times, it says: ${said.text}`);
+  });
+}
+fs.rmSync(apps, { recursive: true, force: true });
+fs.rmSync(base, { recursive: true, force: true });
 console.log(failed ? `\n${failed} FAILED` : '\nOK');
 process.exit(failed ? 1 : 0);

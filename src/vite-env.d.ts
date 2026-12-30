@@ -284,12 +284,14 @@ export type BackgroundSettings = {
   launchAtLogin: boolean;
   dockMode: BackgroundDockMode;
   showFocusInMenu: boolean;
+  /** macOS, while agent access is on: an assistant's question may open Cadence in the background. */
+  openForAgents?: boolean;
   /** macOS: the login item is registered but waits for the user's approval in System Settings. */
   loginItemNeedsApproval?: boolean;
 };
 
 export type BackgroundSettingsPatch = Partial<
-  Pick<BackgroundSettings, 'keepRunningOnClose' | 'launchAtLogin' | 'dockMode' | 'showFocusInMenu'>
+  Pick<BackgroundSettings, 'keepRunningOnClose' | 'launchAtLogin' | 'dockMode' | 'showFocusInMenu' | 'openForAgents'>
 >;
 
 /**

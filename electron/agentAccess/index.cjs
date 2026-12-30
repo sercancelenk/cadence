@@ -21,6 +21,7 @@ const { createClientPace } = require('./lineGate.cjs');
 const { connectSteps, createCommandFile } = require('./setup.cjs');
 const { t } = require('../i18n/index.cjs');
 const { createHelperLink, isTemporaryPlace } = require('./helperLink.cjs');
+const { PERMIT_FILENAME, createStartPermit } = require('./openForAgent.cjs');
 const { createAgentConnector } = require('./connect/agents.cjs');
 
 const accessFile = (dataDir, accountId) => path.join(dataDir, `agent-access-${accountId}.json`);
@@ -43,6 +44,8 @@ function listAgentAccessFiles(dataDir, accountId, fs = nodeFs) {
  *   helperPath: () => string;
  *   version: () => string;
  *   isPackaged: () => boolean;
+ *   opensForAgents?: () => boolean;
+ *   appBundle?: () => string | null;
  *   currentAccount: () => string | null;
  *   gate: { contentAllowed: () => boolean };
  *   featureAllowed: () => boolean;
@@ -101,9 +104,26 @@ function createDesktopAgentAccess(deps) {
     open: deps.open,
   });
 
+  const permit = createStartPermit({
+    file: () => path.join(rootDir(), PERMIT_FILENAME),
+    appBundle: () => (deps.opensForAgents?.() && !isTemporaryPlace(deps.helperPath()) ? (deps.appBundle?.() ?? null) : null),
+    version: deps.version,
+    fs,
+  });
+  /** Which assistants may open Cadence while it is closed. Kept up to date with everything that can change it. */
+  function keepStartPermit() {
+    if (deps.platform !== 'darwin') return;
+    try {
+      permit.set(access.mayOpenCadence());
+    } catch (err) {
+      log(`agent access: who may open Cadence could not be written: ${err instanceof Error ? err.message : 'error'}`);
+    }
+  }
+
   /** At most one word to the window for many connections at once. */
   let telling = null;
   function tellChanged() {
+    keepStartPermit();
     telling ??= setTimeout(() => {
       telling = null;
       deps.sendToMain('agent-access:changed', null);
@@ -392,6 +412,16 @@ function createDesktopAgentAccess(deps) {
         .catch(() => log('agent access: refresh failed'));
     },
     relay,
+    keepStartPermit,
+    /** @param {'quit' | 'update'} why */
+    onQuit: (why) => {
+      if (deps.platform !== 'darwin') return;
+      try {
+        permit.closing(why);
+      } catch {
+        /* then an assistant can open Cadence again a little sooner */
+      }
+    },
     isOn: access.isOn,
     isPaused: access.isPaused,
     setPaused: access.setPaused,

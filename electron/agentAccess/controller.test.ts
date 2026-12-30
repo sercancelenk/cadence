@@ -190,6 +190,44 @@ describe('agent access', () => {
     expect(w.asked).toHaveLength(2);
   });
 
+  it('lets connected assistants open Cadence, never a paused one or the command, and knows nothing before the first unlock', async () => {
+    const may = () => w.access.mayOpenCadence();
+    expect(may()).toEqual([]);
+    const { id } = await turnOn();
+    const codex = await turnOn('codex');
+    await turnOn('cli');
+    expect(may()).toEqual([id, codex.id]);
+    w.unlocked = false;
+    await w.access.refresh();
+    expect(may()).toEqual([id, codex.id]);
+
+    await restart();
+    expect(may()).toBeNull();
+    w.pin = false;
+    expect(may()).toEqual([]);
+    w.pin = true;
+    w.allowed = false;
+    expect(may()).toEqual([]);
+    w.allowed = true;
+    w.unlocked = true;
+    await w.access.refresh();
+    expect(may()).toEqual([id, codex.id]);
+
+    w.access.setPaused(true);
+    expect(may()).toEqual([]);
+    w.access.setPaused(false);
+    await w.access.revoke({ clientId: id });
+    expect(may()).toEqual([codex.id]);
+    // Signed out, and another account signed in but not unlocked: nothing of the first one stays.
+    w.account = 'b';
+    w.unlocked = false;
+    await w.access.refresh();
+    expect(may()).toEqual([]);
+    w.account = null;
+    await w.access.refresh();
+    expect(may()).toEqual([]);
+  });
+
   it('needs the right PIN to turn on, open lists or connect, and none to close', async () => {
     expect(await w.access.setEnabled({ enabled: true })).toMatchObject({ ok: false, needsPin: true });
     expect(await w.access.setEnabled({ enabled: true, pin: '0' })).toMatchObject({ ok: false, error: 'Incorrect PIN.' });

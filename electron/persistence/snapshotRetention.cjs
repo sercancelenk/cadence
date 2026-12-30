@@ -62,6 +62,24 @@ function listSnapshotSets({ fs, path, dir }) {
 }
 
 /**
+ * Whether the newest set is a copy of the live files as they are now, byte for byte.
+ *
+ * @param {{ fs: typeof import('fs'); path: typeof import('path'); dir: string; live: { suffix: string; file: string }[]; shardFilename: (base: string, monthKey: string) => string }} opts
+ *   live: the data file (`suffix` '') and its monthly shards (`suffix` the month). A file that cannot be read throws.
+ */
+function newestSetHolds({ fs, path, dir, live, shardFilename }) {
+  const { sets, skipped } = listSnapshotSets({ fs, path, dir });
+  const newest = sets.sort((a, b) => b.mtime - a.mtime)[0];
+  if (skipped || !newest || newest.files.length !== live.length) return false;
+  return live.every(({ suffix, file }) => {
+    const base = `${newest.key}.json`;
+    const copy = path.join(dir, suffix ? shardFilename(base, suffix) : base);
+    if (!fs.existsSync(copy) || fs.statSync(copy).size !== fs.statSync(file).size) return false;
+    return fs.readFileSync(copy).equals(fs.readFileSync(file));
+  });
+}
+
+/**
  * Snapshot sets that trimming to `limits` would delete, without deleting.
  *
  * @param {{ fs: typeof import('fs'); path: typeof import('path'); dir: string; limits?: { routineKeep?: number; lifecycleKeep?: number; protect?: readonly string[] } }} opts
@@ -165,6 +183,7 @@ module.exports = {
   SNAPSHOT_PREFS_VERSION,
   sidecarNames,
   listSnapshotSets,
+  newestSetHolds,
   planSnapshotTrim,
   pruneSnapshotDir,
   normalizeSnapshotPrefs,

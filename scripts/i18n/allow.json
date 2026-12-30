@@ -66,7 +66,8 @@
   "Cadence {} is running and {}.",
   "agent access: {}",
   "agent access: refresh failed",
-  "agent access: the list of tools could not be written: {}"
+  "agent access: the list of tools could not be written: {}",
+  "agent access: who may open Cadence could not be written: {}"
  ],
  "electron/agentAccess/mcpSession.cjs": [
   "a message was too long"

@@ -578,13 +578,13 @@
 .update-channel__option {
   justify-self: start;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   cursor: pointer;
   line-height: 1.35;
 }
 .update-channel__option input[type='radio'] {
-  margin: 2px 0 0;
+  margin: 0;
   flex-shrink: 0;
   accent-color: var(--accent);
 }

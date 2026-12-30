@@ -421,6 +421,7 @@ function setSettings(partial) {
         keepRunningOnClose: p.keepRunningOnClose,
         dockMode: p.dockMode,
         showFocusInMenu: p.showFocusInMenu,
+        openForAgents: p.openForAgents,
       };
   prefs = applyPrefsPatch(prefs, patch);
   const saved = writePrefsToDisk();

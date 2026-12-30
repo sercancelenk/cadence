@@ -317,6 +317,7 @@ Bilmeniz gerekenler:
 - Parola, anahtar, kart numarası, IBAN ya da T.C. kimlik numarasına benzeyen değerler `⟦hidden:…⟧` ile değiştirilir. Cadence her gizli bilgiyi tanıyamaz; bu yüzden önce önizlemeye bakın.
 - Kilitli notlar, arşivlenmiş notlar, bitmemiş arşivlenmiş görevler, kişiler, ekipler, görseller ve sürüm geçmişi hiçbir zaman verilmez. Cadence kilitliyken asistanlar hiçbir şey alamaz.
 - Açık bir listeye taşıdığınız not ya da görev okunabilir hâle gelir. Açık bir listenin içinde oluşturduğunuz liste kapalı başlar.
+- **Cadence kapalıyken:** Pencereyi kapatmak bir şeyi değiştirmez, Cadence menü çubuğunda çalışmayı sürdürür. Cadence'ten çıktıktan sonra bir asistan soru sorarsa Cadence arka planda, pencere göstermeden yeniden açılır. O sırada kilitlidir: bir bildirim bunu söyler, PIN'inizi girince asistan devam eder. Çıktıktan sonraki ilk yarım dakikada kapalı kalır. Siz açana kadar kapalı kalmasını isterseniz **Ayarlar → Genel → Arka plan ve menü çubuğu** bölümünde *Asistan sorunca Cadence'i aç* seçeneğini kapatın.
 - İki kez hayır derseniz, siz sürdürene kadar o asistan duraklatılır. Kısa sürede çok fazla not ya da değişiklik olursa Cadence devam etmeden önce sorar.
 - *Diğer* altındaki **Tümünü duraklat** ve **Asistan erişimini kapat** hemen etkili olur; **Asistan erişimini duraklat** menü çubuğu menüsünde de vardır. Bir asistanın önceden okuduğu bilgiler onda kalır.
 - Bir yedeği geri yükledikten sonra, listeleri yeniden onaylayana kadar asistanlar hiçbir şey alamaz.

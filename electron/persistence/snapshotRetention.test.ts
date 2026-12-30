@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const require = createRequire(import.meta.url);
 const {
   listSnapshotSets,
+  newestSetHolds,
   planSnapshotTrim,
   pruneSnapshotDir,
   readSnapshotPrefs,
@@ -38,6 +39,31 @@ function makeSet(label: string, n: number) {
   for (const f of fs.readdirSync(dir).filter((x) => x.startsWith(key))) fs.utimesSync(path.join(dir, f), when, when);
 }
 const names = () => fs.readdirSync(dir).sort();
+
+describe('newestSetHolds', () => {
+  const shardFilename = (base: string, month: string) => base.replace('.json', `-shard-${month}.json`);
+  const holds = (live: Record<string, string>) => {
+    const files = Object.entries(live).map(([suffix, text]) => {
+      const file = path.join(dir, `live${suffix}`);
+      fs.writeFileSync(file, text);
+      return { suffix, file };
+    });
+    return newestSetHolds({ fs, path, dir, live: files, shardFilename });
+  };
+
+  it('only when every file of the newest set is the live one, byte for byte', () => {
+    expect(holds({ '': '{}' })).toBe(false);
+    makeSet('pre-save', 1);
+    makeSet('launch', 2);
+    expect(holds({ '': '{}', '2026-05': '{}' })).toBe(true);
+    expect(holds({ '': '{}' })).toBe(false);
+    expect(holds({ '': '{}', '2026-05': '[]' })).toBe(false);
+    expect(holds({ '': '{}', '2026-06': '{}' })).toBe(false);
+    // An older one with the same bytes does not count: what came between is worth a copy of its own.
+    fs.writeFileSync(path.join(dir, `${keyOf('launch', 2)}.json`), 'xx');
+    expect(holds({ '': '{}', '2026-05': '{}' })).toBe(false);
+  });
+});
 
 describe('listSnapshotSets', () => {
   it('groups a base file with its shard files and ignores everything else', () => {

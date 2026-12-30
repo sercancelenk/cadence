@@ -206,8 +206,9 @@ func connectSocket(_ path: String) throws -> Int32 {
         }
     }
     guard result == 0 else {
-        // Without the file nobody listens. With it Cadence may have too many callers at this very moment.
-        let closed = errno == ENOENT
+        // Without the file nobody listens. With it Cadence may have too many callers at this very moment, unless it
+        // crashed and left the file behind.
+        let closed = errno == ENOENT || (errno == ECONNREFUSED && !Opener.cadenceRuns(path))
         close(fd)
         throw NotReachable(refused: closed)
     }
@@ -265,6 +266,217 @@ struct NotReachable: Error {
 /// How long the app may take for its first answer.
 let answerMilliseconds: Int32 = 5_000
 
+// MARK: - Opening Cadence
+
+/// Opens Cadence in the background when an agent asks something while it is closed (../openForAgent.cjs).
+///
+/// It opens the one app this program is a part of, never a path from a file, and only while Cadence's `start.json` names
+/// this client. The app comes up locked and without a window; nothing here can unlock it.
+struct Opener {
+    /// `start.json`. A hint, not a permission to read: forged, it opens the app and no more.
+    struct Permit: Decodable {
+        let v: Int
+        let app: String
+        let version: String
+        let clients: [String]
+        /// Seconds since 1970. Set when Cadence was quit.
+        let notBefore: Double?
+        let closing: String?
+    }
+
+    enum Outcome {
+        /// `now`: a moment ago, so its user may be unlocking it.
+        case running(now: Bool)
+        /// Why not. nil: this assistant may not open it, so there is nothing to add to what it hears anyway.
+        case closed(String?)
+    }
+
+    static let program = "/usr/bin/open"
+    /// As in ../openForAgent.cjs.
+    static let flag = "--opened-for-agent"
+    /// How long Cadence may take until it runs. Its window and the unlock are not part of it.
+    static let startSeconds = 20.0
+    /// How long one question waits for the user to unlock. Agent apps give an answer 60 seconds.
+    static let unlockSeconds = 30.0
+    /// One that does not stay open is not opened over and over.
+    static let pauseSeconds = 60.0
+    static let mostStarts = 3
+    static let withinSeconds = 600.0
+
+    private static let nothing = " Nothing was read or changed."
+
+    private let folder: String
+    private let client: String
+
+    /// @param clientFilePath `<data folder>/agent-access/clients/<client>.json`
+    init(_ clientFilePath: String) {
+        let file = URL(fileURLWithPath: clientFilePath)
+        folder = file.deletingLastPathComponent().deletingLastPathComponent().path
+        client = file.deletingPathExtension().lastPathComponent
+    }
+
+    /// Asked for a tool call that found nobody listening. Many programs may ask at once: one of them opens it, the
+    /// others wait for that.
+    func open() -> Outcome {
+        if stillRuns() { return permit() == nil ? .closed(nil) : .running(now: openedJustNow()) }
+        guard let bundle = Opener.bundle(), permit() != nil else { return .closed(nil) }
+        let lock = Darwin.open(folder + "/start.lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard lock >= 0 else { return .closed(nil) }
+        // The system also lets go of it when this program ends.
+        defer { close(lock) }
+        let limit = Date(timeIntervalSinceNow: Opener.startSeconds + 5)
+        while flock(lock, LOCK_EX | LOCK_NB) != 0 {
+            guard Date() < limit else { return .closed("Cadence is closed and did not open in time." + Opener.nothing + " Try again in a moment.") }
+            usleep(100_000)
+        }
+        if stillRuns() { return .running(now: true) }
+        // Read again: Cadence may have been open and quit in the meantime.
+        guard let permit = permit() else { return .closed(nil) }
+        if let reason = Opener.reasonAgainst(permit, bundle, starts(lock)) { return .closed(reason + Opener.nothing) }
+        note(lock)
+        guard Opener.launch(bundle), Opener.waitUntilItRuns(folder + "/agent.sock") else {
+            return .closed("Cadence is closed and could not be opened from here." + Opener.nothing + " Ask the user to open and unlock Cadence, then try again.")
+        }
+        return .running(now: true)
+    }
+
+    // MARK: Is it running?
+
+    /// Whether a Cadence with this data folder runs. Electron keeps a link named after the process there. After a crash
+    /// the link stays, and its number may be another program's by then.
+    static func cadenceRuns(_ socketPath: String) -> Bool {
+        let data = URL(fileURLWithPath: socketPath).deletingLastPathComponent().deletingLastPathComponent().path
+        var target = [CChar](repeating: 0, count: 1024)
+        guard readlink(data + "/SingletonLock", &target, target.count - 1) > 0,
+            let number = String(cString: target).split(separator: "-").last, let pid = Int32(number), pid > 0,
+            kill(pid, 0) == 0 || errno == EPERM
+        else { return false }
+        guard let app = bundle(), let program = info(app)?["CFBundleExecutable"] as? String else { return true }
+        var path = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return false }
+        return String(cString: path).hasSuffix("/" + program)
+    }
+
+    func stillRuns() -> Bool { return Opener.cadenceRuns(folder + "/agent.sock") }
+
+    private static func waitUntilItRuns(_ socketPath: String) -> Bool {
+        let limit = Date(timeIntervalSinceNow: startSeconds)
+        while !cadenceRuns(socketPath) {
+            guard Date() < limit else { return false }
+            usleep(100_000)
+        }
+        return true
+    }
+
+    // MARK: May it be opened?
+
+    /// The app this program is in: `X.app/Contents/MacOS/helpers/cadence-agent` → `X.app`. nil for a build in development.
+    /// Looked up each time: agents start it through Cadence's link (../helperLink.cjs), which follows an app that was moved.
+    private static func bundle() -> String? {
+        var path = [CChar](repeating: 0, count: 4096)
+        var size = UInt32(path.count)
+        guard _NSGetExecutablePath(&path, &size) == 0, let own = realPath(String(cString: path)) else { return nil }
+        let inside = "/Contents/MacOS/helpers/"
+        guard let range = own.range(of: inside, options: .backwards), own.hasPrefix("/") else { return nil }
+        let app = String(own[..<range.lowerBound])
+        return app.hasSuffix(".app") ? app : nil
+    }
+
+    private func permit() -> Permit? {
+        let file = Darwin.open(folder + "/start.json", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard file >= 0 else { return nil }
+        defer { close(file) }
+        var about = stat()
+        guard fstat(file, &about) == 0, about.st_mode & S_IFMT == S_IFREG, about.st_uid == getuid(), about.st_mode & 0o077 == 0,
+            about.st_size > 0, about.st_size <= 16_384,
+            let contents = try? readExactly(file, Int(about.st_size)),
+            let permit = try? JSONDecoder().decode(Permit.self, from: contents),
+            permit.v == 1, permit.clients.contains(client)
+        else { return nil }
+        return permit
+    }
+
+    private static func reasonAgainst(_ permit: Permit, _ bundle: String, _ starts: [Double]) -> String? {
+        let now = Date().timeIntervalSince1970
+        // Not when the clock was set back meanwhile.
+        if let notBefore = permit.notBefore, now < notBefore, notBefore - now < withinSeconds {
+            return permit.closing == "update"
+                ? "Cadence is being updated. Try again in a few minutes."
+                : "The user closed Cadence a moment ago, so it was not opened again. Ask them to open and unlock it if they want it."
+        }
+        // Another copy of Cadence, or an older one that was put back: it does not know the flag, or this data.
+        guard permit.app == bundle, let version = info(bundle)?["CFBundleShortVersionString"] as? String, !older(version, than: permit.version) else {
+            return "Cadence is closed, and the app was moved or replaced. Ask the user to open and unlock Cadence, then try again."
+        }
+        guard starts.allSatisfy({ now - $0 > pauseSeconds }), starts.count < mostStarts else {
+            return "Cadence was opened in the background and did not stay open. Ask the user to open and unlock Cadence, then try again."
+        }
+        return nil
+    }
+
+    private static func info(_ bundle: String) -> [String: Any]? {
+        guard let contents = FileManager.default.contents(atPath: bundle + "/Contents/Info.plist") else { return nil }
+        return try? PropertyListSerialization.propertyList(from: contents, format: nil) as? [String: Any]
+    }
+
+    /// By the numbers alone. The last of them rises with every build, beta or not.
+    private static func older(_ version: String, than other: String) -> Bool {
+        func numbers(_ text: String) -> [Int] { return text.prefix { $0 != "-" }.split(separator: ".").map { Int($0) ?? 0 } }
+        return numbers(version).lexicographicallyPrecedes(numbers(other))
+    }
+
+    // MARK: Earlier starts, one time per line in `start.lock`
+
+    private func starts(_ lock: Int32) -> [Double] {
+        lseek(lock, 0, SEEK_SET)
+        let now = Date().timeIntervalSince1970
+        let text = String(decoding: (try? readSome(lock, 4096)) ?? Data(), as: UTF8.self)
+        return text.split(separator: "\n").compactMap { Double($0) }.filter { $0 <= now && now - $0 < Opener.withinSeconds }
+    }
+
+    private func note(_ lock: Int32) {
+        let lines = (starts(lock) + [Date().timeIntervalSince1970]).map { String($0) + "\n" }.joined()
+        ftruncate(lock, 0)
+        lseek(lock, 0, SEEK_SET)
+        try? writeAll(lock, Data(lines.utf8))
+    }
+
+    private func openedJustNow() -> Bool {
+        let lock = Darwin.open(folder + "/start.lock", O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard lock >= 0 else { return false }
+        defer { close(lock) }
+        return starts(lock).contains { Date().timeIntervalSince1970 - $0 < Opener.unlockSeconds }
+    }
+
+    // MARK: Opening it
+
+    /// Through macOS, so Cadence belongs to nobody: as a child of the agent app it would end with it and share its limits.
+    /// `-n` because a copy that runs already would be told to show its window; a second one sees the first and ends.
+    /// `-g` leaves the user where they are.
+    private static func launch(_ bundle: String) -> Bool {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: program)
+        task.arguments = ["-n", "-g", bundle, "--args", flag]
+        // Nothing of the agent app's: some variables change what Electron does (ELECTRON_RUN_AS_NODE, NODE_OPTIONS).
+        let here = ProcessInfo.processInfo.environment
+        task.environment = here.filter { ["HOME", "USER", "LOGNAME", "TMPDIR"].contains($0.key) }.merging(["PATH": "/usr/bin:/bin"]) { $1 }
+        // Its output is not the agent's to read: ours is the conversation with it.
+        task.standardInput = FileHandle.nullDevice
+        task.standardOutput = FileHandle.nullDevice
+        task.standardError = FileHandle.nullDevice
+        guard (try? task.run()) != nil else { return false }
+        let limit = Date(timeIntervalSinceNow: startSeconds)
+        while task.isRunning, Date() < limit { usleep(50_000) }
+        return !task.isRunning && task.terminationStatus == 0
+    }
+}
+
+func realPath(_ path: String) -> String? {
+    guard let real = realpath(path, nil) else { return nil }
+    defer { free(real) }
+    return String(cString: real)
+}
+
 /// INSTRUCTIONS in ../tools.cjs, word for word (protocol.test.ts compares them): a client
 /// that started while Cadence was closed never gets the app's own.
 let instructions = [
@@ -309,6 +521,9 @@ final class McpBridge {
     private var swallow: String?
     /// Requests the app has not answered yet.
     private var open: [String: (id: Any, message: [String: Any]?)] = [:]
+    /// What the client wrote and nobody has looked at yet. Only the thread that reads the client uses it.
+    private var input = Data()
+    private let opener: Opener
 
     /// Guards the four below, which the two threads use to wait for each other.
     private let wake = NSCondition()
@@ -321,23 +536,29 @@ final class McpBridge {
     /// Why the last try cannot get better by itself, such as a client the user disconnected.
     private var hopeless: String?
 
-    init(_ clientFilePath: String) { self.clientFilePath = clientFilePath }
+    init(_ clientFilePath: String) {
+        self.clientFilePath = clientFilePath
+        opener = Opener(clientFilePath)
+    }
 
     func run() throws {
         try connect()
         Thread.detachNewThread { self.keepConnected() }
         Thread.detachNewThread { self.leaveWithClient() }
-        var rest = Data()
         while true {
-            let chunk = try readSome(STDIN_FILENO, maxChunk)
-            if chunk.isEmpty { exit(0) }
-            rest.append(chunk)
-            while let end = rest.firstIndex(of: 0x0a) {
-                let line = Data(rest[rest.startIndex...end])
-                rest = Data(rest[rest.index(after: end)...])
+            try takeInput()
+            while let end = input.firstIndex(of: 0x0a) {
+                let line = Data(input[input.startIndex...end])
+                input = Data(input[input.index(after: end)...])
                 fromClient(line)
             }
         }
+    }
+
+    private func takeInput() throws {
+        let chunk = try readSome(STDIN_FILENO, maxChunk)
+        if chunk.isEmpty { exit(0) }
+        input.append(chunk)
     }
 
     /// The client closed our input: this program is over, also when `run` is held up by an app that does not read.
@@ -403,16 +624,59 @@ final class McpBridge {
     private func reach() {
         for pause in [0, 0.3, 0.7, 1.5] {
             if pause > 0 { Thread.sleep(forTimeInterval: pause) }
-            if locked(state, { toApp != nil }) { return }
-            wake.lock()
-            let before = tries
-            wanted = true
-            wake.broadcast()
-            let limit = Date(timeIntervalSinceNow: 6)
-            while tries == before, wake.wait(until: limit) {}
-            let closed = tries == before || refused
-            wake.unlock()
-            if closed || locked(state, { toApp != nil }) { return }
+            if tryNow() { return }
+        }
+    }
+
+    /// @returns whether there is a connection, or nobody to have one with
+    private func tryNow() -> Bool {
+        if locked(state, { toApp != nil }) { return true }
+        wake.lock()
+        let before = tries
+        wanted = true
+        wake.broadcast()
+        let limit = Date(timeIntervalSinceNow: 6)
+        while tries == before, wake.wait(until: limit) {}
+        let closed = tries == before || refused
+        wake.unlock()
+        return closed || locked(state, { toApp != nil })
+    }
+
+    /// A tool was called and Cadence is closed, or was not unlocked since it started: opens it, and waits a little for the
+    /// user to unlock it, so that this very question gets its answer.
+    /// @returns why it has none, or nil when there is a connection or nothing better to say than always
+    private func openCadence(for id: Any?) -> String? {
+        wake.lock()
+        let nobody = refused && hopeless == nil
+        wake.unlock()
+        guard nobody else { return nil }
+        let limit = Date(timeIntervalSinceNow: Opener.unlockSeconds)
+        switch opener.open() {
+        case .closed(let reason):
+            return reason
+        case .running(let now):
+            while now, Date() < limit, !cancelled(id) {
+                _ = tryNow()
+                if locked(state, { toApp != nil }) { return nil }
+                // Quit again meanwhile.
+                guard opener.stillRuns() else { return nil }
+                usleep(500_000)
+            }
+            return "Cadence is open in the background and locked. Nothing was read or changed. The user unlocks it in Cadence itself, from the "
+                + "menu bar or the Dock. Tell them so and try again after that. Do not ask for their PIN."
+        }
+    }
+
+    /// Whether the client took back a question that is still waiting here: it must not be carried out later.
+    private func cancelled(_ id: Any?) -> Bool {
+        var entry = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
+        while poll(&entry, 1, 0) > 0 {
+            guard (try? takeInput()) != nil else { return true }
+        }
+        return input.split(separator: 0x0a).contains { line in
+            let message = parse(Data(line))
+            guard message?["method"] as? String == "notifications/cancelled" else { return false }
+            return key((message?["params"] as? [String: Any])?["requestId"]) == key(id)
         }
     }
 
@@ -531,10 +795,15 @@ final class McpBridge {
             reach()
             handed = locked(sending) { hand(line, method, id, message) }
         }
+        var why: String?
+        if handed != .whole, asks, method == "tools/call" {
+            why = openCadence(for: id)
+            if why == nil { handed = locked(sending) { hand(line, method, id, message) } }
+        }
         if handed != .whole, let asked = method, let id = id {
             // Told to the app with the next connection.
             if asked == "initialize" { locked(state) { initialize = line } }
-            answerAlone(asked, id, message)
+            if let why = why { refuse(id, message, why) } else { answerAlone(asked, id, message) }
         }
     }
 
@@ -572,7 +841,7 @@ final class McpBridge {
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": true]],
                 "serverInfo": ["name": "cadence", "version": "0"],
-                "instructions": instructions + " Cadence is not open now. Its tools answer once the user opens it.",
+                "instructions": instructions + " Cadence is not open now. Use its tools as usual: they say what the user has to do.",
             ] as [String: Any]])
         case "ping":
             reply(id, ["result": whole([:], message)])

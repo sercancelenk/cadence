@@ -111,6 +111,8 @@ function createAgentAccess(deps) {
   const underway = new Map();
 
   const state = () => (loaded && loaded.status === 'ok' ? loaded.state : null);
+  /** The account of this start was left: what was known about it no longer counts. */
+  let leftAccount = false;
   /** Stamps replaced outside the settings screen: a window still holding one of them has not heard of the change. */
   let superseded = [];
 
@@ -145,6 +147,7 @@ function createAgentAccess(deps) {
   async function refresh() {
     const current = deps.currentAccount();
     if (current !== account) {
+      leftAccount ||= account !== null;
       dropAccount();
       account = current;
     }
@@ -169,6 +172,19 @@ function createAgentAccess(deps) {
     // Turned off or signed out while it was starting.
     if (!shouldListen()) deps.channel.stop();
     changed();
+  }
+
+  /**
+   * Assistants whose question may open Cadence while it is closed (openForAgent.cjs). A paused one may not, and neither
+   * may the `cadence` command, which asks each time.
+   * @returns {string[] | null} null: not known before the account was unlocked for the first time
+   */
+  function mayOpenCadence() {
+    if (!deps.supported || !deps.featureAllowed() || !deps.pinIsSet() || deps.currentAccount() === null) return [];
+    if (!loaded || loaded.status === 'no-key') return leftAccount ? [] : null;
+    const s = state();
+    if (!s || !s.enabled || s.paused || deps.currentAccount() !== account) return [];
+    return s.clients.filter((c) => c.kind !== 'cli' && !c.paused).map((c) => c.id);
   }
 
   /** Why nothing may leave right now, or null. */
@@ -762,6 +778,7 @@ function createAgentAccess(deps) {
 
   return {
     refresh,
+    mayOpenCadence,
     handle,
     startTerminal,
     openSession,

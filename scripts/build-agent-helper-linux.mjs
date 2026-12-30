@@ -24,10 +24,15 @@ const swiftc = (...args) => execFileSync('swiftc', args, { cwd: out, stdio: 'inh
 for (const name of ['Darwin', 'CryptoKit']) {
   swiftc('-emit-library', '-emit-module', '-module-name', name, '-I', path.join(parts, 'COpenSSL'), path.join(parts, `${name}.swift`), '-o', `lib${name}.so`);
 }
-// The one line Linux has no field for. Everything else is what the app ships.
-const text = fs.readFileSync(source, 'utf8');
-const only = /^\s*address\.sun_len = .*\n/m;
-if (!only.test(text)) throw new Error('main.swift changed: look at this script again');
-fs.writeFileSync(path.join(out, 'main.swift'), text.replace(only, ''));
+// One line Linux has no field for, and macOS's own `open`, for which the check has its own. Everything else is what the app ships.
+let text = fs.readFileSync(source, 'utf8');
+for (const [line, instead] of [
+  [/^\s*address\.sun_len = .*\n/m, ''],
+  ['static let program = "/usr/bin/open"', 'static let program = ProcessInfo.processInfo.environment["CADENCE_CHECK_OPEN"] ?? "/nothing"'],
+]) {
+  if (text.replace(line, instead) === text) throw new Error('main.swift changed: look at this script again');
+  text = text.replace(line, instead);
+}
+fs.writeFileSync(path.join(out, 'main.swift'), text);
 swiftc('-I', '.', '-I', path.join(parts, 'COpenSSL'), '-L', '.', '-lDarwin', '-lCryptoKit', '-Xlinker', '-rpath', '-Xlinker', '$ORIGIN', 'main.swift', '-o', 'cadence-agent');
 execFileSync(path.join(out, 'cadence-agent'), ['selftest'], { stdio: 'inherit' });

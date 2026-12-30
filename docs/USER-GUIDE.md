@@ -317,6 +317,7 @@ Good to know:
 - Values that look like passwords, keys, card numbers, IBANs or Turkish ID numbers are replaced with `⟦hidden:…⟧`. Cadence cannot recognize every secret, so look at the preview first.
 - Locked notes, archived notes, archived tasks that are not finished, people, teams, images and version history are never given. Agents get nothing while Cadence is locked.
 - A note or task you move into an open list becomes readable. A list you make inside an open one starts closed.
+- **When Cadence is closed:** closing its window changes nothing, it goes on in the menu bar. After you quit it, a question from an assistant opens it again in the background, without a window. It is locked then: a notification says so, and once you enter your PIN the assistant goes on. In the first half minute after you quit it stays closed. To keep it closed until you open it yourself, turn off *Open Cadence when an assistant asks* in **Settings → General → Background & menu bar**.
 - If you say no twice, that agent is paused until you resume it. After very many notes or changes in a short time, Cadence asks before it goes on.
 - **Pause all** and **Turn off agent access**, under *More*, work at once, and **Pause** is in the menu bar menu too. What an agent already read stays with it.
 - After restoring a backup, agents get nothing until you confirm the lists again.

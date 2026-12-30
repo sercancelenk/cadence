@@ -18,6 +18,13 @@ rather than per build number.
 - **Going back to stable only never installs an older version.** You stay on the version you have until a newer stable one comes out. A beta that is already downloaded is still installed when Cadence quits, and the screen says so; a beta that is still downloading is stopped.
 - The choice is kept in its own small file, so it survives updates and going back to an older version. Your notes and tasks are not touched.
 
+### Assistants also work when Cadence is closed
+
+- **An assistant's question opens Cadence by itself after you quit it**, in the background: no window, and you stay in the app you are in. Cadence is locked then, as after every start, and reads nothing out. It tells you with a notification; enter your PIN once and the assistant goes on, with the same question if you do it within half a minute.
+- It happens only for an assistant you connected and did not pause, and not in the first half minute after you quit. **Settings → General → Background & menu bar → *Open Cadence when an assistant asks*** turns it off.
+- **If the Cadence window crashes, it comes back by itself** with everything that was saved. Only the last few seconds of typing can be missing.
+- Starting Cadence no longer makes a snapshot when nothing changed since the last one, so starts alone do not push older versions out of **Backups**.
+
 ### Finished work stays in your records
 
 - **Tasks you finished stay in Analytics → Activity after you archive them**, at the date you finished them, marked *Archived*. They used to disappear from the report. Cancelled tasks now keep the date you cancelled them, so a later edit does not move them. For tasks cancelled and archived in an earlier version that date was not recorded; they show at their last change.

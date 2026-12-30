@@ -288,7 +288,7 @@ jobs:
             package: npx electron-builder --mac dir --arm64 --publish never -c.mac.notarize=false -c.mac.hardenedRuntime=false -c.mac.identity=-
             app: release/mac-arm64/Cadence.app/Contents/MacOS/Cadence
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
@@ -325,6 +325,14 @@ jobs:
       - name: Click through the packaged app
         run: node scripts/smoke-desktop.mjs "${{ matrix.app }}"
         env:
+          CADENCE_SMOKE_SHOTS: smoke-shots
+      # From where a user has it: macOS opens the app itself here, with the account's own data folder.
+      - name: Quit it and let an assistant open it
+        run: |
+          ditto release/mac-arm64/Cadence.app /Applications/Cadence.app
+          node --experimental-websocket scripts/smoke-desktop.mjs /Applications/Cadence.app/Contents/MacOS/Cadence
+        env:
+          CADENCE_SMOKE_ONLY: Assistant opens Cadence
           CADENCE_SMOKE_SHOTS: smoke-shots
       - name: Keep the screenshots of a failed run
         if: failure()

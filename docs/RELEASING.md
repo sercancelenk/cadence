@@ -107,8 +107,11 @@ node scripts/smoke-packaged.mjs /tmp/cadence-pack/mac-arm64/Cadence.app/Contents
 
 Before a release, also run **Actions > CI > Run workflow** with the profile `desktop` on the branch or on `main`: it packages
 the app unsigned on a macOS machine and clicks through it (`scripts/smoke-desktop.mjs`): list order, JSON / YAML, the
-PIN lock, agent access and quitting with notes pinned to the desktop on macOS, and data of the oldest supported release. It does not cover a signed build, Touch ID, the native
-question sheet or a real AI agent.
+PIN lock, agent access and quitting with notes pinned to the desktop on macOS, a crash of the window, and data of the oldest
+supported release. It then puts the app into `/Applications`, quits it and lets the real helper open it again
+(`scripts/smoke/agentStart.mjs`): one question, 64 at once, a quit in the middle of work, menu bar only. It does not cover a
+signed build, an update being installed at that moment, Touch ID, the native question sheet, a notification on screen or a real
+AI agent.
 
 ## Windows is switched off
 
