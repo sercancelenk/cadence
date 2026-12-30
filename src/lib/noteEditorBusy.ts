@@ -43,3 +43,6 @@ export function isNoteEditorBusy(noteId: string): boolean {
   }
   return false;
 }
+
+/** Whether an editor shows `noteId` at all, typing or not. */
+export const isNoteEditorOpen = (noteId: string): boolean => probes.has(noteId);

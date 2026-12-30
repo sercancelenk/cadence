@@ -31,7 +31,7 @@ const BRAKE_RECORDS = 300;
 const BRAKE_CHANGES = 50;
 const BRAKE_YES_MS = 60 * 60_000;
 /** What changes the workspace. The same as `AGENT_WRITES` in src/lib/agentAccess/scope.ts. */
-const WRITES = Object.freeze(['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list']);
+const WRITES = Object.freeze(['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list', 'edit_note', 'archive_task']);
 /** Lists agents made are marked in the sealed settings; the mark stays small. */
 const MAX_MADE_LISTS = 1_000;
 /** A person's agent does not come near this; one stuck in a loop, or flooding the activity record, does. */
@@ -65,6 +65,7 @@ function kindName(kind) {
  *   store: ReturnType<typeof import('./accessStore.cjs').createAccessStore>;
  *   activity: ReturnType<typeof import('./activityLog.cjs').createActivityLog>;
  *   words: ReturnType<typeof import('./undoWords.cjs').createUndoWords>;
+ *   keepNoteVersion?: (accountId: string, note: { noteId: string; title: string; body: string; bodyFormat?: string; bodyPlainText?: string }, after: { title: string; body?: string; bodyFormat?: string }) => boolean;
  *   relay: { ask: (body: object, options?: { onLate?: (o: import('./requestRelay.cjs').RelayOutcome) => void }) => Promise<import('./requestRelay.cjs').RelayOutcome>; failAll: (error: string) => void };
  *   channel: { start: () => Promise<{ ok: boolean; error?: string }>; stop: () => void; disconnect: (id?: string) => void; connectedClients: () => string[] };
  *   clientFiles: { write: (client: { id: string; secret: string }) => string; remove: (id: string) => void };
@@ -98,8 +99,8 @@ function createAgentAccess(deps) {
   const denials = new Map();
   /** @type {Map<string, number[]>} when each client asked, in the last minute */
   const recent = new Map();
-  /** @type {Set<string>} keys of changes on their way: only they may keep words (`keepWords`) */
-  const underway = new Set();
+  /** @type {Map<string, object>} changes on their way, by key, with their request: only they may keep words (`keepWords`) */
+  const underway = new Map();
 
   const state = () => (loaded && loaded.status === 'ok' ? loaded.state : null);
   /** Stamps replaced outside the settings screen: a window still holding one of them has not heard of the change. */
@@ -265,7 +266,7 @@ function createAgentAccess(deps) {
   }
 
   function openCounts(g = state().grants) {
-    const notes = g.noteLists.length + (g.unlistedNotes ? 1 : 0);
+    const notes = new Set([...g.noteLists, ...(g.editNoteLists ?? [])]).size + (g.unlistedNotes || g.editUnlistedNotes ? 1 : 0);
     return t('{notes} and {tasks}', {
       notes: tn(notes, '{n} note list', '{n} note lists'),
       tasks: tn(g.taskLists.length, '{n} task list', '{n} task lists'),
@@ -426,7 +427,7 @@ function createAgentAccess(deps) {
     };
     // With a new list the settings have a new stamp, which the workspace takes over with the list.
     const sent = listing ? { grants: state().grants, stamp: state().stamp, previousStamp } : { grants, stamp };
-    underway.add(key);
+    underway.set(key, request);
     const outcome = await deps.relay.ask({ request, ...sent, newId, key }, { onLate: complete });
     // Words that come later belong to a change nobody waits for any more: it is not made.
     underway.delete(key);
@@ -711,13 +712,27 @@ function createAgentAccess(deps) {
 
   const unlocked = () => account !== null && deps.gate.contentAllowed() && deps.currentAccount() === account;
 
+  /** What a note says before an agent changes it, into the note's own version history. */
+  function keepNote(request, words) {
+    const { title, details } = words ?? {};
+    if (typeof request.id !== 'string' || typeof title?.before !== 'string' || typeof title.after !== 'string') return false;
+    if (![details?.before, details?.after].every((d) => d && typeof d === 'object')) return false;
+    const { body = '', bodyFormat, bodyPlainText } = details.before;
+    const after = { title: title.after, body: details.after.body, bodyFormat: details.after.bodyFormat };
+    return deps.keepNoteVersion?.(account, { noteId: request.id, title: title.before, body, bodyFormat, bodyPlainText }, after) === true;
+  }
+
   /**
    * The main window keeps the words a change replaces, before it makes the change. Only for a change on its way: one
    * that was given up on is not made.
    */
   function keepWords({ key, words } = {}) {
     if (!unlocked()) return failure(t('Unlock Cadence first.'));
-    if (typeof key !== 'string' || !underway.has(key)) return failure(t('This change is no longer on its way.'));
+    const request = typeof key === 'string' ? underway.get(key) : undefined;
+    if (!request) return failure(t('This change is no longer on its way.'));
+    if (request.tool === 'edit_note' && !keepNote(request, words)) {
+      return { ...failure(t('Could not keep what the change replaces.')), reason: 'history' };
+    }
     return deps.words.put(account, key, words) ? { ok: true } : failure(t('Could not keep what the change replaces.'));
   }
 

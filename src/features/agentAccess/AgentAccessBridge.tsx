@@ -5,6 +5,7 @@ import { useFeatures } from '../../lib/features';
 import type { AppData } from '../../model';
 import { agentWritesHeld } from '../../lib/agentAccess/hold';
 import { AGENT_WRITES, parseAgentGrants } from '../../lib/agentAccess/scope';
+import { getStickiesState } from '../stickies/stickiesStore';
 import type { AgentRequest } from '../../lib/agentAccess/view';
 import type { AgentWriteOutcome, AgentWriteRequest } from '../../lib/agentAccess/write';
 
@@ -45,7 +46,7 @@ export function AgentAccessBridge() {
       if (typeof stamp !== 'string' || !stamp) return { ok: false, error: 'confirm_again' };
       if (typeof newId !== 'string' || !/^[0-9a-f-]{36}$/.test(newId)) return { ok: false, error: 'bad_request' };
       const open = parseAgentGrants(grants);
-      const ctx = { now: new Date(), newId, noteBody: agentNoteBody, taskBody: agentTaskBody };
+      const ctx = { now: new Date(), newId, noteBody: agentNoteBody, taskBody: agentTaskBody, noteOnDesktop: (id: string) => getStickiesState().pinned.includes(id) };
       // Main opened a new list under a new stamp just now; a workspace that held the one before takes it with the list.
       const listing = request.tool === 'add_task_list' && typeof previousStamp === 'string' && previousStamp !== '';
       const matches = (data: AppData) => data.agentAccessStamp === stamp || (listing && data.agentAccessStamp === previousStamp);
@@ -61,7 +62,7 @@ export function AgentAccessBridge() {
       if (look.words) {
         if (typeof key !== 'string') return { ok: false, error: 'bad_request' };
         const kept = await api.keepWords({ key, words: look.words }).catch(() => null);
-        if (!kept?.ok) return { ok: false, error: 'not_writable' };
+        if (!kept?.ok) return { ok: false, error: kept?.reason === 'history' ? 'no_history' : 'not_writable' };
         if (!live.current.active) return { ok: false, error: 'locked' };
         if (agentWritesHeld() || live.current.isWorkspaceUnreadable()) return { ok: false, error: 'not_ready' };
         if (live.current.isPersistBlocked()) return { ok: false, error: 'not_writable' };
@@ -72,7 +73,7 @@ export function AgentAccessBridge() {
       const written = live.current.update((data) => {
         made = attempt(data);
         if (!made?.ok) return data;
-        // The task changed while the words were saved: they would not be what the change replaced.
+        // It changed while the words were saved: they would not be what the change replaced.
         if ((made.words ? JSON.stringify(made.words) : null) !== words) {
           other = true;
           return data;
@@ -83,7 +84,7 @@ export function AgentAccessBridge() {
       if (!written) return { ok: false, error: 'not_writable' };
       if (!outcome) return { ok: false, error: 'confirm_again' };
       if (!outcome.ok) return { ok: false, error: outcome.error };
-      if (other) return { ok: false, error: 'changed_since' };
+      if (other) return { ok: false, error: request.tool === 'edit_note' ? 'note_changed_since' : 'changed_since' };
       const saved = await s.flushPendingSave().then(
         () => !live.current.isPersistBlocked(),
         () => false,

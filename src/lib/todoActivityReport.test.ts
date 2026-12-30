@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AppData, TodoItem } from '../model';
+import { setItemArchived, updateTodoItem } from '../core/actions';
+import { normalizeData, type AppData, type Item, type TodoItem } from '../model';
 import {
   activityOpenReferenceAt,
   buildActivityReport,
@@ -339,5 +340,49 @@ describe('sub-tasks in the activity report', () => {
     const records = collectActivityRecords(data, { source: 'personal' });
     const list = records.find((r) => r.id === 'p')!.contextLabel;
     expect(records.find((r) => r.id === 'a')!.contextLabel).toBe(`${list} · ↳ Payment screen`);
+  });
+});
+
+describe('finished work in the archive', () => {
+  const DONE = '2026-06-02T10:00:00.000Z';
+  const day = (iso: string) => getActivityPeriodFromDates(new Date(iso), new Date(iso));
+  const report = (data: AppData, iso: string, source: 'personal' | 'team' = 'personal') => buildActivityReportFromData(data, { source, period: day(iso), ref: REF });
+
+  it('stays at the day it was finished, marked as archived, and open work leaves', () => {
+    let data = emptyData({ todoItems: [todo({ id: 'd', status: 'done', done: true, doneAt: DONE }), todo({ id: 'c', status: 'cancelled', updatedAt: DONE }), todo({ id: 'o' })] });
+    for (const id of ['d', 'c', 'o']) data = updateTodoItem(data, id, { archived: true });
+    // Also after a save and load.
+    data = normalizeData(JSON.parse(JSON.stringify(data)));
+    const r = report(data, DONE);
+    expect(r.completed).toMatchObject([{ id: 'd', archived: true, displayAt: new Date(DONE) }]);
+    expect(r.cancelled).toMatchObject([{ id: 'c', archived: true, displayAt: new Date(DONE) }]);
+    expect(report(data, new Date().toISOString()).summary).toMatchObject({ completed: 0, cancelled: 0 });
+    expect(collectActivityRecords(data, { source: 'personal' }).map((x) => x.id)).toEqual(['d', 'c']);
+  });
+
+  it('does not move when it is renamed or archived later, and a new cancelling counts again', () => {
+    const first = updateTodoItem(emptyData({ todoItems: [todo({ id: 'c' })] }), 'c', { status: 'cancelled' });
+    const at = first.todoItems[0]!.cancelledAt!;
+    expect(at).toBe(first.todoItems[0]!.updatedAt);
+    const old = { ...first, todoItems: [{ ...first.todoItems[0]!, cancelledAt: DONE }] };
+    expect(updateTodoItem(old, 'c', { title: 'x' }).todoItems[0]!.cancelledAt).toBe(DONE);
+    const reopened = updateTodoItem(old, 'c', { status: 'todo' });
+    expect(reopened.todoItems[0]!.cancelledAt).toBeUndefined();
+    expect(updateTodoItem(reopened, 'c', { status: 'cancelled' }).todoItems[0]!.cancelledAt).not.toBe(DONE);
+  });
+
+  it('a done task from before its time was kept does not move either', () => {
+    const data = emptyData({ todoItems: [todo({ id: 'd', status: 'done', done: true, updatedAt: DONE })] });
+    expect(report(updateTodoItem(data, 'd', { archived: true }), DONE).completed).toHaveLength(1);
+  });
+
+  it('is the same for team work, without a link to a page that does not show it', () => {
+    const item = (id: string, extra: Partial<Item>): Item => ({ id, personId: 'p1', kind: 'task', title: id, body: '', done: false, createdAt: TS, updatedAt: DONE, ...extra }) as Item;
+    let data = emptyData({ items: [item('d', { done: true, doneAt: DONE }), item('g', { kind: 'goal', goalStatus: 'cancelled' }), item('o', {})] });
+    for (const id of ['d', 'g', 'o']) data = setItemArchived(data, id, true);
+    const r = report(data, DONE, 'team');
+    expect(r.completed).toMatchObject([{ id: 'd', archived: true, navPath: undefined }]);
+    expect(r.cancelled.map((x) => x.id)).toEqual(['g']);
+    expect(collectActivityRecords(data, { source: 'team' }).map((x) => x.id)).toEqual(['d', 'g']);
   });
 });

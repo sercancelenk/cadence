@@ -575,6 +575,9 @@
   "End",
   "Plus"
  ],
+ "src/lib/agentAccess/noteEdit.ts": [
+  "New note"
+ ],
  "src/lib/noteExport.ts": [
   "Markdown (.md)",
   "Plain text (.txt)",

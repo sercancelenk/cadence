@@ -498,6 +498,12 @@
   color: var(--warn);
 }
 
+.activity-section__archived-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .activity-section__when {
   white-space: nowrap;
 }

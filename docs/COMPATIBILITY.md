@@ -66,6 +66,10 @@ new thing must exist in every fixture from now on) for anything new that older d
   release's own actions). One limit: *Add* (not *Replace*) from a backup there skips a task that looks the same as one
   already present, and it does not look at the parent. Two sub-tasks with the same title, dates and text under different
   parents of one list then count as one. The backup keeps both, and this build adds both.
+- **The day a task was cancelled, in an older build.** `cancelledAt` is kept there but not updated: a task cancelled here, then
+  reopened and cancelled again in an older build before this one opens it shows in Activity at the first of the two days. Nothing else depends on it.
+- **Versions of a note an assistant changed, in an older build.** This build counts texts an assistant wrote (at most 5) apart from
+  the user's 40 versions. An older build counts all of them together, so its next saved version can drop up to that many of the oldest.
 - **Images after a downgrade, without the second copy.** This build removes the unencrypted IndexedDB copy older desktop
   versions kept of every image, once the encrypted one is proven. Every release in the window reads the encrypted image
   first, so images that notes and tasks use show there as before (`downgrade-check.mjs` reads them without any IndexedDB). What is

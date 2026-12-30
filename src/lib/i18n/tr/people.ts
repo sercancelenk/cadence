@@ -28,6 +28,7 @@ export const people: Readonly<Record<string, string>> = {
   'Team work': 'Ekip işleri',
   Member: 'Üye',
   'In planning hub': 'Planlamada',
+  'activity::Archived': 'Arşivde',
   'Task ledger for a time window — what you finished, opened, dropped, and what is still open. Personal to-dos and team work use separate data; planning hub tasks are personal to-dos with an extra lens.':
     'Seçtiğiniz dönemde neleri bitirdiğiniz, açtığınız, bıraktığınız ve nelerin hâlâ açık olduğu. Kişisel görevler ile ekip işleri ayrı tutulur. Planlama\'daki görevler de kişisel görevlerdir; burada ayrıca ayrı bir filtreyle görülebilir.',
   'Data source': 'Veri kaynağı',

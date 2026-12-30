@@ -233,6 +233,7 @@ const {
   NOTE_HISTORY_DIRNAME,
   initNoteHistory,
   appendNoteRevision,
+  keepVersionBeforeAgent,
   listNoteRevisions,
   readNoteRevision,
   relistNoteRevision,
@@ -788,6 +789,7 @@ const agentAccess = createDesktopAgentAccess({
   seal: (text, key) => encryptPayload(text, key),
   open: (text, key) => decryptPayload(text, key),
   writeFile: (file, bytes) => writeBinaryFile(file, bytes),
+  keepNoteVersion: (uid, note, after) => keepVersionBeforeAgent(uid, note, after).ok === true,
   newId: () => crypto.randomUUID(),
   sendToMain: (channel, payload) => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return false;

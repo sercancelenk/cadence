@@ -52,9 +52,19 @@ export type AgentWriteRequest =
   | { tool: 'move_task'; id: string; parentId?: string | null; listId?: string }
   /** `id`: the task's. */
   | { tool: 'link_note'; id: string; noteId: string }
-  | { tool: 'add_task_list'; name: string };
+  | { tool: 'add_task_list'; name: string }
+  | {
+      tool: 'edit_note';
+      id: string;
+      /** The note's `updatedAt` as the agent last read it. */
+      updatedAt: string;
+      title?: string;
+      appendText?: string;
+      replace?: { find: string; with: string };
+    }
+  | { tool: 'archive_task'; id: string };
 
-type StatusFields = Pick<TodoItem, 'status' | 'doneAt' | 'remindAt' | 'remindRepeat'>;
+type StatusFields = Pick<TodoItem, 'status' | 'doneAt' | 'cancelledAt' | 'remindAt' | 'remindRepeat'>;
 export type PlanFields = Pick<TodoItem, 'planInHub' | 'planImportant' | 'planUrgent' | 'planFocusToday' | 'planOrder'>;
 export type EditFields = Pick<TodoItem, 'dueAt' | 'priority'>;
 export type EditedField = 'title' | 'details' | 'due' | 'priority';
@@ -74,7 +84,11 @@ export type AgentUndo =
   | { kind: 'move'; id: string; before: TodoPlace[]; after: TodoPlace[]; step: AgentStep }
   /** `linkId`: the link this change made. One the user makes later between the same two is another. */
   | { kind: 'link'; id: string; noteId: string; linkId: string }
-  | { kind: 'added_list'; id: string };
+  | { kind: 'added_list'; id: string }
+  /** What the note said is kept apart (`AgentWords`), always its title and its body. */
+  | { kind: 'edit_note'; id: string; step: AgentStep }
+  /** `at`: the one archive stamp of all of them. `tasks`: the task and the sub-tasks that went with it. */
+  | { kind: 'archive'; id: string; at: string; tasks: { id: string; focus?: boolean }[]; step: AgentStep };
 
 /** The words a change replaced, and those it left, to take it back. Never in the activity record. */
 export type AgentWords = {
@@ -96,6 +110,13 @@ export type AgentWriteError =
   /** One level of sub-tasks only. */
   | 'one_level'
   | 'too_many_subtasks'
+  | 'note_changed_since'
+  | 'note_in_use'
+  | 'note_unreadable'
+  /** The note's title is not its first line, or that line is not plain text. */
+  | 'title_not_plain'
+  /** Only finished work goes to the archive this way. */
+  | 'task_open'
   | 'cannot_create_lists';
 export type AgentWriteOutcome =
   | { ok: true; data: AppData; answer: AgentAnswer; undo: AgentUndo | null; words?: AgentWords }
@@ -107,6 +128,8 @@ export type AgentWriteContext = {
   newId: string;
   noteBody: (title: string, markdown: string) => RichTextBodyFields;
   taskBody: (markdown: string) => RichTextBodyFields;
+  /** Whether this note is on the desktop as a sticky. An open editor is asked for apart from this. */
+  noteOnDesktop?: (id: string) => boolean;
 };
 
 export const fail = (error: AgentWriteError): AgentWriteOutcome => ({ ok: false, error });
