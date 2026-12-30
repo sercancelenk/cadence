@@ -2,7 +2,7 @@
  * The answers of the read tools an AI agent gets. This is the only exit: everything here starts from
  * `agentScope`, is masked before it is searched or cut, and a closed record answers exactly like a missing one.
  */
-import { isTodoOpen, todoFinishedAt, todoProgress, todoTree, type Note, type TodoItem, type TodoStatus } from '../../core/model';
+import { isTodoOpen, todoFinishedTime, todoProgress, todoTree, type Note, type TodoItem, type TodoStatus } from '../../core/model';
 import {
   filterFocusTodayItems,
   filterPlanningHubItems,
@@ -355,8 +355,8 @@ function finished(data: AgentScopeData, grants: AgentGrants, scope: AgentScope, 
   const { parentOf } = todoTree(data.todoItems ?? []);
   const found = all
     .flatMap((task) => {
-      const at = new Date(todoFinishedAt(task) ?? '');
-      return at >= from && at < end && (listId === undefined || task.groupId === listId) ? [{ task, at: at.toISOString() }] : [];
+      const at = todoFinishedTime(task);
+      return at && at >= from && at < end && (listId === undefined || task.groupId === listId) ? [{ task, at: at.toISOString() }] : [];
     })
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   const shown = found.slice((page - 1) * AGENT_TASKS_MAX, page * AGENT_TASKS_MAX);

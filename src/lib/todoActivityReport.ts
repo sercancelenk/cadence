@@ -1,5 +1,5 @@
 import type { AppData, Item, Person, Team, TodoGroup, TodoStatus } from '../model';
-import { isTodoItemArchived, isTodoOpen, todoFinishedAt, todoTree } from '../model';
+import { isTodoItemArchived, isTodoOpen, todoFinishedTime, todoTree } from '../model';
 import { isPlanningHubItem } from './planningMatrix';
 import { calendarStartOfDay, formatCalendarRangeLabel } from './calendarGrid';
 import { PATH_TODOS } from './routes';
@@ -261,7 +261,7 @@ export function collectActivityRecords(
       if (planningHubOnly && !isPlanningHubItem(item)) continue;
       const createdAt = parseActivityDate(item.createdAt);
       if (!createdAt) continue;
-      const finishedAt = parseActivityDate(todoFinishedAt(item)) ?? parseActivityDate(item.updatedAt) ?? createdAt;
+      const finishedAt = todoFinishedTime(item) ?? createdAt;
       out.push({
         id: item.id,
         source: 'todo',

@@ -154,16 +154,16 @@ describe('labels an agent changes', () => {
   });
 
   it('never matches a label whose name is hidden, so guessing finds out nothing', () => {
-    const d = base({ labels: [label('pin', 'PIN 0042')], todoItems: [task('t', 'work', ['pin']), task('u', 'work')], notes: [] });
+    const d = base({ labels: [label('pin', 'Api key: 0042')], todoItems: [task('t', 'work', ['pin']), task('u', 'work')], notes: [] });
     for (const id of ['t', 'u']) {
       const said = (guess: string) => {
         const o = set(d, id, { add: [guess] });
         return JSON.stringify(o.ok ? o.answer : o.error).replaceAll(guess, 'GUESS');
       };
-      expect(said('pın 0042')).toBe(said('pın 0043'));
-      expect(set(d, id, { remove: ['pın 0042'] })).toMatchObject({ ok: true, undo: null });
+      expect(said('Apı key: 0042')).toBe(said('Apı key: 0043'));
+      expect(set(d, id, { remove: ['Apı key: 0042'] })).toMatchObject({ ok: true, undo: null });
     }
-    expect(ok(set(d, 'u', { add: ['pın 0042'] })).data.labels).toHaveLength(2);
+    expect(ok(set(d, 'u', { add: ['Apı key: 0042'] })).data.labels).toHaveLength(2);
   });
 
   it('refuses masks, secrets, long, empty and contradicting names, and too many', () => {
@@ -174,8 +174,10 @@ describe('labels an agent changes', () => {
     expect(error({ add: ['⟦hidden:password#1⟧'] })).toBe('has_mask');
     expect(error({ remove: ['⟦hidden:password#1⟧'] })).toBe('has_mask');
     expect(error({ add: [SECRET] })).toBe('hidden_value');
+    // Checked as it would be stored: a character nobody sees does not carry a secret past the check.
+    for (const unseen of ['\u3164', '\u115f', '\u1160', '\uffa0', '\u2800']) expect(error({ add: [`PIN${unseen} 0042`] })).toBe('hidden_value');
     for (const bad of [
-      {}, { add: [] }, { add: ['  '] }, { add: ['\u200b'] }, { add: ['\u200d'] }, { add: ['\u3164'] }, { add: ['\ufe0f'] }, { add: 'Baskı' }, { add: [5] }, { add: ['a'], remove: ['A'] },
+      {}, { add: [] }, { add: ['  '] }, { add: ['\u200b'] }, { add: ['\u200d'] }, { add: ['\u3164'] }, { add: ['\u2800\u2800'] }, { add: ['\ufe0f'] }, { add: 'Baskı' }, { add: [5] }, { add: ['a'], remove: ['A'] },
       { add: ['x'.repeat(LABEL_NAME_MAX + 1)] }, { add: Array.from({ length: AGENT_LABELS_CHANGE_MAX + 1 }, (_, i) => `l${i}`) },
     ]) expect(error(bad)).toBe('bad_request');
   });

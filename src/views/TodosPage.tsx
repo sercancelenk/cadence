@@ -108,7 +108,7 @@ export function TodosPage() {
   const { labels, byId: labelsById } = useLabels();
   const labelFilter = useLabelFilter(labelsById);
   const { open: openLabel } = useLabelActions();
-  const [labelsFor, setLabelsFor] = useState<{ todoIds: string[]; anchor: { current: HTMLElement | null } } | null>(null);
+  const [labelsFor, setLabelsFor] = useState<{ todoIds: string[]; anchor: { current: HTMLElement | null }; near: HTMLElement[] } | null>(null);
 
   const prefs = useTodoPagePreferences(userId);
   const {
@@ -155,7 +155,13 @@ export function TodosPage() {
     },
     [matchesLabels, setLabelFilter],
   );
-  const editLabels = useCallback((id: string, anchor: HTMLElement | null) => setLabelsFor({ todoIds: [id], anchor: { current: anchor } }), []);
+  const editLabels = useCallback((id: string, anchor: HTMLElement | null) => {
+    // Where focus goes when the filter hides the row meanwhile: the rows after it, else the ones before it, nearest first.
+    const titles = [...document.querySelectorAll<HTMLElement>('.todos-row__title')];
+    const after = titles.filter((el) => !!anchor && !!(anchor.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const before = titles.filter((el) => !after.includes(el)).reverse();
+    setLabelsFor({ todoIds: [id], anchor: { current: anchor }, near: [...after, ...before] });
+  }, []);
 
   // ⌘K "AI: Extract tasks from notes" arrives as /todos?ai=extract: open the extractor, then
   // drop the parameter so a reload or the back button does not reopen it.
@@ -492,7 +498,7 @@ export function TodosPage() {
             setLabelsFor(null);
             if (!restore) return;
             // Its row is gone when the filter hides it by now.
-            const back = labelsFor.anchor.current?.isConnected ? labelsFor.anchor.current : document.querySelector<HTMLElement>('.todos-row__title, .todos-toolbar__search');
+            const back = [labelsFor.anchor.current, ...labelsFor.near].find((el) => el?.isConnected) ?? document.querySelector<HTMLElement>('.todos-toolbar__search');
             back?.focus({ preventScroll: true });
           }}
         />

@@ -367,6 +367,28 @@ describe('the picker', () => {
     expect(picker()).toBeNull();
   });
 
+  it('a task the filter hides after its label went passes focus to the next task, not to the search field', async () => {
+    await open('/todos');
+    await filterBy('Baskı');
+    expect(taskRows()).toEqual(['a', 'b']);
+    await key(title('b'), 't');
+    await press(option('Baskı'));
+    await key(search(), 'Escape');
+    expect(document.activeElement).toBe(title('a'));
+  });
+
+  it('says that a label was made, and that none is called so', async () => {
+    await open('/todos');
+    await key(title('p'), 't');
+    await type('Yeni iş');
+    await key(search(), 'Enter');
+    expect(within(picker()!).getByRole('status').textContent).toBe('“Yeni iş” is made and added.');
+    await key(search(), 'Escape');
+    await press(screen.getAllByRole('button', { name: /^(Filter by label|Labels)/ }).find((b) => b.getAttribute('aria-haspopup') === 'dialog')!);
+    await type('zzz');
+    expect(within(picker()!).getAllByRole('status').map((s) => s.textContent).join('')).toBe('No label with that name.');
+  });
+
   it('when what had focus goes, focus stays on the page', async () => {
     await open('/todos');
     await filterBy('Fikir');
@@ -396,12 +418,20 @@ describe('the Labels page', () => {
     await waitFor(() => expect(noteRows()).toContain('mail'));
   });
 
+  it('"Show all" leads on to the first row that came', async () => {
+    const workspace = labelledWorkspace();
+    workspace.notes = Array.from({ length: 103 }, (_x, i) => ({ ...workspace.notes[0]!, id: `n${i}`, title: `Note ${i}`, labelIds: ['press'] }));
+    await open('/labels?label=press', workspace);
+    await press(button('Show all 103'));
+    expect(document.activeElement).toBe(document.querySelectorAll('.labels-page__rows')[0]!.children[100]!.querySelector('a'));
+  });
+
   it('makes, renames and recolours labels, and refuses a name that is taken', async () => {
     await open('/labels');
     const field = screen.getByRole('textbox', { name: 'Name of the new label' });
     await act(async () => void fireEvent.change(field, { target: { value: 'baski' } }));
     expect((button('Create') as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('There is already a label “Baskı”.')).toBeTruthy();
+    expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent).toBe('There is already a label “Baskı”.');
     await act(async () => void fireEvent.change(field, { target: { value: 'Seyahat' } }));
     await press(button('Create'));
     const id = data().labels!.at(-1)!.id;

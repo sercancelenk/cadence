@@ -32,6 +32,7 @@ const isPoint = (a: LabelPickerProps['anchor']): a is { x: number; y: number } =
 export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onManage, onClose, title }: LabelPickerProps) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const [made, setMade] = useState('');
   const [place, setPlace] = useState<PickerPlace | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -111,6 +112,7 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
 
   const create = () => {
     onCreate?.(newName);
+    setMade(newName);
     setQuery('');
     setActive(0);
     input.current?.focus({ preventScroll: true });
@@ -193,6 +195,7 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
         onChange={(e) => {
           setQuery(e.target.value);
           setActive(0);
+          setMade('');
         }}
       />
       <ul id={listId} className="label-picker__list" role="listbox" aria-multiselectable aria-label={t('Labels')}>
@@ -225,8 +228,11 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
           </li>
         ) : null}
       </ul>
+      <span className="sr-only" role="status">
+        {made ? t('“{name}” is made and added.', { name: made }) : ''}
+      </span>
       {count === 0 ? (
-        <p className="label-picker__empty">{labels.length === 0 ? t('No labels yet. Type a name to make the first one.') : t('No label with that name.')}</p>
+        <p className="label-picker__empty" role="status">{labels.length === 0 ? t('No labels yet. Type a name to make the first one.') : t('No label with that name.')}</p>
       ) : null}
       {onManage ? (
         <div className="label-picker__foot">

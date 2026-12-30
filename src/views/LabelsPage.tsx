@@ -11,7 +11,7 @@ import { useLabelActions, useLabels } from '../features/labels/useLabels';
 import { noteDisplayTitle } from '../features/notes/noteDisplay';
 import { PLACEHOLDER_TITLE } from '../features/notes/notePreferences';
 import { formatDateShort } from '../lib/datetime';
-import { t, tn } from '../lib/i18n';
+import { t, tc, tn } from '../lib/i18n';
 import { PATH_LABELS, PATH_NOTES, PATH_TODOS } from '../lib/routes';
 import {
   cleanLabelName,
@@ -117,13 +117,14 @@ export function LabelsPage() {
               placeholder={t('New label')}
               aria-label={t('Name of the new label')}
               aria-invalid={taken ? true : undefined}
+              aria-describedby={taken ? 'label-new-taken' : undefined}
               onChange={(e) => setName(e.target.value)}
             />
             <button type="submit" className="btn btn--primary btn--small" disabled={!cleanLabelName(name) || !!taken}>
               {t('Create')}
             </button>
           </form>
-          {taken ? <p className="labels-page__hint">{t('There is already a label “{name}”.', { name: taken.name })}</p> : null}
+          {taken ? <p id="label-new-taken" className="labels-page__hint">{t('There is already a label “{name}”.', { name: taken.name })}</p> : null}
         </section>
         {chosen ? (
           <ChosenLabel key={chosen.id} label={chosen} data={data} labels={labels} byId={byId} archived={counts.get(chosen.id)?.archived ?? 0} />
@@ -205,6 +206,7 @@ function ChosenLabel({ label, data, labels, byId, archived }: { label: Label; da
               maxLength={LABEL_NAME_MAX}
               aria-label={t('Label name')}
               aria-invalid={taken ? true : undefined}
+              aria-describedby={taken ? 'label-rename-taken' : undefined}
               onFocus={(e) => e.target.select()}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -232,7 +234,7 @@ function ChosenLabel({ label, data, labels, byId, archived }: { label: Label; da
           </div>
         ) : null}
       </div>
-      {taken ? <p className="labels-page__hint">{t('There is already a label “{name}”.', { name: taken.name })}</p> : null}
+      {taken ? <p id="label-rename-taken" className="labels-page__hint">{t('There is already a label “{name}”.', { name: taken.name })}</p> : null}
       <div className="labels-page__colors" role="group" aria-label={t('Colour')}>
         {LABEL_COLORS.map((c) => (
           <button
@@ -266,7 +268,7 @@ function ChosenLabel({ label, data, labels, byId, archived }: { label: Label; da
                 icon={n.locked ? <IcLock size={16} /> : <IcStickyNote size={16} />}
                 title={title === PLACEHOLDER_TITLE ? t('New note') : title}
                 labels={others(n)}
-                where={[noteLists.get(n.groupId ?? ''), lens.note(n) ? t('Archived') : ''].filter(Boolean).join(' · ')}
+                where={[noteLists.get(n.groupId ?? ''), lens.note(n) ? tc('activity', 'Archived') : ''].filter(Boolean).join(' · ')}
               />
             );
           })
@@ -285,7 +287,7 @@ function ChosenLabel({ label, data, labels, byId, archived }: { label: Label; da
               where={[
                 taskLists.get(task.groupId),
                 isTodoOpen(task.status) ? (task.dueAt ? formatDateShort(task.dueAt) : '') : TODO_STATUS_OPTIONS.find((o) => o.value === task.status)?.label,
-                lens.todo(task) ? t('Archived') : '',
+                lens.todo(task) ? tc('activity', 'Archived') : '',
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -305,11 +307,16 @@ function ChosenLabel({ label, data, labels, byId, archived }: { label: Label; da
 
 function Rows({ title, count, children }: { title: string; count: number; children: (shown: number) => React.ReactNode }) {
   const [all, setAll] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  // The button goes with the press: focus goes on to the first row that came.
+  useEffect(() => {
+    if (all) list.current?.children[FIRST_ROWS]?.querySelector('a')?.focus();
+  }, [all]);
   if (count === 0) return null;
   return (
     <div className="labels-page__section">
       <h3>{title}</h3>
-      <ul className="labels-page__rows">{children(all ? count : FIRST_ROWS)}</ul>
+      <ul ref={list} className="labels-page__rows">{children(all ? count : FIRST_ROWS)}</ul>
       {!all && count > FIRST_ROWS ? (
         <button type="button" className="btn btn--ghost btn--small" onClick={() => setAll(true)}>
           {t('Show all {n}', { n: count })}

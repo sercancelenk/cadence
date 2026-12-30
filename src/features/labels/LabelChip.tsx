@@ -15,12 +15,15 @@ function DotAndName({ label }: { label: Label }) {
   );
 }
 
+/** So short that cutting it would leave a letter: beside a long name, the long one gives way. */
+const SHORT_NAME = 9;
+
 /** A label as a row shows it. With `onOpen` it leads to everything that has it. */
 export function LabelChip({ label, onOpen }: { label: Label; onOpen?: (id: string) => void }) {
   const tone = labelTone(label.color);
   if (!onOpen) {
     return (
-      <span className="label-chip" data-label-tone={tone} title={label.name}>
+      <span className={`label-chip${label.name.length <= SHORT_NAME ? ' label-chip--short' : ''}`} data-label-tone={tone} title={label.name}>
         <DotAndName label={label} />
       </span>
     );

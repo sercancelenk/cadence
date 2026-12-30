@@ -104,6 +104,16 @@ describe('noteHistory', () => {
       expect([...collectReferencedAttachmentIdsFromNoteHistory(userId)].sort()).toEqual(images);
     });
 
+    it('writes a version anew when the latest equal one is older than 30 days, so it stays for as long as an undo does', () => {
+      typed('mine');
+      const index = path.join(tmpRoot, 'note-history', userId, noteId, 'index.json');
+      const raw = JSON.parse(fs.readFileSync(index, 'utf8'));
+      raw.revisions[0].createdAt = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+      fs.writeFileSync(index, JSON.stringify(raw));
+      expect(change('mine', 'agent').ok).toBe(true);
+      expect(list()).toHaveLength(2);
+    });
+
     it('a text the user changed after the agent, or that a refused change was to leave, is the user’s', () => {
       change('mine', 'agent');
       change('agent and me', 'agent 2');

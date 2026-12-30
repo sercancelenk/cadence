@@ -137,9 +137,19 @@ button.label-chip:hover {
   flex: 1 1 0;
 }
 
+/* On a row a long name gives way and a short one stays readable. The limit is on the name, so chips shrink from what they show. */
+.note-row-labels .label-chip:not(.label-chip--short),
+.labels-page__row-labels .label-chip:not(.label-chip--short) {
+  flex-shrink: 30;
+}
+
+.note-row-labels .label-chip__name {
+  max-width: 94px;
+}
+
 .note-row-labels .label-chip {
   height: 17px;
-  max-width: 110px;
+  max-width: none;
   padding: 0;
   gap: 4px;
   background: none;
@@ -594,8 +604,17 @@ button.label-chip:hover {
   color: var(--muted);
 }
 
+.labels-page__row-labels .label-chip {
+  max-width: none;
+}
+
+.labels-page__row-labels .label-chip__name {
+  max-width: 110px;
+}
+
 .labels-page__row-labels {
-  flex: none;
+  /* The title gets the room first. */
+  flex: 0 6 auto;
   max-width: 45%;
   display: flex;
   align-items: center;

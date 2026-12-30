@@ -312,6 +312,13 @@ export function todoFinishedAt(item: Pick<TodoItem, 'status' | 'doneAt' | 'cance
   return item.status === 'cancelled' ? item.cancelledAt ?? item.updatedAt : undefined;
 }
 
+/** The same as a time, for a report: a date that cannot be read (an imported file) gives way to the next best one. */
+export function todoFinishedTime(item: Pick<TodoItem, 'status' | 'doneAt' | 'cancelledAt' | 'updatedAt' | 'createdAt'>): Date | null {
+  const finished = todoFinishedAt(item);
+  if (finished === undefined) return null;
+  return [finished, item.updatedAt, item.createdAt].map((v) => new Date(v)).find((d) => !Number.isNaN(d.getTime())) ?? null;
+}
+
 /** True when the task is shelved in the archived view (not deleted). */
 export function isTodoItemArchived(item: Pick<TodoItem, 'archived'>): boolean {
   return item.archived === true;

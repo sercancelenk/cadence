@@ -3,8 +3,9 @@
  * nothing else in the record changes, not even its date. A name that is not there yet becomes a new label.
  *
  * Whether a name was already there is not said: a label that is only on closed records would show itself that way. One
- * trace is left and accepted: the answer has the stored spelling, so a right guess in another case or with the other i
- * tells that it was there. The way out would be two labels of one name for the user. A label whose name is hidden from agents is never matched, not even
+ * way is left and accepted: the answer has the stored spelling, so an agent that guesses a whole name in an odd case can
+ * check whether that label exists, ten names a call. Every miss leaves a label the user sees and counts for the brake.
+ * The way out would be two labels of one name for the user. A label whose name is hidden from agents is never matched, not even
  * with an error: guesses in another case or with the other i would find out what it says.
  */
 import { changeLabels } from '../../core/actions/labels';
@@ -35,8 +36,9 @@ function names(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length > AGENT_LABELS_CHANGE_MAX) return null;
   const byKey = new Map<string, string>();
   for (const v of value) {
-    const name = oneLine(v, LABEL_NAME_MAX);
-    if (name === null || !labelNameKey(name)) return null;
+    // As it is stored, so that what is checked for a secret is what the label will say.
+    const name = cleanLabelName(oneLine(v, LABEL_NAME_MAX) ?? '');
+    if (!name || !labelNameKey(name)) return null;
     if (!byKey.has(labelNameKey(name))) byKey.set(labelNameKey(name), name);
   }
   return [...byKey.values()];
@@ -75,7 +77,7 @@ export function setLabels(data: AppData, grants: AgentGrants, r: LabelRequest, c
       id = created.length === 0 ? ctx.newId : derivedId(ctx.newId, created.length);
       if (next.labels?.some((l) => l.id === id)) return fail('bad_request');
       const at = ctx.now.toISOString();
-      const label = { id, name: cleanLabelName(name), color: nextLabelColor(next.labels), createdAt: at, updatedAt: at };
+      const label = { id, name, color: nextLabelColor(next.labels), createdAt: at, updatedAt: at };
       next = { ...next, labels: [...(next.labels ?? []), label] };
       created.push(id);
     }

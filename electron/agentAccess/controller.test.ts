@@ -384,6 +384,19 @@ describe('agent access', () => {
     expect(w.asked).toHaveLength(2);
   });
 
+  it('counts every label a change makes as a change of its own', async () => {
+    const { session } = await turnOn();
+    await w.access.setGrants({ grants: { ...GRANTS, write: { noteLists: [], unlistedNotes: false, taskLists: ['t'] } }, pin: '1234' });
+    const created = Array.from({ length: 10 }, (_x, i) => `label${i}`);
+    w.reply = { ok: true, answer: { result: {}, recordIds: ['t1'], hidden: 0 }, undo: { kind: 'labels', id: 't1', added: created, removed: [], created } };
+    w.answers = [false];
+    let made = 0;
+    while (made < BRAKE_CHANGES && (await w.access.handle(session, { tool: 'set_labels', id: 't1', add: created })).ok) made += 1;
+    // Eleven each: the fifth goes past the limit, and the sixth is asked about.
+    expect(made).toBe(Math.ceil(BRAKE_CHANGES / 11));
+    expect(w.asked).toHaveLength(1);
+  });
+
   it('a command asks every time, except in a terminal with a session', async () => {
     const { id } = await turnOn('cli');
     const run = (terminalToken?: string) => w.access.handle(w.access.openSession(id), read, { command: 'read', terminalToken });

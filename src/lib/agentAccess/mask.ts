@@ -61,7 +61,7 @@ const LIST_LABEL = [
 const PASSWORD_LABEL = [
   LIST_LABEL,
   'pass(?:word|wd|phrase|code)s?',
-  `${NOT_WORD_BEFORE}(?:pass|pwd|pin(?:[ _-]?(?:code|kodu))?)(?![\\p{L}\\p{N}])`,
+  `${NOT_WORD_BEFORE}(?:pass|pwd|p[iıİ]n(?:[ _-]?(?:code|kodu))?)(?![\\p{L}\\p{N}])`,
   '[şs][iıİ]fre(?!lem|lend|len[iıİ]|l[iıİ](?!\\p{L}))\\p{L}{0,8}',
   'parola\\p{L}{0,8}',
   `${NOT_WORD_BEFORE}p[iıİ]n(?:[iıİ]m|[iıİ]n?)(?![\\p{L}\\p{N}])`,
@@ -85,7 +85,7 @@ const SECRET_THEN = labelled(SECRET_LABEL);
 const LOOSE = new RegExp(`(?:${PASSWORD_LABEL}|${SECRET_LABEL})[ \\t]+(?:is[ \\t]+|was[ \\t]+)?(\\S{4,200})`, 'giu');
 /** "Password - hunter", "Şifre (ofis) → kahve": a dash is also plain punctuation, so the value is one word or has a digit. */
 const DASH = new RegExp(`(?:${PASSWORD_LABEL}|${SECRET_LABEL})(?:['’]\\p{L}{1,5})?(?:[ \\t]*\\([^)\\n]{0,40}\\))?[ \\t]*(?:->|[-–—→])[ \\t]+`, 'giu');
-const SHORT_CODE = /(?<![\p{L}\p{N}])(?:cvv2?|cvc2?|pin)[ \t]+(\d{3,8})(?!\d)/giu;
+const SHORT_CODE = /(?<![\p{L}\p{N}])(?:cvv2?|cvc2?|p[iıİ]n)[ \t]+(\d{3,8})(?!\d)/giu;
 const ANY_LABEL = new RegExp(`(?:${PASSWORD_LABEL}|${SECRET_LABEL})`, 'iu');
 const ANY_LIST_LABEL = new RegExp(`(?:${LIST_LABEL})`, 'iu');
 const ANY_WORDS_LABEL = new RegExp(`(?:${WORDS_LABEL})`, 'iu');

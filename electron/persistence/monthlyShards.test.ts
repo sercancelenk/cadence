@@ -185,6 +185,23 @@ describe('monthlyShards', () => {
       expect(undated.notes[0].title).toBe('shard');
     });
 
+    it('takes the labels of the base file when a save was cut off between it and the shards', () => {
+      const merged = mergeMonthlyShardPartials(
+        base({
+          notes: [{ id: 'put on', title: 'base', updatedAt: T1, labelIds: ['l'] }, { id: 'taken off', updatedAt: T1 }, { id: 'newer shard', updatedAt: T1, labelIds: ['old'] }, { id: 'no date', labelIds: ['l'] }],
+          todoItems: [{ id: 't', updatedAt: T1, labelIds: ['l', 'm'] }],
+        }),
+        [{ notes: [{ id: 'put on', title: 'shard', updatedAt: T1 }, { id: 'taken off', updatedAt: T1, labelIds: ['l'] }, { id: 'newer shard', updatedAt: T2, labelIds: ['new'] }, { id: 'no date' }], todoItems: [{ id: 't', updatedAt: T1, labelIds: ['l'] }], items: [] }],
+      );
+      expect(merged.notes).toEqual([
+        { id: 'put on', title: 'shard', updatedAt: T1, labelIds: ['l'] },
+        { id: 'taken off', updatedAt: T1 },
+        { id: 'newer shard', updatedAt: T2, labelIds: ['new'] },
+        { id: 'no date' },
+      ]);
+      expect(merged.todoItems[0].labelIds).toEqual(['l', 'm']);
+    });
+
     it('ignores an unparsable timestamp instead of letting it win', () => {
       const merged = mergeMonthlyShardPartials(
         base({ notes: [{ id: 'n1', title: 'base', updatedAt: 'not-a-date' }] }),

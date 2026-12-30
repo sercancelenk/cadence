@@ -22,6 +22,7 @@ export const labels: Readonly<Record<string, string>> = {
   'Find a label…': 'Etiket arayın…',
   'Create “{name}”': '“{name}” etiketini oluştur',
   'No labels yet. Type a name to make the first one.': 'Henüz etiket yok. İlkini oluşturmak için bir ad yazın.',
+  '“{name}” is made and added.': '“{name}” oluşturuldu ve eklendi.',
   'No label with that name.': 'Bu adda bir etiket yok.',
   'Manage labels': 'Etiketleri yönet',
   'Labels of {n} notes': '{n} notun etiketleri',

@@ -32,7 +32,8 @@ const SEEN = /[\p{L}\p{N}\p{P}\p{S}]/u;
 
 /** The name as it is stored: one line, no edge spaces, not longer than the limit. '' when nothing is left. */
 export function cleanLabelName(raw: string): string {
-  const line = raw.replace(UNSEEN, '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // U+2800 is the blank of Braille: a space, though it counts as a sign.
+  const line = raw.replace(UNSEEN, '').replace(/[\u0000-\u001f\u007f\u2028\u2029\u2800]+/g, ' ').replace(/\s+/g, ' ').trim();
   return SEEN.test(line) ? Array.from(line).slice(0, LABEL_NAME_MAX).join('').trim() : '';
 }
 
