@@ -223,13 +223,15 @@ await check('a request that takes longer than the silence keeps its connection',
 
 await check('follows Cadence through restarts', async ({ app, expect }) => {
   const agent = startAgent();
-  await (await app()).channel.stop();
   await agent.open();
+  await (await app()).channel.stop();
   for (let i = 0; i < 4; i += 1) {
     const a = await app();
     expect(!(await agent.call()).error, `no answer after restart ${i + 1}`);
     expect((await agent.tools()).length === total, `no tools after restart ${i + 1}`);
     a.channel.stop();
+    // It may take a moment to notice; a call in that moment hears that its connection ended.
+    await wait(500);
   }
 });
 

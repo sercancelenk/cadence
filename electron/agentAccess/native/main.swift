@@ -370,7 +370,7 @@ final class McpBridge {
         } catch let failure as NotReachable {
             link = nil
             tried(refused: failure.refused)
-        } catch let failure as AgentError where initialize != nil {
+        } catch let failure as AgentError where locked(state, { initialize != nil }) {
             // A chat that is under way hears why. This program must not end: the agent would only see that it is gone.
             link = nil
             tried(refused: true, hopeless: failure.message)
@@ -412,7 +412,7 @@ final class McpBridge {
             while tries == before, wake.wait(until: limit) {}
             let closed = tries == before || refused
             wake.unlock()
-            if closed { return }
+            if closed || locked(state, { toApp != nil }) { return }
         }
     }
 
@@ -430,13 +430,14 @@ final class McpBridge {
     /// Cadence wants the connection back. Not while a request is open: Cadence has not seen it yet, and keeps the connection
     /// once it does. Under `sending`, so nothing the client says goes into a connection that is closing.
     private func letGo(_ fd: Int32) {
-        let gone: Bool = locked(sending) {
-            locked(state) {
-                guard open.isEmpty, swallow == nil else { return false }
-                toApp = nil
-                return true
-            }
+        // The client is saying something right now: then it is not unused, and this thread must not wait for it.
+        guard sending.try() else { return }
+        let gone: Bool = locked(state) {
+            guard open.isEmpty, swallow == nil else { return false }
+            toApp = nil
+            return true
         }
+        sending.unlock()
         if gone { shutdown(fd, SHUT_RDWR) }
     }
 
@@ -520,20 +521,40 @@ final class McpBridge {
         let message = parse(line)
         let method = message?["method"] as? String
         let id = message?["id"]
-        // Only once per message: what is lost after this is answered in `lost`.
-        if method != nil, key(id) != nil, locked(state, { toApp == nil }) { reach() }
-        let sent: Bool = locked(sending) {
-            let connected: Bool = locked(state) {
-                if method == "initialize" { initialize = line }
-                if method == "notifications/initialized" { initialized = line }
-                guard toApp != nil else { return false }
-                if method != nil, let id = id, let known = key(id) { open[known] = (id, message) }
-                return true
-            }
-            if connected { toAppNow(line) }
-            return connected
+        let asks = method != nil && key(id) != nil
+        if asks, locked(state, { toApp == nil }) { reach() }
+        var handed = locked(sending) { hand(line, method, id, message) }
+        if asks, handed == .broken {
+            // Once more over a new connection: of a line that could not be written whole, Cadence did nothing.
+            reach()
+            handed = locked(sending) { hand(line, method, id, message) }
         }
-        if !sent, let asked = method, let id = id { answerAlone(asked, id, message) }
+        if handed != .whole, let asked = method, let id = id { answerAlone(asked, id, message) }
+    }
+
+    private enum Handed { case whole, away, broken }
+
+    /// Called with `sending` held. Only of a `whole` line may the app have done something.
+    private func hand(_ line: Data, _ method: String?, _ id: Any?, _ message: [String: Any]?) -> Handed {
+        let known = method == nil ? nil : key(id)
+        let connected: Bool = locked(state) {
+            if method == "initialize" { initialize = line }
+            if method == "notifications/initialized" { initialized = line }
+            guard toApp != nil else { return false }
+            if let known = known, let id = id { open[known] = (id, message) }
+            return true
+        }
+        guard connected else { return .away }
+        if toAppNow(line) { return .whole }
+        locked(state) {
+            if let known = known { open[known] = nil }
+            // It goes out as itself with the next try, not as a repetition.
+            if method == "initialize" { initialize = nil }
+            toApp = nil
+        }
+        // Still open: it is closed only after `lost`, which needs `sending`.
+        shutdown(fd, SHUT_RDWR)
+        return .broken
     }
 
     /// Cadence is away.
@@ -624,15 +645,17 @@ final class McpBridge {
         }
     }
 
-    /// Called with `sending` held. A failed write is not handled here: the reading side sees the same end and says so.
-    private func toAppNow(_ line: Data) {
-        guard let cipher = toApp else { return }
+    /// Called with `sending` held. @returns whether all of it was written
+    @discardableResult
+    private func toAppNow(_ line: Data) -> Bool {
+        guard let cipher = locked(state, { toApp }) else { return false }
         var offset = 0
         while offset < line.count {
             let part = Data(line.dropFirst(offset).prefix(maxChunk))
-            guard let sealed = try? cipher.seal(part), (try? writeFrame(fd, sealed)) != nil else { return }
+            guard let sealed = try? cipher.seal(part), (try? writeFrame(fd, sealed)) != nil else { return false }
             offset += part.count
         }
+        return true
     }
 }
 

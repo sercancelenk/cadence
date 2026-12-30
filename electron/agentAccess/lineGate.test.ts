@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 type Pace = { take: () => number };
+type Budget = { hello: Pace; talk: Pace; unfinished: number };
 const { gateLines, createPace, MAX_LINE_BYTES } = require('./lineGate.cjs') as {
-  gateLines: (s: Duplex, o: { pace: { hello: Pace; talk: Pace }; onTooLong?: () => void; maxLineBytes?: number }) => Readable;
+  gateLines: (s: Duplex, o: { pace: Budget; onTooLong?: () => void; maxLineBytes?: number }) => Readable;
   createPace: (o: { perSecond: number; burst: number; now?: () => number }) => Pace;
   MAX_LINE_BYTES: number;
 };
 const none: Pace = { take: () => 0 };
-const free = { hello: none, talk: none };
+const free: Budget = { hello: none, talk: none, unfinished: 0 };
 const settle = () => new Promise((r) => setImmediate(r));
 
 /** The app's end of a connection. `reads: false`: the agent never takes an answer. */
@@ -57,13 +58,46 @@ describe('the gate for what an agent sends', () => {
       stream.push(chunk);
       await settle();
     }
-    expect([told, stream.destroyed, lines]).toEqual([1, true, []]);
+    expect([told, stream.destroyed, lines, free.unfinished]).toEqual([1, true, [], 0]);
+  });
+
+  it('a chunk full of tiny lines stays one piece until they are due', async () => {
+    const { stream } = connection();
+    const pace = { hello: none, talk: createPace({ perSecond: 1, burst: 1 }), unfinished: 0 };
+    collect(gateLines(stream, { pace }));
+    const before = process.memoryUsage().heapUsed;
+    const parts = Array.from({ length: 40 }, () => connection().stream);
+    for (const s of parts) {
+      gateLines(s, { pace }).on('data', () => {});
+      s.push('\n'.repeat(64 * 1024));
+    }
+    await settle();
+    // As one object for each line this would be over 200 MB.
+    expect(process.memoryUsage().heapUsed - before).toBeLessThan(40_000_000);
+    for (const s of [stream, ...parts]) s.destroy();
+  });
+
+  it('what a client leaves unfinished counts for all its connections together', async () => {
+    const pace = { hello: none, talk: none, unfinished: 0 };
+    const all = Array.from({ length: 80 }, () => connection().stream);
+    for (const s of all) {
+      gateLines(s, { pace }).on('data', () => {});
+      for (let i = 0; i < 8; i += 1) {
+        s.push('x'.repeat(63 * 1024));
+        await settle();
+      }
+    }
+    expect(all.filter((s) => s.destroyed).length).toBeGreaterThan(10);
+    expect(pace.unfinished).toBeLessThan(33 * 1024 * 1024);
+    for (const s of all) s.destroy();
+    await settle();
+    expect(pace.unfinished).toBe(0);
   });
 
   it('a flood waits its turn, and nothing of it is lost', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const { stream } = connection();
-    const lines = collect(gateLines(stream, { pace: { hello: none, talk: createPace({ perSecond: 10, burst: 3 }) } }));
+    const lines = collect(gateLines(stream, { pace: { hello: none, talk: createPace({ perSecond: 10, burst: 3 }), unfinished: 0 } }));
     stream.push(Array.from({ length: 25 }, (_, i) => `${i}\n`).join(''));
     await settle();
     expect(lines).toHaveLength(5);
@@ -92,7 +126,7 @@ describe('the gate for what an agent sends', () => {
 
   it('is over with its connection', async () => {
     const { stream } = connection();
-    const out = gateLines(stream, { pace: { hello: { take: () => 1_000_000 }, talk: none } });
+    const out = gateLines(stream, { pace: { hello: { take: () => 1_000_000 }, talk: none, unfinished: 0 } });
     collect(out);
     stream.push('1\n');
     await settle();

@@ -211,8 +211,9 @@ function createAgentAccess(deps) {
     const perMs = MAX_REQUESTS_PER_MINUTE / 60_000;
     const moment = now();
     const r = reserves.get(clientId) ?? { left: REQUEST_RESERVE, at: moment };
-    // A clock that was set back only stops the refill for a moment.
-    const left = Math.min(REQUEST_RESERVE, r.left + Math.max(0, moment - r.at) * perMs) - 1;
+    // The clock was set back: from there on.
+    r.at = Math.min(r.at, moment);
+    const left = Math.min(REQUEST_RESERVE, r.left + (moment - r.at) * perMs) - 1;
     const wait = left >= 0 ? 0 : -left / perMs;
     if (wait > (deps.turnMs ?? TURN_MS)) return false;
     reserves.set(clientId, { left, at: moment });
@@ -489,6 +490,7 @@ function createAgentAccess(deps) {
   /** `cadence session`: a token that spares one terminal the question for a while. */
   async function startTerminal(session) {
     if (!(await turnFor(session.clientId))) return { ok: false, error: 'too_many' };
+    if (!sessions.has(session)) return { ok: false, error: 'not_ready' };
     const closed =
       closedReason(session.clientId) ??
       (await consent(session, { action: 'session', command: 'session' })) ??

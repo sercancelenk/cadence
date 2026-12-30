@@ -189,16 +189,27 @@ describe.skipIf(process.platform === 'win32')('agent channel', () => {
       expect([first, second].map(alive)).toEqual([true, true]);
     });
 
-    it('one that does not let go when asked is closed, and so is an older helper, which knows no such word', async () => {
+    it('one that does not let go when asked is closed; older helpers, which would only come back at once, stay', async () => {
       const stuck = await connect('codex', { polite: false });
-      const old = await connect('codex', { lazy: false });
-      await connect('codex');
-      await connect('codex');
+      const old = [];
+      for (let i = 0; i < 6; i += 1) old.push(await connect('codex', { lazy: false }));
+      for (let i = 0; i < 3; i += 1) await connect('codex');
       await until(() => !alive(stuck));
       expect(stuck.asked()).toBe(1);
-      await connect('codex');
-      await until(() => !alive(old));
-      expect(old.asked()).toBe(0);
+      expect(old.map((o) => [alive(o), o.asked()])).toEqual(old.map(() => [true, 0]));
+    });
+
+    it('one client cannot take the places of another', async () => {
+      channel.stop();
+      sessions = [];
+      channel = createAgentChannel({ socketPath, getClientSecret: () => secret, onSession: (s: Session) => sessions.push(s), maxPerClient: 5 });
+      await channel.start();
+      const many = await Promise.allSettled(Array.from({ length: 12 }, () => connect('codex', { lazy: false })));
+      expect(sessions).toHaveLength(5);
+      await until(() => channel.connectionCount() === 5);
+      for (const m of many) if (m.status === 'fulfilled') m.value.socket.on('error', () => {});
+      await connect('cursor');
+      await until(() => sessions.at(-1)?.clientId === 'cursor');
     });
 
     it('after a long silence they are let go also while there is room; older helpers would only come back', async () => {

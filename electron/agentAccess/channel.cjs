@@ -30,13 +30,19 @@ const {
 
 const HANDSHAKE_TIMEOUT_MS = 5_000;
 /**
- * How many connections there may be is not limited in a way an agent could notice. Agent apps start a helper for every chat
+ * How many connections there may be is not limited in a way an agent at work could notice. Agent apps start a helper for every chat
  * and sub-agent and keep them for days; what they cost here follows how many are at work. Unused ones are kept only as
  * long as there are few (`MAX_UNUSED`) and not for long (`IDLE_MS`): the one that was quiet longest goes first, and its
  * helper connects again with its agent's next question. One with a request under way always stays; how many of those there
  * can be is settled per request (`turnFor` in controller.cjs), which waits its turn or hears why not.
  */
 const MAX_UNUSED = 100;
+/**
+ * Of one client, at work or with an older helper. Those from before `lazy` come back a second after they were cut off, so
+ * letting them go would only start an endless round in which their agents hear that Cadence is closed: they stay, and end
+ * with the chats that were open during the update. Beyond this the helper hears that Cadence is busy, and says so.
+ */
+const MAX_PER_CLIENT = 1_000;
 /** Connections that have not proved themselves yet. One more ends the one that takes longest: a real helper is done in no time. */
 const MAX_HANDSHAKES = 256;
 /** Keeps files free for the app itself: Chromium allows the process 8,192. Reached only by thousands that all ask at one moment. */
@@ -90,6 +96,7 @@ function createSecureStream(socket, seal) {
  *   net?: typeof nodeNet;
  *   handshakeTimeoutMs?: number;
  *   maxUnused?: number;
+ *   maxPerClient?: number;
  *   idleMs?: number;
  *   sweepMs?: number;
  *   leaveMs?: number;
@@ -103,6 +110,7 @@ function createAgentChannel(deps) {
   const net = deps.net ?? nodeNet;
   const handshakeTimeoutMs = deps.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS;
   const maxUnused = deps.maxUnused ?? MAX_UNUSED;
+  const maxPerClient = deps.maxPerClient ?? MAX_PER_CLIENT;
   const idleMs = deps.idleMs ?? IDLE_MS;
   const leaveMs = deps.leaveMs ?? LEAVE_MS;
   // Not the time of day: the user may set the clock.
@@ -135,23 +143,15 @@ function createAgentChannel(deps) {
     proven.set(socket, entry);
   }
 
-  /**
-   * Lets an unused connection go. A helper that comes back by itself is asked, so a question on its way at this moment
-   * is not lost. Older helpers are only cut off: they connect again after a second.
-   */
-  function release(socket, { session, lazy }) {
-    if (!lazy || !session.letGo) {
-      proven.delete(socket);
-      socket.destroy();
-      return;
-    }
+  /** Lets an unused connection go. Its helper is asked, so that a question on its way at this moment is not lost. */
+  function release(socket, { session }) {
     const timer = setTimeout(() => socket.destroy(), leaveMs);
     timer.unref?.();
     leaving.set(socket, timer);
     session.letGo();
   }
 
-  const unused = () => [...proven].filter(([socket, { session }]) => !leaving.has(socket) && !session.isBusy?.());
+  const unused = () => [...proven].filter(([socket, { session, lazy }]) => lazy && session.letGo && !leaving.has(socket) && !session.isBusy?.());
 
   /** After one more came: the least used ones go, of the client that has the most, so nobody pays for another's many. */
   function trim() {
@@ -167,10 +167,10 @@ function createAgentChannel(deps) {
     }
   }
 
-  /** Lets go what nobody uses, also while there is room. Older helpers would only come back at once, so they stay. */
+  /** Lets go what nobody uses, also while there is room. */
   function sweep() {
     for (const [socket, entry] of unused()) {
-      if (entry.lazy && now() - entry.heardAt >= idleMs) release(socket, entry);
+      if (now() - entry.heardAt >= idleMs) release(socket, entry);
     }
   }
 
@@ -218,6 +218,7 @@ function createAgentChannel(deps) {
         if (!hello || !sameBytes(parseFinish(frame), hello.keys.clientProof)) throw new Error('wrong proof');
         // Revoked between the two messages.
         if (!deps.getClientSecret(hello.clientId)) throw new Error('unknown client');
+        if ([...proven.values()].filter((p) => p.session.clientId === hello.clientId).length >= maxPerClient) throw new Error('too many connections');
         clearTimeout(timer);
         step = 'open';
         open = createOpener(hello.keys.toAppKey);

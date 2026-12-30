@@ -14,6 +14,8 @@ const TALK = Object.freeze({ perSecond: 100, burst: 500 });
 /** Saying hello takes these many lines. They have a budget of their own: opening many chats must not hold up one at work. */
 const HELLO_LINES = 2;
 const HELLO = Object.freeze({ perSecond: 200, burst: 2_000 });
+/** Lines whose end has not come, of all connections of a client together. */
+const MAX_UNFINISHED_BYTES = 32 * 1024 * 1024;
 
 /** @returns {{ take: () => number }} `take`: 0 for go, or how many ms to wait before asking again */
 function createPace({ perSecond, burst, now = () => performance.now() }) {
@@ -34,7 +36,7 @@ function createPace({ perSecond, burst, now = () => performance.now() }) {
 }
 
 /** The budgets of one client, for all its connections together: many of them get no more than one. */
-const createClientPace = () => ({ hello: createPace(HELLO), talk: createPace(TALK) });
+const createClientPace = () => ({ hello: createPace(HELLO), talk: createPace(TALK), unfinished: 0 });
 
 /**
  * @param {import('stream').Duplex} stream the plaintext side of a connection
@@ -42,8 +44,8 @@ const createClientPace = () => ({ hello: createPace(HELLO), talk: createPace(TAL
  * @returns {Readable & { isWaiting: () => boolean }} its lines; isWaiting: more than a hello waits its turn
  */
 function gateLines(stream, { pace, onTooLong = () => {}, maxLineBytes = MAX_LINE_BYTES }) {
-  /** @type {Buffer[]} */
-  let lines = [];
+  /** What came and is not cut into lines yet: a chunk full of tiny lines must not become as many objects. */
+  let held = Buffer.alloc(0);
   /** @type {Buffer[]} the start of a line whose end has not come */
   let part = [];
   let partBytes = 0;
@@ -65,15 +67,33 @@ function gateLines(stream, { pace, onTooLong = () => {}, maxLineBytes = MAX_LINE
       stream.off('end', end);
       stream.off('close', close);
       stream.off('drain', drained);
-      lines = [];
-      part = [];
+      held = Buffer.alloc(0);
+      forgetPart();
       callback(err);
     },
   });
 
+  function forgetPart() {
+    pace.unfinished -= partBytes;
+    part = [];
+    partBytes = 0;
+  }
+
+  const hasLine = () => held.indexOf(0x0a) !== -1;
+
+  /** The next whole line. Only with `hasLine()`. */
+  function cut() {
+    const end = held.indexOf(0x0a) + 1;
+    const line = part.length === 0 ? held.subarray(0, end) : Buffer.concat([...part, held.subarray(0, end)]);
+    held = held.subarray(end);
+    forgetPart();
+    return line;
+  }
+
   function release() {
     while (wanted && !out.destroyed) {
-      if (lines.length === 0) {
+      if (!hasLine()) {
+        if (!keepPart()) return;
         if (ended) out.push(null);
         else stream.resume();
         return;
@@ -93,7 +113,7 @@ function gateLines(stream, { pace, onTooLong = () => {}, maxLineBytes = MAX_LINE
         return;
       }
       released += 1;
-      wanted = out.push(lines.shift());
+      wanted = out.push(cut());
     }
   }
 
@@ -103,26 +123,26 @@ function gateLines(stream, { pace, onTooLong = () => {}, maxLineBytes = MAX_LINE
     release();
   }
 
+  /** The rest of what came belongs to a line that goes on. @returns {boolean} false when it is too long, and all is over */
+  function keepPart() {
+    if (held.length > 0) {
+      // A copy: a few bytes must not keep the whole chunk they came in.
+      part.push(Buffer.from(held));
+      partBytes += held.length;
+      pace.unfinished += held.length;
+      held = Buffer.alloc(0);
+    }
+    if (partBytes <= maxLineBytes && pace.unfinished <= MAX_UNFINISHED_BYTES) return true;
+    onTooLong();
+    out.destroy();
+    stream.destroy();
+    return false;
+  }
+
   function take(chunk) {
-    let from = 0;
-    for (let end = chunk.indexOf(0x0a); end !== -1; end = chunk.indexOf(0x0a, from)) {
-      part.push(chunk.subarray(from, end + 1));
-      lines.push(part.length === 1 ? part[0] : Buffer.concat(part));
-      part = [];
-      partBytes = 0;
-      from = end + 1;
-    }
-    if (from < chunk.length) {
-      part.push(chunk.subarray(from));
-      partBytes += chunk.length - from;
-    }
-    if (partBytes > maxLineBytes) {
-      onTooLong();
-      out.destroy();
-      stream.destroy();
-      return;
-    }
-    if (lines.length > 0) stream.pause();
+    held = held.length === 0 ? chunk : Buffer.concat([held, chunk]);
+    if (hasLine()) stream.pause();
+    else if (!keepPart()) return;
     release();
   }
 
@@ -133,7 +153,12 @@ function gateLines(stream, { pace, onTooLong = () => {}, maxLineBytes = MAX_LINE
   const close = () => out.destroy();
 
   // What the stream still holds came after the lines here: a question behind the hello.
-  out.isWaiting = () => lines.length + (stream.readableLength > 0 ? 1 : 0) > Math.max(0, HELLO_LINES - released);
+  out.isWaiting = () => {
+    let count = stream.readableLength > 0 ? 1 : 0;
+    const needed = Math.max(0, HELLO_LINES - released) + 1;
+    for (let at = held.indexOf(0x0a); at !== -1 && count < needed; at = held.indexOf(0x0a, at + 1)) count += 1;
+    return count >= needed;
+  };
   stream.on('data', take);
   stream.on('end', end);
   stream.on('close', close);
