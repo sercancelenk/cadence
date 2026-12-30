@@ -200,7 +200,7 @@ function MacBackgroundSettings() {
             disabled={busy}
             onChange={(v) => update({ openForAgents: v })}
             label={t('Open Cadence when an assistant asks')}
-            hint={t('After you quit Cadence, a question from an assistant you connected opens it in the background. It stays locked until you enter your PIN.')}
+            hint={t('After you quit Cadence, a question from an assistant you connected opens it in the background. It stays locked until you unlock it.')}
           />
         )}
       </div>

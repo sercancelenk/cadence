@@ -64,7 +64,11 @@ describe('file mode wiring in main.cjs', () => {
     // Only a real close deletes backups; a reload or a crash leaves them for the next close, sign-out or quit.
     expect(between("mainWindow.on('closed'", '\n  });')).toContain("externalFiles.onMainRendererReset('closed')");
     expect(between("mainWindow.webContents.on('did-navigate'", '\n  });')).toContain("externalFiles.onMainRendererReset('navigated')");
-    expect(between("mainWindow.webContents.on('render-process-gone', () => {", '\n  });')).toContain("externalFiles.onMainRendererReset('crashed')");
+    const crashed = between("mainWindow.webContents.on('render-process-gone', (_e, details) => {\n    // The lock", '\n  });');
+    expect(crashed).toContain("externalFiles.onMainRendererReset('crashed')");
+    // The page's lock screen is gone too: the gate closes before anything else happens.
+    expect(crashed.indexOf('lockGate.onSessionOrRendererReset()')).toBeGreaterThan(-1);
+    expect(crashed.indexOf('lockGate.onSessionOrRendererReset()')).toBeLessThan(crashed.indexOf('windowRecovery.crashed('));
   });
 });
 

@@ -180,6 +180,14 @@ describe('handing the choice to electron-updater', () => {
     expect(u.allowPrerelease).toBe(true);
   });
 
+  it('another build’s own feed stays, whatever the choice', async () => {
+    const { choice } = make('2026.12.105');
+    const u = fakeUpdater({ ...STABLE_CONFIG, channel: 'enterprise' });
+    await choice.applyTo(u);
+    expect(u.feeds).toEqual([]);
+    expect(u.allowPrerelease).toBe(false);
+  });
+
   it('where the feed cannot be changed, a beta install keeps updating as before rather than not at all', async () => {
     const { choice } = make('2026.12.106-beta.1');
     choice.choose(false);
@@ -244,6 +252,15 @@ describe('a change while something is under way', () => {
     await flush();
     expect(recheck).toHaveBeenCalledTimes(2);
     expect(choice.describe()).toEqual({ wantsBetas: false, stagedBeta: null });
+  });
+
+  it('giving betas up lets a stable version come in that was found while they were allowed', async () => {
+    const { choice } = make('2026.12.105');
+    choice.choose(true);
+    const d = found('2026.12.108');
+    choice.noteCheckResult(d.result, true);
+    choice.choose(false);
+    expect(d.token.cancel).not.toHaveBeenCalled();
   });
 
   it('betas given up while the check ran: the download that check starts is stopped too', async () => {

@@ -291,9 +291,9 @@ export const settings: Readonly<Record<string, string>> = {
     'Pencere kapatılınca arka planda çalışmaya devam et',
   'Needs the menu bar icon: choose “Dock and menu bar” or “Menu bar only”.':
     'Menü çubuğu simgesi gerekir: “Dock ve menü çubuğu” ya da “Yalnızca menü çubuğu”nu seçin.',
-  'Open Cadence when an assistant asks': "Asistan sorunca Cadence'i aç",
-  'After you quit Cadence, a question from an assistant you connected opens it in the background. It stays locked until you enter your PIN.':
-    "Cadence'ten çıktıktan sonra, bağladığınız bir asistanın sorusu onu arka planda açar. PIN'inizi girene kadar kilitli kalır.",
+  'Open Cadence when an assistant asks': "Bir asistan sorduğunda Cadence'i aç",
+  'After you quit Cadence, a question from an assistant you connected opens it in the background. It stays locked until you unlock it.':
+    "Cadence'ten çıktıktan sonra, bağladığınız bir asistanın sorusu onu arka planda açar. Kilidini siz açana kadar kilitli kalır.",
   'Quit Cadence from the menu bar icon or with ⌘Q.':
     'Cadence\'ten çıkmak için menü çubuğu simgesini ya da ⌘Q\'yu kullanın.',
   'Open Cadence at login': 'Oturum açılınca Cadence\'i başlat',
@@ -594,7 +594,7 @@ export const settings: Readonly<Record<string, string>> = {
   'When the packaged app launches, it checks GitHub Releases for a newer version. You can also check on demand below — a dialog will guide you through download and restart.':
     'Paketli uygulama açılırken GitHub Releases\'ta daha yeni bir sürüm olup olmadığına bakar. Aşağıdan istediğiniz an da denetleyebilirsiniz; açılan pencere indirme ve yeniden başlatma adımlarında size yol gösterir.',
   'Check for updates': 'Güncellemeleri denetle',
-  'Updates to get': 'Alınacak güncellemeler',
+  'Which updates to get': 'Hangi güncellemeler gelsin',
   'Stable versions only': 'Yalnızca kararlı sürümler',
   'Stable and beta versions': 'Kararlı ve beta sürümler',
   'A beta can have faults. Back up your data before you install one.':

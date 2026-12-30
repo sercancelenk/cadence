@@ -279,6 +279,11 @@ function createAgentChannel(deps) {
     fs.unlinkSync(deps.socketPath);
   }
 
+  /** For a start that does not listen yet: the caller knows that no other Cadence runs. */
+  function clearLeftover() {
+    if (!server && !starting) clearStaleSocket();
+  }
+
   /** @type {ReturnType<typeof listen> | null} */
   let starting = null;
 
@@ -337,6 +342,7 @@ function createAgentChannel(deps) {
     start,
     stop,
     disconnect,
+    clearLeftover,
     isListening: () => server !== null,
     connectionCount: () => sockets.size,
     connectedClients: () => [...new Set([...proven.values()].map((p) => p.session.clientId))],

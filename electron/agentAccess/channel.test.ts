@@ -12,6 +12,7 @@ type Session = { clientId: string; stream: Duplex; close: () => void; isBusy?: (
 type Channel = {
   start: () => Promise<{ ok: boolean; error?: string }>;
   stop: () => void;
+  clearLeftover: () => void;
   disconnect: (id?: string) => void;
   connectionCount: () => number;
 };
@@ -229,9 +230,19 @@ describe.skipIf(process.platform === 'win32')('agent channel', () => {
   });
 
   it('replaces its own leftover socket but never another file, and refuses a path that is too long', async () => {
+    channel.clearLeftover();
+    expect(fs.existsSync(socketPath)).toBe(true);
     channel.stop();
     await until(() => !fs.existsSync(socketPath));
+    // As after a crash: a socket nobody listens on.
+    const gone = net.createServer().listen(`${socketPath}.x`);
+    await new Promise((r) => gone.once('listening', r));
+    fs.linkSync(`${socketPath}.x`, socketPath);
+    gone.close();
+    channel.clearLeftover();
+    expect(fs.existsSync(socketPath)).toBe(false);
     fs.writeFileSync(socketPath, 'mine');
+    expect(() => channel.clearLeftover()).toThrow();
     expect(await channel.start()).toMatchObject({ ok: false, error: 'failed' });
     expect(fs.readFileSync(socketPath, 'utf8')).toBe('mine');
     const long = createAgentChannel({ socketPath: `/tmp/${'x'.repeat(120)}`, getClientSecret: () => null, onSession: () => {} });

@@ -617,6 +617,21 @@ describe('AppDataProvider write gates', () => {
     expect((failure as Error).message).toBe('Workspace too large.');
   });
 
+  it('hidden with nothing new, as at every quit, it writes nothing: each write would push an older backup out', async () => {
+    installCadence(healthy());
+    await mountReady();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    try {
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+    } finally {
+      delete (document as unknown as { visibilityState?: string }).visibilityState;
+    }
+    expect(saved).toEqual([]);
+  });
+
   it('does not use the blocking bridge when the window is merely hidden, but does on beforeunload', async () => {
     installCadence(healthy());
     const sync = vi.fn(() => ({ ok: true, writeGeneration: 5 }));

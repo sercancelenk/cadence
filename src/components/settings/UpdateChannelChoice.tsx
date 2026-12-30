@@ -57,7 +57,7 @@ export function UpdateChannelChoice() {
 
   return (
     <fieldset className="update-channel" aria-busy={busy}>
-      <legend className="update-channel__legend">{t('Updates to get')}</legend>
+      <legend className="update-channel__legend">{t('Which updates to get')}</legend>
       <label className="update-channel__option">
         <input
           type="radio"

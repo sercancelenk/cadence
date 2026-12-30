@@ -286,7 +286,7 @@ jobs:
           - os: macos-latest
             helpers: npm run build:reminder-helper && npm run build:agent-helper
             package: npx electron-builder --mac dir --arm64 --publish never -c.mac.notarize=false -c.mac.hardenedRuntime=false -c.mac.identity=-
-            app: release/mac-arm64/Cadence.app/Contents/MacOS/Cadence
+            app: /Applications/Cadence.app/Contents/MacOS/Cadence
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions:
@@ -309,6 +309,9 @@ jobs:
         run: npm ci --no-audit --no-fund --prefer-offline
       - name: Build
         run: ${{ matrix.helpers }} && npm run build:web && ${{ matrix.package }}
+      # Where a user has it, from the first start on: the keychain remembers which app asked.
+      - name: Install it
+        run: ditto release/mac-arm64/Cadence.app /Applications/Cadence.app
       - name: The packaged app starts
         run: node scripts/smoke-packaged.mjs "${{ matrix.app }}"
       # With a server of the user's own in each, which connecting and disconnecting Cadence must leave alone.
@@ -326,11 +329,9 @@ jobs:
         run: node scripts/smoke-desktop.mjs "${{ matrix.app }}"
         env:
           CADENCE_SMOKE_SHOTS: smoke-shots
-      # From where a user has it: macOS opens the app itself here, with the account's own data folder.
+      # macOS opens the app itself here, with the account's own data folder.
       - name: Quit it and let an assistant open it
-        run: |
-          ditto release/mac-arm64/Cadence.app /Applications/Cadence.app
-          node --experimental-websocket scripts/smoke-desktop.mjs /Applications/Cadence.app/Contents/MacOS/Cadence
+        run: node --experimental-websocket scripts/smoke-desktop.mjs "${{ matrix.app }}"
         env:
           CADENCE_SMOKE_ONLY: Assistant opens Cadence
           CADENCE_SMOKE_SHOTS: smoke-shots

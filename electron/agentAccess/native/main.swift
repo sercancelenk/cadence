@@ -285,8 +285,8 @@ struct Opener {
     }
 
     enum Outcome {
-        /// `now`: a moment ago, so its user may be unlocking it.
-        case running(now: Bool)
+        /// `since`: opened for an assistant a moment ago, so its user may be unlocking it.
+        case running(since: Date?)
         /// Why not. nil: this assistant may not open it, so there is nothing to add to what it hears anyway.
         case closed(String?)
     }
@@ -296,14 +296,21 @@ struct Opener {
     static let flag = "--opened-for-agent"
     /// How long Cadence may take until it runs. Its window and the unlock are not part of it.
     static let startSeconds = 20.0
-    /// How long one question waits for the user to unlock. Agent apps give an answer 60 seconds.
+    /// How long a question waits for the user to unlock, counted from when Cadence runs: a question that comes later, or
+    /// had to wait behind another one, does not start over.
     static let unlockSeconds = 30.0
+    /// All of it together: agent apps give an answer 60 seconds.
+    static let questionSeconds = 50.0
     /// One that does not stay open is not opened over and over.
     static let pauseSeconds = 60.0
     static let mostStarts = 3
     static let withinSeconds = 600.0
+    /// The longest pause Cadence asks for (../openForAgent.cjs). More than that: the clock was set back meanwhile.
+    static let longestPause = 3700.0
 
     private static let nothing = " Nothing was read or changed."
+    private static let failed =
+        "Cadence is closed and could not be opened from here." + nothing + " Ask the user to open and unlock Cadence, then try again."
 
     private let folder: String
     private let client: String
@@ -318,7 +325,7 @@ struct Opener {
     /// Asked for a tool call that found nobody listening. Many programs may ask at once: one of them opens it, the
     /// others wait for that.
     func open() -> Outcome {
-        if stillRuns() { return permit() == nil ? .closed(nil) : .running(now: openedJustNow()) }
+        if stillRuns() { return permit() == nil ? .closed(nil) : .running(since: lastStart()) }
         guard let bundle = Opener.bundle(), permit() != nil else { return .closed(nil) }
         let lock = Darwin.open(folder + "/start.lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard lock >= 0 else { return .closed(nil) }
@@ -326,18 +333,20 @@ struct Opener {
         defer { close(lock) }
         let limit = Date(timeIntervalSinceNow: Opener.startSeconds + 5)
         while flock(lock, LOCK_EX | LOCK_NB) != 0 {
+            // A folder on a server that has no locks: without one, many could be opened at once.
+            guard errno == EWOULDBLOCK || errno == EINTR else { return .closed(Opener.failed) }
             guard Date() < limit else { return .closed("Cadence is closed and did not open in time." + Opener.nothing + " Try again in a moment.") }
             usleep(100_000)
         }
-        if stillRuns() { return .running(now: true) }
+        if stillRuns() { return .running(since: Date()) }
         // Read again: Cadence may have been open and quit in the meantime.
         guard let permit = permit() else { return .closed(nil) }
         if let reason = Opener.reasonAgainst(permit, bundle, starts(lock)) { return .closed(reason + Opener.nothing) }
         note(lock)
         guard Opener.launch(bundle), Opener.waitUntilItRuns(folder + "/agent.sock") else {
-            return .closed("Cadence is closed and could not be opened from here." + Opener.nothing + " Ask the user to open and unlock Cadence, then try again.")
+            return .closed(Opener.failed)
         }
-        return .running(now: true)
+        return .running(since: Date())
     }
 
     // MARK: Is it running?
@@ -398,11 +407,12 @@ struct Opener {
 
     private static func reasonAgainst(_ permit: Permit, _ bundle: String, _ starts: [Double]) -> String? {
         let now = Date().timeIntervalSince1970
-        // Not when the clock was set back meanwhile.
-        if let notBefore = permit.notBefore, now < notBefore, notBefore - now < withinSeconds {
-            return permit.closing == "update"
-                ? "Cadence is being updated. Try again in a few minutes."
-                : "The user closed Cadence a moment ago, so it was not opened again. Ask them to open and unlock it if they want it."
+        if let notBefore = permit.notBefore, now < notBefore, notBefore - now < longestPause {
+            switch permit.closing {
+            case "update": return "Cadence is being updated. Try again in a few minutes."
+            case "declined": return "Cadence was opened for an assistant and the user closed it, so it was not opened again. Ask them to open and unlock it if they want it."
+            default: return "The user closed Cadence a moment ago, so it was not opened again. Ask them to open and unlock it if they want it."
+            }
         }
         // Another copy of Cadence, or an older one that was put back: it does not know the flag, or this data.
         guard permit.app == bundle, let version = info(bundle)?["CFBundleShortVersionString"] as? String, !older(version, than: permit.version) else {
@@ -441,11 +451,11 @@ struct Opener {
         try? writeAll(lock, Data(lines.utf8))
     }
 
-    private func openedJustNow() -> Bool {
+    private func lastStart() -> Date? {
         let lock = Darwin.open(folder + "/start.lock", O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        guard lock >= 0 else { return false }
+        guard lock >= 0 else { return nil }
         defer { close(lock) }
-        return starts(lock).contains { Date().timeIntervalSince1970 - $0 < Opener.unlockSeconds }
+        return starts(lock).max().map { Date(timeIntervalSince1970: $0) }
     }
 
     // MARK: Opening it
@@ -644,40 +654,71 @@ final class McpBridge {
 
     /// A tool was called and Cadence is closed, or was not unlocked since it started: opens it, and waits a little for the
     /// user to unlock it, so that this very question gets its answer.
-    /// @returns why it has none, or nil when there is a connection or nothing better to say than always
-    private func openCadence(for id: Any?) -> String? {
+    private func openCadence(for id: Any) -> Opened {
         wake.lock()
         let nobody = refused && hopeless == nil
         wake.unlock()
-        guard nobody else { return nil }
-        let limit = Date(timeIntervalSinceNow: Opener.unlockSeconds)
+        guard nobody else { return .notReached(nil) }
+        let last = Date(timeIntervalSinceNow: Opener.questionSeconds)
         switch opener.open() {
         case .closed(let reason):
-            return reason
-        case .running(let now):
-            while now, Date() < limit, !cancelled(id) {
+            return .notReached(reason)
+        case .running(let since):
+            let limit = since.map { min(last, $0.addingTimeInterval(Opener.unlockSeconds)) } ?? .distantPast
+            while Date() < limit {
+                if takenBack(id) { return .takenBack }
                 _ = tryNow()
-                if locked(state, { toApp != nil }) { return nil }
+                if locked(state, { toApp != nil }) { return .connected }
                 // Quit again meanwhile.
-                guard opener.stillRuns() else { return nil }
+                guard opener.stillRuns() else { return .notReached(nil) }
                 usleep(500_000)
             }
-            return "Cadence is open in the background and locked. Nothing was read or changed. The user unlocks it in Cadence itself, from the "
-                + "menu bar or the Dock. Tell them so and try again after that. Do not ask for their PIN."
+            return .notReached(
+                "Cadence is open in the background and locked. Nothing was read or changed. The user clicks its notification or opens Cadence "
+                    + "as usual, and unlocks it there. Tell them so and try again after that. Do not ask for their PIN.")
         }
     }
 
-    /// Whether the client took back a question that is still waiting here: it must not be carried out later.
-    private func cancelled(_ id: Any?) -> Bool {
+    private enum Opened {
+        case connected
+        /// Why, or nil when there is nothing better to say than always.
+        case notReached(String?)
+        /// The client does not want an answer any more.
+        case takenBack
+    }
+
+    /// While a question waits, only two things the client says are not left for their turn: whether this program is still
+    /// there, and that a question is taken back, this one or one behind it. Neither may be carried out later.
+    private func takenBack(_ id: Any) -> Bool {
         var entry = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
         while poll(&entry, 1, 0) > 0 {
             guard (try? takeInput()) != nil else { return true }
         }
-        return input.split(separator: 0x0a).contains { line in
-            let message = parse(Data(line))
-            guard message?["method"] as? String == "notifications/cancelled" else { return false }
-            return key((message?["params"] as? [String: Any])?["requestId"]) == key(id)
+        var rest: [(asked: String?, line: Data)] = []
+        var gone = false
+        while let end = input.firstIndex(of: 0x0a) {
+            let line = Data(input[input.startIndex...end])
+            input = Data(input[input.index(after: end)...])
+            let message = parse(line)
+            let method = message?["method"] as? String
+            if method == "ping", let ping = message?["id"] {
+                answerAlone("ping", ping, message)
+                continue
+            }
+            if method == "notifications/cancelled", let back = key((message?["params"] as? [String: Any])?["requestId"]) {
+                if back == key(id) {
+                    gone = true
+                    continue
+                }
+                if let waiting = rest.firstIndex(where: { $0.asked == back }) {
+                    rest.remove(at: waiting)
+                    continue
+                }
+            }
+            rest.append((method == nil ? nil : key(message?["id"]), line))
         }
+        input = rest.reduce(into: Data()) { $0.append($1.line) } + input
+        return gone
     }
 
     /// Between two tries: until the client asks something, or a little while when it is still without tools.
@@ -796,9 +837,12 @@ final class McpBridge {
             handed = locked(sending) { hand(line, method, id, message) }
         }
         var why: String?
-        if handed != .whole, asks, method == "tools/call" {
-            why = openCadence(for: id)
-            if why == nil { handed = locked(sending) { hand(line, method, id, message) } }
+        if handed != .whole, method == "tools/call", let id = id, key(id) != nil {
+            switch openCadence(for: id) {
+            case .connected: handed = locked(sending) { hand(line, method, id, message) }
+            case .notReached(let reason): why = reason
+            case .takenBack: return
+            }
         }
         if handed != .whole, let asked = method, let id = id {
             // Told to the app with the next connection.

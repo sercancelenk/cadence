@@ -796,6 +796,8 @@ function listNoteHistoryFiles(userId) {
 
 module.exports = {
   NOTE_HISTORY_DIRNAME,
+  noteHistoryRootForUser,
+  isHistoryLeftover,
   REVISION_RETENTION_MAX,
   initNoteHistory,
   sanitizeNoteId,

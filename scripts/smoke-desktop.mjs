@@ -389,19 +389,33 @@ async function crashScenario() {
   await goto(run.page, '#/notes');
   await newList(run.page, 'Before the crash');
   await until('the list is saved', () => run.page.evaluate(async () => (await window.cadence.loadData()).noteGroups.some((g) => g.name === 'Before the crash')));
+  await createPin(run.page);
   await app.evaluate(({ dialog }) => {
     globalThis.__asked = 0;
     dialog.showMessageBox = async () => ((globalThis.__asked += 1), { response: 0 });
   });
   const main = (body) => app.evaluate(({ BrowserWindow }, code) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(code), body);
-  const back = () => until('the window is back', () => main(`!!document.querySelector('[aria-label="Account menu"]')`), 30_000).catch(() => false);
+  const lockScreen = () => main(`!!document.querySelector('input[placeholder="PIN"]') && !document.querySelector('[aria-label="Account menu"]')`);
+  /** Back on the lock screen, and then with the PIN. */
+  const back = async () => {
+    if (!(await until('the lock screen', lockScreen, 30_000).catch(() => false))) return false;
+    await main(`(() => {
+      const field = document.querySelector('input[placeholder="PIN"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(PIN)});
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      setTimeout(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Unlock').click(), 100);
+    })()`);
+    return until('the window is back', () => main(`!!document.querySelector('[aria-label="Account menu"]')`), 30_000).catch(() => false);
+  };
   const crash = async () => {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
     await sleep(500);
   };
+  const has = (name) => main(`window.cadence.loadData().then((d) => !!d?.noteGroups?.some((g) => g.name === ${JSON.stringify(name)}))`);
   await crash();
-  check(await back(), 'a window whose page crashed comes back by itself');
-  const has = (name) => main(`window.cadence.loadData().then((d) => d.noteGroups.some((g) => g.name === ${JSON.stringify(name)}))`);
+  check(await until('the lock screen', lockScreen, 30_000).catch(() => false), 'a window whose page crashed comes back by itself, and asks for the PIN');
+  check(!(await main('document.body.innerText')).includes('Before the crash'), 'nothing shows before that');
+  check(await back(), 'the PIN opens it');
   check(await has('Before the crash'), 'with everything that was saved');
   // Playwright cannot use a page again that crashed once, so this clicks from inside.
   await main(`(async () => {
@@ -423,6 +437,41 @@ async function crashScenario() {
   check((await back()) && (await app.evaluate(() => globalThis.__asked)) === 1, 'after more of them Cadence asks once and goes on');
   check((await has('Before the crash')) && (await has('After the crash')), 'nothing saved was lost');
   await run.stop();
+}
+
+/**
+ * Opened and quit again with nothing changed, locked and unlocked, as an assistant may do it many times a day: no new
+ * backup, or the copies of what was there earlier would be pushed out one by one.
+ */
+async function idleStartsScenario() {
+  const userData = tempDir();
+  let run = await launch(userData);
+  await register(run.page);
+  await goto(run.page, '#/notes');
+  await newList(run.page, 'Kept');
+  await fileScenario(run);
+  await createPin(run.page);
+  await sleep(1000);
+  await run.stop();
+  const sets = () => {
+    const root = path.join(userData, 'backups');
+    return fs.readdirSync(root).flatMap((user) => fs.readdirSync(path.join(root, user)).filter((name) => name.startsWith('data-'))).length;
+  };
+  const counts = [];
+  for (let i = 0; i < 5; i += 1) {
+    run = await launch(userData);
+    await lockScreen(run.page).waitFor({ timeout: 60_000 });
+    if (i % 2 === 0) {
+      await unlock(run.page, PIN);
+      await signedIn(run.page).waitFor({ timeout: 60_000 });
+      await sleep(1000);
+    }
+    await run.stop();
+    counts.push(sets());
+  }
+  // The first two still save what was made in the first session in its final form.
+  const settled = counts.slice(1);
+  check(settled[0] > 0 && settled.every((n) => n === settled[0]), 'starts without a change add no backup', counts.join(', '));
 }
 
 /** A file goes into a note, is encrypted on disk, and comes back out through Open and Save a copy. */
@@ -805,6 +854,7 @@ const scenarios = [
   ['Workspace', workspaceScenario],
   ['Pinned notes', pinnedNotesScenario],
   ['Crash', crashScenario],
+  ['Starts without a change', idleStartsScenario],
   ['Data of an older release', oldDataScenario],
 ];
 /** On its own only: it uses the data folder of an installed Cadence. */

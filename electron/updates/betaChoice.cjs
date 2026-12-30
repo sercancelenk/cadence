@@ -116,7 +116,9 @@ function createBetaChoice(deps) {
       log.warn('[cadence] could not read the update config', err);
     }
     const channel = config && typeof config.channel === 'string' ? config.channel : null;
-    const needsStableFeed = !want && channel != null && channel !== 'latest';
+    // Only a beta build's own feed is replaced. Another one (the build for companies has `enterprise`) is another product:
+    // its updates are signed and named differently, so it never reads the public files.
+    const needsStableFeed = !want && channel === 'beta';
     let allowPrerelease = want;
     if (needsStableFeed && !feedReplaced) {
       if (typeof u.setFeedURL === 'function') {
@@ -164,6 +166,8 @@ function createBetaChoice(deps) {
    *  already handed to macOS cannot (`noteDownloaded` then reports it). */
   function stopPrereleaseDownload() {
     if (!pending || !pending.byPrerelease || pending.cancelled || !pending.token) return;
+    // A stable version found with betas allowed is wanted either way.
+    if (typeof pending.version === 'string' && !isPrereleaseVersion(pending.version)) return;
     pending.cancelled = true;
     try {
       pending.token.cancel();

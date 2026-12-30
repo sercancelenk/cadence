@@ -413,7 +413,16 @@ function createDesktopAgentAccess(deps) {
     },
     relay,
     keepStartPermit,
-    /** @param {'quit' | 'update'} why */
+    /** Once this is the only Cadence: what a crash left behind must not read as one that is too busy to answer. */
+    clearLeftovers: () => {
+      if (deps.platform !== 'darwin') return;
+      try {
+        getChannel().clearLeftover();
+      } catch {
+        /* listening will say what is wrong */
+      }
+    },
+    /** @param {'quit' | 'update' | 'declined'} why declined: opened for an assistant and quit unseen */
     onQuit: (why) => {
       if (deps.platform !== 'darwin') return;
       try {

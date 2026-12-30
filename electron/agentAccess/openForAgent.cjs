@@ -18,6 +18,9 @@ const PERMIT_FILENAME = 'start.json';
 const AFTER_QUIT_S = 30;
 /** macOS swaps the app after a quit with an update ready; opening it then would put the update off. */
 const AFTER_UPDATE_S = 180;
+/** Opened for an assistant and quit without a look at it: that was a no. Not for good, a shutdown of the Mac looks the same. */
+const AFTER_DECLINED_S = 3600;
+const PAUSE_S = { quit: AFTER_QUIT_S, update: AFTER_UPDATE_S, declined: AFTER_DECLINED_S };
 
 /**
  * @param {{ file: () => string; appBundle: () => string | null; version: () => string; now?: () => number; fs?: typeof nodeFs }} deps
@@ -57,12 +60,12 @@ function createStartPermit({ file, appBundle, version, now = Date.now, fs = node
       const next = { v: 1, app: bundle, version: version(), clients: [...clients].sort() };
       if (JSON.stringify(read()) !== JSON.stringify(next)) put(next);
     },
-    /** The last word on the way out. @param {'quit' | 'update'} why */
+    /** The last word on the way out. @param {keyof typeof PAUSE_S} why */
     closing(why) {
       closed = true;
       const permit = read();
       if (!permit) return;
-      put({ ...permit, closing: why, notBefore: Math.ceil(now() / 1000) + (why === 'update' ? AFTER_UPDATE_S : AFTER_QUIT_S) });
+      put({ ...permit, closing: why, notBefore: Math.ceil(now() / 1000) + PAUSE_S[why] });
     },
   };
 }
@@ -79,12 +82,18 @@ function bundleOf(executable, fs = nodeFs) {
   return bundle.endsWith('.app') && path.dirname(real) === path.join(bundle, 'Contents', 'MacOS') ? bundle : null;
 }
 
-/** The program a process runs, by name, or '' when it is gone. */
+/** The program a process runs, by name: '' when it is gone, null when that cannot be told. */
 function programOf(pid) {
   try {
-    return path.basename(execFileSync('/bin/ps', ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8', timeout: 5000 }).trim());
+    // `-ww`: the whole path, however long.
+    return path.basename(execFileSync('/bin/ps', ['-ww', '-p', String(pid), '-o', 'comm='], { encoding: 'utf8', timeout: 5000 }).trim());
   } catch {
-    return '';
+    try {
+      process.kill(pid, 0);
+      return null;
+    } catch (err) {
+      return err && err.code === 'EPERM' ? null : '';
+    }
   }
 }
 
@@ -101,7 +110,10 @@ function isOpenElsewhere(dataDir, { fs = nodeFs, program = programOf, own = path
   } catch {
     return false;
   }
-  return Number.isInteger(holder) && holder > 0 && holder !== process.pid && program(holder) === own;
+  if (!Number.isInteger(holder) || holder <= 0 || holder === process.pid) return false;
+  // In doubt it runs: the assistant asks again, unsaved text does not come back.
+  const runs = program(holder);
+  return runs === null || runs === own;
 }
 
 /** @returns {boolean} whether a start by an assistant goes on. Without an account there is nothing to ask, and a first start is for the user to see. */
@@ -109,4 +121,4 @@ function mayOpenForAgent({ dataDir, accountsFile, fs = nodeFs, ...rest }) {
   return fs.existsSync(path.join(dataDir, accountsFile)) && !isOpenElsewhere(dataDir, { fs, ...rest });
 }
 
-module.exports = { START_FLAG, PERMIT_FILENAME, AFTER_QUIT_S, AFTER_UPDATE_S, createStartPermit, bundleOf, isOpenElsewhere, mayOpenForAgent };
+module.exports = { START_FLAG, PERMIT_FILENAME, AFTER_QUIT_S, AFTER_UPDATE_S, AFTER_DECLINED_S, createStartPermit, bundleOf, isOpenElsewhere, mayOpenForAgent };

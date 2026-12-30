@@ -340,6 +340,7 @@ describe('agent access', () => {
     expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'denied' });
     expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'denied' });
     expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'client_paused' });
+    expect(w.access.mayOpenCadence()).toEqual([]);
     expect(w.relayed).toHaveLength(0);
     expect(log().map((r) => r.outcome)).toEqual(['denied', 'denied']);
     await restart();

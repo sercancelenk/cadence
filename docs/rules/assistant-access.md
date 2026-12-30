@@ -12,7 +12,7 @@ user, or count on the agent, to behave.
 5. **Nobody pays for another.** One client that floods, stalls or opens connections without end takes nothing from the others.
 6. **Opening Cadence is not opening its data.** A question may start the app when the user quit it, never unlock it, show a window
    or take the user out of what they do. Only a tool call of a client that is not paused does, and never against the user: not right
-   after a quit, not over a running copy (a second start can end a busy one, with unsaved text), not over and over.
+   after a quit and much later when the user quit one they never looked at (a crash or Force Quit says nothing, so it does not count), not over a running copy (a second start can end a busy one, with unsaved text), not over and over.
 7. **None of this loosens a guard.** The lock, the PIN, the open lists, masking, pauses, the questions after many records or
    changes, and the activity record stay as strong as they are. Changing one of them needs the owner's word.
 

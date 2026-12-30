@@ -42,13 +42,15 @@ const names = () => fs.readdirSync(dir).sort();
 
 describe('newestSetHolds', () => {
   const shardFilename = (base: string, month: string) => base.replace('.json', `-shard-${month}.json`);
+  const sidecars = () =>
+    ['attachments-', 'note-history-'].map((prefix) => ({ prefix, dir: path.join(dir, `live-${prefix}`), leaveOut: (name: string) => name.endsWith('.tmp') }));
   const holds = (live: Record<string, string>) => {
     const files = Object.entries(live).map(([suffix, text]) => {
       const file = path.join(dir, `live${suffix}`);
       fs.writeFileSync(file, text);
       return { suffix, file };
     });
-    return newestSetHolds({ fs, path, dir, live: files, shardFilename });
+    return newestSetHolds({ fs, path, dir, live: files, sidecars: sidecars(), shardFilename });
   };
 
   it('only when every file of the newest set is the live one, byte for byte', () => {
@@ -62,6 +64,24 @@ describe('newestSetHolds', () => {
     // An older one with the same bytes does not count: what came between is worth a copy of its own.
     fs.writeFileSync(path.join(dir, `${keyOf('launch', 2)}.json`), 'xx');
     expect(holds({ '': '{}', '2026-05': '{}' })).toBe(false);
+  });
+
+  it('and only with every attachment and note version, which a set that was cut off does not have', () => {
+    makeSet('launch', 1);
+    const live = { '': '{}', '2026-05': '{}' };
+    for (const { dir: from } of sidecars()) {
+      fs.mkdirSync(from);
+      fs.writeFileSync(path.join(from, 'x.bin'), 'x');
+      fs.writeFileSync(path.join(from, 'half.tmp'), 'never copied');
+      expect(holds(live)).toBe(true);
+      fs.mkdirSync(path.join(from, 'note'));
+      fs.writeFileSync(path.join(from, 'note', 'r1.json'), '1');
+      expect(holds(live)).toBe(false);
+      fs.rmSync(path.join(from, 'note'), { recursive: true });
+      fs.writeFileSync(path.join(from, 'x.bin'), 'xy');
+      expect(holds(live)).toBe(false);
+      fs.writeFileSync(path.join(from, 'x.bin'), 'x');
+    }
   });
 });
 

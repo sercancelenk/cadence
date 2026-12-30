@@ -21,9 +21,9 @@ rather than per build number.
 ### Assistants also work when Cadence is closed
 
 - **An assistant's question opens Cadence by itself after you quit it**, in the background: no window, and you stay in the app you are in. Cadence is locked then, as after every start, and reads nothing out. It tells you with a notification; enter your PIN once and the assistant goes on, with the same question if you do it within half a minute.
-- It happens only for an assistant you connected and did not pause, and not in the first half minute after you quit. **Settings → General → Background & menu bar → *Open Cadence when an assistant asks*** turns it off.
+- It happens only for an assistant you connected and did not pause, and not in the first half minute after you quit (an hour, if you quit it again without a look at it). **Settings → Background & menu bar → *Open Cadence when an assistant asks*** turns it off.
 - **If the Cadence window crashes, it comes back by itself** with everything that was saved. Only the last few seconds of typing can be missing.
-- Starting Cadence no longer makes a snapshot when nothing changed since the last one, so starts alone do not push older versions out of **Backups**.
+- Starting and quitting Cadence no longer makes a snapshot when nothing changed since the last one, so starts alone do not push older versions out of **Backups**.
 
 ### Finished work stays in your records
 

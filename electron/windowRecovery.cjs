@@ -49,8 +49,15 @@ function createWindowRecovery(deps) {
     reloads = reloads.filter((at) => now() - at < WITHIN_MS);
     if (reloads.length < MAX_RELOADS) reload(win);
     else if (win.isVisible()) void question(win);
-    // Nobody is looking: the question waits until the window is opened.
-    else win.once('show', () => attempt(win));
+    else {
+      // Nobody is looking: the question waits until the window is opened. A window that ends first takes it along.
+      const over = () => (underway = false);
+      win.once('closed', over);
+      win.once('show', () => {
+        win.removeListener('closed', over);
+        attempt(win);
+      });
+    }
   }
 
   function reload(win) {

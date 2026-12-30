@@ -1590,7 +1590,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         syncLocalStorageBestEffort();
-        void flushPendingSave().catch(logBackgroundFlushFailure);
+        // Every quit and every hidden start pass here: writing again what is on disk would only make one more backup
+        // of it, and enough of those push older ones out.
+        void flushNow({ onlyIfPending: false, skipIfSaved: true }).catch(logBackgroundFlushFailure);
       }
     };
     // Typing is written on a slow interval, so leaving the window (another app,
@@ -1612,7 +1614,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       // session is gone, so a repeat of the last save would only be refused and logged as a failure.
       void flushNow({ onlyIfPending: false, skipIfSaved: true }).catch(logBackgroundFlushFailure);
     };
-  }, [flushNow, flushPendingSave, flushIfPending]);
+  }, [flushNow, flushIfPending]);
 
   useEffect(() => {
     if (!userId) {

@@ -50,10 +50,17 @@ export async function agentStart(t) {
   };
   let app = null;
   const attached = async () => {
-    const pid = await started();
-    // Earlier than that the signal that turns the debugger on would end it.
+    // The one that holds the data folder: a second one may be about to end. Earlier than that the signal that turns the
+    // debugger on would end it.
     const lock = path.join(t.dataDir, 'SingletonLock');
-    await until('Cadence starts', async () => fs.readlinkSync(lock).endsWith(`-${pid}`), 20_000);
+    const holder = () => {
+      try {
+        return Number(fs.readlinkSync(lock).split('-').pop());
+      } catch {
+        return 0;
+      }
+    };
+    const pid = await until('Cadence starts', async () => (pids().includes(holder()) ? holder() : 0), 30_000);
     return (app = await attach(pid));
   };
   const quit = async () => {
@@ -88,7 +95,7 @@ export async function agentStart(t) {
   const question = first.call('cadence_search', { query: 'Smoke' }, 60_000);
   let pid = await started();
   await attached();
-  await sleep(3000);
+  await sleep(1500);
   let now = t.state(pid);
   check(args(pid).includes(FLAG) && pids().length === 1, 'a question opens the installed app, once', args(pid));
   check(now.windows === 0 && now.front === front, 'no window, and the user stays in their app', JSON.stringify([front, now]));
@@ -135,6 +142,7 @@ export async function agentStart(t) {
   await making[4];
   await quit();
   const made = (await Promise.all(making)).map((said, i) => ({ i, sure: !said.error }));
+  check(permit().closing === 'declined', 'quit without a look at its window, it stays closed for longer', JSON.stringify(permit()));
   skipPauses();
   const again = first.call('cadence_lists', {}, 60_000);
   pid = await started();
@@ -192,6 +200,8 @@ export async function agentStart(t) {
   const afterKill = first.call('cadence_lists', {}, 60_000);
   pid = await started();
   await attached();
+  await sleep(1000);
+  check(!fs.existsSync(path.join(access, 'agent.sock')), 'what the crash left behind is gone, so the next chat hears “locked” and not “busy”');
   await unlock();
   check(!(await afterKill).error, 'after a crash of the whole app a question brings it back');
 

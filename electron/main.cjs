@@ -234,6 +234,8 @@ const {
 } = require('./noteFileIo.cjs');
 const {
   NOTE_HISTORY_DIRNAME,
+  noteHistoryRootForUser,
+  isHistoryLeftover,
   initNoteHistory,
   appendNoteRevision,
   keepVersionBeforeAgent,
@@ -1573,11 +1575,13 @@ function pruneUnusedAttachments(userId, unusedIds, now) {
   return expired.length;
 }
 
+const isAttachmentFile = (name) => name.endsWith('.cadenc') || name.endsWith('.bin');
+
 function snapshotAttachmentsForUser(userId, label, ts) {
   try {
     const srcDir = attachmentsDirForUser(userId);
     if (!fs.existsSync(srcDir)) return null;
-    const files = fs.readdirSync(srcDir).filter((n) => n.endsWith('.cadenc') || n.endsWith('.bin'));
+    const files = fs.readdirSync(srcDir).filter(isAttachmentFile);
     if (!files.length) return null;
     const dir = backupsDirForUser(userId);
     fs.mkdirSync(dir, { recursive: true });
@@ -2404,8 +2408,12 @@ function newestSnapshotIsCurrent(userId) {
     const live = [
       { suffix: '', file: dataPathForUser(userId) },
       ...listMonthlyShardPathsForUser(userId).map(({ monthKey, path: file }) => ({ suffix: monthKey, file })),
+    ].filter(({ file }) => fs.statSync(file).size > 0);
+    const sidecars = [
+      { prefix: 'attachments-', dir: attachmentsDirForUser(userId), leaveOut: (name) => !isAttachmentFile(name) },
+      { prefix: 'note-history-', dir: noteHistoryRootForUser(userId), leaveOut: isHistoryLeftover },
     ];
-    return newestSetHolds({ fs, path, dir: backupsDirForUser(userId), live, shardFilename: backupShardFilename });
+    return newestSetHolds({ fs, path, dir: backupsDirForUser(userId), live, sidecars, shardFilename: backupShardFilename });
   } catch (err) {
     console.warn('[cadence] could not compare with the newest snapshot', err);
     return false;
@@ -2449,6 +2457,8 @@ const lastSnapshotBytesByUser = new Map();
  *   trim that follows must not delete (the one a restore is reading from)
  */
 function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = null, { protectSetKey = null } = {}) {
+  /** The files of this set so far. */
+  const made = [];
   try {
     const dir = backupsDirForUser(userId);
     fs.mkdirSync(dir, { recursive: true });
@@ -2461,6 +2471,7 @@ function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = nul
       const stat = fs.statSync(baseLive);
       if (stat.size) {
         const name = `data-${label}-${ts}.json`;
+        made.push(path.join(dir, name));
         fs.copyFileSync(baseLive, path.join(dir, name));
         copied = true;
       }
@@ -2472,6 +2483,7 @@ function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = nul
       if (!stat.size) continue;
       const baseName = `data-${label}-${ts}.json`;
       const shardName = backupShardFilename(baseName, monthKey);
+      made.push(path.join(dir, shardName));
       fs.copyFileSync(shardLive, path.join(dir, shardName));
       copied = true;
     }
@@ -2495,6 +2507,14 @@ function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = nul
     return path.join(dir, `data-${label}-${ts}.json`);
   } catch (err) {
     console.warn('[cadence] snapshot failed (continuing)', err);
+    // Half a set would count like a whole one, and with a file that never reads one more at every start.
+    for (const file of made) {
+      try {
+        fs.rmSync(file, { force: true });
+      } catch {
+        /* stays, as an incomplete copy */
+      }
+    }
     return null;
   }
 }
@@ -3842,6 +3862,8 @@ function getAutoUpdater() {
         version: info && typeof info.version === 'string' ? info.version : undefined,
       });
     });
+    // Betas were given up while one was coming in. A new check follows, unless there is no connection now.
+    autoUpdater.on('update-cancelled', () => broadcastUpdaterEvent({ status: 'not-available', version: app.getVersion() }));
     autoUpdater.on('error', (err) => {
       console.error('[cadence] autoUpdater error', err);
       broadcastUpdaterEvent({
@@ -8070,6 +8092,7 @@ app.whenReady().then(() => {
   shortcuts.start();
   // Sticky notes listen for unplugged displays (screen is usable from here on).
   stickies.start();
+  agentAccess.clearLeftovers();
   const startHidden = OPENED_FOR_AGENT || shouldStartHidden();
   applyInitialDock(!startHidden);
   createWindow({ startHidden });
@@ -8127,7 +8150,7 @@ app.whenReady().then(() => {
 app.on('will-quit', () => {
   shortcuts.stop();
   agentAccess.stop();
-  agentAccess.onQuit(isClosingForUpdate() || getBetaChoice().stagedVersion() ? 'update' : 'quit');
+  agentAccess.onQuit(isClosingForUpdate() || getBetaChoice().stagedVersion() ? 'update' : startedUnseen() ? 'declined' : 'quit');
   // Sticky positions still waiting for their debounce are written now.
   stickies.stop();
   // The quit went ahead: file mode leaves nothing behind but a backup whose write never verified.

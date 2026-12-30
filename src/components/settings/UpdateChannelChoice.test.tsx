@@ -30,7 +30,7 @@ describe('UpdateChannelChoice', () => {
   it('is a named group of two real radios with the stored choice ticked, and the backup line', async () => {
     setBridge({ getBetaChoice: async (): Promise<State> => ({ ok: true, wantsBetas: false, stagedBeta: null }) });
     render(<UpdateChannelChoice />);
-    const group = await screen.findByRole('group', { name: 'Updates to get' });
+    const group = await screen.findByRole('group', { name: 'Which updates to get' });
     expect(group.tagName).toBe('FIELDSET');
     const [stable, beta] = radios();
     expect(stable.checked).toBe(true);

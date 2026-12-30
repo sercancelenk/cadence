@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { START_FLAG, AFTER_QUIT_S, AFTER_UPDATE_S, createStartPermit, bundleOf, isOpenElsewhere, mayOpenForAgent } = require('./openForAgent.cjs');
+const { START_FLAG, AFTER_QUIT_S, AFTER_UPDATE_S, AFTER_DECLINED_S, createStartPermit, bundleOf, isOpenElsewhere, mayOpenForAgent } = require('./openForAgent.cjs');
 const helper = fs.readFileSync(path.join(__dirname, 'native', 'main.swift'), 'utf8');
 
 let dir: string;
@@ -43,7 +43,7 @@ describe('who may open Cadence', () => {
   });
 
   it('says until when to leave a Cadence alone that was quit, longer when an update goes in, and forgets it with the next start', () => {
-    for (const [why, seconds] of [['quit', AFTER_QUIT_S], ['update', AFTER_UPDATE_S]] as const) {
+    for (const [why, seconds] of [['quit', AFTER_QUIT_S], ['update', AFTER_UPDATE_S], ['declined', AFTER_DECLINED_S]] as const) {
       const permit = make();
       permit.set(['a']);
       permit.closing(why);
@@ -63,7 +63,10 @@ describe('who may open Cadence', () => {
 
   it('speaks the helper’s language: the same flag and the same reasons', () => {
     expect(helper).toContain(`static let flag = "${START_FLAG}"`);
-    expect(helper).toContain('permit.closing == "update"');
+    for (const why of ['update', 'declined']) expect(helper).toContain(`case "${why}":`);
+    // A longer pause than that reads as a clock that was set back.
+    const longest = Number(/static let longestPause = ([\d.]+)/.exec(helper)?.[1]);
+    expect(longest).toBeGreaterThan(Math.max(AFTER_QUIT_S, AFTER_UPDATE_S, AFTER_DECLINED_S));
     expect(helper).toContain('static let program = "/usr/bin/open"');
   });
 });
@@ -82,6 +85,8 @@ describe('a start by an assistant', () => {
       // The number belongs to another program by now.
       expect(isOpenElsewhere(dir, { program: () => 'Finder', own: 'Cadence' })).toBe(false);
       expect(isOpenElsewhere(dir, { program: () => '', own: 'Cadence' })).toBe(false);
+      // Nobody can tell: then it may be one with unsaved text.
+      expect(isOpenElsewhere(dir, { program: () => null, own: 'Cadence' })).toBe(true);
       fs.rmSync(lock());
       fs.symlinkSync('some-mac', lock());
       expect(isOpenElsewhere(dir, { program: () => 'Cadence', own: 'Cadence' })).toBe(false);

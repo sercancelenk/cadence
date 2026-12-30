@@ -106,4 +106,16 @@ describe('the main window after a crash', () => {
     expect(ask).toHaveBeenCalledTimes(1);
     expect(load).toHaveBeenCalledTimes(MAX_RELOADS + 1);
   });
+
+  it('a window that ends while its question waits does not stop the next one from coming back', async () => {
+    win.visible = false;
+    for (let i = 0; i <= MAX_RELOADS; i += 1) await crash();
+    win.destroyed = true;
+    win.emit('closed');
+    win = new Win();
+    await vi.advanceTimersByTimeAsync(WITHIN_MS);
+    load.mockClear();
+    await crash();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
 });

@@ -386,12 +386,16 @@ if (process.platform === 'linux') {
     const agent = startAgent();
     await agent.open();
     const before = Date.now();
-    const first = await agent.call('cadence_lists', {}, 45_000);
+    const asking = agent.call('cadence_lists', {}, 45_000);
+    const behind = agent.call('cadence_lists', {}, 60_000).then((said) => ({ said, at: Date.now() }));
+    const first = await asking;
     const took = Date.now() - before;
     expect(saysLocked(first), `it says: ${first.text}`);
     expect(took > 25_000 && took < 40_000, `it waited ${took} ms`);
     const again = Date.now();
     expect(saysLocked(await agent.call()) && Date.now() - again < 2500, 'the next question waits too');
+    // One that was asked at the same time as the first had to wait behind it.
+    expect((await behind).at - before < 45_000, 'a question behind another one starts to wait anew');
     expect(opened() === 1, `it was opened ${opened()} times`);
     mark('unlocked');
     await wait(800);
@@ -448,6 +452,10 @@ if (process.platform === 'linux') {
     updating.set([client.clientId]);
     updating.closing('update');
     await refused('during an update', 'being updated');
+    const declining = permit();
+    declining.set([client.clientId]);
+    declining.closing('declined');
+    await refused('after the user closed one that was opened for an assistant', 'the user closed it');
     // An update brings a higher number: that one is opened. The list says until when to wait.
     fs.writeFileSync(permitFile, JSON.stringify({ ...JSON.parse(good), notBefore: Date.now() / 1000 - 1, closing: 'update' }), { mode: 0o600 });
     setVersion('2026.12.201');
@@ -499,12 +507,22 @@ if (process.platform === 'linux') {
     const call = agent.call('cadence_add_note', { title: 'x', list_id: 'l' }, 40_000);
     expect(await until(() => starts().length === 1), 'it was not opened');
     await wait(1000);
-    agent.write({ method: 'notifications/cancelled', params: { requestId: agent.lastId() } });
-    const said = await call;
-    expect(saysLocked(said), `it says: ${said.text}`);
+    const takeBack = () => agent.write({ method: 'notifications/cancelled', params: { requestId: agent.lastId() } });
+    const first = agent.lastId();
+    // The next one waits behind it, and is taken back too.
+    let answered = 0;
+    void call.then(() => (answered += 1), () => undefined);
+    void agent.call('cadence_add_note', { title: 'y', list_id: 'l' }, 40_000).then(() => (answered += 1), () => undefined);
+    takeBack();
+    const before = Date.now();
+    await agent.ask('ping');
+    expect(Date.now() - before < 2000, 'it does not say that it is there while a question waits');
+    agent.write({ method: 'notifications/cancelled', params: { requestId: first } });
+    await wait(1000);
     mark('unlocked');
     await wait(800);
     expect(!(await agent.call()).error && asked().join() === 'lists', `Cadence was asked: ${asked()}`);
+    expect(answered === 0, 'a question that was taken back got an answer');
   });
 
   await checkOpening('opens it again for the next question after the user quit it a while ago', async ({ expect }) => {
