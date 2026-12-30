@@ -48,7 +48,7 @@ export function AgentPreviewDialog({ target, grants, onHide, onClose }: {
               <span>{t('Hide from assistants')}</span>
             </label>
             <pre className="agent-access__code">
-              {r.text.slice(0, TEXT_CHARS) || (r.archived ? t('Assistants see only the title and the date you finished it.') : t('No text.'))}
+              {r.text.slice(0, TEXT_CHARS) || (r.archived ? t('Assistants see only the title and the date it was finished.') : t('No text.'))}
               {r.text.length > TEXT_CHARS ? '…' : ''}
             </pre>
           </details>

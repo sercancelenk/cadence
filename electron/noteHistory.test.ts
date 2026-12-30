@@ -73,10 +73,11 @@ describe('noteHistory', () => {
       expect(list()[0]).toMatchObject({ trigger: 'manual', label: 'Before an assistant’s change', title: 'T', locked: false });
       expect(keepVersionBeforeAgent(userId, says('mine', 'Other'), says('z')).ok).toBe(true);
       expect(saved()).toHaveLength(2);
-      // The first change was undone and the second made "y" of it: that is the text known as an agent's, "x" is not.
-      change('x', 'z');
+      // Only what the latest change left is an agent's text.
       change('y', 'z');
-      expect(list().slice(0, 2).map((r) => r.agentText)).toEqual([true, undefined]);
+      expect(list()[0]).not.toHaveProperty('agentText');
+      change('z', 'end');
+      expect(list()[0]).toHaveProperty('agentText', true);
     });
 
     it('a long run of agent changes never pushes out what the user wrote, at the limit of 40 either', () => {
@@ -109,6 +110,9 @@ describe('noteHistory', () => {
       change('agent 2', 'never made');
       change('agent 2, mine', 'x');
       expect(list().map((r) => r.agentText)).toEqual([undefined, true, undefined, undefined]);
+      // The refused change's text, typed by the user later on.
+      change('never made', 'y');
+      expect(list()[0]).not.toHaveProperty('agentText');
     });
 
     it('says no when the history cannot be read, and leaves it as it is', () => {

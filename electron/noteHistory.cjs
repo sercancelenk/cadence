@@ -433,13 +433,12 @@ function appendNoteRevision(userId, payload, { agent } = {}) {
 /**
  * What a note says, before an agent changes it. On disk when this says ok, also when the latest version already is that
  * text. `after`: what the change makes of it. A text that an earlier change left, and the user did not touch, is an
- * agent's; the history knows it by the fingerprint of that change, however long ago it was.
+ * agent's; the latest version knows it by the fingerprint of that change, however long ago it was.
  * @param {{ noteId: string; title: string; body: string; bodyFormat?: string; bodyPlainText?: string }} note
  * @param {{ title: string; body?: string; bodyFormat?: string }} after
  */
 function keepVersionBeforeAgent(userId, note, after) {
-  const { revisions } = listNoteRevisions(userId, note.noteId);
-  const [latest] = revisions;
+  const [latest] = listNoteRevisions(userId, note.noteId).revisions;
   const agentLeft = fingerprint(after);
   if (latest && latest.locked !== true && Date.now() - Date.parse(String(latest.createdAt)) < SAME_VERSION_MS) {
     const saved = readNoteRevision(userId, note.noteId, latest.id);
@@ -447,7 +446,7 @@ function keepVersionBeforeAgent(userId, note, after) {
     if (same) return markAgentLeft(userId, note.noteId, latest.id, agentLeft);
   }
   return appendNoteRevision(userId, { ...note, trigger: 'manual', summary: 'Snapshot saved', locked: false, label: AGENT_LABEL }, {
-    agent: { agentText: revisions.some((r) => r.agentLeft === fingerprint(note)), agentLeft },
+    agent: { agentText: latest?.agentLeft === fingerprint(note), agentLeft },
   });
 }
 

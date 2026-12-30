@@ -228,7 +228,7 @@ describe('AgentAccessSettings', () => {
     press('Preview Tasks as an assistant');
     const dialog = await screen.findByRole('dialog', { name: /as an assistant sees it/ });
     expect(dialog.textContent).toContain('Paid the rent · archived');
-    expect(dialog.textContent).toContain('Assistants see only the title and the date you finished it.');
+    expect(dialog.textContent).toContain('Assistants see only the title and the date it was finished.');
     expect(dialog.textContent).not.toMatch(/details|Shelved/);
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Hide from assistants', hidden: true }));
     fireEvent.click(within(dialog).getByRole('button', { name: /close/i }));
