@@ -684,12 +684,22 @@ async function awayAndBack(run, file, clientFile, { hello, rpc, call }, userData
   });
   await unlock(next.page, PIN);
   await signedIn(next.page).waitFor();
-  await until('the helper connects again', async () => out.includes('list_changed'), 20_000);
-  child.stdin.write(rpc(4, 'tools/list', {}) + call(5, 'cadence_search'));
-  await until('answers after Cadence came back', async () => answer(4) && answer(5));
-  const missing = AGENT_TOOLS.filter((name) => !answer(4).result.tools.some((t) => t.name === name));
-  check(missing.length === 0 && answer(4).result.tools.length === AGENT_TOOLS.length, 'every tool is offered again', `missing: ${missing.join(', ') || 'none'}, offered: ${answer(4).result.tools.length}`);
-  check(answer(5).result.content[0].text.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
+  // It connects when the agent asks something, not before. Cadence begins to listen a moment after the unlock.
+  let id = 3;
+  await until('the same helper is answered again', async () => {
+    id += 1;
+    child.stdin.write(call(id, 'cadence_search'));
+    await until('an answer', async () => answer(id));
+    return !answer(id).result.isError;
+  }, 20_000);
+  const found = answer(id).result.content[0].text;
+  child.stdin.write(rpc(id + 1, 'tools/list', {}));
+  await until('the tools', async () => answer(id + 1));
+  const { tools } = answer(id + 1).result;
+  check(out.includes('list_changed'), 'the agent hears that the tools may have changed');
+  const missing = AGENT_TOOLS.filter((name) => !tools.some((t) => t.name === name));
+  check(missing.length === 0 && tools.length === AGENT_TOOLS.length, 'every tool is offered again', `missing: ${missing.join(', ') || 'none'}, offered: ${tools.length}`);
+  check(found.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
   child.stdin.end();
   return next;
 }

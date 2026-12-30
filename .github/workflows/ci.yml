@@ -331,6 +331,8 @@ jobs:
           CADENCE_SMOKE_SHOTS: smoke-shots
       # macOS opens the app itself here, with the account's own data folder.
       - name: Quit it and let an assistant open it
+        # Also after a red scenario above: one run shows everything that is wrong.
+        if: ${{ !cancelled() }}
         run: node --experimental-websocket scripts/smoke-desktop.mjs "${{ matrix.app }}"
         env:
           CADENCE_SMOKE_ONLY: Assistant opens Cadence
