@@ -35,6 +35,7 @@ import { useBackupTransfer } from '../components/settings/useBackupTransfer';
 import { AppearanceSettingsSection } from '../components/settings/AppearanceSettingsSection';
 import { PreferencesShell } from '../components/settings/PreferencesShell';
 import { BackgroundSettingsSection, backgroundSettingsPlatform } from '../components/settings/BackgroundSettingsSection';
+import { UpdateChannelChoice } from '../components/settings/UpdateChannelChoice';
 import { AgentAccessSettings, agentAccessAvailable } from '../features/agentAccess/AgentAccessSettings';
 import { ShortcutsSettingsSection } from '../components/settings/ShortcutsSettingsSection';
 import { SidebarSettingsSection } from '../components/settings/SidebarSettingsSection';
@@ -692,6 +693,7 @@ export function Settings() {
                         {t('Check for updates')}
                       </Button>
                     </div>
+                    <UpdateChannelChoice />
                   </CollapsibleCard>
                   <UpdaterDialog open={updaterOpen} onClose={() => setUpdaterOpen(false)} />
                 </>

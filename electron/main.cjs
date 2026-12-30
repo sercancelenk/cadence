@@ -93,6 +93,7 @@ const {
 const { TRAY_ACTIONS } = require('./background/trayMenu.cjs');
 const { createFocusSummaryStore } = require('./background/focusSummary.cjs');
 const { createLockGate } = require('./lockGate.cjs');
+const { createBetaChoice } = require('./updates/betaChoice.cjs');
 const { createDesktopAgentAccess, listAgentAccessFiles } = require('./agentAccess/index.cjs');
 const { createPinGuard, UNREADABLE: PIN_UNREADABLE } = require('./pinGuard.cjs');
 const { createCodeSafe } = require('./codeSafe/codeSafe.cjs');
@@ -3556,6 +3557,20 @@ function buildMenu() {
 
 let updaterInstance = null;
 let lastUpdaterEvent = null;
+/** Settings → "betas too": read once, lazily, so a bad file never holds up the start. */
+let betaChoiceInstance = null;
+function getBetaChoice() {
+  if (!betaChoiceInstance) {
+    betaChoiceInstance = createBetaChoice({
+      fs,
+      userDataDir: app.getPath('userData'),
+      appVersion: app.getVersion(),
+      isChecking: () => updateCheckInFlight,
+      recheck: () => runUpdateCheck('beta-choice', { minGapMs: 0 }),
+    });
+  }
+  return betaChoiceInstance;
+}
 
 // ---- Auto-update scheduling --------------------------------------------
 //
@@ -3690,7 +3705,9 @@ async function runUpdateCheck(reason, opts = {}) {
   const prev = readLastUpdateCheckAt();
   writeLastUpdateCheckAt(now);
   try {
-    await u.checkForUpdatesAndNotify();
+    const { allowPrerelease } = await getBetaChoice().applyTo(u);
+    const result = await u.checkForUpdatesAndNotify();
+    getBetaChoice().noteCheckResult(result, allowPrerelease);
     return { ok: true };
   } catch (err) {
     console.error(`[cadence] update check (${reason}) failed`, err);
@@ -3698,6 +3715,7 @@ async function runUpdateCheck(reason, opts = {}) {
     return { ok: false, skipped: 'error' };
   } finally {
     updateCheckInFlight = false;
+    getBetaChoice().checkEnded();
   }
 }
 
@@ -3720,6 +3738,12 @@ function getAutoUpdater() {
       });
     });
     autoUpdater.on('update-not-available', (info) => {
+      // Something macOS already holds is installed on quit whatever this check found: say that, not "up to date".
+      const staged = getBetaChoice().stagedVersion();
+      if (staged) {
+        broadcastUpdaterEvent({ status: 'downloaded', version: staged });
+        return;
+      }
       broadcastUpdaterEvent({
         status: 'not-available',
         version: (info && typeof info.version === 'string' ? info.version : undefined) || app.getVersion(),
@@ -3735,6 +3759,7 @@ function getAutoUpdater() {
       });
     });
     autoUpdater.on('update-downloaded', (info) => {
+      getBetaChoice().noteDownloaded(info && typeof info.version === 'string' ? info.version : undefined);
       broadcastUpdaterEvent({
         status: 'downloaded',
         version: info && typeof info.version === 'string' ? info.version : undefined,
@@ -5948,6 +5973,19 @@ ipcMain.handle('app:checkUpdates', async () => {
     return { ok: false, error: errorByCode[r.skipped] || t('Update check skipped: {reason}', { reason: r.skipped || 'unknown' }) };
   }
   return { ok: true };
+});
+
+ipcMain.handle('app:getBetaChoice', (event) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', wantsBetas: false, stagedBeta: null };
+  return { ok: true, ...getBetaChoice().describe() };
+});
+
+ipcMain.handle('app:setBetaChoice', (event, wantsBetas) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', ...getBetaChoice().describe() };
+  const blocked = requirePolicyFeature('updateCheck', isFeatureAllowed);
+  if (blocked) return { ...blocked, ...getBetaChoice().describe() };
+  if (typeof wantsBetas !== 'boolean') return { ok: false, error: 'invalid', ...getBetaChoice().describe() };
+  return getBetaChoice().choose(wantsBetas);
 });
 
 ipcMain.handle('app:installUpdate', async () => {

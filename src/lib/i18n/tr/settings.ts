@@ -591,6 +591,13 @@ export const settings: Readonly<Record<string, string>> = {
   'When the packaged app launches, it checks GitHub Releases for a newer version. You can also check on demand below — a dialog will guide you through download and restart.':
     'Paketli uygulama açılırken GitHub Releases\'ta daha yeni bir sürüm olup olmadığına bakar. Aşağıdan istediğiniz an da denetleyebilirsiniz; açılan pencere indirme ve yeniden başlatma adımlarında size yol gösterir.',
   'Check for updates': 'Güncellemeleri denetle',
+  'Updates to get': 'Alınacak güncellemeler',
+  'Stable versions only': 'Yalnızca kararlı sürümler',
+  'Stable and beta versions': 'Kararlı ve beta sürümler',
+  'A beta can have faults. Back up your data before you install one.':
+    'Beta sürümlerde hata olabilir. Yüklemeden önce verilerinizi yedekleyin.',
+  '{version} is already downloaded and will be installed when Cadence quits. This cannot be undone here; after it, only stable versions newer than it are offered.':
+    '{version} indirildi ve Cadence kapanınca yüklenecek. Bu buradan geri alınamaz; ardından yalnızca ondan daha yeni kararlı sürümler sunulur.',
   'Update check failed.': 'Güncelleme denetlenemedi.',
   'Update not installed': 'Güncelleme yüklenmedi',
   'Your latest changes could not be saved, so the update was not started. Try again in a moment.':

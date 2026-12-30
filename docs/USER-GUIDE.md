@@ -214,6 +214,19 @@ Cadence is designed so **existing users are never forced to migrate**:
 - Import always runs through `normalizeData()` and snapshots your current state before replacing (desktop).
 - If something looks wrong after an update, use **Backup & recovery** — do not delete files manually.
 
+### Betas (desktop)
+
+**Settings → About → Auto updates** offers two choices: **Stable versions only** (the default) and **Stable and beta
+versions**. A beta comes before a stable release and can have faults, so export a backup before you install one.
+
+- A beta install starts with betas ticked. Once it updates to a stable version it gets stable versions only, unless you
+  ticked betas yourself.
+- With betas ticked you may also be offered a stable version before it is opened to everyone.
+- Going back to **Stable versions only** never installs an older version: you stay on your version until a newer stable
+  one comes out. To return to an older stable version, install its `.dmg` by hand after exporting a backup.
+- A beta that is already downloaded is still installed when Cadence quits; the screen says so. One that is still
+  downloading is stopped.
+
 ---
 
 ## Storage (desktop)

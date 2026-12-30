@@ -12,6 +12,12 @@ rather than per build number.
 
 ## Unreleased
 
+### Betas, if you want them
+
+- **Settings → About → Auto updates has a new choice: *Stable versions only* or *Stable and beta versions*.** Stable only is the default. A beta install starts with betas ticked, so nothing changes for it. With betas ticked a stable install is also offered a stable version before it is opened to everyone.
+- **Going back to stable only never installs an older version.** You stay on the version you have until a newer stable one comes out. A beta that is already downloaded is still installed when Cadence quits, and the screen says so; a beta that is still downloading is stopped.
+- The choice is kept in its own small file, so it survives updates and going back to an older version. Your notes and tasks are not touched.
+
 ### Finished work stays in your records
 
 - **Tasks you finished stay in Analytics → Activity after you archive them**, at the date you finished them, marked *Archived*. They used to disappear from the report. Cancelled tasks now keep the date you cancelled them, so a later edit does not move them. For tasks cancelled and archived in an earlier version that date was not recorded; they show at their last change.

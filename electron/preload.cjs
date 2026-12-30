@@ -199,6 +199,8 @@ const api = {
   backupRetentionSet: (request) => ipcRenderer.invoke('backupRetention:set', request),
   getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
   checkForUpdates: () => ipcRenderer.invoke('app:checkUpdates'),
+  getBetaChoice: () => ipcRenderer.invoke('app:getBetaChoice'),
+  setBetaChoice: (wantsBetas) => ipcRenderer.invoke('app:setBetaChoice', wantsBetas),
   aiGatewayChat: (req) => ipcRenderer.invoke('ai:gatewayChat', req),
   // Streamed reply: `onChunk` gets each piece as the main process reads it; resolves like aiGatewayChat.
   aiGatewayStream: (req, onChunk) => {

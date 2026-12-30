@@ -13,6 +13,8 @@ README in December 2026. What leaves the device is in [PRIVACY.md](../PRIVACY.md
   - `leeadman-data.json` — legacy single-user file from pre-accounts versions (only present if you upgraded from an old install). Auto-imported on first login.
   - `backups/<userId>/data-<label>-<timestamp>.json` — rolling auto-snapshots (the newest 50 of `launch`, `post-login` and `pre-save`, and separately the newest 50 safety copies, such as `pre-pwchange` and `pre-restore`).
   - `auth-lock.json` — optional PIN hash.
+  - `update-prefs.json` — whether betas are offered too (*Settings → About → Auto updates*). Settings only; when it is
+    missing or unreadable, a stable install gets stable versions and a beta install gets betas.
   - `cadence-keycache-<userId>.bin` — the "stay signed in" key, wrapped by the OS keychain. While a PIN is set, `cadence-pinseal-<userId>.bin` takes its place and holds the key and the PIN hash together, so the lock does not depend on `auth-lock.json` alone.
 - **Encryption-at-rest** (Electron): your data file is wrapped in **AES-256-GCM**. The 256-bit key is derived from your password with `scrypt(password, encSalt)` at login and is held in main-process memory. With *Stay signed in* (on by default) it is also kept on disk, wrapped by the OS keychain, until you sign out. Changing your password atomically decrypts with the old key, derives a fresh `encSalt`, and re-encrypts under the new key. Legacy plaintext files from older versions are upgraded silently on the first save after login.
 - **Refuse-to-overwrite guard**: when the data writer finds an existing file it can't decrypt with the in-memory key, it refuses to write — your data stays safe and the UI surfaces a banner pointing at *Settings → Backups & recovery*.

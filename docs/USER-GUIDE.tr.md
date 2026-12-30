@@ -214,6 +214,19 @@ Cadence, **mevcut kullanıcıların hiçbir zaman taşımaya zorlanmaması** iç
 - İçe aktarma her zaman `normalizeData()` üzerinden geçer ve yerine koymadan önce mevcut durumunuzun yedeğini alır (masaüstü).
 - Güncellemeden sonra bir şey yanlış görünüyorsa **Yedekleme ve kurtarma** bölümünü kullanın; dosyaları elle silmeyin.
 
+### Beta sürümler (masaüstü)
+
+**Ayarlar → Hakkında → Otomatik güncellemeler** bölümünde iki seçenek var: **Yalnızca kararlı sürümler** (varsayılan) ve
+**Kararlı ve beta sürümler**. Beta sürüm, kararlı sürümden önce gelir ve hata içerebilir; yüklemeden önce bir yedek dışa aktarın.
+
+- Beta bir kurulumda beta seçeneği işaretli gelir. Kararlı bir sürüme güncellendikten sonra, beta seçeneğini kendiniz
+  işaretlemediyseniz yalnızca kararlı sürümler gelir.
+- Beta seçeneği işaretliyken, herkese açılmadan önce bir kararlı sürüm de size sunulabilir.
+- **Yalnızca kararlı sürümler** seçeneğine dönmek hiçbir zaman daha eski bir sürüm yüklemez: daha yeni bir kararlı sürüm
+  çıkana kadar kullandığınız sürümde kalırsınız. Daha eski bir kararlı sürüme dönmek için bir yedek dışa aktardıktan sonra
+  o sürümün `.dmg` dosyasını elle yükleyin.
+- İndirilmiş bir beta, Cadence kapanınca yine de yüklenir; ekranda bu yazar. İndirilmekte olan bir beta durdurulur.
+
 ---
 
 ## Depolama (masaüstü)

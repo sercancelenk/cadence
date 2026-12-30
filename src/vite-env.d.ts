@@ -9,6 +9,8 @@ export {};
 
 type AccountUser = { id: string; email: string; displayName?: string };
 
+type BetaChoiceState = { ok: boolean; error?: string; reason?: string; wantsBetas: boolean; stagedBeta: string | null };
+
 type UpdaterEvent =
   | { status: 'checking' }
   | { status: 'available'; version?: string; releaseDate?: string }
@@ -781,6 +783,9 @@ interface CadenceApi {
       }>;
       getAppVersion: () => Promise<string>;
       checkForUpdates: () => Promise<{ ok: boolean; reason?: string; error?: string }>;
+      /** Whether betas are offered too; `stagedBeta` is a beta macOS already holds and installs on quit. */
+      getBetaChoice?: () => Promise<BetaChoiceState>;
+      setBetaChoice?: (wantsBetas: boolean) => Promise<BetaChoiceState>;
       /** Same request as `aiGatewayChat`, but the reply is delivered in pieces to `onChunk`. */
       aiGatewayStream?: (
         req: {

@@ -558,3 +558,50 @@
   max-height: 260px;
   overflow: auto;
 }
+
+/* Settings → Auto updates: stable only, or betas too. Native radios, so keyboard and VoiceOver work as on macOS. */
+.update-channel {
+  border: 0;
+  padding: 0;
+  margin: 14px 0 0;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.update-channel__legend {
+  padding: 0;
+  margin-bottom: 2px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+.update-channel__option {
+  justify-self: start;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  line-height: 1.35;
+}
+.update-channel__option input[type='radio'] {
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+/* The usual 2px accent ring, around the whole choice: on a native radio an outline is drawn square. */
+.update-channel__option input[type='radio']:focus-visible {
+  outline: none;
+}
+.update-channel__option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.update-channel__hint,
+.update-channel__staged {
+  margin: 2px 0 0;
+  line-height: 1.35;
+}
+.update-channel__staged {
+  color: var(--text);
+}

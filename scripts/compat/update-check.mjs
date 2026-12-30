@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Release check: will every published beta find, accept and download the NEXT STABLE release by itself?
+ * Release check: will every published beta find, accept and download the NEXT STABLE release by itself? And does the
+ * "stable only / betas too" choice in Settings (electron/updates/betaChoice.cjs) offer the right versions, never an older one?
  *
  *   node scripts/compat/update-check.mjs                     # every beta tagged after the latest stable
  *   node scripts/compat/update-check.mjs v2026.12.97-beta.1  # only these
@@ -77,6 +78,7 @@ function release(version, { lacks = [], marked = false } = {}) {
 
 let feed = []; // releases in the order GitHub's feed lists them
 let asked = [];
+let stallZipMs = 0; // holds back the bytes of a zip, so a download can be caught under way
 const base = `/${REPO.owner}/${REPO.repo}/releases`;
 const ASSETS = 'release-assets.githubusercontent.com';
 const server = http.createServer((req, res) => {
@@ -97,6 +99,11 @@ const server = http.createServer((req, res) => {
   const file = feed.find((r) => r.tag === tag)?.files[name];
   if (!file) return send(404, 'Not Found');
   if (host === 'github.com') return send(302, '', { location: `https://${ASSETS}${req.url}` });
+  if (stallZipMs && name.endsWith('.zip')) {
+    res.writeHead(200, { 'content-length': file.length });
+    res.write(file.subarray(0, 1));
+    return void setTimeout(() => res.end(file.subarray(1)), stallZipMs);
+  }
   return send(200, file, { 'content-length': file.length });
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -166,18 +173,26 @@ childProcess.execFile = (file, args, opts, done) => {
 const { ElectronHttpExecutor } = require('electron-updater/out/electronHttpExecutor.js');
 const { MacUpdater } = require('electron-updater/out/MacUpdater.js');
 const { NsisUpdater } = require('electron-updater/out/NsisUpdater.js');
+// The app sets the updater up through this before every check (electron/main.cjs, runUpdateCheck).
+const { createBetaChoice, FILENAME: CHOICE_FILE } = require(path.join(root, 'electron', 'updates', 'betaChoice.cjs'));
 
 // checkForUpdatesAndNotify leaves a refused download's promise unhandled as well as emitting it; the app logs that one.
+// So does a download stopped on purpose (CancellationError, message "cancelled").
 process.on('unhandledRejection', (err) => {
-  if (!String(err?.code).startsWith('ERR_UPDATER_')) throw err;
+  if (!String(err?.code).startsWith('ERR_UPDATER_') && err?.message !== 'cancelled') throw err;
 });
 
 let runs = 0;
-/** An installed app of `version`, set up as electron/main.cjs does. */
-function installed(version, os_) {
+/**
+ * An installed app of `version`, set up as electron/main.cjs does. `choiceFile`: the text of the beta choice file in
+ * its userData (none: the file was never written).
+ */
+function installed(version, os_, { choiceFile } = {}) {
   const dir = path.join(scratch, `app-${(runs += 1)}`);
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, 'app-update.yml'), appUpdateYml(version, os_));
+  if (choiceFile != null) fs.writeFileSync(path.join(dir, CHOICE_FILE), choiceFile);
+  const choice = createBetaChoice({ fs, userDataDir: dir, appVersion: version, isChecking: () => false, recheck: async () => {}, log: { warn() {} } });
   native = newNative();
   const mine = native;
   const app = { version, name: 'Cadence', isPackaged: true, appUpdateConfigPath: path.join(dir, 'app-update.yml'), userDataPath: dir, baseCachePath: dir, whenReady: async () => {}, onQuit() {}, quit() {}, relaunch() {} };
@@ -189,7 +204,8 @@ function installed(version, os_) {
   u.autoInstallOnAppQuit = true;
   return {
     /** One update check, through to the point where the system's own installer takes over. */
-    async check() {
+    /** `during`: runs once the check found something and its download started. */
+    async check({ during } = {}) {
       asked = [];
       let error;
       let handedOver;
@@ -197,7 +213,11 @@ function installed(version, os_) {
       const onDone = (i) => (handedOver = i.version);
       u.on('error', onError).on('update-downloaded', onDone);
       try {
+        const { allowPrerelease } = await choice.applyTo(u);
+        if (u.allowDowngrade !== false) throw new Error('allowDowngrade is on');
         const r = await u.checkForUpdatesAndNotify();
+        choice.noteCheckResult(r, allowPrerelease);
+        during?.();
         await r?.downloadPromise;
         for (let i = 0; i < 100 && r?.isUpdateAvailable && !handedOver && !error; i += 1) await new Promise((ok) => setTimeout(ok, 10));
       } catch (e) {
@@ -208,6 +228,8 @@ function installed(version, os_) {
       const intact = handedOver ? bytes.equals(payload(handedOver, os_ === 'mac' ? 'zip' : 'exe')) : undefined;
       return { offered: handedOver ?? null, intact, error: error ? (error.code ?? error.message) : null, asked };
     },
+    /** The user picks in Settings: true = betas too, false = stable only. */
+    choose: (wantsBetas) => choice.choose(wantsBetas),
     close: () => u.server?.close?.(),
   };
 }
@@ -219,9 +241,9 @@ const expect = (what, ok, got) => {
   failed = true;
   console.log(`✗ ${what}: ${JSON.stringify(got)}`);
 };
-async function once(version, os_, releases) {
+async function once(version, os_, releases, opts) {
   feed = releases;
-  const app = installed(version, os_);
+  const app = installed(version, os_, opts);
   const r = await app.check();
   app.close();
   return r;
@@ -233,6 +255,115 @@ const lastStable = tags.find((v) => !semver.prerelease(v));
 const systems = process.argv.includes('--windows') ? ['mac', 'win'] : ['mac'];
 const wanted = process.argv.slice(2).filter((a) => a !== '--windows').map((t) => t.replace(/^v/, ''));
 const betas = (wanted.length ? wanted : tags.filter((v) => semver.prerelease(v) && semver.gt(v, lastStable))).sort(semver.compare);
+
+// --- The beta choice in Settings ------------------------------------------------------------------------------------
+// Versions above every published one: B1 < S1 < B2 < T2 (a stable-trial: a stable build still marked pre-release).
+{
+  const n = Math.max(...tags.map((v) => semver.patch(v))) + 1;
+  const [yy, mm] = [semver.major(tags[0]), semver.minor(tags[0])];
+  const S0 = lastStable;
+  const [B1, S1, B2, T2] = [`${yy}.${mm}.${n}-beta.1`, `${yy}.${mm}.${n + 1}`, `${yy}.${mm}.${n + 2}-beta.1`, `${yy}.${mm}.${n + 3}`];
+  const old = tags.slice(0, 15).map((v) => release(v));
+  const rB1 = release(B1);
+  const rS1 = release(S1);
+  const rB2 = release(B2);
+  const trial = (v) => release(v, { marked: true });
+  const BETAS = { choiceFile: '{"wantsBetas":true}' };
+  const STABLE = { choiceFile: '{"wantsBetas":false}' };
+  const BROKEN = { choiceFile: '{"wantsBetas": tru' };
+  const none = (r) => r.offered === null && !r.error;
+  const noBetaFile = (r) => !r.asked.some((a) => a.endsWith('/beta-mac.yml'));
+  const before = failed;
+
+  // (1) A stable install, nothing chosen or "stable only": no beta, no trial.
+  for (const opts of [undefined, STABLE]) {
+    const what = `${S0}, ${opts ? 'stable only' : 'nothing chosen'}`;
+    expect(`${what}: offered a beta`, none(await once(S0, 'mac', [rB1, ...old], opts)), '');
+    expect(`${what}: offered a trial`, none(await once(S0, 'mac', [trial(S1), rB1, ...old], opts)), '');
+    const r = await once(S0, 'mac', [rB2, rS1, rB1, ...old], opts);
+    expect(`${what}: gets the opened ${S1}`, gets(r, S1), r);
+  }
+
+  // (2) A stable install with betas: the beta, then the newer stable; a trial too.
+  const b = await once(S0, 'mac', [rB1, ...old], BETAS);
+  expect(`${S0} with betas: gets ${B1}`, gets(b, B1), b);
+  const then = await once(B1, 'mac', [rS1, rB1, ...old], BETAS);
+  expect(`${B1} with betas: gets ${S1}`, gets(then, S1), then);
+  const tr = await once(S0, 'mac', [trial(S1), rB1, ...old], BETAS);
+  expect(`${S0} with betas: gets the trial ${S1}`, gets(tr, S1), tr);
+
+  // (3) A beta install, nothing chosen or "betas too": next beta, next stable, a trial, as before.
+  for (const opts of [undefined, BETAS]) {
+    const what = `${B1}, ${opts ? 'betas too' : 'nothing chosen'}`;
+    const nb = await once(B1, 'mac', [rB2, rS1, rB1, ...old], opts);
+    expect(`${what}: gets ${B2}`, gets(nb, B2), nb);
+    const ns = await once(B1, 'mac', [rS1, rB1, ...old], opts);
+    expect(`${what}: gets ${S1}`, gets(ns, S1), ns);
+    const nt = await once(B1, 'mac', [trial(S1), rB1, ...old], opts);
+    expect(`${what}: gets the trial ${S1}`, gets(nt, S1), nt);
+  }
+
+  // (4) A beta install that gave betas up: only an opened, newer stable. Never a beta, a trial, or its older stable.
+  const stay = await once(B1, 'mac', [rB2, rB1, ...old], STABLE);
+  expect(`${B1}, stable only: offered ${B2} or ${S0}`, none(stay) && noBetaFile(stay), stay);
+  const noTrial = await once(B1, 'mac', [trial(S1), rB1, ...old], STABLE);
+  expect(`${B1}, stable only: offered the trial`, none(noTrial) && noBetaFile(noTrial), noTrial);
+  for (const above of [[], [rB2], [trial(T2), rB2]]) {
+    const r = await once(B1, 'mac', [...above, rS1, rB1, ...old], STABLE);
+    expect(`${B1}, stable only: gets the opened ${S1}`, gets(r, S1) && r.asked.some((a) => a.endsWith(`/v${S1}/latest-mac.yml`)) && noBetaFile(r), r);
+  }
+
+  // (5) Nothing older, in any combination, and not when the choice flips between checks of one running app.
+  for (const [v, older] of [[S1, [rB1, ...old]], [B2, [rS1, rB1, ...old]], [B1, old]]) {
+    for (const opts of [undefined, BETAS, STABLE, BROKEN]) {
+      const r = await once(v, 'mac', older, opts);
+      expect(`${v}, ${opts?.choiceFile ?? 'no file'}: offered an older version`, none(r), r);
+    }
+  }
+  {
+    const app = installed(B1, 'mac');
+    const steps = [
+      [false, [rB2, rB1, ...old], null],
+      [true, [rB2, rB1, ...old], B2],
+      [false, [rB2, rB1, ...old], null],
+      [false, [rB2, rS1, rB1, ...old], S1],
+      [true, [rB1, ...old], null],
+      [false, [rB1, ...old], null],
+      [true, [rB2, rS1, rB1, ...old], B2],
+      [false, old, null],
+    ];
+    for (const [i, [want, releases, expected]] of steps.entries()) {
+      expect(`flip ${i + 1}: saving the choice`, app.choose(want).ok, want);
+      feed = releases;
+      const r = await app.check();
+      expect(`flip ${i + 1} (${want ? 'betas too' : 'stable only'}) on ${B1}: wanted ${expected}`, expected ? gets(r, expected) : none(r), r);
+    }
+    app.close();
+  }
+
+  // A beta still downloading when betas are given up is stopped: nothing reaches macOS, and the next check offers nothing.
+  {
+    feed = [rB1, ...old];
+    const app = installed(S0, 'mac', BETAS);
+    stallZipMs = 400;
+    const r = await app.check({ during: () => app.choose(false) });
+    stallZipMs = 0;
+    expect(`${S0}: a beta download stopped when betas are given up`, r.offered === null && r.error === 'cancelled', r);
+    const next = await app.check();
+    expect(`${S0}: after that, offered ${B1}`, none(next), next);
+    app.close();
+  }
+
+  // (6) A choice file that cannot be read: exactly as before the setting existed.
+  expect(`${S0}, broken file: offered a beta`, none(await once(S0, 'mac', [rB1, ...old], BROKEN)), '');
+  const bb = await once(B1, 'mac', [rB2, rB1, ...old], BROKEN);
+  expect(`${B1}, broken file: gets ${B2}`, gets(bb, B2), bb);
+  const bs = await once(B1, 'mac', [rS1, rB1, ...old], BROKEN);
+  expect(`${B1}, broken file: gets ${S1}`, gets(bs, S1), bs);
+
+  if (failed === before) console.log(`✓ beta choice: stable only, betas too, given up, flipped and broken all offer the right version and never an older one (${S0}, ${B1}, ${S1}, ${B2})\n`);
+}
+
 if (!betas.length) throw new Error('no beta tags found (git fetch --tags?)');
 
 const ours = require('electron-updater/package.json').version;
