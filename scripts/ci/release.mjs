@@ -107,6 +107,12 @@ export async function completeUpdateFile(dir, version) {
   return files;
 }
 
+/** `app-update.yml` inside the app: where it will look for its own updates. Wrong here, and it never updates again. */
+export function feedProblems(feed, { version, owner, repo }) {
+  const wanted = { provider: 'github', owner, repo, channel: isBetaVersion(version) ? 'beta' : undefined };
+  return Object.entries(wanted).filter(([key, value]) => feed?.[key] !== value).map(([key, value]) => `${key} is ${feed?.[key]}, expected ${value}`);
+}
+
 /** The arguments for `gh`. A trial is a stable build that only installs with betas on are offered. */
 export function releaseArguments({ version, channel, dir, notes, commit }) {
   if (!isReleaseVersion(version) || isBetaVersion(version) !== (channel === 'beta')) throw new Error(`${version} is no version for the channel ${channel}`);
@@ -132,8 +138,11 @@ async function main([step, dir, channel]) {
     if (problems.length > 0) throw new Error(`the built app has open doors: ${problems.join('; ')}`);
     const lowest = execFileSync('plutil', ['-extract', 'LSMinimumSystemVersion', 'raw', path.join(app, 'Info.plist')], { encoding: 'utf8' }).trim();
     if (Number(lowest.split('.')[0]) !== LOWEST_MACOS) throw new Error(`the built app needs macOS ${lowest}: change LOWEST_MACOS and LOWEST_KERNEL in scripts/ci/release.mjs, and the documents that name it`);
+    const { default: YAML } = await import('yaml');
+    const wrong = feedProblems(YAML.parse(fs.readFileSync(path.join(app, 'Resources/app-update.yml'), 'utf8')), { version, owner: 'sercancelenk', repo: 'cadence' });
+    if (wrong.length > 0) throw new Error(`the built app would look for updates in the wrong place: ${wrong.join('; ')}`);
     await completeUpdateFile(out, version);
-    return console.log(`✓ ${version}: fuses, macOS ${lowest}, files and update file`);
+    return console.log(`✓ ${version}: fuses, macOS ${lowest}, its own update address, files and update file`);
   }
   if (step === 'publish') {
     const notes = findNotes(version);

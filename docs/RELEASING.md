@@ -51,7 +51,8 @@ Without that file, or with an empty one, the macOS job stops before it builds an
 Mind the month: it is the one (UTC) in which the workflow starts.
 
 `scripts/ci/release.mjs` hands the file to `gh`, which makes the release as a draft, uploads everything and only then shows it.
-So a release never appears without its notes or its files.
+So a release never appears without its notes or its files. If the job breaks off while it uploads, look at **Releases** for a draft of
+that version and delete it before you run the job again. A version that is already out is never written over.
 
 ## The lowest macOS
 

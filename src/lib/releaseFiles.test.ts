@@ -12,6 +12,7 @@ type Release = {
   findNotes: (version: string, base?: string) => string;
   releaseFiles: (version: string) => string[];
   completeUpdateFile: (dir: string, version: string) => Promise<string[]>;
+  feedProblems: (feed: unknown, o: { version: string; owner: string; repo: string }) => string[];
   releaseArguments: (o: { version: string; channel: string; dir: string; notes: string; commit: string }) => string[];
 };
 const modulePath = '../../scripts/ci/release.mjs';
@@ -56,6 +57,19 @@ describe('the update file', () => {
     built();
     spoil();
     await expect(completeUpdateFile(dir, VERSION)).rejects.toThrow(message);
+  });
+});
+
+describe('the address the app updates from', () => {
+  it('is ours, on the channel of its version', async () => {
+    const { feedProblems } = await load();
+    const own = { owner: 'o', repo: 'r' };
+    const feed = { provider: 'github', ...own, releaseType: 'prerelease' };
+    expect(feedProblems({ ...feed, channel: 'beta' }, { ...own, version: VERSION })).toEqual([]);
+    expect(feedProblems(feed, { ...own, version: '2026.12.108' })).toEqual([]);
+    expect(feedProblems(feed, { ...own, version: VERSION })).toEqual(['channel is undefined, expected beta']);
+    expect(feedProblems({ ...feed, channel: 'beta', owner: 'x' }, { ...own, version: '2026.12.108' })).toHaveLength(2);
+    expect(feedProblems(null, { ...own, version: '2026.12.108' })).toHaveLength(3);
   });
 });
 

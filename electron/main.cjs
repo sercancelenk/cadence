@@ -45,7 +45,7 @@ const {
   globalShortcut,
 } = require('electron');
 
-// First of all, before a switch or a variable can have an effect.
+// First of all: it may end this start (closedDoors.cjs).
 require('./closedDoors.cjs').closeDoors({ app });
 require('./openDialogFolder.cjs').reopenInLastFolder(dialog);
 

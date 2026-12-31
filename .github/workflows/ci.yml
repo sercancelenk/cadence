@@ -51,6 +51,10 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'workflow_call' }}
 
+# Nothing here writes to the repository, also when the Release workflow, which may, calls it.
+permissions:
+  contents: read
+
 # Shared across every job. The npm retry knobs harden against transient
 # registry timeouts; the placeholder OAuth client id makes the Google Drive
 # backend treat itself as configured so the relevant tests exercise the
@@ -69,6 +73,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -100,6 +106,8 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -143,6 +151,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -176,6 +186,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -208,6 +220,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -237,6 +251,8 @@ jobs:
     if: inputs.profile != 'desktop' && (github.event_name != 'workflow_call' || inputs.profile == 'full' || inputs.profile == 'release')
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -305,7 +321,8 @@ jobs:
         run: npm ci --no-audit --no-fund --prefer-offline
       - name: Build
         if: ${{ !inputs.release }}
-        run: ${{ matrix.helpers }} && npm run build:web && ${{ matrix.package }} && node scripts/ci/release.mjs check release
+        # A version above every published one, or the app would fetch the real release as its update.
+        run: npm pkg set version=2099.1.1 && ${{ matrix.helpers }} && npm run build:web && ${{ matrix.package }} && node scripts/ci/release.mjs check release
       # Where a user has it, from the first start on: the keychain remembers which app asked.
       - name: Install it
         if: ${{ !inputs.release }}

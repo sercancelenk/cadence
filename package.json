@@ -23,7 +23,7 @@
     "preview": "vite preview",
     "preview:landing": "npx --yes serve dist -l 4173",
     "build:release": "npm run build:reminder-helper && npm run build:agent-helper && vite build && electron-builder --publish never",
-    "build:release:enterprise": "cross-env CADENCE_DISTRIBUTION=enterprise vite build && cross-env CADENCE_DISTRIBUTION=enterprise electron-builder --config electron-builder.enterprise.json --publish always",
+    "build:release:enterprise": "cross-env CADENCE_DISTRIBUTION=enterprise vite build && cross-env CADENCE_DISTRIBUTION=enterprise electron-builder --config electron-builder.enterprise.json --publish never",
     "release:validate": "node scripts/validate-release-config.mjs",
     "compat": "vitest run electron/compat",
     "compat:downgrade": "node scripts/compat/downgrade-check.mjs",
@@ -100,6 +100,7 @@
     "yaml": "^2.9.0"
   },
   "devDependencies": {
+    "@electron/fuses": "^1.8.0",
     "@playwright/test": "^1.52.0",
     "@stryker-mutator/core": "^9.6.1",
     "@stryker-mutator/vitest-runner": "^9.6.1",

@@ -55,6 +55,9 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The token that may publish is not left on disk for whatever `npm ci` runs.
+          persist-credentials: false
 
       - uses: actions/setup-node@v5
         with:
@@ -111,7 +114,8 @@ jobs:
       # in 27.0.0-alpha). Import the cert ourselves, then let
       # electron-builder discover the identity — do not set CSC_LINK.
       - name: Import Developer ID certificate
-        uses: apple-actions/import-codesign-certs@v7
+        # Pinned to a commit: it gets the certificate.
+        uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
         with:
           p12-file-base64: ${{ secrets.CSC_LINK }}
           p12-password: ${{ secrets.CSC_KEY_PASSWORD }}

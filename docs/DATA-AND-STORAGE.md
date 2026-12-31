@@ -27,12 +27,14 @@ README in December 2026. What leaves the device is in [PRIVACY.md](../PRIVACY.md
 
 A program that runs under your own account can do a lot of what you can. What Cadence does about it, on macOS:
 
-| Way in | Since 2026.12.107 |
+| Way in | Since the first version on Electron 44 |
 |---|---|
-| Attaching a debugger to a running, locked Cadence and reading it once you unlock it | Closed: Electron's debugging doors are switched off in the program itself, and Chromium's debugging switches are taken away at the start (`electron/closedDoors.cjs`) |
+| Attaching a debugger to a running, locked Cadence and reading it once you unlock it | Closed: Electron's debugging doors are switched off in the program itself, and started with a debugging or logging switch Cadence starts anew without it (`electron/closedDoors.cjs`) |
 | Starting Cadence's program with other code (`ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS`, a foreign page, a changed `app.asar`) | Closed: it runs only its own code, and checks it |
 | Loading a library into Cadence or its helpers | Closed: macOS loads only parts signed by the same developer |
 | Starting an **older Cadence**, whose doors are open, with your data | **Open.** The keychain gives the "stay signed in" key to every Cadence signed by the same developer. *Stay signed in* off, or signing out, leaves nothing for it to open |
+| Starting Cadence with another data folder (`CADENCE_USER_DATA_DIR`, for tests) | Possible, but it opens nothing: that folder asks for its own password or PIN |
+| Showing you **a copy or an imitation of Cadence** and waiting for your password | **Open**, as for every app. Start Cadence from where you installed it |
 | Reading the screen or the keys you press, with a permission you gave that program in macOS | Open; macOS asks you before |
 | Reading exported backups, or a folder with daily backups | Open: these files are not encrypted |
 | Deleting or replacing Cadence's files | Open; keep a backup somewhere else |
@@ -171,8 +173,8 @@ The packaged desktop app checks GitHub Releases shortly after launch, every six 
 
 1. Reads `latest-mac.yml` from the latest release.
 2. If the published version is higher than the installed one, downloads the new build in the background.
-   A version that needs a newer macOS than yours is not offered: from 2026.12.107 on Cadence needs macOS 13, and a Mac with
-   macOS 12 stays on 2026.12.106, which goes on working (`minimumSystemVersion` in the update file).
+   A version that needs a newer macOS than yours is not offered (`minimumSystemVersion` in the update file). Versions after
+   2026.12.106 need macOS 13; a Mac with macOS 12 keeps the version it has, which goes on working.
 3. Shows an OS notification when the download is ready, and installs it the next time you quit Cadence.
 
 You can also force an interactive check from *Settings → Auto updates → Check for updates*. A dialog walks you through the full flow:
