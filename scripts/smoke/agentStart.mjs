@@ -20,6 +20,7 @@ const GRACE_MS = 30_000;
  *   sleep: (ms: number) => Promise<void>;
  *   bundle: string; dataDir: string; helper: string; clientFile: string; pin: string; noteList: string; taskList: string; secret: string;
  *   openByHand: () => void;
+ *   userGoesTo: (app: string) => Promise<void>;
  *   state: (pid: number) => { front: number; name: string; policy: number; windows: number };
  *   watch: (seconds: number) => Promise<string>;
  * }} t bundle: the installed app, quit a moment ago with one assistant connected. openByHand: the user clicks its icon.
@@ -92,6 +93,7 @@ export async function agentStart(t) {
   await first.tools();
   await sleep(1000);
   check(pids().length === 0, 'asking for the tools opens nothing');
+  await t.userGoesTo('Calculator');
   const front = t.state(0).front;
   const came = t.watch(8);
   const question = first.call('cadence_search', { query: 'Smoke' }, 60_000);
@@ -157,10 +159,14 @@ export async function agentStart(t) {
   // Nobody unlocks it.
   await quit();
   skipPauses();
+  await t.userGoesTo('Finder');
+  const finder = t.state(0);
+  const cameThen = t.watch(20);
   const before = Date.now();
   const locked = await first.call('cadence_lists', {}, 60_000);
   const took = Date.now() - before;
   check(saysLocked(locked) && took > 20_000 && took < 45_000, 'nobody unlocks it: the agent hears that it is locked', `${took} ms: ${locked.text}`);
+  check(t.state(0).front === finder.front && finder.name === 'Finder', 'a user who is in the Finder stays there too', `${JSON.stringify(finder)} in front: ${await cameThen}`);
   const quick = Date.now();
   check(saysLocked(await first.call()) && Date.now() - quick < 5000, 'and the next question does not wait again');
   await attached();

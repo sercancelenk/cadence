@@ -843,9 +843,6 @@ async function agentStartScenario() {
   const [entry] = Object.values(JSON.parse(settings).mcpServers);
   await sleep(1000);
   await app.close();
-  // The user is in another app.
-  execFileSync('open', ['-a', 'Calculator']);
-  await sleep(2000);
   await agentStart({
     check,
     until,
@@ -858,6 +855,10 @@ async function agentStartScenario() {
     noteList: 'Open list',
     taskList,
     secret: 'kedi1234',
+    userGoesTo: async (name) => {
+      execFileSync('open', ['-a', name]);
+      await sleep(2000);
+    },
     openByHand: () => execFileSync('open', ['-a', bundle]),
     state: (pid) => JSON.parse(execFileSync(state, [String(pid)], { encoding: 'utf8' })),
     watch: (seconds) => new Promise((resolve) => {
