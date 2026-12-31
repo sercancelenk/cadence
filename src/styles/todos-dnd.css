@@ -89,8 +89,8 @@
   overflow-y: auto;
 }
 
-/* A little closer in a short window, so nothing has to scroll at 700px, whatever the date and the font make wrap. */
-@media (max-height: 740px) {
+/* A little closer in a short window, so nothing has to scroll from 700px up, whatever the date and the font make wrap. */
+@media (max-height: 782px) {
   .sched-pop {
     gap: 6px;
   }
@@ -363,6 +363,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
 }
 
 .sched-pop__clear {
