@@ -960,7 +960,9 @@ async function updateScenario() {
     const said = await modal.innerText();
     check(/latest version/i.test(said), 'with stable versions only it is offered nothing', said);
     await modal.getByRole('button', { name: 'OK' }).click();
-    await betas.check();
+    // It moves once the main process has kept the choice, so Playwright's check(), which looks at once, would call it broken.
+    await betas.click();
+    await until('betas are chosen', () => betas.isChecked());
     await sleep(3000);
   }
   const modal = await askForUpdates();
