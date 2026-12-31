@@ -132,7 +132,9 @@ describe('attaching files to a note', () => {
       </ToastProvider>
     );
     const view = render(tree(true));
-    const pm = await waitFor(() => view.container.querySelector<HTMLElement>('.ProseMirror')!);
+    // waitFor asks again only after an error, not after null.
+    await waitFor(() => expect(view.container.querySelector<HTMLElement>('.ProseMirror')).not.toBeNull());
+    const pm = view.container.querySelector<HTMLElement>('.ProseMirror')!;
     await paste(pm, zip('1.zip'), zip('2.zip'));
     await waitFor(() => expect(cad.attachedFileWrite).toHaveBeenCalled());
     view.rerender(tree(false));
