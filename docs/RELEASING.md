@@ -109,8 +109,9 @@ Before a release, also run **Actions > CI > Run workflow** with the profile `des
 the app unsigned on a macOS machine and clicks through it (`scripts/smoke-desktop.mjs`): list order, JSON / YAML, the
 PIN lock, agent access and quitting with notes pinned to the desktop on macOS, a crash of the window, and data of the oldest
 supported release. It then puts the app into `/Applications`, quits it and lets the real helper open it again
-(`scripts/smoke/agentStart.mjs`): one question, 64 at once, a quit in the middle of work, menu bar only. It does not cover a
-signed build, an update being installed at that moment, Touch ID, the native question sheet, a notification on screen or a real
+(`scripts/smoke/agentStart.mjs`): one question, 64 at once, a quit in the middle of work, menu bar only. **After a release is
+published, run it again with its tag in `release`**: it then takes the published, signed `.dmg`, checks signature and
+notarization, and does all of the above with it. It does not cover an update being installed at that moment, Touch ID, the native question sheet, a notification on screen or a real
 AI agent.
 
 ## Windows is switched off

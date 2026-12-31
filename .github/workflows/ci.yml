@@ -38,6 +38,11 @@ on:
         type: choice
         options: [full, desktop]
         default: full
+      release:
+        description: 'desktop only: a published tag (v2026.12.110). Tries its signed .dmg instead of building one'
+        required: false
+        type: string
+        default: ''
 
 # Avoid wasting minutes on superseded commits — keep only the latest
 # run per ref. Released builds (workflow_call from release.yml) get
@@ -308,10 +313,30 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --prefer-offline
       - name: Build
+        if: ${{ !inputs.release }}
         run: ${{ matrix.helpers }} && npm run build:web && ${{ matrix.package }}
       # Where a user has it, from the first start on: the keychain remembers which app asked.
       - name: Install it
+        if: ${{ !inputs.release }}
         run: ditto release/mac-arm64/Cadence.app /Applications/Cadence.app
+      # The very file users get. macOS itself says whether it would let them open it.
+      - name: Install the published app
+        if: ${{ inputs.release }}
+        run: |
+          mkdir dmg
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir dmg
+          ls -l dmg
+          volume=$(hdiutil attach -nobrowse -readonly dmg/*.dmg | grep -o '/Volumes/.*')
+          ditto "$volume/Cadence.app" /Applications/Cadence.app
+          hdiutil detach "$volume"
+          codesign --verify --deep --strict --verbose=2 /Applications/Cadence.app
+          xcrun stapler validate /Applications/Cadence.app
+          spctl --assess --type execute --verbose=2 /Applications/Cadence.app
+          version=$(plutil -extract CFBundleShortVersionString raw /Applications/Cadence.app/Contents/Info.plist)
+          echo "$version" && [ "v$version" = "$TAG" ]
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
       - name: The packaged app starts
         run: node scripts/smoke-packaged.mjs "${{ matrix.app }}"
       # With a server of the user's own in each, which connecting and disconnecting Cadence must leave alone.
