@@ -6,8 +6,9 @@
 #      a beta gets the tag -beta.1 and is published as a GitHub pre-release on the "beta" channel
 #      and guard it against the latest published release so a lower/equal
 #      version can never freeze auto-updates (scripts/validate-release-config.mjs).
-#   3. macOS starts next to the gate, because signing and Apple's notarization take longer than the gate does. It uploads
+#   3. macOS starts next to the gate, because signing and Apple's notarization take longer than the gate does. It publishes
 #      nothing before the gate is green: see scripts/ci/publish-gate.cjs.
+#   4. The text of docs/release-notes/v<version>.md goes on the release. Without that file the job stops before it builds.
 # macOS only. Windows is switched off, not deleted: docs/RELEASING.md, "Windows is switched off".
 
 name: Release
@@ -57,7 +58,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Cache Electron downloads
@@ -74,18 +75,20 @@ jobs:
       - name: Otomatik sürüm numarası (CalVer YYYY.M.<run_number>, beta ise -beta.1)
         run: node scripts/compute-version.mjs "${{ github.run_number }}" "${{ inputs.channel }}"
 
+      - name: Release notes for this version
+        run: node scripts/ci/release.mjs notes
+
       # Skip `npm ci` when node_modules for this exact lockfile is cached.
-      # The cached tree includes the extracted Electron binary (in
-      # node_modules/electron/dist), and the `runner.os` key segment keeps
-      # the trees of different systems separate. `npm pkg set version` above
-      # only edits package.json, not package-lock.json, so the cache key is
-      # stable release-to-release until a dependency actually changes.
+      # The `runner.os` key segment keeps the trees of different systems
+      # separate. The version step above only edits package.json, not
+      # package-lock.json, so the cache key is stable release-to-release
+      # until a dependency actually changes.
       - name: Cache node_modules
         id: node-modules
         uses: actions/cache@v5
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
       - name: Install dependencies
         if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund --prefer-offline
@@ -121,13 +124,24 @@ jobs:
             exit 1
           fi
 
-      - name: Derle ve GitHub Release oluştur (macOS)
-        # After signing and notarizing, the hook waits for the gate, then hands electron-builder the upload token.
-        # Do not set GH_TOKEN here: without it nothing can be uploaded should the hook ever be skipped.
-        run: npm run build:web && npx electron-builder --publish always -c.afterSign=./scripts/ci/publish-gate.cjs
+      - name: Build, sign and notarize (nothing is uploaded)
+        run: npm run build:web && npx electron-builder --publish never
         env:
-          CADENCE_RELEASE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'true'
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Check the built files
+        run: node scripts/ci/release.mjs check release
+
+      # The signed app itself: only here, with the certificate, can it show that it starts under macOS' strictest rules.
+      - name: The signed app starts and its doors are closed
+        run: node scripts/smoke/closed-doors.mjs release/mac-universal/Cadence.app/Contents/MacOS/Cadence --signed
+
+      - name: Wait for the CI gate, then publish
+        # Do not set GH_TOKEN here: publish-gate.cjs hands it over after the gate.
+        run: node scripts/ci/release.mjs publish release "$CHANNEL"
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          CADENCE_RELEASE_TOKEN: ${{ secrets.GITHUB_TOKEN }}

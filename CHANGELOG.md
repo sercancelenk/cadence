@@ -12,6 +12,14 @@ rather than per build number.
 
 ## Unreleased
 
+### A newer engine, and closed doors
+
+- **Cadence now needs macOS 13 or later.** It runs on Electron 44, which gets security fixes again; the version before no longer did. A Mac with macOS 12 is not offered this version and keeps the one it has, with everything in it.
+- **Another program on your Mac can no longer attach to Cadence** and read along once you unlock it. The debugging doors Electron leaves open are switched off, and macOS loads no foreign code into Cadence or its helpers. What an app cannot keep out is listed in `docs/DATA-AND-STORAGE.md`.
+- Known weaknesses in three libraries (react-router, nanoid, es-toolkit) are gone. None was known to be reachable in Cadence.
+- **"Open" dialogs** go back to the folder you used last while Cadence runs; after a restart they begin in Downloads.
+- **Every release on GitHub now says what is new in it.**
+
 ### Betas, if you want them
 
 - **Settings → About → Auto updates has a new choice: *Stable versions only* or *Stable and beta versions*.** Stable only is the default. A beta install starts with betas ticked, so nothing changes for it. With betas ticked a stable install is also offered a stable version before it is opened to everyone.

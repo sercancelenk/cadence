@@ -97,10 +97,17 @@ describe('release.yml', () => {
     expect(job('mac')).toContain('secrets.CSC_LINK');
   });
 
-  it('the Mac upload goes through the hook and gets no upload token of its own', () => {
-    const upload = job('mac').split('- name: ').find((step) => step.includes('electron-builder --publish'))!;
-    expect(upload).toContain('-c.afterSign=./scripts/ci/publish-gate.cjs');
-    expect(upload).toContain('CADENCE_RELEASE_TOKEN:');
-    expect(upload).not.toMatch(/\b(GH_TOKEN|GITHUB_TOKEN|GITHUB_RELEASE_TOKEN):/);
+  it('builds first, uploads nothing, and publishes only what was checked, after the gate, with no token of its own', () => {
+    const steps = job('mac').split('- name: ').slice(1);
+    const at = (text: string) => steps.findIndex((step) => step.includes(text));
+    const order = [at('release.mjs notes'), at('electron-builder --publish never'), at('release.mjs check release'), at('closed-doors.mjs'), at('release.mjs publish release')];
+    expect(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1]))).toBe(true);
+    expect(workflow).not.toContain('--publish always');
+    const publish = steps[order[4]];
+    expect(publish).toContain('CADENCE_RELEASE_TOKEN:');
+    expect(publish).not.toMatch(/\b(GH_TOKEN|GITHUB_TOKEN|GITHUB_RELEASE_TOKEN):/);
+    // The channel is data for the shell too.
+    expect(publish).not.toMatch(/run:.*\$\{\{/);
+    expect(readFileSync('scripts/ci/release.mjs', 'utf8')).toMatch(/waitForGate\(\);\n\s+execFileSync\('gh'/);
   });
 });
