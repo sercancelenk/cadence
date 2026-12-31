@@ -45,9 +45,9 @@ function section(name) {
 section('Node runtime');
 {
   const v = process.versions.node;
-  const major = Number(v.split('.')[0]);
-  if (major >= 20) ok(`Node ${v}`);
-  else fail(`Node ${v} — need >= 20 (see package.json engines).`);
+  const [major, minor] = v.split('.').map(Number);
+  if (major > 22 || (major === 22 && minor >= 12)) ok(`Node ${v}`);
+  else fail(`Node ${v} — need >= 22.12 (Electron's own install script does).`);
 }
 
 // --------------------------------------------------------------- Files we ship
