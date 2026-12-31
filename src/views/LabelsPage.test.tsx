@@ -233,7 +233,9 @@ describe('Notes', () => {
 
   it('the open note shows its labels, takes them off and puts new ones on; the note itself does not change', async () => {
     await open('/notes?id=plan');
-    const strip = await waitFor(() => document.querySelector('.notes-page__editor .note-labels')!);
+    // waitFor asks again only after an error, not after null.
+    await waitFor(() => expect(document.querySelector('.notes-page__editor .note-labels')).not.toBeNull());
+    const strip = document.querySelector('.notes-page__editor .note-labels')!;
     expect(chips(strip)).toEqual(['Baskı', 'Fikir', 'Ada']);
     await press(within(strip as HTMLElement).getByRole('button', { name: 'Remove label Fikir' }));
     expect(labelIdsOf('plan')).toEqual(['press', 'ada']);
