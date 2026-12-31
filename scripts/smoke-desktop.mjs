@@ -907,7 +907,8 @@ async function updateScenario() {
   /** What each native helper says when it is started: an unloadable one would say nothing and end by a signal. */
   const helpers = () => Object.fromEntries([['cadence-notify-schedule', 'agent'], ['cadence-keysafe', 'none'], ['cadence-agent', 'none']].map(([name, arg]) => {
     const r = spawnSync(path.join(bundle, 'Contents/MacOS/helpers', name), [arg], { encoding: 'utf8', input: '', timeout: 10_000 });
-    return [name, `${r.signal ?? r.status} ${r.stdout}${r.stderr}`.trim()];
+    // JSON from Swift has its keys in any order.
+    return [name, `${r.signal ?? r.status} ${[...r.stdout, ...r.stderr].sort().join('').trim()}`];
   }));
   const crashes = () => {
     const reports = path.join(os.homedir(), 'Library/Logs/DiagnosticReports');
@@ -1012,13 +1013,15 @@ async function updateScenario() {
         await sleep(1500);
         return r.status === 0;
       };
+      // GitHub's own program on this machine asks for something of its own, right over the note.
+      if (/find\s+devices on local networks/.test(screen('now'))) (await click("Don't Allow")) || (await click('Don’t Allow'));
       if (!/Smoke picture note/.test(screen('open'))) await click('Notes');
       await click('Smoke picture note');
       const shown = screen('picture');
       check(/PICTURE 7391/.test(shown), 'a picture in a note is drawn', shown);
       // Typed as a user types: the spelling check of macOS looks at words that are written.
-      await click('Smoke picture note');
-      execFileSync('osascript', ['-e', 'tell application "System Events" to key code 119', '-e', 'tell application "System Events" to keystroke " wrongg"', '-e', 'delay 0.5', '-e', 'tell application "System Events" to keystroke " table "']);
+      if (!(await click('Smoke picture note'))) console.log('  the text of the note is not on the screen');
+      execFileSync('osascript', ['-e', 'tell application "System Events" to key code 124 using command down', '-e', 'tell application "System Events" to keystroke " wrongg"', '-e', 'delay 0.5', '-e', 'tell application "System Events" to keystroke " table "']);
       await sleep(4000);
       const typed = screen('spelling');
       const red = (words) => Number(spawnSync(reader, ['red', path.join(folder, 'update-spelling.png'), words], { encoding: 'utf8' }).stdout);
