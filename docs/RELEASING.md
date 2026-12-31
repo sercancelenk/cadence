@@ -61,8 +61,10 @@ is macOS 13), and every Cadence since the support floor reads that before it off
 that it is up to date and keeps the version it has. `scripts/ci/release.mjs` writes the field and stops the release when the built app needs another macOS;
 `scripts/compat/update-check.mjs` shows what each published version does with it.
 
-**Before a stable with a higher lowest macOS is opened**: such a Mac that still has an older version is offered nothing any more,
-also not the last version it could run. The website and the README have to name that version with a link.
+**With the first stable on Electron 44** (see "Stable, step by step"): a Mac with macOS 12 that still has an older version is
+offered nothing any more, also not 2026.12.106, the last one it can run. So the website (`landing/index.html`, twice) and the
+README say macOS 13 from then on and link to v2026.12.106 for macOS 12. Until then they say macOS 12, which is true for the
+version they offer. The same goes for every later release that raises it.
 
 ## Stable, step by step
 
@@ -79,10 +81,12 @@ First the beta installs get it, then everyone, with the very same files.
    updates**. Stable installs and the download page see nothing.
 4. Let a beta install update itself on a real Mac: the version has no "(beta)" any more; notes, tasks, attachments, PIN and
    pinned notes are there.
-5. **Open it to everyone.** On GitHub: **Releases** > the release > the pencil (**Edit**) > untick **Set as a pre-release** >
+5. **Does it need a newer macOS than the stable before it?** For the first stable after 2026.12.106 the answer is yes. Then change the
+   website and the README first ("The lowest macOS" above); they go live in the last step.
+6. **Open it to everyone.** On GitHub: **Releases** > the release > the pencil (**Edit**) > untick **Set as a pre-release** >
    tick **Set as the latest release** > **Update release**. Change nothing else: not the tag, not the files.
-6. Check it: <https://github.com/sercancelenk/cadence/releases/latest> leads to the new version. Then run **Deploy PWA to
-   GitHub Pages** if the landing page or the web app changed.
+7. Check it: <https://github.com/sercancelenk/cadence/releases/latest> leads to the new version. Then run **Deploy PWA to
+   GitHub Pages** if the landing page or the web app changed (always when the lowest macOS did).
 
 If the trial finds a problem, do not open it. Fix it and run **stable-trial** again (a higher version). An install that already
 took the first trial is a stable install now: unless betas were ticked in Settings, it is offered no further beta or trial,
