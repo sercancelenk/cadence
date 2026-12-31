@@ -31,15 +31,41 @@ v2026.12.105, which has no setting).
 
 ## Cutting a beta and using it
 
-1. Make sure `main` is what you want to test and that CI is green.
+1. Make sure `main` is what you want to test and that CI is green, and that it has the **release notes** (see below).
 2. Run **Release** with channel **beta**. Wait for the macOS job.
-   The macOS job starts next to the CI checks and signs and notarizes meanwhile. It uploads only after every check
+   The macOS job starts next to the CI checks and signs and notarizes meanwhile. It publishes only after every check
    passed (`scripts/ci/publish-gate.cjs`); if a check fails, nothing is published.
 3. Download the `.dmg` from the **pre-release** on the Releases page and install it over
    your normal Cadence. Your data folder is shared, so **export a backup first** (Settings → Data & backup).
 4. Settings → About shows the version as e.g. `October 2026 (beta)`. Use it for a few days.
 5. Happy? Go on with "Stable, step by step" below.
 6. Found a problem? Fix it and run **beta** again; beta installs get the new beta. Stable users saw nothing.
+
+## Release notes
+
+The text of `docs/release-notes/v<version>.md` becomes the text of the release on GitHub, for every channel, without its first
+line, which is for the website ([the format](./release-notes/README.md); `<!-- released: not yet -->` until the version is opened to everyone, and for good in a beta). The version is the
+year, the month and the number of the workflow run, which nobody chooses: it is **one more than the last run of Release**,
+whatever became of that run. After `v2026.12.106` a beta needs `v2026.12.107-beta.1.md`, a stable `v2026.12.107.md`.
+
+Without that file, or with one that has no first line or no text, the macOS job stops before it builds anything and names the file the next run needs.
+Mind the month: it is the one (UTC) in which the workflow starts.
+
+`scripts/ci/release.mjs` hands the file to `gh`, which makes the release as a draft, uploads everything and only then shows it.
+So a release never appears without its notes or its files. If the job breaks off while it uploads, look at **Releases** for a draft of
+that version and delete it before you run the job again. A version that is already out is never written over.
+
+## The lowest macOS
+
+Electron decides it: macOS 13 since Electron 44. The update file says so (`minimumSystemVersion`, as the version of the kernel: 22
+is macOS 13), and every Cadence since the support floor reads that before it offers an update. A Mac with macOS 12 is told
+that it is up to date and keeps the version it has. `scripts/ci/release.mjs` writes the field and stops the release when the built app needs another macOS;
+`scripts/compat/update-check.mjs` shows what each published version does with it.
+
+**With the first stable on Electron 44** (see "Stable, step by step"): a Mac with macOS 12 that still has an older version is
+offered nothing any more, also not 2026.12.106, the last one it can run. So the website (`landing/index.html`, twice) and the
+README say macOS 13 from then on and link to v2026.12.106 for macOS 12. Until then they say macOS 12, which is true for the
+version they offer. The same goes for every later release that raises it.
 
 ## Stable, step by step
 
@@ -56,11 +82,13 @@ First the beta installs get it, then everyone, with the very same files.
    updates**. Stable installs and the download page see nothing.
 4. Let a beta install update itself on a real Mac: the version has no "(beta)" any more; notes, tasks, attachments, PIN and
    pinned notes are there.
-5. **Open it to everyone.** On GitHub: **Releases** > the release > the pencil (**Edit**) > untick **Set as a pre-release** >
+5. **Does it need a newer macOS than the stable before it?** For the first stable after 2026.12.106 the answer is yes. Then change the
+   website and the README first ("The lowest macOS" above); they go live in the last step.
+6. **Open it to everyone.** On GitHub: **Releases** > the release > the pencil (**Edit**) > untick **Set as a pre-release** >
    tick **Set as the latest release** > **Update release**. Change nothing else: not the tag, not the files.
-6. Check it: <https://github.com/sercancelenk/cadence/releases/latest> leads to the new version. Its description there
-   is the text of its file in [release-notes](./release-notes/README.md). Put the day into the first line of that file, and run **Deploy site to GitHub Pages**: the
-   website's *What's new* page and the web app follow.
+7. Check it: <https://github.com/sercancelenk/cadence/releases/latest> leads to the new version, with the text of its file in
+   [release-notes](./release-notes/README.md) as its description. Put the day into the first line of that file, and run
+   **Deploy site to GitHub Pages**: the website (its *What's new* page too) and the web app follow.
 
 If the trial finds a problem, do not open it. Fix it and run **stable-trial** again (a higher version). An install that already
 took the first trial is a stable install now: unless betas were ticked in Settings, it is offered no further beta or trial,
@@ -82,7 +110,7 @@ offered that beta instead. The same holds for a stable install with betas ticked
 - The version guard (`scripts/validate-release-config.mjs --check-version`) compares the numeric part against the
   latest **stable** release, so a beta can only be cut with a build number above it. A beta can never lower the
   version stable users are offered.
-- Never use `electron-builder --publish always` on your own machine. For a local test package see "Local package"
+- Never use `electron-builder --publish always`, anywhere: it uploads files before they are checked and without the lowest macOS. For a local test package see "Local package"
   below.
 
 ## Local package (nothing is uploaded)
@@ -103,16 +131,20 @@ To check that a packaged build starts without touching your data (it uses a thro
 npx electron-builder --mac dir --arm64 --publish never -c.mac.identity=null -c.mac.notarize=false \
   -c.directories.output=/tmp/cadence-pack
 codesign --force --deep -s - /tmp/cadence-pack/mac-arm64/Cadence.app   # Apple Silicon will not start an unsigned copy
+node scripts/smoke/closed-doors.mjs /tmp/cadence-pack/mac-arm64/Cadence.app/Contents/MacOS/Cadence      # as it is
+node scripts/smoke/open-for-checks.mjs /tmp/cadence-pack/mac-arm64/Cadence.app/Contents/MacOS/Cadence   # lets Playwright in
 node scripts/smoke-packaged.mjs /tmp/cadence-pack/mac-arm64/Cadence.app/Contents/MacOS/Cadence
 ```
 
 Before a release, also run **Actions > CI > Run workflow** with the profile `desktop` on the branch or on `main`: it packages
-the app unsigned on a macOS machine and clicks through it (`scripts/smoke-desktop.mjs`): list order, JSON / YAML, the
+the app like a release, only without a certificate, on a macOS machine, checks that it starts and that no other program gets into it
+(`scripts/smoke/closed-doors.mjs`), opens that copy for the checks and clicks through it (`scripts/smoke-desktop.mjs`): list order, JSON / YAML, the
 PIN lock, agent access and quitting with notes pinned to the desktop on macOS, a crash of the window, and data of the oldest
 supported release. It then puts the app into `/Applications`, quits it and lets the real helper open it again
 (`scripts/smoke/agentStart.mjs`): one question, 64 at once, a quit in the middle of work, menu bar only. **After a release is
 published, run it again with its tag in `release`**: it then takes the published, signed `.dmg`, checks signature and
-notarization, and does all of the above with it. It does not cover an update being installed at that moment, Touch ID, the native question sheet, a notification on screen or a real
+notarization, and does all of the above with it (signed again without an identity before the clicking starts: what users get
+cannot be driven from outside). It does not cover an update being installed at that moment, Touch ID, the native question sheet, a notification on screen or a real
 AI agent.
 
 ## Windows is switched off

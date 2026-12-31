@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "noteId": "note-compat-0001",
+  "revisions": [
+    {
+      "id": "eb0bd502-c127-4422-9773-b1313fb856fd",
+      "noteId": "note-compat-0001",
+      "createdAt": "2026-12-31T05:44:44.689Z",
+      "trigger": "manual",
+      "title": "Plain note v2",
+      "summary": "Plain note v2 summary",
+      "locked": false
+    },
+    {
+      "id": "0273c09d-7c43-4326-bdfa-760a1ec90b95",
+      "noteId": "note-compat-0001",
+      "createdAt": "2026-12-31T05:44:44.681Z",
+      "trigger": "manual",
+      "title": "Plain note v1",
+      "summary": "Plain note v1 summary",
+      "locked": false
+    }
+  ]
+}

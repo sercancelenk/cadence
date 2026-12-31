@@ -208,7 +208,8 @@ function MobileStartRedirect({ children }: { children: ReactElement }) {
 export default function App() {
   useAnswerQuitSave();
   return (
-    <HistoryRouter basename={routerBasename}>
+    // Off: a navigation renders at once, as it did before React Router 7. As a transition the old page could stay up, and typed into, after the address changed.
+    <HistoryRouter basename={routerBasename} useTransitions={false}>
       <ThemeProvider>
         {/* ToastProvider sits inside ThemeProvider so toasts inherit the
             active CSS theme variables. It sits OUTSIDE the routed surfaces

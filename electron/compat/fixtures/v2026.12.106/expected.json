@@ -1,0 +1,90 @@
+{
+  "email": "compat@example.com",
+  "password": "compat-password-1",
+  "pin": "1234",
+  "userId": "ca1c9faa-5109-47f2-8131-49b3d1ccf0f5",
+  "recoveryCodes": [
+    "VBKK-M7K2-AHTY-2DT8",
+    "NGTN-RLF3-SCZU-3KJ2",
+    "EH5F-M96V-BZHJ-VA9B",
+    "VSMG-9PYM-TR7V-ZESJ",
+    "BXJF-QG5R-89TF-JKKL",
+    "7K9M-V542-MA8S-UVU4",
+    "2LFR-Y7GT-KASF-GEJ3",
+    "MLLR-MFRZ-GKDR-EW6H"
+  ],
+  "notes": [
+    {
+      "id": "note-compat-0001",
+      "title": "Plain note",
+      "bodySha": "9a6273f88afb87b94a1aa0caf705974c0962d5ac1f7de2d5194b8e3a7b3799aa"
+    },
+    {
+      "id": "note-compat-0002",
+      "title": "Note with image",
+      "bodySha": "0122a335619fa8c9e6b6fffe4c036ef30260da4ee8e1017a52cf3fdd5e52903e"
+    },
+    {
+      "id": "note-compat-0003",
+      "title": "February note",
+      "bodySha": "3b3582006071eb2efb917e16975e4eab4492f6c3552ec6d5dab6731e4c951744"
+    },
+    {
+      "id": "note-compat-0004",
+      "title": "Another image note",
+      "bodySha": "2f9950a23c04d32df10375c8e8fc7cbf06e47071411b71f527c4b03dfb810dca"
+    }
+  ],
+  "todos": [
+    {
+      "id": "todo-compat-0001",
+      "text": "First task",
+      "done": false
+    },
+    {
+      "id": "todo-compat-0002",
+      "text": "Second task",
+      "done": true
+    }
+  ],
+  "teams": [
+    "team-compat-0001"
+  ],
+  "images": {
+    "attachment-compat-0001": "b5f50e7cf855e251807466cd91f3e4c03033b80e01a78129b8901ab0d88b0f04",
+    "attachment-compat-0002": "fd541f4ce35ba71febc8ff9a9dbf37ba742153fd5ad1c8f9deae3ba4ab66303a"
+  },
+  "history": {
+    "note-compat-0001": [
+      {
+        "id": "0273c09d-7c43-4326-bdfa-760a1ec90b95",
+        "title": "Plain note v1",
+        "bodySha": "b500263e8e0ccbe3979fa5b5d093ace4bfcb7c55fbd5d50cfd6d32726830efaf"
+      },
+      {
+        "id": "eb0bd502-c127-4422-9773-b1313fb856fd",
+        "title": "Plain note v2",
+        "bodySha": "1ce9e32decef149ee133b06654372c1a59776e453cdb1da5835434d81b9bae6e"
+      }
+    ],
+    "note-compat-0002": [
+      {
+        "id": "98b21ffe-ba22-4994-ba68-0e4a4a87393b",
+        "title": "Image note v1",
+        "bodySha": "25d45a9fc781b784a91d4a43a8418f1dcbad895b4c91b6bd8e86058ac1594f40"
+      }
+    ],
+    "note-compat-0003": [
+      {
+        "id": "8110c0c6-f744-407f-a594-c51cbac0e4a1",
+        "title": "February v1",
+        "bodySha": "e6ca78707702756c7295e934694c8daaffcb42d2b87ce955a51048a261c5e34e"
+      }
+    ]
+  },
+  "exportFolder": "cadence-backup-2026-12-31T05-44-44-849Z",
+  "snapshots": [
+    "data-pre-save-2026-12-31T05-44-44-612Z.json",
+    "data-pre-save-2026-12-31T05-44-44-646Z.json"
+  ]
+}

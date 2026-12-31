@@ -1,0 +1,11 @@
+{
+  "id": "98b21ffe-ba22-4994-ba68-0e4a4a87393b",
+  "noteId": "note-compat-0002",
+  "createdAt": "2026-12-31T05:44:44.701Z",
+  "trigger": "manual",
+  "title": "Image note v1",
+  "summary": "Image note v1 summary",
+  "locked": false,
+  "body": "cadence-attachment://attachment-compat-0001 first",
+  "bodyFormat": "markdown"
+}

@@ -51,16 +51,16 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'workflow_call' }}
 
-# Shared across every job. The electron postinstall otherwise tries to
-# download the platform-specific Electron binary (~120 MB) from GitHub
-# Releases and intermittently fails with "RequestError: socket hang up"
-# on Ubuntu runners. Skipping it is safe for the jobs that never start the
-# desktop app; the `desktop` job and the Release workflow download it. The npm retry knobs harden against
-# transient registry timeouts; the placeholder OAuth client id makes
-# the Google Drive backend treat itself as configured so the relevant
-# tests exercise the configured path.
+# Nothing here writes to the repository, also when the Release workflow, which may, calls it.
+permissions:
+  contents: read
+
+# Shared across every job. The npm retry knobs harden against transient
+# registry timeouts; the placeholder OAuth client id makes the Google Drive
+# backend treat itself as configured so the relevant tests exercise the
+# configured path. Installing `electron` downloads no app (since Electron 42);
+# packaging does, and unit tests must not (vitest.config.ts).
 env:
-  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
   NPM_CONFIG_FETCH_RETRIES: '5'
   NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: '20000'
   NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: '120000'
@@ -73,23 +73,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       # Skip the ~20s `npm ci` entirely when node_modules for this exact
       # lockfile is already cached. Exact key only (no restore-keys) so a
       # restore is all-or-nothing — a stale/partial tree is never used.
-      # The Linux jobs run with ELECTRON_SKIP_BINARY_DOWNLOAD, so their
-      # cached tree carries no platform binary; the `runner.os` segment
-      # keeps it from ever being restored onto the macOS/Windows packagers.
+      # The `runner.os` segment keeps it from ever being restored onto the
+      # macOS packager.
       - name: Cache node_modules
         id: node-modules
         uses: actions/cache@v5
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies (no electron binary)
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies
         if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund --prefer-offline
       - name: Type check
@@ -105,23 +106,24 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       # Skip the ~20s `npm ci` entirely when node_modules for this exact
       # lockfile is already cached. Exact key only (no restore-keys) so a
       # restore is all-or-nothing — a stale/partial tree is never used.
-      # The Linux jobs run with ELECTRON_SKIP_BINARY_DOWNLOAD, so their
-      # cached tree carries no platform binary; the `runner.os` segment
-      # keeps it from ever being restored onto the macOS/Windows packagers.
+      # The `runner.os` segment keeps it from ever being restored onto the
+      # macOS packager.
       - name: Cache node_modules
         id: node-modules
         uses: actions/cache@v5
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies (no electron binary)
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies
         if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund --prefer-offline
       # A shard sees only its own part of the coverage, so its limits are off here; `coverage` below checks the real
@@ -149,23 +151,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       # Skip the ~20s `npm ci` entirely when node_modules for this exact
       # lockfile is already cached. Exact key only (no restore-keys) so a
       # restore is all-or-nothing — a stale/partial tree is never used.
-      # The Linux jobs run with ELECTRON_SKIP_BINARY_DOWNLOAD, so their
-      # cached tree carries no platform binary; the `runner.os` segment
-      # keeps it from ever being restored onto the macOS/Windows packagers.
+      # The `runner.os` segment keeps it from ever being restored onto the
+      # macOS packager.
       - name: Cache node_modules
         id: node-modules
         uses: actions/cache@v5
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies (no electron binary)
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies
         if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund --prefer-offline
       - uses: actions/download-artifact@v5
@@ -183,23 +186,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       # Skip the ~20s `npm ci` entirely when node_modules for this exact
       # lockfile is already cached. Exact key only (no restore-keys) so a
       # restore is all-or-nothing — a stale/partial tree is never used.
-      # The Linux jobs run with ELECTRON_SKIP_BINARY_DOWNLOAD, so their
-      # cached tree carries no platform binary; the `runner.os` segment
-      # keeps it from ever being restored onto the macOS/Windows packagers.
+      # The `runner.os` segment keeps it from ever being restored onto the
+      # macOS packager.
       - name: Cache node_modules
         id: node-modules
         uses: actions/cache@v5
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies (no electron binary)
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies
         if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund --prefer-offline
       - name: Build web bundle
@@ -216,17 +220,19 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       - name: Cache node_modules
         id: node-modules
         uses: actions/cache@v5
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies (no electron binary)
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies
         if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund --prefer-offline
       - name: Build the helper for Linux
@@ -245,23 +251,24 @@ jobs:
     if: inputs.profile != 'desktop' && (github.event_name != 'workflow_call' || inputs.profile == 'full' || inputs.profile == 'release')
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       # Skip the ~20s `npm ci` entirely when node_modules for this exact
       # lockfile is already cached. Exact key only (no restore-keys) so a
       # restore is all-or-nothing — a stale/partial tree is never used.
-      # The Linux jobs run with ELECTRON_SKIP_BINARY_DOWNLOAD, so their
-      # cached tree carries no platform binary; the `runner.os` segment
-      # keeps it from ever being restored onto the macOS/Windows packagers.
+      # The `runner.os` segment keeps it from ever being restored onto the
+      # macOS packager.
       - name: Cache node_modules
         id: node-modules
         uses: actions/cache@v5
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies (no electron binary)
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies
         if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund --prefer-offline
       # Playwright's preview server serves the freshly built web bundle.
@@ -290,14 +297,14 @@ jobs:
         include:
           - os: macos-latest
             helpers: npm run build:reminder-helper && npm run build:agent-helper
-            package: npx electron-builder --mac dir --arm64 --publish never -c.mac.notarize=false -c.mac.hardenedRuntime=false -c.mac.identity=-
+            # As a release is packaged (release.yml), only without a certificate.
+            package: npx electron-builder --publish never -c.mac.notarize=false -c.mac.hardenedRuntime=false -c.mac.identity=-
             app: /Applications/Cadence.app/Contents/MacOS/Cadence
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions:
       contents: read
     env:
-      ELECTRON_SKIP_BINARY_DOWNLOAD: ''
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     defaults:
       run:
@@ -308,17 +315,18 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --prefer-offline
       - name: Build
         if: ${{ !inputs.release }}
-        run: ${{ matrix.helpers }} && npm run build:web && ${{ matrix.package }}
+        # A version above every published one, or the app would fetch the real release as its update.
+        run: npm pkg set version=2099.1.1 && ${{ matrix.helpers }} && npm run build:web && ${{ matrix.package }} && node scripts/ci/release.mjs check release
       # Where a user has it, from the first start on: the keychain remembers which app asked.
       - name: Install it
         if: ${{ !inputs.release }}
-        run: ditto release/mac-arm64/Cadence.app /Applications/Cadence.app
+        run: ditto release/mac-universal/Cadence.app /Applications/Cadence.app
       # The very file users get. macOS itself says whether it would let them open it.
       - name: Install the published app
         if: ${{ inputs.release }}
@@ -337,6 +345,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release }}
+      - name: It starts as it is, and its doors are closed
+        run: node scripts/smoke/closed-doors.mjs "${{ matrix.app }}" ${{ inputs.release && '--signed' || '' }}
+      - name: Keep it for the Intel Mac
+        if: ${{ !cancelled() }}
+        run: ditto -c -k --keepParent /Applications/Cadence.app "$RUNNER_TEMP/app.zip"
+      - uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() }}
+        with:
+          name: app
+          path: ${{ runner.temp }}/app.zip
+          if-no-files-found: error
+          retention-days: 1
+      # From here on the scripts drive it, which what users get does not allow.
+      - name: Open this copy for the checks
+        run: node scripts/smoke/open-for-checks.mjs "${{ matrix.app }}"
       - name: The packaged app starts
         run: node scripts/smoke-packaged.mjs "${{ matrix.app }}"
       # With a server of the user's own in each, which connecting and disconnecting Cadence must leave alone.
@@ -358,7 +381,7 @@ jobs:
       - name: Quit it and let an assistant open it
         # Also after a red scenario above: one run shows everything that is wrong.
         if: ${{ !cancelled() }}
-        run: node --experimental-websocket scripts/smoke-desktop.mjs "${{ matrix.app }}"
+        run: node scripts/smoke-desktop.mjs "${{ matrix.app }}"
         env:
           CADENCE_SMOKE_ONLY: Assistant opens Cadence
           CADENCE_SMOKE_SHOTS: smoke-shots
@@ -370,3 +393,24 @@ jobs:
           path: smoke-shots
           if-no-files-found: ignore
           retention-days: 3
+
+  # The other half of the universal app, on the processor it is for: it starts there too, with the same doors closed.
+  desktop-intel:
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.profile == 'desktop' }}
+    needs: desktop
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v5
+        with:
+          name: app
+          path: ${{ runner.temp }}
+      - run: ditto -x -k "$RUNNER_TEMP/app.zip" /Applications
+      - name: It starts as it is, and its doors are closed
+        run: node scripts/smoke/closed-doors.mjs /Applications/Cadence.app/Contents/MacOS/Cadence ${{ inputs.release && '--signed' || '' }}

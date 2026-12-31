@@ -1,12 +1,12 @@
 /**
- * electron-builder `afterSign` hook of the macOS release job, so that packaging can run next to the CI gate.
+ * Keeps the macOS release job, which packages next to the CI gate, from publishing before that gate is green.
  *
- * Signing and notarizing need nothing from the tests, uploading does. electron-builder calls this once the app is signed
- * and notarized, before it makes the .dmg and .zip and therefore before anything can be uploaded. It returns only when
- * the gate job of this very run succeeded; anything else (failed, skipped, cancelled, no answer) throws and ends the build.
+ * Signing and notarizing need nothing from the tests, publishing does. scripts/ci/release.mjs calls this right before it makes
+ * the release. It returns only when the gate job of this very run succeeded; anything else (failed, skipped, cancelled, no
+ * answer) throws and ends the job.
  *
- * Fails closed: the job gives electron-builder no upload token. This hook puts it in place after the gate, so if the
- * hook is ever skipped, publishing stops with "token is not set".
+ * Fails closed: `gh` gets no token from the workflow. This puts it in place after the gate, so if the wait is ever skipped,
+ * publishing stops for want of one.
  */
 const GATE_JOB = 'CI gate passed';
 
@@ -26,7 +26,7 @@ function decide(jobs) {
 async function waitForGate({ env = process.env, fetchJobs, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log, everyMs = 10_000, limitMs = 40 * 60_000 } = {}) {
   const token = env.CADENCE_RELEASE_TOKEN;
   const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: runId, GITHUB_API_URL: api = 'https://api.github.com' } = env;
-  if (!token || !repo || !runId) throw new Error('CI gate: this hook only runs inside the Release workflow.');
+  if (!token || !repo || !runId) throw new Error('CI gate: this only runs inside the Release workflow.');
   const load =
     fetchJobs ??
     (async () => {
@@ -55,6 +55,4 @@ async function waitForGate({ env = process.env, fetchJobs, sleep = (ms) => new P
   throw new Error(`CI gate: no green gate within ${limitMs / 60_000} minutes. Nothing was uploaded.`);
 }
 
-module.exports = () => waitForGate();
-module.exports.decide = decide;
-module.exports.waitForGate = waitForGate;
+module.exports = { decide, waitForGate };

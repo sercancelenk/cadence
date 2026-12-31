@@ -79,7 +79,7 @@ The full list of files is in [PRIVACY.md](PRIVACY.md), the details in [Data and 
 
 ## Building from source
 
-You need Node.js 20 or newer.
+You need Node.js 22.12 or newer.
 
 ```bash
 git clone https://github.com/sercancelenk/cadence.git

@@ -10,6 +10,8 @@ export default defineConfig({
     // every core is busy, over the default of 5 s. A test that hangs still fails. See src/test/patience.ts.
     testTimeout: 60_000,
     hookTimeout: 60_000,
+    // `require('electron')` in plain Node downloads the 130 MB app when it is not there. No unit test starts it.
+    env: { ELECTRON_OVERRIDE_DIST_PATH: 'electron-is-not-started-by-unit-tests' },
     // Every test file runs in exactly one of two projects: the `node` list, or `dom` for all the rest.
     // New files land in `dom`, so nothing can fall between them.
     projects: [

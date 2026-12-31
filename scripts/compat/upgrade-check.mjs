@@ -2,7 +2,7 @@
 /**
  * Release check: does the CURRENT code open what a published BETA wrote, without losing or changing anything?
  *
- *   node scripts/compat/upgrade-check.mjs                     # every beta tagged after the latest stable, side by side
+ *   node scripts/compat/upgrade-check.mjs                     # the latest stable and every beta after it (or the last eight), side by side
  *   node scripts/compat/upgrade-check.mjs v2026.12.97-beta.1  # one tag or commit
  *
  * The beta's own code (main process, parser, actions, serialiser, notes crypto, settings files; from a throwaway
@@ -36,9 +36,10 @@ if (!process.argv[2]) {
   const semver = require('semver');
   const tags = git('tag', '-l', 'v2*').split('\n').filter((t) => semver.valid(t)).sort(semver.compare);
   const stable = tags.filter((t) => !semver.prerelease(t)).at(-1);
-  const betas = tags.filter((t) => semver.gt(t, stable));
-  if (!betas.length) throw new Error('no beta tags found (git fetch --tags?)');
-  const results = await Promise.all(betas.map((tag) => new Promise((done) => {
+  if (!stable) throw new Error('no release tags found (git fetch --tags?)');
+  const newer = tags.filter((t) => semver.gt(t, stable));
+  const checked = [stable, ...(newer.length ? newer : tags.filter((t) => semver.prerelease(t)).slice(-8))];
+  const results = await Promise.all(checked.map((tag) => new Promise((done) => {
     const run = spawn(process.execPath, [self, tag]);
     let out = '';
     for (const s of [run.stdout, run.stderr]) s.on('data', (d) => (out += d));

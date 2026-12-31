@@ -3,7 +3,7 @@
  * Release check: will every published beta find, accept and download the NEXT STABLE release by itself? And does the
  * "stable only / betas too" choice in Settings (electron/updates/betaChoice.cjs) offer the right versions, never an older one?
  *
- *   node scripts/compat/update-check.mjs                     # every beta tagged after the latest stable
+ *   node scripts/compat/update-check.mjs                     # every beta tagged after the latest stable, or else the last eight
  *   node scripts/compat/update-check.mjs v2026.12.97-beta.1  # only these
  *   ... --windows                                            # Windows too (switched off: docs/RELEASING.md)
  *
@@ -24,6 +24,7 @@ import Module, { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LOWEST_KERNEL, LOWEST_MACOS } from '../ci/release.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -68,6 +69,8 @@ function release(version, { lacks = [], marked = false } = {}) {
       `path: ${names[0]}`,
       `sha512: ${sha512(files[names[0]])}`,
       "releaseDate: '2026-12-31T00:00:00.000Z'",
+      // What scripts/ci/release.mjs adds since Electron 44; no release before it says which macOS it needs.
+      ...(published.has(version) ? [] : [`minimumSystemVersion: ${LOWEST_KERNEL}`]),
       '',
     ].join('\n');
   files[`${channel}-mac.yml`] = Buffer.from(yml([zip, dmg]));
@@ -156,6 +159,10 @@ const electron = {
 };
 const load = Module._load;
 Module._load = (id, ...rest) => (id === 'electron' ? electron : load(id, ...rest));
+
+// The version of the system's kernel, as electron-updater asks for it. 22 is macOS 13, 21 is macOS 12.
+let kernel = LOWEST_KERNEL;
+require('node:os').release = () => kernel;
 
 let windowsSays = 0; // Get-AuthenticodeSignature: 0 Valid, 1 UnknownError (the chain is not trusted)
 const childProcess = require('node:child_process');
@@ -254,7 +261,9 @@ const tags = git('tag', '-l', 'v2*').split('\n').map((t) => t.slice(1)).filter((
 const lastStable = tags.find((v) => !semver.prerelease(v));
 const systems = process.argv.includes('--windows') ? ['mac', 'win'] : ['mac'];
 const wanted = process.argv.slice(2).filter((a) => a !== '--windows').map((t) => t.replace(/^v/, ''));
-const betas = (wanted.length ? wanted : tags.filter((v) => semver.prerelease(v) && semver.gt(v, lastStable))).sort(semver.compare);
+const allBetas = tags.filter((v) => semver.prerelease(v));
+const newBetas = allBetas.filter((v) => semver.gt(v, lastStable));
+const betas = (wanted.length ? wanted : newBetas.length ? newBetas : allBetas.slice(0, 8)).sort(semver.compare);
 
 // --- The beta choice in Settings ------------------------------------------------------------------------------------
 // Versions above every published one: B1 < S1 < B2 < T2 (a stable-trial: a stable build still marked pre-release).
@@ -360,6 +369,24 @@ const betas = (wanted.length ? wanted : tags.filter((v) => semver.prerelease(v) 
   expect(`${B1}, broken file: gets ${B2}`, gets(bb, B2), bb);
   const bs = await once(B1, 'mac', [rS1, rB1, ...old], BROKEN);
   expect(`${B1}, broken file: gets ${S1}`, gets(bs, S1), bs);
+
+  // (7) A Mac too old for the next version is offered nothing, without an error: the app it has goes on working. An app it
+  // cannot open would take its notes out of reach.
+  const checks = failed;
+  for (const [version, releases, opts] of [[S0, [rS1, ...old]], [S0, [rB1, ...old], BETAS], ...betas.map((v) => [v, [rB1, ...old]]), ...betas.map((v) => [v, [rS1, ...old]])]) {
+    for (const old12 of ['21.0.0', '21.6.0']) {
+      kernel = old12;
+      const r = await once(version, 'mac', releases, opts);
+      expect(`${version} on macOS ${LOWEST_MACOS - 1}: offered ${releases[0].version}`, none(r) && !r.asked.some((a) => a.endsWith('.zip')), r);
+    }
+    for (const newer of [LOWEST_KERNEL, '25.1.0', '26.0.0']) {
+      kernel = newer;
+      const r = await once(version, 'mac', releases, opts);
+      expect(`${version} on kernel ${newer}: gets ${releases[0].version}`, gets(r, releases[0].version), r);
+    }
+  }
+  kernel = LOWEST_KERNEL;
+  if (failed === checks) console.log(`✓ macOS ${LOWEST_MACOS - 1} is offered nothing that needs macOS ${LOWEST_MACOS}, and keeps what it has`);
 
   if (failed === before) console.log(`✓ beta choice: stable only, betas too, given up, flipped and broken all offer the right version and never an older one (${S0}, ${B1}, ${S1}, ${B2})\n`);
 }

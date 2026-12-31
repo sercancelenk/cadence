@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { minimatch } from 'minimatch';
+import { FUSES } from './ci/release.mjs';
 import { compareReleaseCores, isReleaseVersion } from './release-version.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,11 +99,23 @@ function validatePublishBlock(label, publish, expected) {
   }
 }
 
+/** The ways in that electron/closedDoors.cjs cannot close itself. The built app is checked again by scripts/ci/release.mjs. */
+function validateFuses(label, fuses) {
+  const wrong = FUSES.filter(({ key, on }) => fuses?.[key] !== on).map(({ key, on }) => `${key} must be ${on}`);
+  if (wrong.length > 0) fail(`${label}: electronFuses: ${wrong.join(', ')}`);
+  else ok(`${label}: fuses`);
+}
+
+/** With either of these any program of the user can load its own code into the signed app, and act as it. */
+const OPEN_ENTITLEMENTS = ['com.apple.security.cs.allow-dyld-environment-variables', 'com.apple.security.cs.disable-library-validation', 'com.apple.security.get-task-allow'];
+
 const pkg = readJson('package.json');
 const enterprise = readJson('electron-builder.enterprise.json');
 const expectedRepo = repoOwnerFromPackage(pkg);
 
 validateMacBlock('package.json', pkg.build?.mac);
+validateFuses('package.json', pkg.build?.electronFuses);
+validateFuses('electron-builder.enterprise.json', enterprise.electronFuses);
 if (checkWindows) validateWinBlock('package.json', pkg.build?.win);
 validatePublishBlock('package.json', pkg.build?.publish, expectedRepo);
 validateMacBlock('electron-builder.enterprise.json', enterprise.mac);
@@ -136,7 +149,11 @@ if (/^const \{ Notification \} = require\('electron'\)/m.test(scheduler)) {
 if (!fs.existsSync(path.join(root, 'build/entitlements.mac.plist'))) {
   fail('build/entitlements.mac.plist missing');
 } else {
-  ok('mac entitlements plist');
+  const entitlements = fs.readFileSync(path.join(root, 'build/entitlements.mac.plist'), 'utf8');
+  const open = OPEN_ENTITLEMENTS.filter((name) => entitlements.includes(name));
+  if (open.length > 0) fail(`build/entitlements.mac.plist lets other programs into the app: ${open.join(', ')}`);
+  else if (entitlements.includes('<!--')) fail('build/entitlements.mac.plist: codesign does not take comments');
+  else ok('mac entitlements plist');
 }
 
 if (checkHelper && process.platform === 'darwin') {
