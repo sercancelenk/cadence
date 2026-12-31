@@ -322,7 +322,10 @@ The signed binary uses the entitlements at [`build/entitlements.mac.plist`](../b
 
 Two that many Electron apps have are left out on purpose, and `scripts/validate-release-config.mjs` refuses them:
 `disable-library-validation` and `allow-dyld-environment-variables` let any program of the user load its own code into Cadence.
-An app signed with no identity (`--sign -`) therefore only starts without the hardened runtime.
+`build.mac.additionalArguments` also writes `library` into the signature of every part. The hardened runtime asks for the same, but
+only while System Integrity Protection is on; GitHub's Macs run without it.
+An app signed with no identity (`--sign -`) therefore only starts without the hardened runtime and without that argument
+(`npm pkg delete build.mac.additionalArguments`, as the `desktop` profile in `ci.yml` does).
 
 ### Fuses
 

@@ -239,6 +239,10 @@
         }
       ],
       "hardenedRuntime": true,
+      "additionalArguments": [
+        "--options",
+        "runtime,library"
+      ],
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
