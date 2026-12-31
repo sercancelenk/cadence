@@ -12,7 +12,7 @@
  * that on a throwaway machine.
  * Screenshots of a failed run: CADENCE_SMOKE_SHOTS=<folder>.
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -904,7 +904,18 @@ async function updateScenario() {
     }
   };
 
+  /** What each native helper says when it is started: an unloadable one would say nothing and end by a signal. */
+  const helpers = () => Object.fromEntries([['cadence-notify-schedule', 'agent'], ['cadence-keysafe', 'none'], ['cadence-agent', 'none']].map(([name, arg]) => {
+    const r = spawnSync(path.join(bundle, 'Contents/MacOS/helpers', name), [arg], { encoding: 'utf8', input: '', timeout: 10_000 });
+    return [name, `${r.signal ?? r.status} ${r.stdout}${r.stderr}`.trim()];
+  }));
+  const crashes = () => {
+    const reports = path.join(os.homedir(), 'Library/Logs/DiagnosticReports');
+    return fs.existsSync(reports) ? fs.readdirSync(reports).filter((name) => /^cadence/i.test(name)) : [];
+  };
+
   const from = version();
+  const helpersBefore = helpers();
   const { page, app } = await launch(null);
   await register(page);
   check((await page.evaluate(() => window.cadence.accountGetRememberMe())).enabled, 'stay signed in is on');
@@ -912,6 +923,26 @@ async function updateScenario() {
   await newList(page, 'Open list');
   await newList(page, 'Closed list');
   await writeAgentNotes(page, 'Open list', 'Closed list');
+  // A picture with words in it: whoever can read them on the screen later has seen it decrypted and drawn.
+  await page.locator('.notes-page__group-head', { hasText: 'Closed list' }).hover();
+  await page.getByRole('button', { name: 'Add note to Closed list' }).click();
+  await page.locator('.ProseMirror').first().click();
+  await page.keyboard.insertText('Smoke picture note');
+  await page.keyboard.press('Enter');
+  await page.locator('.ProseMirror').first().evaluate(async (editor) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 600, height: 160 });
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, 600, 160);
+    c.fillStyle = '#000';
+    c.font = 'bold 64px Helvetica';
+    c.fillText('PICTURE 7391', 60, 100);
+    const data = new DataTransfer();
+    data.items.add(new File([await new Promise((done) => canvas.toBlob(done))], 'words.png', { type: 'image/png' }));
+    editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await page.locator('.ProseMirror img').first().waitFor();
+  await sleep(2500);
   await createPin(page);
   const [entry] = Object.values(JSON.parse(await connectByHand(page, ['Open list'])).mcpServers);
 
@@ -948,6 +979,8 @@ async function updateScenario() {
   execFileSync('codesign', ['--verify', '--deep', '--strict', bundle]);
   execFileSync('spctl', ['--assess', '--type', 'execute', bundle]);
   check(true, 'macOS accepts what was installed');
+  const helpersNow = helpers();
+  check(JSON.stringify(helpersNow) === JSON.stringify(helpersBefore), 'its helpers start and say what they said before', JSON.stringify([helpersBefore, helpersNow]));
 
   const typePin = () => execFileSync('osascript', [
     '-e', 'tell application "Cadence" to activate', '-e', 'delay 1',
@@ -970,8 +1003,27 @@ async function updateScenario() {
     check(!/create account|keychain/i.test(text), `${when}: still signed in, only the PIN is asked for`, text);
     typePin();
     await readsTheNote(when);
-    screen(`open-${when.replaceAll(' ', '-')}`);
+    // The assistant's answer can be faster than the window.
+    await sleep(3000);
     if (when === 'after the update') {
+      const click = async (words) => {
+        screen('now');
+        const r = spawnSync(reader, ['click', path.join(folder, 'update-now.png'), words], { encoding: 'utf8' });
+        await sleep(1500);
+        return r.status === 0;
+      };
+      if (!/Smoke picture note/.test(screen('open'))) await click('Notes');
+      await click('Smoke picture note');
+      const shown = screen('picture');
+      check(/PICTURE 7391/.test(shown), 'a picture in a note is drawn', shown);
+      // Typed as a user types: the spelling check of macOS looks at words that are written.
+      await click('Smoke picture note');
+      execFileSync('osascript', ['-e', 'tell application "System Events" to key code 119', '-e', 'tell application "System Events" to keystroke " wrongg"', '-e', 'delay 0.5', '-e', 'tell application "System Events" to keystroke " table "']);
+      await sleep(4000);
+      const typed = screen('spelling');
+      const red = (words) => Number(spawnSync(reader, ['red', path.join(folder, 'update-spelling.png'), words], { encoding: 'utf8' }).stdout);
+      const [wrong, right] = [red('wrongg'), red('table')];
+      check(wrong > 5 && !(right > 5), 'the spelling check marks a wrong word and no right one', `${wrong} and ${right}: ${typed}`);
       execFileSync('osascript', ['-e', 'tell application "Cadence" to quit']);
       await until('it quits', async () => pids().length === 0, 30_000);
       execFileSync('open', ['-a', bundle]);
@@ -979,6 +1031,7 @@ async function updateScenario() {
   }
   execFileSync('osascript', ['-e', 'tell application "Cadence" to quit']);
   await until('it quits', async () => pids().length === 0, 30_000);
+  check(crashes().length === 0, 'macOS has seen no crash of Cadence', crashes().join(', '));
 }
 
 const scenarios = [

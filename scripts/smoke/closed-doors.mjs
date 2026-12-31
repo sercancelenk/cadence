@@ -184,15 +184,22 @@ if (process.platform !== 'win32') {
 }
 if (process.platform === 'darwin' && signed) {
   const contents = path.resolve(path.dirname(executable), '..');
-  const helpers = path.join(contents, 'MacOS/helpers');
-  const parts = [
-    executable,
-    ...fs.readdirSync(path.join(contents, 'Frameworks')).filter((name) => /\.(app|framework)$/.test(name)).map((name) => path.join(contents, 'Frameworks', name)),
-    ...fs.readdirSync(helpers).map((name) => path.join(helpers, name)),
-  ];
-  const flags = (part) => spawnSync('codesign', ['-d', '--verbose=2', part], { encoding: 'utf8' }).stderr.match(/flags=\S+/)?.[0] ?? 'not signed';
-  const weak = parts.filter((part) => !/[(,]library-validation[,)]/.test(flags(part)) || !/[(,]runtime[,)]/.test(flags(part)));
-  check(weak.length === 0, `each of its ${parts.length} parts is signed to take our own libraries only`, weak.map((part) => `${path.basename(part)} ${flags(part)}`).join('; '));
+  // Every program and library in it, Electron's own included: the first four bytes say whether a file is one.
+  const parts = fs.readdirSync(contents, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name))
+    .filter((file) => {
+      const start = Buffer.alloc(4);
+      const open = fs.openSync(file);
+      fs.readSync(open, start, 0, 4, 0);
+      fs.closeSync(open);
+      return ['cafebabe', 'cffaedfe'].includes(start.toString('hex'));
+    });
+  /** For both processors; one that a file is not for says nothing. */
+  const flags = (part) => ['arm64', 'x86_64'].flatMap((arch) => spawnSync('codesign', ['-d', '--verbose=2', '-a', arch, part], { encoding: 'utf8' }).stderr.match(/flags=\S+/)?.[0] ?? []);
+  const strict = (said) => /[(,]library-validation[,)]/.test(said) && /[(,]runtime[,)]/.test(said);
+  const weak = parts.filter((part) => flags(part).length === 0 || !flags(part).every(strict));
+  check(parts.length > 10 && weak.length === 0, `each of its ${parts.length} programs and libraries is signed to take our own libraries only`, weak.map((part) => `${path.relative(contents, part)} ${flags(part)}`).join('; '));
 
   const proof = path.join(scratch, 'injected');
   const source = path.join(scratch, 'inject.c');
