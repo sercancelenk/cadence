@@ -843,6 +843,9 @@ async function agentStartScenario() {
   const [entry] = Object.values(JSON.parse(settings).mcpServers);
   await sleep(1000);
   await app.close();
+  // The user is in another app.
+  execFileSync('open', ['-a', 'Calculator']);
+  await sleep(2000);
   await agentStart({
     check,
     until,
@@ -857,6 +860,12 @@ async function agentStartScenario() {
     secret: 'kedi1234',
     openByHand: () => execFileSync('open', ['-a', bundle]),
     state: (pid) => JSON.parse(execFileSync(state, [String(pid)], { encoding: 'utf8' })),
+    watch: (seconds) => new Promise((resolve) => {
+      const child = spawn(state, ['watch', String(seconds)]);
+      let out = '';
+      child.stdout.on('data', (d) => (out += d));
+      child.once('close', () => resolve(out.trim().replaceAll('\n', ' | ')));
+    }),
   });
 }
 

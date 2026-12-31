@@ -312,6 +312,9 @@ jobs:
       # Where a user has it, from the first start on: the keychain remembers which app asked.
       - name: Install it
         run: ditto release/mac-arm64/Cadence.app /Applications/Cadence.app
+      - name: Focus probe
+        run: node scripts/smoke/focus-probe.mjs
+        continue-on-error: true
       - name: The packaged app starts
         run: node scripts/smoke-packaged.mjs "${{ matrix.app }}"
       # With a server of the user's own in each, which connecting and disconnecting Cadence must leave alone.

@@ -20,7 +20,8 @@ const GRACE_MS = 30_000;
  *   sleep: (ms: number) => Promise<void>;
  *   bundle: string; dataDir: string; helper: string; clientFile: string; pin: string; noteList: string; taskList: string; secret: string;
  *   openByHand: () => void;
- *   state: (pid: number) => { front: number; policy: number; windows: number };
+ *   state: (pid: number) => { front: number; name: string; policy: number; windows: number };
+ *   watch: (seconds: number) => Promise<string>;
  * }} t bundle: the installed app, quit a moment ago with one assistant connected. openByHand: the user clicks its icon.
  */
 export async function agentStart(t) {
@@ -92,13 +93,14 @@ export async function agentStart(t) {
   await sleep(1000);
   check(pids().length === 0, 'asking for the tools opens nothing');
   const front = t.state(0).front;
+  const came = t.watch(8);
   const question = first.call('cadence_search', { query: 'Smoke' }, 60_000);
   let pid = await started();
   await attached();
   await sleep(1500);
   let now = t.state(pid);
   check(args(pid).includes(FLAG) && pids().length === 1, 'a question opens the installed app, once', args(pid));
-  check(now.windows === 0 && now.front === front, 'no window, and the user stays in their app', JSON.stringify([front, now]));
+  check(now.windows === 0 && now.front === front, 'no window, and the user stays in their app', `${JSON.stringify([front, pid, now])} in front: ${await came}`);
   const env = await app.main(`return { data: electron.app.getPath('userData'), names: Object.keys(process.env).filter((k) => /ELECTRON|NODE_|CADENCE/.test(k)) }`);
   check(path.resolve(env.data) === path.resolve(t.dataDir) && env.names.length === 0, 'with its own data and nothing from the agent’s environment', JSON.stringify(env));
   check(!fs.existsSync(path.join(access, 'agent.sock')), 'and it does not listen before the PIN');
