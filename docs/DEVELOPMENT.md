@@ -7,9 +7,9 @@ step: [electron-guide.md](./electron-guide.md).
 
 ### Requirements
 
-- Node.js 20+
+- Node.js 22.12+ (Electron's install script needs it)
 - npm 10+
-- macOS 12+ (only for producing a macOS DMG)
+- macOS 13+ (only for producing a macOS DMG)
 
 ### Install
 
@@ -28,7 +28,7 @@ npm install
 | `npm run build:pwa` | Builds the GitHub-Pages-targeted PWA bundle (`base: /cadence/app/`) into `dist/app/`. `npm run build:pages` adds the landing page around it. |
 | `npm run screenshots` | Retakes every picture of the landing page and the README from the real app ([docs/screenshots](./screenshots/README.md)). |
 | `npm run build` | `build:web` + `electron-builder` (local desktop bundle). |
-| `npm run build:release` | `build:web` + `electron-builder --publish always` (used by the release workflow). |
+| `npm run build:release` | The helpers + `build:web` + `electron-builder`, uploading nothing. The release workflow publishes with `scripts/ci/release.mjs`. |
 | `npm run icons` | Regenerates PWA icons from `public/icon.svg` (uses `sharp`). |
 | `npm run preview` | Vite preview server for the last build. |
 | `npm test` | Runs the [Vitest](https://vitest.dev) unit + integration suite . Fast, no network, runs under `jsdom`. |
@@ -243,7 +243,7 @@ tab and pick the workflow you want; CI runs first as a gate inside it.
 |---|---|---|
 | [`ci.yml`](../.github/workflows/ci.yml) | reusable (`workflow_call`) + manual (`Run workflow`) | `npm run typecheck` + `npm test` + `npm run build:web`. Invoked as the green-light gate by Release & Pages; you can also fire it on demand to sanity-check a branch. |
 | [`pages.yml`](../.github/workflows/pages.yml) | manual (`Run workflow`) | Calls CI → `npm run build:pwa` → publishes to GitHub Pages. |
-| [`release.yml`](../.github/workflows/release.yml) | manual (`Run workflow`) | Calls CI → computes a CalVer version `YYYY.M.<run_number>` and guards it against the latest release (updater-safety) → `electron-builder --publish always` → signs + notarizes the `.app` → uploads DMG/ZIP/`latest-mac.yml` to a new GitHub Release. |
+| [`release.yml`](../.github/workflows/release.yml) | manual (`Run workflow`) | Calls CI → computes a CalVer version `YYYY.M.<run_number>` and guards it against the latest release (updater-safety) → builds, signs and notarizes → checks the files and starts the signed app → makes the GitHub Release with DMG, ZIP, `latest-mac.yml` and the text of `docs/release-notes/v<version>.md`. |
 
 ### Cutting a desktop release
 
@@ -318,15 +318,24 @@ The signed binary uses the entitlements at [`build/entitlements.mac.plist`](../b
 
 - `com.apple.security.cs.allow-jit` — required by V8 in Electron.
 - `com.apple.security.cs.allow-unsigned-executable-memory` — JIT support.
-- `com.apple.security.cs.disable-library-validation` — load Electron framework dylibs.
-- `com.apple.security.cs.allow-dyld-environment-variables` — used by Electron's bootstrap.
 - `com.apple.security.network.client` / `server` — outbound update checks and IPC.
+
+Two that many Electron apps have are left out on purpose, and `scripts/validate-release-config.mjs` refuses them:
+`disable-library-validation` and `allow-dyld-environment-variables` let any program of the user load its own code into Cadence.
+An app signed with no identity (`--sign -`) therefore only starts without the hardened runtime.
+
+### Fuses
+
+`build.electronFuses` in `package.json` switches Electron's debugging doors off in the packaged program. What they do not cover
+is closed by `electron/closedDoors.cjs`; what stays open is listed in [Data and storage](./DATA-AND-STORAGE.md#another-program-on-the-same-computer).
+`node scripts/smoke/closed-doors.mjs <executable>` tries each door on a packaged app. Playwright needs one of them, so
+`scripts/smoke/open-for-checks.mjs` opens it in a throwaway copy first.
 
 ## Before a pull request
 
 Issues and pull requests are welcome. Please:
 
-1. Use Node 20+, install with `npm install`, and run `npm run dev`.
+1. Use Node 22.12+, install with `npm install`, and run `npm run dev`.
 2. Write code and commit messages in English. UI text is written in English too, through `t()`, with its Turkish in the
    catalog: see [interface languages](./I18N.md).
 3. Before sending a PR, run:

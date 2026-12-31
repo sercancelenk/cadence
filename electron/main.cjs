@@ -45,6 +45,10 @@ const {
   globalShortcut,
 } = require('electron');
 
+// First of all, before a switch or a variable can have an effect.
+require('./closedDoors.cjs').closeDoors({ app });
+require('./openDialogFolder.cjs').reopenInLastFolder(dialog);
+
 const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
