@@ -9,36 +9,32 @@ jobs:
   what-this-mac-enforces:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-latest, macos-15-intel, macos-15, macos-14] }
+      matrix: { os: [macos-latest] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - shell: bash
         run: |
           set +e
-          sw_vers; csrutil status; nvram boot-args
           mkdir t && cd t
-          cat > in.c <<'C'
-          #include <stdio.h>
-          #include <stdlib.h>
-          __attribute__((constructor)) static void in(void) { FILE *f = fopen(getenv("PROOF") ? getenv("PROOF") : "/tmp/none", "w"); if (f) fclose(f); }
-          C
-          clang -dynamiclib -arch arm64 -arch x86_64 in.c -o in.dylib
-          printf '#include <stdio.h>\nint main(void){puts("ran");return 0;}\n' > m.c
-          clang -arch arm64 -arch x86_64 m.c -o plain && cp plain hard && cp plain hardlv
-          codesign -f -s - plain; codesign -f -s - -o runtime hard; codesign -f -s - -o runtime,library hardlv
-          try() { rm -f "$PWD/p"; PROOF="$PWD/p" DYLD_INSERT_LIBRARIES="$PWD/in.dylib" "$@" >out.txt 2>&1; echo "exit $? loaded=$([ -e p ] && echo YES || echo no) : $1 $(head -c 200 out.txt | tr '\n' ' ')"; }
-          try ./plain; try ./hard; try ./hardlv; try /bin/ls /
-          codesign -d --verbose=2 --entitlements - "/Applications/Google Chrome.app" 2>&1 | grep -i "flags\|dyld\|library-val\|Team"
-          try "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version
-          for a in /Applications/*.app; do echo "$a $(codesign -d --verbose=2 "$a" 2>&1 | grep -o 'flags=.*')"; done
-          # a renamed hard link inside a signed app
+          printf 'int main(void){return 0;}\n' > m.c; clang m.c -o a
+          codesign -f -s - --options runtime --options library a; codesign -d --verbose=2 a 2>&1 | grep flags
+          codesign -f -s - --options runtime --options runtime,library a; codesign -d --verbose=2 a 2>&1 | grep flags
+          codesign -d --verbose=2 "/Applications/Google Chrome.app" 2>&1 | grep Code
           gh release download v2026.12.106 --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir dmg
           v=$(hdiutil attach -nobrowse -readonly dmg/*.dmg | grep -o '/Volumes/.*')
-          ditto "$v/Cadence.app" copy.app
-          ln copy.app/Contents/MacOS/Cadence copy.app/Contents/MacOS/Electron
-          ELECTRON_RUN_AS_NODE=1 copy.app/Contents/MacOS/Cadence -e 'console.log("runs as Cadence")'; echo "exit $?"
-          ELECTRON_RUN_AS_NODE=1 copy.app/Contents/MacOS/Electron -e 'console.log("runs as Electron")'; echo "exit $?"
-          log show --last 2m --predicate 'eventMessage CONTAINS "Electron" AND (process == "kernel" OR process == "amfid" OR process == "syspolicyd")' 2>/dev/null | grep -i "amfi\|constraint\|denied\|killed" | tail -8
+          run() { mkdir -p d; CADENCE_USER_DATA_DIR="$PWD/d" "$1" > o.txt 2>&1 & p=$!; sleep 12; if kill -0 $p 2>/dev/null; then echo "$2: still runs"; kill $p; else wait $p; echo "$2: ended with $?"; fi; head -c 500 o.txt; rm -rf d; }
+          ditto "$v/Cadence.app" one.app; M=one.app/Contents/MacOS
+          run $M/Cadence "copy, untouched"
+          ln $M/Cadence $M/Electron
+          run $M/Electron "hard link, bundle ran before"
+          run $M/Cadence "own name, link beside it"
+          ditto "$v/Cadence.app" two.app; ln two.app/Contents/MacOS/Cadence two.app/Contents/MacOS/Electron
+          run two.app/Contents/MacOS/Electron "hard link, fresh copy"
+          run two.app/Contents/MacOS/Cadence "own name, fresh copy"
+          log show --last 3m --style compact --predicate 'process == "kernel" OR process == "amfid" OR process == "syspolicyd" OR process == "taskgated-helper"' 2>/dev/null | grep -i "one.app\|two.app\|Electron\|Cadence" | cut -c1-260 | tail -25
+          ls ~/Library/Logs/DiagnosticReports | head
+          f=$(ls ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | tail -1); [ -n "$f" ] && grep -i "termination\|namespace\|indicator" "$f" | head -8
+          exit 0
         env:
           GH_TOKEN: ${{ github.token }}
