@@ -347,6 +347,16 @@ jobs:
           TAG: ${{ inputs.release }}
       - name: It starts as it is, and its doors are closed
         run: node scripts/smoke/closed-doors.mjs "${{ matrix.app }}" ${{ inputs.release && '--signed' || '' }}
+      - name: Keep it for the Intel Mac
+        if: ${{ !cancelled() }}
+        run: ditto -c -k --keepParent /Applications/Cadence.app "$RUNNER_TEMP/app.zip"
+      - uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() }}
+        with:
+          name: app
+          path: ${{ runner.temp }}/app.zip
+          if-no-files-found: error
+          retention-days: 1
       # From here on the scripts drive it, which what users get does not allow.
       - name: Open this copy for the checks
         run: node scripts/smoke/open-for-checks.mjs "${{ matrix.app }}"
@@ -383,3 +393,24 @@ jobs:
           path: smoke-shots
           if-no-files-found: ignore
           retention-days: 3
+
+  # The other half of the universal app, on the processor it is for: it starts there too, with the same doors closed.
+  desktop-intel:
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.profile == 'desktop' }}
+    needs: desktop
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v5
+        with:
+          name: app
+          path: ${{ runner.temp }}
+      - run: ditto -x -k "$RUNNER_TEMP/app.zip" /Applications
+      - name: It starts as it is, and its doors are closed
+        run: node scripts/smoke/closed-doors.mjs /Applications/Cadence.app/Contents/MacOS/Cadence ${{ inputs.release && '--signed' || '' }}

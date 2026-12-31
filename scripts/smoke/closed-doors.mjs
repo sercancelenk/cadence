@@ -51,10 +51,10 @@ if (process.platform === 'darwin') {
 }
 
 /** Starts it the way another program could, runs `look` once it is up, and ends it. */
-async function withApp({ args = [], env = {}, program = [executable], upMs = 90_000 }, look) {
+async function withApp({ args = [], env = {}, program = executable, upMs = 90_000 }, look) {
   const data = fs.mkdtempSync(path.join(scratch, 'data-'));
   const root = process.platform === 'linux' && process.getuid() === 0 && !env.ELECTRON_RUN_AS_NODE ? ['--no-sandbox'] : [];
-  const child = spawn(program[0], [...program.slice(1), ...root, ...args], { env: { ...process.env, CADENCE_USER_DATA_DIR: data, ...env }, stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'] });
+  const child = spawn(program, [...root, ...args], { env: { ...process.env, CADENCE_USER_DATA_DIR: data, ...env }, stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'] });
   let said = '';
   for (const out of [child.stdout, child.stderr]) out.on('data', (d) => (said += d));
   // Whoever starts it with --remote-debugging-pipe talks to it on these two.
@@ -77,16 +77,20 @@ async function withApp({ args = [], env = {}, program = [executable], upMs = 90_
     // Chromium writes this once a page of the app has been loaded.
     const up = async () => {
       const end = Date.now() + upMs;
+      let last = 0;
       while (Date.now() < end) {
         const pid = running();
         if (pid && fs.existsSync(path.join(data, 'Local Storage')) && (!windows || windows(pid) > 0)) return pid;
+        // Ended for good: nothing took its place for a while.
+        if (pid || child.exitCode === null) last = Date.now();
+        if (last && Date.now() - last > 10_000) break;
         await sleep(250);
       }
       return 0;
     };
     const pid = await up();
     await sleep(1500);
-    await look({ pid, isUp: pid > 0 && running() === pid, said: () => said, piped: () => piped });
+    await look({ child, pid, isUp: pid > 0 && running() === pid, said: () => said, piped: () => piped });
   } finally {
     const pid = running();
     if (pid) process.kill(pid, 'SIGKILL');
@@ -149,11 +153,15 @@ if (process.platform !== 'win32') {
   server.close();
 }
 {
+  const keys = path.join(scratch, 'keys');
+  await withApp({ env: { SSLKEYLOGFILE: keys } }, ({ isUp }) => check(isUp && !fs.existsSync(keys), 'the keys of its encrypted connections are written nowhere'));
+}
+{
   // These work before any code of ours: only a new start gets rid of them.
   const log = path.join(scratch, 'log');
-  await withApp({ args: ['--enable-logging=file', `--log-file=${log}`, '--v=1', '--js-flags=--trace-gc'], env: { ELECTRON_ENABLE_LOGGING: '1' } }, async ({ pid, isUp }) => {
+  await withApp({ args: ['--enable-logging=file', `--log-file=${log}`, '--v=1', '--js-flags=--trace-gc'], env: { ELECTRON_ENABLE_LOGGING: '1', ELECTRON_DISABLE_SANDBOX: '1' } }, async ({ pid, isUp }) => {
     const args = pid && process.platform !== 'win32' ? execFileSync('ps', ['-ww', '-p', String(pid), '-o', 'args='], { encoding: 'utf8' }) : '';
-    check(isUp && !/logging|log-file|--v=|js-flags/.test(args), 'logging and engine switches do not reach the Cadence that runs', args);
+    check(isUp && !/logging|log-file|--v=|js-flags|disable-sandbox/.test(args), 'logging and engine switches do not reach the Cadence that runs', args);
   });
 }
 if (process.platform !== 'win32') {
@@ -167,20 +175,10 @@ if (process.platform !== 'win32') {
   const renamed = path.join(folder, 'Electron');
   fs.linkSync(path.join(folder, path.basename(executable)), renamed);
   const port = await freePort();
-  await withApp({ program: [renamed], args: [`--remote-debugging-port=${port}`], upMs: 6000 }, async ({ isUp }) => {
-    check(!isUp && !(await listens(port)), 'it does not run under another name');
+  await withApp({ program: renamed, args: [`--remote-debugging-port=${port}`], upMs: 15_000 }, async ({ child, isUp }) => {
+    // 1 is our own answer: anything else would be a copy that did not work.
+    check(!isUp && child.exitCode === 1 && !(await listens(port)), 'it does not run under another name', `ended with ${child.exitCode ?? child.signalCode}`);
   });
-}
-// The half for the other processor of a universal app, as far as this Mac can run it (Rosetta).
-if (process.platform === 'darwin' && process.arch === 'arm64' && execFileSync('lipo', ['-archs', executable], { encoding: 'utf8' }).includes('x86_64')) {
-  let rosetta = true;
-  try {
-    execFileSync('arch', ['-x86_64', '/usr/bin/true'], { stdio: 'ignore' });
-  } catch {
-    rosetta = false;
-  }
-  if (rosetta) await withApp({ program: ['arch', '-x86_64', executable] }, ({ isUp, said }) => check(isUp, 'the Intel half opens its window too', said().slice(-600)));
-  else console.log('- skipped: no Rosetta here to start the Intel half');
 }
 if (process.platform === 'darwin' && signed) {
   const proof = path.join(scratch, 'injected');
@@ -202,5 +200,6 @@ if (process.platform === 'darwin' && signed) {
 }
 
 fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+console.log(`(${os.arch()})`);
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll doors are closed');
 process.exit(failed ? 1 : 0);

@@ -29,7 +29,7 @@ A program that runs under your own account can do a lot of what you can. What Ca
 
 | Way in | Since the first version on Electron 44 |
 |---|---|
-| Attaching a debugger to a running, locked Cadence and reading it once you unlock it | Closed: Electron's debugging doors are switched off in the program itself, and started with a debugging or logging switch Cadence starts anew without it (`electron/closedDoors.cjs`) |
+| Attaching a debugger to a running, locked Cadence and reading it once you unlock it | Closed: Electron's debugging doors are switched off in the program itself, and started with a debugging or logging switch or variable Cadence starts anew without it (`electron/closedDoors.cjs`) |
 | Starting Cadence's program with other code (`ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS`, a foreign page, a changed `app.asar`) | Closed: it runs only its own code, and checks it |
 | Loading a library into Cadence or its helpers | Closed: macOS loads only parts signed by the same developer |
 | Starting an **older Cadence**, whose doors are open, with your data | **Open.** The keychain gives the "stay signed in" key to every Cadence signed by the same developer. *Stay signed in* off, or signing out, leaves nothing for it to open |

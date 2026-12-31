@@ -24,12 +24,22 @@ describe('switches another program could start Cadence with', () => {
     const first = run({ argv: ['--remote-debugging-port=9', '/tmp/a.md'] });
     expect(first.did).toEqual([['again', ['/tmp/a.md'], { HOME: '/home' }], ['exit', 0]]);
     expect(run({ argv: ['/tmp/a.md'] }).did).toEqual([]);
-    const logs = run({ env: { ELECTRON_ENABLE_LOGGING: '1', ELECTRON_LOG_FILE: '/tmp/log' } });
+    const logs = run({ env: { ELECTRON_ENABLE_LOGGING: '1', ELECTRON_DISABLE_SANDBOX: '1' } });
     expect(logs.did).toEqual([['again', [], { HOME: '/home' }], ['exit', 0]]);
   });
 
   it('goes on as usual when nothing foreign is there: Finder, an update, a login, an assistant', () => {
+    expect(run({ env: { SSLKEYLOGFILE: '/tmp/keys' } })).toEqual({ did: [], env: { HOME: '/home' } });
     for (const argv of [[], ['--opened-for-agent'], ['cadence://note/1']]) expect(run({ argv })).toEqual({ did: [], env: { HOME: '/home' } });
+  });
+
+  it('ends even when a new start fails: never on with the foreign switches', () => {
+    const exits: number[] = [];
+    const relaunch = () => {
+      throw new Error('no helper');
+    };
+    expect(() => closeDoors({ app: { isPackaged: true, relaunch }, shipped: true, argv: ['--x'], env: {}, debuggerOpen: () => false, exit: (code) => exits.push(code) })).toThrow();
+    expect(exits).toEqual([0]);
   });
 
   it('does not run under the name that would make it a development copy', () => {

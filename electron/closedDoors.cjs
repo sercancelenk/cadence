@@ -21,8 +21,13 @@ const KEPT = new Set([START_FLAG.replace(/^-+/, ''), 'disable-gpu']);
 /** Linux has no released build. As root Chromium ends without this one, and the checks in the cloud run as root. */
 if (process.platform === 'linux') KEPT.add('no-sandbox');
 
-/** Electron and Chromium write their log, with what a page says in it, where these tell them to. */
-const LOGGING = ['ELECTRON_ENABLE_LOGGING', 'ELECTRON_LOG_FILE', 'ELECTRON_ENABLE_STACK_DUMPING', 'ELECTRON_DEBUG_NOTIFICATIONS'];
+/** Variables that work like a switch, before our first line: a log with what a page says in it, and pages without their sandbox. */
+const EARLY = ['ELECTRON_ENABLE_LOGGING', 'ELECTRON_LOG_FILE', 'ELECTRON_ENABLE_STACK_DUMPING', 'ELECTRON_DEBUG_NOTIFICATIONS', 'ELECTRON_DISABLE_SANDBOX'];
+/**
+ * Read later, so it is enough to take them away: the address of the page in development, which would put a stranger's
+ * page behind our bridge, and the file Chromium writes the keys of its encrypted connections to.
+ */
+const LATE = ['VITE_DEV_SERVER_URL', 'SSLKEYLOGFILE'];
 
 /**
  * Chromium takes one dash or two (on Windows also a slash) and stops at a bare `--`.
@@ -63,17 +68,21 @@ function closeDoors({ app, shipped = isShippedCode(), argv = process.argv.slice(
   if (!shipped) return;
   // Someone gave our program another name, to be taken for a development copy with its menus and tools.
   if (!app.isPackaged) return exit(1);
-  // Only `npm run dev` loads its page from an address. Here it would put a stranger's page behind our bridge.
-  delete env.VITE_DEV_SERVER_URL;
+  for (const name of LATE) delete env[name];
   // Impossible in a build we ship, its fuse is off. A copy made for the checks (scripts/smoke/open-for-checks.mjs) has
   // it on, and Playwright, which drives that copy, needs Chromium's port as well.
   if (debuggerOpen()) return;
   const own = ownArguments(argv);
-  const logging = LOGGING.filter((name) => env[name] !== undefined);
-  if (own.length === argv.length && logging.length === 0) return;
-  for (const name of logging) delete env[name];
-  app.relaunch({ args: own });
-  exit(0);
+  const early = EARLY.filter((name) => env[name] !== undefined);
+  if (own.length === argv.length && early.length === 0) return;
+  for (const name of early) delete env[name];
+  // A file or link macOS hands over with this start is lost: it comes as an event, to the process that ends here. No start
+  // from the Finder, at login, after an update or by an assistant has anything of the above.
+  try {
+    if (app.relaunch({ args: own }) === false) console.error('[cadence] could not start again without foreign switches');
+  } finally {
+    exit(0);
+  }
 }
 
 module.exports = { closeDoors, isShippedCode, ownArguments };
