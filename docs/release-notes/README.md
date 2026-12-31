@@ -3,7 +3,7 @@
 One file per version, `v<version>.md`, in plain words for the people who use Cadence. It is the one source for two places:
 
 - the **What's new** page of the website (`npm run build:pages`, through `scripts/release-notes.mjs`), newest on top;
-- the version's page on GitHub.
+- the description of the version's release on GitHub, without the first line.
 
 The format:
 

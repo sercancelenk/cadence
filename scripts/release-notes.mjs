@@ -8,7 +8,7 @@ import MarkdownIt from 'markdown-it';
 
 export const RELEASES_PLACEHOLDER = '<!-- cadence:releases -->';
 
-const FILE = /^v(\d{4})\.(\d{1,2})\.(\d+)(-beta\.\d+)?\.md$/;
+const FILE = /^v(\d{4})\.([1-9]\d?)\.([1-9]\d*)(-beta\.\d+)?\.md$/;
 const FIRST_LINE = /^<!-- released: (\d{4}-\d{2}-\d{2}|not yet) -->$/;
 
 function markdown() {

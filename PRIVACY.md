@@ -1,7 +1,7 @@
 # Cadence — Privacy Policy
 
 **Effective date:** 2026-05-20
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-31
 
 This document explains exactly what data Cadence collects, where it lives, and who can read it. We err on the side of "explain plainly", not "lawyer-tight". If anything is unclear, open an issue at <https://github.com/sercancelenk/cadence/issues>.
 
@@ -73,7 +73,7 @@ Versions whose Settings → AI Assistant lets you choose Anthropic, OpenAI or Go
 
 ### AI agents on your computer (you, opt-in, macOS app)
 
-You choose which note and task lists agents can read, connect each agent yourself (on your click, Cadence adds one entry to that agent's settings and removes only that entry when you disconnect). Connecting needs your PIN and is the permission: Cadence does not ask again until you disconnect the agent. Agents can only read, except in lists where you also allow them to add notes, to edit notes, or to add and change tasks. They can list the tasks you finished in a period, also after you archived them. They can never delete anything, and you can undo each change for 30 days. The connection is a local, encrypted one between programs of your own user account; no network port is opened. What an agent has already read cannot be taken back, and text in your notes can influence an agent that reads it, so open only the lists an agent needs.
+You choose which note and task lists agents can read, connect each agent yourself (on your click, Cadence adds one entry to that agent's settings and removes only that entry when you disconnect). Connecting needs your PIN and is the permission: Cadence does not ask again until you disconnect the agent. Agents can only read, except in lists where you also allow them to add and label notes, to edit notes, or to add and change tasks (which includes labels, links to notes and archiving finished ones); with a permission of its own they can make task lists. They can list the tasks you finished in a period, also after you archived them. They can never delete anything, and you can undo each change for 30 days. The connection is a local, encrypted one between programs of your own user account; no network port is opened. After you quit Cadence, a question from an agent you connected opens it again in the background, locked; nothing is read until you enter your PIN, and *Settings → Background & menu bar* turns this off. What an agent has already read cannot be taken back, and text in your notes can influence an agent that reads it, so open only the lists an agent needs.
 
 ## Children's privacy
 

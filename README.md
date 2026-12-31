@@ -47,7 +47,7 @@ use *Share → Add to Home Screen* on an iPhone, or *⋮ → Install app* on And
 | **Planning** | Your tasks by what is important and urgent, and up to ten as today's focus. |
 | **On the Mac** | Notes pinned to the desktop, a quick note from any app, today's focus in the menu bar. |
 | **Agenda, teams, 1:1s** | The next seven days in one list. Goals, feedback and a running agenda for the people you work with. |
-| **Your AI assistant** | Connect one on your Mac, such as Claude Code or Codex, to the lists you open. Where you allow it, it adds and changes tasks, writes and edits notes, and sets labels, and it can tell you what you finished. It cannot delete, and you can undo its changes for 30 days. If you quit Cadence, its question opens it again in the background, locked until you enter your PIN; you can switch that off. Others that support MCP can be added by hand. |
+| **Your AI assistant** | Connect one on your Mac, such as Claude Code or Codex, to the lists you open. Where you allow it, it adds and changes tasks, writes and edits notes, and sets labels, and it can tell you what you finished. It cannot delete, and you can undo its changes for 30 days. If you quit Cadence, a question from an assistant you connected opens it again in the background, locked until you enter your PIN; you can switch that off. Others that support MCP can be added by hand. |
 | **AI inside Cadence** | Through a gateway you or your company run. Off until you set one up. |
 | **Tools** | Sketches, ER diagrams, JSON and YAML, encoders, hashes, cron, code from curl. And three small games. |
 

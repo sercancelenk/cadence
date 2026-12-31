@@ -137,6 +137,16 @@ test('an unknown path outside the app shows the site 404 page', async ({ page })
   expect(await page.evaluate(() => sessionStorage.getItem('cadence.pages.deepLink.v1'))).toBeNull();
 });
 
+test("the What's new page lists the versions and leads back", async ({ page }) => {
+  await page.goto(url(SITE));
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'What’s new' }).click();
+  await expect(page).toHaveURL(url(`${SITE}whats-new/`));
+  await expect(page.getByRole('heading', { level: 1, name: 'What’s new' })).toBeVisible();
+  await expect(page.locator('article.release').first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Cadence', exact: true })).toHaveAttribute('href', '../');
+  expect(await page.content()).not.toContain('cadence:releases');
+});
+
 test('offline after visiting an unknown URL, the start URL and a deep route still open the app', async ({
   page,
 }) => {
