@@ -10,6 +10,7 @@
 [**Download for Mac**](https://github.com/sercancelenk/cadence/releases/latest) ·
 [Open the web app](https://sercancelenk.github.io/cadence/app/) ·
 [Website](https://sercancelenk.github.io/cadence/) ·
+[What's new](https://sercancelenk.github.io/cadence/whats-new/) ·
 [User guide](docs/USER-GUIDE.md)
 
 [![Latest release](https://img.shields.io/github/v/release/sercancelenk/cadence?display_name=tag&sort=semver)](https://github.com/sercancelenk/cadence/releases/latest)
@@ -41,11 +42,12 @@ use *Share → Add to Home Screen* on an iPhone, or *⋮ → Install app* on And
 | | |
 |---|---|
 | **Notes** | Rich text, tables, checkboxes, pictures, attached files, code and Mermaid diagrams, in lists inside lists. Earlier versions of each note on the Mac. A passphrase of its own for the text of the ones you lock; with recovery on, your account password opens them too. |
+| **Labels** | One set for notes and tasks. Filter by them, or see everything with a label on one page. |
 | **To-dos** | Lists, sub-tasks, dates, reminders that repeat, and links to the notes behind a task. Undo right after a delete. |
 | **Planning** | Your tasks by what is important and urgent, and up to ten as today's focus. |
 | **On the Mac** | Notes pinned to the desktop, a quick note from any app, today's focus in the menu bar. |
 | **Agenda, teams, 1:1s** | The next seven days in one list. Goals, feedback and a running agenda for the people you work with. |
-| **Your AI assistant** | Connect one on your Mac, such as Claude Code or Codex, to the lists you open. Others that support MCP can be added by hand. It cannot delete, and you can undo its changes for 30 days. |
+| **Your AI assistant** | Connect one on your Mac, such as Claude Code or Codex, to the lists you open. Where you allow it, it adds and changes tasks, writes and edits notes, and sets labels, and it can tell you what you finished. It cannot delete, and you can undo its changes for 30 days. If you quit Cadence, its question opens it again in the background, locked until you enter your PIN; you can switch that off. Others that support MCP can be added by hand. |
 | **AI inside Cadence** | Through a gateway you or your company run. Off until you set one up. |
 | **Tools** | Sketches, ER diagrams, JSON and YAML, encoders, hashes, cron, code from curl. And three small games. |
 

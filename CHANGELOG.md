@@ -45,6 +45,7 @@ rather than per build number.
 
 ### Website, README and privacy policy
 
+- **The website has a *What's new* page**, made from `docs/release-notes/`, one file per stable version. The same files are the notes on GitHub.
 - **The website and the README are shorter and up to date**, with new pictures in the light and the dark theme. The page follows the system theme and loads nothing from Google any more: its font comes with it.
 - **A plain table says what is encrypted, what is not, and what leaves the computer.** The privacy policy no longer describes Google Drive sync, which was removed, and names two files it left out (account list, sign-in key). All of them, and the user guide, now say that with recovery on your account password opens locked notes too.
 - The long parts of the README moved to `docs/DATA-AND-STORAGE.md`, `docs/DEVELOPMENT.md` and `docs/ROADMAP.md`. `npm run screenshots` retakes every picture.

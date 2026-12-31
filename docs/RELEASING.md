@@ -58,8 +58,9 @@ First the beta installs get it, then everyone, with the very same files.
    pinned notes are there.
 5. **Open it to everyone.** On GitHub: **Releases** > the release > the pencil (**Edit**) > untick **Set as a pre-release** >
    tick **Set as the latest release** > **Update release**. Change nothing else: not the tag, not the files.
-6. Check it: <https://github.com/sercancelenk/cadence/releases/latest> leads to the new version. Then run **Deploy PWA to
-   GitHub Pages** if the landing page or the web app changed.
+6. Check it: <https://github.com/sercancelenk/cadence/releases/latest> leads to the new version. Then put the day
+   into the first line of its file in [release-notes](./release-notes/README.md) and run **Deploy site to GitHub Pages**: the
+   website's *What's new* page and the web app follow.
 
 If the trial finds a problem, do not open it. Fix it and run **stable-trial** again (a higher version). An install that already
 took the first trial is a stable install now: unless betas were ticked in Settings, it is offered no further beta or trial,

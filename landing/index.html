@@ -63,6 +63,7 @@
       <nav class="top__links" aria-label="Main">
         <a href="#features">What it does</a>
         <a href="#privacy">Your data</a>
+        <a class="top__keep" href="./whats-new/">What’s new</a>
         <a href="https://github.com/sercancelenk/cadence">GitHub</a>
         <a class="top__download" href="#download">Download</a>
       </nav>
@@ -119,8 +120,8 @@
           <li>
             <h3>Lock the private ones</h3>
             <p>
-              The text of a locked note is encrypted with a passphrase of its own. Its title and attached files are not. With
-              recovery on, your account password opens it too.
+              The text of a locked note is encrypted with a passphrase of its own. Its title, labels and attached files are
+              not. With recovery on, your account password opens it too.
             </p>
           </li>
         </ul>
@@ -133,6 +134,7 @@
             Give a task a date, a reminder and its own sub-tasks, and link the note it came from. The task shows how far
             along it is.
           </p>
+          <p>Labels bring notes and tasks from different lists together on one page.</p>
           <p>Deleted the wrong one? Press <strong>Undo</strong> right after, and it is back, sub-tasks included.</p>
         </div>
         <figure class="shot">
@@ -194,12 +196,17 @@
           <h2>Let your assistant help, with the lists you open</h2>
           <p>
             On the Mac, connect an assistant such as Claude Code or Codex and ask for a plan from your own notes and tasks.
-            This is off until you turn it on, and it needs a PIN.
+            This is off until you turn it on. You choose the lists once, with your PIN.
           </p>
           <ul class="plain">
             <li>It reads only the lists you tick. Locked notes and people are never given.</li>
-            <li>It can add or change things only where you allow it, and it cannot delete.</li>
+            <li>Where you allow it, it adds and changes tasks, writes and edits notes, and sets labels. It cannot delete.</li>
+            <li>Ask what you finished last week, and it can tell you, also after you archived the tasks.</li>
             <li>You can undo what it changed for 30 days.</li>
+            <li>
+              If you quit Cadence, a question opens it again in the background, locked. Enter your PIN and the assistant goes on.
+              You can switch this off.
+            </li>
             <li>Values that look like passwords, keys or card numbers are hidden. Cadence cannot recognize every one, so open only what it needs.</li>
           </ul>
           <p class="quiet">
@@ -213,7 +220,7 @@
             <img
               src="./screenshots/assistant-light.webp"
               width="1120"
-              height="1274"
+              height="1484"
               loading="lazy"
               alt="Connecting an assistant: the Spring launch lists are ticked, the Studio and Home lists stay closed"
             />
@@ -341,13 +348,15 @@
       <section id="download" class="part download">
         <div>
           <h2>Get Cadence</h2>
-          <p>The Mac app is signed, and notarized by Apple. It updates itself from GitHub.</p>
+          <p>The Mac app is signed, and notarized by Apple. It updates itself from GitHub, with stable versions only unless you
+            choose betas too.</p>
           <div class="actions">
             <a class="btn btn--main" href="https://github.com/sercancelenk/cadence/releases/latest" data-download>
               Download for Mac
             </a>
           </div>
           <p class="quiet" data-download-hint>macOS 12 or later, Apple silicon and Intel.</p>
+          <p><a href="./whats-new/">See what is new</a></p>
         </div>
         <div>
           <h3>On a phone or another computer</h3>
@@ -365,6 +374,7 @@
     <footer class="foot">
       <p>Cadence is made by Sercan Çelenk, under the MIT license.</p>
       <nav aria-label="Footer">
+        <a href="./whats-new/">What’s new</a>
         <a href="https://github.com/sercancelenk/cadence/blob/main/docs/USER-GUIDE.md">User guide</a>
         <a href="https://github.com/sercancelenk/cadence/releases">Releases</a>
         <a href="https://github.com/sercancelenk/cadence/blob/main/PRIVACY.md">Privacy</a>

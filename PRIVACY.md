@@ -46,7 +46,7 @@ Versions before December 2026 could sync through your own Google Drive. That was
 | Desktop — `IndexedDB` of the app window | Copies of images from notes and tasks, left by versions up to 2026.12.97 | **Not encrypted.** Newer versions write none and remove these in the background, each one after its encrypted image was checked |
 | Desktop — `opened-files/` | A readable copy of a file attached to a note, made when you press **Open** | **Not encrypted**; readable only by your user account; removed when Cadence locks, when you sign out or quit, or at the next start |
 | Browser PWA — `IndexedDB` | Images and files you paste or attach to notes | **Not encrypted**; same shared origin as above |
-| Browser PWA — `IndexedDB`/`localStorage` (notes lock) | What is needed to check your Notes passphrase (when you locked a note) and, with recovery on, the passphrase itself, sealed with your account password | AES-256-GCM with a key derived from your Notes passphrase (PBKDF2). The same key encrypts the text of a locked note, here and in the desktop app; its title and attached files are not under it. With recovery on, either password opens locked notes, so they are only as well protected as the weaker one |
+| Browser PWA — `IndexedDB`/`localStorage` (notes lock) | What is needed to check your Notes passphrase (when you locked a note) and, with recovery on, the passphrase itself, sealed with your account password | AES-256-GCM with a key derived from your Notes passphrase (PBKDF2). The same key encrypts the text of a locked note, here and in the desktop app; its title, labels and attached files are not under it. With recovery on, either password opens locked notes, so they are only as well protected as the weaker one |
 
 ## Data Cadence sends over the network
 
