@@ -10,17 +10,24 @@ import {
   TodoListSection,
   TodosFilteredEmptyHint,
   TodosArchivedEmptyHint,
+  TodosNoLabelMatchHint,
   TodosGroupDropTail,
   TodosNoListsHint,
   TodosPageHeader,
   TodosToolbar,
   todoBodyPatchFromFields,
   buildItemsByGroup,
+  todoPassesFilters,
   filterTodoItemsForView,
   useTodoFocus,
   useTodoPagePreferences,
 } from '../features/todos';
 import { useTodoSubtaskFlows } from '../features/todos/useTodoSubtaskFlows';
+import { RecordLabelPicker } from '../features/labels/RecordLabels';
+import { useLabelFilter } from '../features/labels/useLabelFilter';
+import { useLabelActions, useLabels } from '../features/labels/useLabels';
+import { changeLabels } from '../core/actions/labels';
+import { uuid } from '../lib/uuid';
 import { todoTree } from '../model';
 import { noteDisplayTitle } from '../features/notes/noteDisplay';
 import { noteLinkOptions } from '../features/todos/todoNoteLinks';
@@ -68,6 +75,7 @@ export function TodosPage() {
     markAllCompleteInGroup,
     linkNoteTodo,
     unlinkNoteTodo,
+    update,
   } = useAppDataActions();
   const workspace = useAppDataSelector(
     (d) => ({
@@ -97,6 +105,10 @@ export function TodosPage() {
   const [aiTask, setAiTask] = useState<TodoItem | null>(null);
   const [breakTask, setBreakTask] = useState<TodoItem | null>(null);
   const [extractorOpen, setExtractorOpen] = useState(false);
+  const { labels, byId: labelsById } = useLabels();
+  const labelFilter = useLabelFilter(labelsById);
+  const { open: openLabel } = useLabelActions();
+  const [labelsFor, setLabelsFor] = useState<{ todoIds: string[]; anchor: { current: HTMLElement | null }; near: HTMLElement[] } | null>(null);
 
   const prefs = useTodoPagePreferences(userId);
   const {
@@ -124,16 +136,43 @@ export function TodosPage() {
   const { features: appFeatures } = useFeatures();
   const aiEnabled = appFeatures.ai && hasUsableConnection(workspace.aiSettings);
 
+  // The tasks it makes have no labels, so with a label filter on they would not be seen.
+  const { setIds: setLabelFilter, matches: matchesLabels, ids: filterIds } = labelFilter;
+  const openExtractor = useCallback(() => {
+    setLabelFilter([]);
+    setExtractorOpen(true);
+  }, [setLabelFilter]);
+  // What is added while the page is narrowed to a label gets it; it would be missing from the page otherwise.
+  const labelNew = useCallback(
+    (id: string) => {
+      if (filterIds.length) update((d) => changeLabels(d, { todoIds: [id] }, { add: filterIds }));
+    },
+    [filterIds, update],
+  );
+  const revealLabels = useCallback(
+    (target: TodoItem) => {
+      if (!matchesLabels(target)) setLabelFilter([]);
+    },
+    [matchesLabels, setLabelFilter],
+  );
+  const editLabels = useCallback((id: string, anchor: HTMLElement | null) => {
+    // Where focus goes when the filter hides the row meanwhile: the rows after it, else the ones before it, nearest first.
+    const titles = [...document.querySelectorAll<HTMLElement>('.todos-row__title')];
+    const next = titles.findIndex((el) => !!anchor && !!(anchor.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const from = next < 0 ? titles.length : next;
+    setLabelsFor({ todoIds: [id], anchor: { current: anchor }, near: [...titles.slice(from), ...titles.slice(0, from).reverse()] });
+  }, []);
+
   // ⌘K "AI: Extract tasks from notes" arrives as /todos?ai=extract: open the extractor, then
   // drop the parameter so a reload or the back button does not reopen it.
   const aiIntent = aiIntentFromSearch(location.search);
   useEffect(() => {
     if (!aiIntent) return;
-    if (aiIntent === 'extract' && aiEnabled) setExtractorOpen(true);
+    if (aiIntent === 'extract' && aiEnabled) openExtractor();
     navigate(location.pathname, { replace: true });
-  }, [aiIntent, aiEnabled, navigate, location.pathname]);
+  }, [aiIntent, aiEnabled, navigate, location.pathname, openExtractor]);
   const allGroupsSorted = useMemo(() => sortGroups(workspace.todoGroups), [workspace.todoGroups]);
-  const { actions: subtaskFlows, dialogs: subtaskDialogs } = useTodoSubtaskFlows(allGroupsSorted);
+  const { actions: subtaskFlows, dialogs: subtaskDialogs } = useTodoSubtaskFlows(allGroupsSorted, labelNew);
 
   // Closed groups of tasks that are gone are forgotten, but only from a loaded workspace: an empty one while loading
   // would forget them all.
@@ -200,6 +239,7 @@ export function TodosPage() {
       setShowArchived,
       setItemViewMode,
       setSectionOpenMap,
+      revealLabels,
     },
   );
 
@@ -210,9 +250,22 @@ export function TodosPage() {
   const tones = useMemo(() => listTones(allGroupsSorted), [allGroupsSorted]);
 
   const openTask = useCallback((id: string) => navigate(`/todos?focus=${encodeURIComponent(id)}`), [navigate]);
+  // The label filter alone empties the page: without it something would show.
+  const nothingLabelled = useMemo(() => {
+    if (!labelFilter.on) return false;
+    const shown = new Set(visibleGroups.map((g) => g.id));
+    const passes = (labels: readonly string[]) =>
+      visibleTodoItems.some((it) => shown.has(it.groupId) && todoPassesFilters(it, { query: deferredSearch, status: statusFilter, labels, labelsById }));
+    return !passes(filterIds) && passes([]);
+  }, [labelFilter.on, visibleGroups, visibleTodoItems, filterIds, deferredSearch, labelsById, statusFilter]);
+
   const listActions = useMemo(
     () => ({
-      addTodoItem,
+      addTodoItem: (groupId: string, title: string, extra: { id?: string } = {}) => {
+        const id = extra.id ?? uuid();
+        if (addTodoItem(groupId, title, { ...extra, id }) === false) return false;
+        labelNew(id);
+      },
       updateTodoItem: subtaskFlows.patch,
       saveTodoText: subtaskFlows.saveText,
       readTodo: subtaskFlows.read,
@@ -236,8 +289,13 @@ export function TodosPage() {
       onUnlinkNote: unlinkNoteTodo,
       onAskAI: setAiTask,
       onBreakDown: setBreakTask,
+      onOpenLabel: openLabel,
+      onEditLabels: editLabels,
     }),
     [
+      labelNew,
+      openLabel,
+      editLabels,
       addTodoItem,
       subtaskFlows,
       openTask,
@@ -303,6 +361,8 @@ export function TodosPage() {
         newGroupName={newGroupName}
         onNewGroupNameChange={setNewGroupName}
         onCreateList={(name) => {
+          // A new list is empty, so a label filter would hide it.
+          setLabelFilter([]);
           addTodoGroup(name);
           setNewGroupName('');
           setNewListOpen(false);
@@ -330,8 +390,14 @@ export function TodosPage() {
         filtersOpen={filtersOpen}
         onFiltersOpenChange={setFiltersOpen}
         aiEnabled={aiEnabled}
-        onOpenExtractor={() => setExtractorOpen(true)}
+        onOpenExtractor={openExtractor}
+        labels={labels}
+        labelsById={labelsById}
+        labelFilter={filterIds}
+        onLabelFilterChange={setLabelFilter}
       />
+
+      {nothingLabelled ? <TodosNoLabelMatchHint onClear={() => setLabelFilter([])} /> : null}
 
       {itemViewMode === 'archived' && archivedItemCount === 0 ? <TodosArchivedEmptyHint /> : null}
 
@@ -375,6 +441,8 @@ export function TodosPage() {
           noteOptions={noteOptions}
           linksByTodo={linksByTodo}
           attachmentUserId={user?.id ?? 'anonymous'}
+          labelsById={labelsById}
+          labelFilter={filterIds}
           totalGroupCount={workspace.todoGroups.length}
           isGroupDragSrc={dragGroupId === g.id}
           isGroupDropTgt={dropTargetId === g.id && dragGroupId !== null && dragGroupId !== g.id}
@@ -421,6 +489,20 @@ export function TodosPage() {
 
       {allGroupsSorted.length === 0 ? <TodosNoListsHint /> : null}
       {subtaskDialogs}
+      {labelsFor ? (
+        <RecordLabelPicker
+          key={labelsFor.todoIds[0]}
+          targets={labelsFor}
+          anchor={labelsFor.anchor}
+          onClose={(restore) => {
+            setLabelsFor(null);
+            if (!restore) return;
+            // Its row is gone when the filter hides it by now.
+            const back = [labelsFor.anchor.current, ...labelsFor.near].find((el) => el?.isConnected) ?? document.querySelector<HTMLElement>('.todos-toolbar__search');
+            back?.focus({ preventScroll: true });
+          }}
+        />
+      ) : null}
 
       {aiTask || extractorOpen || breakTask ? (
         <Suspense fallback={null}>
@@ -498,6 +580,7 @@ export function TodosPage() {
                           note ? { body: note, bodyFormat: 'markdown', bodyPlainText: note } : undefined,
                         );
                         if (id === null) return created > 0 ? { created } : false;
+                        labelNew(id);
                         created += 1;
                       }
                       setParentOpen(breakTask.id, true);
@@ -513,12 +596,13 @@ export function TodosPage() {
                 let created = 0;
                 for (const step of stepsForTopInsert(steps)) {
                   const note = step.detail?.trim();
-                  const added = addTodoItem(
-                    breakTask.groupId,
-                    step.title,
-                    note ? { body: note, bodyFormat: 'markdown', bodyPlainText: note } : undefined,
-                  );
+                  const id = uuid();
+                  const added = addTodoItem(breakTask.groupId, step.title, {
+                    id,
+                    ...(note ? { body: note, bodyFormat: 'markdown' as const, bodyPlainText: note } : {}),
+                  });
                   if (added === false) return created > 0 ? { created } : false;
+                  labelNew(id);
                   created += 1;
                 }
                 toast.showSuccess(

@@ -4,15 +4,26 @@ Releases are cut by hand: **Actions → Release → Run workflow**, and the only
 
 | Channel | What it publishes | Who is offered it |
 |---|---|---|
-| **beta** (default) | GitHub **pre-release** `v2026.10.150-beta.1`, update file `beta-mac.yml` | Only installs that are themselves a beta |
-| **stable-trial** | The stable build `v2026.10.150`, marked as a pre-release | Only beta installs, until it is opened |
+| **beta** (default) | GitHub **pre-release** `v2026.10.150-beta.1`, update file `beta-mac.yml` | Installs with betas chosen (see below) |
+| **stable-trial** | The stable build `v2026.10.150`, marked as a pre-release | Installs with betas chosen, until it is opened |
 | **stable** | Normal GitHub release `v2026.10.150`, update file `latest-mac.yml` | Every install (stable and beta) |
+
+**Who has betas chosen.** *Settings → About → Auto updates* offers *Stable versions only* and *Stable and beta versions*
+(`electron/updates/betaChoice.cjs`, stored in `update-prefs.json`). Until someone picks one, a beta install has betas and a
+stable install does not, exactly as before the setting existed (also when the file is missing or broken, and for every build up to
+v2026.12.105, which has no setting).
 
 ## How the updater keeps the two apart (read from `electron-updater`, not assumed)
 
-- A **stable** install has no prerelease tag in its version, so `allowPrerelease` is false: it asks GitHub for the
-  *latest non-prerelease* release and never sees a beta.
-- A **beta** install (`...-beta.1`) turns `allowPrerelease` on. It walks the release feed, takes the newest entry and
+- Before every check the app sets `allowPrerelease` to the choice and `allowDowngrade` to false. It never sets
+  `autoUpdater.channel`: that setter turns `allowDowngrade` on.
+- With betas off (a **stable** install by default), `allowPrerelease` is false: it asks GitHub for the
+  *latest non-prerelease* release and never sees a beta. A beta build's `app-update.yml` says `channel: beta`, so for a beta
+  install that gave betas up the app hands electron-updater the same options with `channel: latest`; otherwise it would look
+  for `beta-mac.yml` in the stable release and fail.
+- With betas on, a **stable** install takes the newest entry of the release feed, whatever it is: a beta, a stable-trial or
+  an opened stable. Only a higher version than its own is ever offered.
+- A **beta** install (`...-beta.1`) has `allowPrerelease` on unless betas were given up. It walks the release feed, takes the newest entry and
   reads `beta-mac.yml` for a beta tag, `latest-mac.yml` for a stable tag. So a beta tester is
   offered the next beta, and also the next stable release as soon as one exists, and then continues on stable.
 - A beta is the **same build number plus `-beta.1`**: it sorts below its own stable release and above every earlier
@@ -36,6 +47,9 @@ First the beta installs get it, then everyone, with the very same files.
 
 1. On the code to be released, run `node scripts/compat/update-check.mjs` and `node scripts/compat/upgrade-check.mjs`: every
    beta since the last stable finds the next one, and its data opens unchanged.
+   The CI checks that run before anything is published must be green too, the two for assistants among them: many chats at
+   once (`electron/agentAccess/manyAgents.test.ts`) and the real helper program (job `agent-helper`, or
+   `npm run check:agent-helper` on a Mac). **Any red: no release** (`docs/rules/assistant-access.md`).
 2. `main` must have a commit **newer** than the last beta's. A beta install takes the first entry of GitHub's release feed;
    two releases on one commit have no order there that we can rely on.
 3. Run **Release** with channel **stable-trial**. Beta installs are offered it within hours, or at once with **Check for
@@ -48,12 +62,19 @@ First the beta installs get it, then everyone, with the very same files.
    GitHub Pages** if the landing page or the web app changed.
 
 If the trial finds a problem, do not open it. Fix it and run **stable-trial** again (a higher version). An install that already
-took the first trial is a stable install now: it is offered no further beta or trial, only the next release that is opened,
-or a manual install of the `.dmg`. For the same reason, whoever wants to go on testing betas after a stable installs the next
-beta by hand once.
+took the first trial is a stable install now: unless betas were ticked in Settings, it is offered no further beta or trial,
+only the next release that is opened. Whoever wants to go on testing betas after a stable ticks *Stable and beta versions*.
+A Mac on v2026.12.105 or older has no such setting: it goes back to betas only with one manual install of a beta (or once it
+has a stable with the setting).
+
+**Giving betas up never moves anyone back.** An install that switches to *Stable versions only* stays on its version until a
+newer stable is opened; going back to an older version needs a manual install of that `.dmg`. A beta still downloading is
+stopped. One already downloaded has been handed to macOS (Squirrel.Mac): Electron applies it at the next start whatever the app
+does (its `autoUpdater.quitAndInstall` docs) and has no call to take it back, so Settings says that it will still be
+installed.
 
 Do not publish the next beta before the stable is opened and picked up: a beta install that has not updated yet would be
-offered that beta instead.
+offered that beta instead. The same holds for a stable install with betas ticked: it, too, reads only the newest entry of the feed.
 
 ## Rules this relies on
 
@@ -86,8 +107,12 @@ node scripts/smoke-packaged.mjs /tmp/cadence-pack/mac-arm64/Cadence.app/Contents
 
 Before a release, also run **Actions > CI > Run workflow** with the profile `desktop` on the branch or on `main`: it packages
 the app unsigned on a macOS machine and clicks through it (`scripts/smoke-desktop.mjs`): list order, JSON / YAML, the
-PIN lock, agent access and quitting with notes pinned to the desktop on macOS, and data of the oldest supported release. It does not cover a signed build, Touch ID, the native
-question sheet or a real AI agent.
+PIN lock, agent access and quitting with notes pinned to the desktop on macOS, a crash of the window, and data of the oldest
+supported release. It then puts the app into `/Applications`, quits it and lets the real helper open it again
+(`scripts/smoke/agentStart.mjs`): one question, 64 at once, a quit in the middle of work, menu bar only. **After a release is
+published, run it again with its tag in `release`**: it then takes the published, signed `.dmg`, checks signature and
+notarization, and does all of the above with it. It does not cover an update being installed at that moment, Touch ID, the native question sheet, a notification on screen or a real
+AI agent.
 
 ## Windows is switched off
 

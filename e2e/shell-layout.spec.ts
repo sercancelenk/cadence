@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { completeOnboarding, registerSmokeUser, route } from './helpers';
 
-const SIDEBAR_ORDER = ['Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Sketch', 'Document', 'JSON / YAML', 'Teams'];
+const SIDEBAR_ORDER = ['Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Labels', 'Sketch', 'Document', 'JSON / YAML', 'Teams'];
 const SHORTCUTS = ['Utilities', 'Analytics', 'Games', 'AI'];
 
 const WIDTHS: readonly { width: number; height: number }[] = [
@@ -42,7 +42,7 @@ for (const viewport of WIDTHS) {
   });
 }
 
-test('the sidebar is the nine daily links, in order, and the top bar opens the rest', async ({ page }) => {
+test('the sidebar is the ten daily links, in order, and the top bar opens the rest', async ({ page }) => {
   await registerSmokeUser(page);
   await openApp(page, '/');
 
@@ -84,7 +84,7 @@ const FOOT_LABELS = [/^(Account|Profile)/i, /^Switch to (light|dark) theme$/, /^
 
 type RailBox = { name: string; x: number; y: number; width: number; height: number; topmost: boolean };
 
-/** Boxes of the nine rail links and the footer controls, plus whether each one is the element hit at its centre. */
+/** Boxes of the ten rail links and the footer controls, plus whether each one is the element hit at its centre. */
 async function railBoxes(page: Page): Promise<RailBox[]> {
   return page.evaluate(() => {
     const aside = document.querySelector('aside.app-sidebar') as HTMLElement;
@@ -133,7 +133,7 @@ const RAIL_VIEWPORTS = [
 
 for (const viewport of RAIL_VIEWPORTS) {
   for (const theme of ['light', 'dark'] as const) {
-    test(`the icon rail shows all nine links and every footer control on screen at ${viewport.width}x${viewport.height}, ${theme}`, async ({ page }) => {
+    test(`the icon rail shows all ten links and every footer control on screen at ${viewport.width}x${viewport.height}, ${theme}`, async ({ page }) => {
       await registerSmokeUser(page);
       await page.setViewportSize(viewport);
       await openApp(page, '/');
@@ -145,8 +145,8 @@ for (const viewport of RAIL_VIEWPORTS) {
       for (const label of FOOT_LABELS) await expect(rail.locator('.app-sidebar__foot').getByRole(label.source.includes('Archive') || label.source.includes('Settings') ? 'link' : 'button', { name: label })).toBeVisible();
 
       const boxes = await railBoxes(page);
-      // Nine links + account + theme + Archive + Settings.
-      expect(boxes.length).toBeGreaterThanOrEqual(13);
+      // Ten links + account + theme + Archive + Settings.
+      expect(boxes.length).toBeGreaterThanOrEqual(14);
       for (const b of boxes) {
         expect(b.x, `${b.name} left`).toBeGreaterThanOrEqual(0);
         expect(b.y, `${b.name} top`).toBeGreaterThanOrEqual(0);
@@ -166,7 +166,7 @@ for (const viewport of RAIL_VIEWPORTS) {
   }
 }
 
-test('the icon rail with an open team keeps the nine links on screen and scrolls with a visible hint when its sub-rows overflow', async ({ page }) => {
+test('the icon rail with an open team keeps the ten links on screen and scrolls with a visible hint when its sub-rows overflow', async ({ page }) => {
   await registerSmokeUser(page);
   await page.setViewportSize({ width: 880, height: 560 });
   await openApp(page, '/');
@@ -432,7 +432,7 @@ test('on a phone the toggle stays in the top bar, once, and the drawer opens and
   await expect(btn).toHaveAttribute('aria-expanded', 'false');
 });
 
-// ── The rail never scrolls with the nine daily rows ─────────────────────────
+// ── The rail never scrolls with the ten daily rows ─────────────────────────
 
 /** Nav overflow, and whether Teams (the last row) and the footer are fully inside their boxes. */
 async function railFit(page: Page) {
@@ -460,8 +460,8 @@ test('the forced rail at 960px wide never scrolls, from the minimum window heigh
   await page.setViewportSize({ width: 960, height: 800 });
   await openApp(page, '/');
   await settleOnRail(page);
-  // 601-740 is where the roomy rail used to scroll (the toggle row added 32px to an already full column).
-  for (const height of [560, 600, 601, 640, 680, 700, 720, 722, 740, 741, 760]) {
+  // 601-782 is where the roomy rail would scroll: ten 40px rows need about 764px.
+  for (const height of [560, 600, 601, 640, 680, 700, 740, 741, 764, 782, 783, 800]) {
     await page.setViewportSize({ width: 960, height });
     await expect.poll(() => railFit(page), { message: `960x${height}` }).toMatchObject({ overflow: 0, teamsInside: true, footInside: true });
     // The logo does not sit on the active Home pill.
@@ -476,7 +476,7 @@ test('the rail the user collapsed at 1280px wide never scrolls either', async ({
   await openApp(page, '/');
   await sidebarToggle(page).click();
   await settleOnRail(page);
-  for (const height of [560, 640, 700, 740, 760]) {
+  for (const height of [560, 600, 601, 700, 760, 782, 783]) {
     await page.setViewportSize({ width: 1280, height });
     await expect.poll(() => railFit(page), { message: `1280x${height}` }).toMatchObject({ overflow: 0, teamsInside: true, footInside: true });
   }

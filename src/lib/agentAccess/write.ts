@@ -1,7 +1,8 @@
 /**
  * What an agent may change: add a note or a task to a list the user opened for writing, change a task there (status,
- * place in Planning, title, date, priority, details in part, its parent or list, notes linked to it), and make a task
- * list when the user allows it. Nothing here deletes, and nothing rewrites a text the user has as a whole.
+ * place in Planning, title, date, priority, details in part, its parent or list, notes linked to it), archive a finished
+ * one, label a note or task there, make a task list when the user allows it, and change a note in part where the user
+ * opened notes for that. Nothing here deletes, and nothing rewrites a text the user has as a whole.
  *
  * Pure functions over the whole workspace, so the caller can run them inside one update: what is checked is what is
  * changed. Each change says how to take it back. A record that is closed answers like one that is missing.
@@ -17,10 +18,13 @@ import {
   planningQuadrantFromItem,
 } from '../planningMatrix';
 import { reminderNotifyKey } from '../reminderNotify';
+import { archiveTask } from './archive';
 import { editTask } from './edit';
 import { linkBetween, linkNote } from './link';
+import { setLabels } from './labels';
 import { addTaskList } from './lists';
 import { moveTask } from './move';
+import { editNote } from './noteEdit';
 import { agentScope, NO_WRITE, type AgentGrants } from './scope';
 import { AGENT_MARK, answer, quadrantOfBox, type AgentBox } from './view';
 import {
@@ -178,6 +182,7 @@ function changeTask(data: AppData, grants: AgentGrants, r: Extract<AgentWriteReq
     const before = {
       status: task.status,
       doneAt: task.doneAt,
+      ...(task.status === 'cancelled' ? { cancelledAt: task.cancelledAt ?? task.updatedAt } : {}),
       remindAt: task.remindAt,
       remindRepeat: task.remindRepeat,
       notified: data.notifiedReminderIds.filter((entry) => entry === task.id || (task.remindAt && entry === reminderNotifyKey(task.id, task.remindAt))),
@@ -217,6 +222,12 @@ function change(data: AppData, grants: AgentGrants, request: AgentWriteRequest, 
       return linkNote(data, grants, request);
     case 'add_task_list':
       return addTaskList(data, grants, request, ctx);
+    case 'edit_note':
+      return editNote(data, grants, request, ctx);
+    case 'archive_task':
+      return archiveTask(data, grants, request);
+    case 'set_labels':
+      return setLabels(data, grants, request, ctx);
     default:
       return fail('bad_request');
   }

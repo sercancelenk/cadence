@@ -20,7 +20,7 @@ vi.mock('./AppSidebarFooter', () => ({ AppSidebarFooter: () => null }));
 
 import { AppSidebar } from './AppSidebar';
 
-const DESKTOP_PLACES = ['Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Sketch', 'Document', 'JSON / YAML', 'Teams'];
+const DESKTOP_PLACES = ['Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Labels', 'Sketch', 'Document', 'JSON / YAML', 'Teams'];
 const TOP_BAR_PLACES = ['Utilities', 'Analytics'];
 
 function linkNames(allDestinations: boolean) {

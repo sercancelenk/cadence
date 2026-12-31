@@ -61,6 +61,48 @@ function listSnapshotSets({ fs, path, dir }) {
   return { sets: [...sets.values()], skipped };
 }
 
+/** Every file under `root`, by relative path. A missing folder has none; one that cannot be read throws. */
+function filesUnder(fs, path, root, leaveOut) {
+  if (!fs.existsSync(root)) return [];
+  return fs.readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
+    if (leaveOut(entry.name)) return [];
+    if (!entry.isDirectory()) return [entry.name];
+    return filesUnder(fs, path, path.join(root, entry.name), leaveOut).map((name) => path.join(entry.name, name));
+  });
+}
+
+/**
+ * Whether the newest set is a copy of the live files as they are now: the data byte for byte, and beside it every
+ * attachment and every saved note version. Those are replaced as a whole, never changed in place, so name and size tell.
+ *
+ * @param {{
+ *   fs: typeof import('fs'); path: typeof import('path'); dir: string;
+ *   live: { suffix: string; file: string }[];
+ *   sidecars: { prefix: string; dir: string; leaveOut: (name: string) => boolean }[];
+ *   shardFilename: (base: string, monthKey: string) => string;
+ * }} opts
+ *   live: the data file (`suffix` '') and its monthly shards (`suffix` the month), without empty ones, which are never
+ *   copied. A file that cannot be read throws.
+ */
+function newestSetHolds({ fs, path, dir, live, sidecars, shardFilename }) {
+  const { sets, skipped } = listSnapshotSets({ fs, path, dir });
+  const newest = sets.sort((a, b) => b.mtime - a.mtime)[0];
+  if (skipped || !newest || newest.files.length !== live.length) return false;
+  const sameSize = (copy, file) => fs.existsSync(copy) && fs.statSync(copy).size === fs.statSync(file).size;
+  const dataIsThere = live.every(({ suffix, file }) => {
+    const base = `${newest.key}.json`;
+    const copy = path.join(dir, suffix ? shardFilename(base, suffix) : base);
+    return sameSize(copy, file) && fs.readFileSync(copy).equals(fs.readFileSync(file));
+  });
+  return (
+    dataIsThere &&
+    sidecars.every(({ prefix, dir: from, leaveOut }) => {
+      const copy = path.join(dir, newest.key.replace(/^data-/, prefix));
+      return filesUnder(fs, path, from, leaveOut).every((name) => sameSize(path.join(copy, name), path.join(from, name)));
+    })
+  );
+}
+
 /**
  * Snapshot sets that trimming to `limits` would delete, without deleting.
  *
@@ -165,6 +207,7 @@ module.exports = {
   SNAPSHOT_PREFS_VERSION,
   sidecarNames,
   listSnapshotSets,
+  newestSetHolds,
   planSnapshotTrim,
   pruneSnapshotDir,
   normalizeSnapshotPrefs,

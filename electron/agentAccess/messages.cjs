@@ -13,8 +13,9 @@ const REFUSALS = Object.freeze({
   no_answer: 'Nobody answered the question in Cadence. Ask the user to watch for it, then try again.',
   confirm_again:
     'The agent access settings in Cadence need to be confirmed again. The user can do it in Settings > Integrations > Agent access.',
-  not_ready: 'Cadence is not ready to answer. Try again in a moment.',
-  too_many: 'Too many requests in a short time. Wait a minute, then ask for less.',
+  not_ready:
+    'Cadence is not ready to answer, so nothing was read or changed. Try again in a moment. If this stays, ask the user to look at the Cadence window.',
+  too_many: 'Too many requests in a short time, so nothing was read or changed. Wait a minute, then go on with fewer at a time.',
   not_found: 'Not found.',
   read_only:
     'You may read this, not change it. The user can allow changes for a list in Settings > Integrations > Agent access. Ask them; do not try another list instead.',
@@ -24,8 +25,16 @@ const REFUSALS = Object.freeze({
   in_use: 'The user has this task open for editing in Cadence right now. Nothing was changed. Try again later.',
   hidden_value:
     'This text, or a title or line above a hidden value (⟦hidden:…⟧), cannot be changed by an assistant. Nothing was changed. You can add at the end; ask the user to make other changes in Cadence.',
-  not_unique: 'That text occurs more than once in the details. Use a longer phrase that occurs once. Nothing was changed.',
+  not_unique: 'That text occurs more than once. Use a longer phrase that occurs once. Nothing was changed.',
   unreadable: 'The details of this task cannot be changed by an assistant. The user can edit them in Cadence. Nothing was changed.',
+  note_changed_since: 'The note changed since you read it. Read it again and use its new updated_at. Nothing was changed.',
+  note_in_use:
+    'The user has this note open in Cadence, in the editor or on the desktop, so it cannot be changed from outside. Nothing was changed. Ask them to open another page (or take it off the desktop), then try again.',
+  note_unreadable: 'This note cannot be changed by an assistant. The user can edit it in Cadence. Nothing was changed.',
+  no_history: 'Cadence could not keep the earlier version of this note, so nothing was changed. Tell the user; they can edit it in Cadence.',
+  title_not_plain:
+    'The title of this note is not plain text on its first line, so an assistant cannot change it. The user can do it in Cadence. Nothing was changed.',
+  task_open: 'Only a finished task (done or cancelled) without open sub-tasks can go to the archive. Nothing was changed.',
   one_level:
     'There is one level of sub-tasks only: a sub-task cannot have sub-tasks, and a task with sub-tasks cannot become one. Nothing was changed.',
   too_many_subtasks: 'This task has too many sub-tasks to move at once. The user can move it in Cadence. Nothing was changed.',

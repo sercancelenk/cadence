@@ -13,13 +13,15 @@ const { createAccessStore, CLIENT_KINDS } = require('./accessStore.cjs');
 const { createActivityLog } = require('./activityLog.cjs');
 const { createUndoWords, wordFiles } = require('./undoWords.cjs');
 const { createAgentChannel } = require('./channel.cjs');
-const { clientFilePath, writeClientFile, removeClientFile } = require('./clientFile.cjs');
+const { clientFilePath, writeClientFile, writeToolList, removeClientFile } = require('./clientFile.cjs');
 const { createAgentAccess } = require('./controller.cjs');
 const { createRequestRelay } = require('./requestRelay.cjs');
 const { serveCli } = require('./cli.cjs');
+const { createClientPace } = require('./lineGate.cjs');
 const { connectSteps, createCommandFile } = require('./setup.cjs');
 const { t } = require('../i18n/index.cjs');
 const { createHelperLink, isTemporaryPlace } = require('./helperLink.cjs');
+const { PERMIT_FILENAME, createStartPermit } = require('./openForAgent.cjs');
 const { createAgentConnector } = require('./connect/agents.cjs');
 
 const accessFile = (dataDir, accountId) => path.join(dataDir, `agent-access-${accountId}.json`);
@@ -42,6 +44,8 @@ function listAgentAccessFiles(dataDir, accountId, fs = nodeFs) {
  *   helperPath: () => string;
  *   version: () => string;
  *   isPackaged: () => boolean;
+ *   opensForAgents?: () => boolean;
+ *   appBundle?: () => string | null;
  *   currentAccount: () => string | null;
  *   gate: { contentAllowed: () => boolean };
  *   featureAllowed: () => boolean;
@@ -51,6 +55,7 @@ function listAgentAccessFiles(dataDir, accountId, fs = nodeFs) {
  *   seal: (plain: string, key: Buffer) => string;
  *   open: (sealed: string, key: Buffer) => string | null;
  *   writeFile: (file: string, bytes: Buffer) => boolean;
+ *   keepNoteVersion?: (accountId: string, note: object, after: object) => boolean;
  *   newId: () => string;
  *   sendToMain: (channel: string, payload: unknown) => boolean;
  *   openLink?: (url: string) => Promise<void>;
@@ -99,11 +104,57 @@ function createDesktopAgentAccess(deps) {
     open: deps.open,
   });
 
+  const permit = createStartPermit({
+    file: () => path.join(rootDir(), PERMIT_FILENAME),
+    appBundle: () => (deps.opensForAgents?.() && !isTemporaryPlace(deps.helperPath()) ? (deps.appBundle?.() ?? null) : null),
+    version: deps.version,
+    fs,
+  });
+  /** Which assistants may open Cadence while it is closed. Kept up to date with everything that can change it. */
+  function keepStartPermit() {
+    if (deps.platform !== 'darwin') return;
+    try {
+      permit.set(access.mayOpenCadence());
+    } catch (err) {
+      log(`agent access: who may open Cadence could not be written: ${err instanceof Error ? err.message : 'error'}`);
+    }
+  }
+
+  /** At most one word to the window for many connections at once. */
+  let telling = null;
+  function tellChanged() {
+    keepStartPermit();
+    telling ??= setTimeout(() => {
+      telling = null;
+      deps.sendToMain('agent-access:changed', null);
+    }, 100);
+    telling.unref?.();
+  }
+
   const relay = createRequestRelay({
     newId: deps.newId,
     currentAccount: deps.currentAccount,
     send: (payload) => deps.sendToMain('agent-access:request', payload),
   });
+
+  /** One for all connections of a client. @type {Map<string, ReturnType<typeof createClientPace>>} */
+  const paces = new Map();
+  const paceOf = (clientId) => {
+    if (!paces.has(clientId)) paces.set(clientId, createClientPace());
+    return paces.get(clientId);
+  };
+
+  let toolListKept = false;
+  /** Once per start, when the folder is there: an update may have brought new tools. */
+  function keepToolList() {
+    if (toolListKept) return;
+    toolListKept = true;
+    try {
+      writeToolList(rootDir(), require('./tools.cjs').toolList(), fs);
+    } catch (err) {
+      log(`agent access: the list of tools could not be written: ${err instanceof Error ? err.message : 'error'}`);
+    }
+  }
 
   /** Created on first use: the data folder can still move while the app starts. */
   let channel = null;
@@ -138,9 +189,14 @@ function createDesktopAgentAccess(deps) {
       seal: deps.seal,
       open: deps.open,
     }),
+    keepNoteVersion: deps.keepNoteVersion,
     relay,
     channel: {
-      start: () => getChannel().start(),
+      start: async () => {
+        const started = await getChannel().start();
+        if (started.ok) keepToolList();
+        return started;
+      },
       stop: () => channel?.stop(),
       disconnect: (id) => channel?.disconnect(id),
       connectedClients: () => channel?.connectedClients() ?? [],
@@ -151,7 +207,7 @@ function createDesktopAgentAccess(deps) {
       remove: (id) => removeClientFile(rootDir(), id, fs),
     },
     showQuestion: deps.showQuestion,
-    onChanged: () => deps.sendToMain('agent-access:changed', null),
+    onChanged: tellChanged,
     onRestamped: (from, to) => deps.sendToMain('agent-access:restamped', { from, to }),
     log,
     patienceMs: deps.patienceMs,
@@ -160,30 +216,45 @@ function createDesktopAgentAccess(deps) {
   const command = () => createCommandFile({ dir: path.join(deps.homeDir(), '.local', 'bin'), name: name(), fs });
 
   /** A client proved its secret: speak the command's or MCP's language with it. */
-  function serve({ clientId, stream }) {
+  function serve(connection) {
+    const { clientId, stream } = connection;
     const session = access.openSession(clientId);
+    let underway = 0;
+    const counted = async (work) => {
+      underway += 1;
+      try {
+        return await work;
+      } finally {
+        underway -= 1;
+      }
+    };
+    const handle = (request, options) => counted(access.handle(session, request, options));
+    connection.isBusy = () => underway > 0;
     stream.on('close', () => access.closeSession(session));
     if (access.clientKind(clientId) === 'cli') {
       serveCli({
         stream,
         app: {
-          handle: (request, options) => access.handle(session, request, options),
-          startTerminal: () => access.startTerminal(session),
+          handle,
+          startTerminal: () => counted(access.startTerminal(session)),
           status: () => `Cadence ${deps.version()} is running and ${deps.gate.contentAllowed() ? 'unlocked' : 'locked'}.`,
         },
       });
       return;
     }
     // Loaded only when an agent connects: most launches never need the MCP package.
-    const { serveMcp } = require('./mcpSession.cjs');
+    const { serveMcp, LET_GO } = require('./mcpSession.cjs');
     const { INSTRUCTIONS, registerTools } = require('./tools.cjs');
-    serveMcp({
+    connection.letGo = () => stream.write(LET_GO);
+    const served = serveMcp({
       stream,
+      pace: paceOf(clientId),
       version: deps.version(),
       instructions: INSTRUCTIONS,
-      registerTools: (server) => registerTools(server, (request) => access.handle(session, request)),
+      registerTools: (server) => registerTools(server, (request) => handle(request)),
       onError: (err) => log(`agent access: ${err.message}`),
     });
+    connection.isBusy = () => underway > 0 || served.isWaiting();
   }
 
   function status() {
@@ -341,6 +412,25 @@ function createDesktopAgentAccess(deps) {
         .catch(() => log('agent access: refresh failed'));
     },
     relay,
+    keepStartPermit,
+    /** Once this is the only Cadence: what a crash left behind must not read as one that is too busy to answer. */
+    clearLeftovers: () => {
+      if (deps.platform !== 'darwin') return;
+      try {
+        getChannel().clearLeftover();
+      } catch {
+        /* listening will say what is wrong */
+      }
+    },
+    /** @param {'quit' | 'update' | 'declined'} why declined: opened for an assistant and quit unseen */
+    onQuit: (why) => {
+      if (deps.platform !== 'darwin') return;
+      try {
+        permit.closing(why);
+      } catch {
+        /* then an assistant can open Cadence again a little sooner */
+      }
+    },
     isOn: access.isOn,
     isPaused: access.isPaused,
     setPaused: access.setPaused,

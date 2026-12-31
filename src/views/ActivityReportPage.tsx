@@ -46,6 +46,9 @@ function ActivityRow({
         <span className={`activity-section__status activity-section__status--${entry.status}`}>
           {statusLabel(entry.status)}
         </span>
+        {entry.archived ? (
+          <span className="activity-section__archived-tag">{tc('activity', 'Archived')}</span>
+        ) : null}
         {entry.planInHub ? (
           <span className="activity-section__hub-tag" title={t('In planning hub')}>
             {t('Planning')}

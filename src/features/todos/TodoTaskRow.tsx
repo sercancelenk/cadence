@@ -6,8 +6,9 @@ import { SchedulePopover } from '../../components/ui/SchedulePopover';
 import { buildScheduleDateTimePatch } from '../../components/ui/schedulePopoverPatch';
 import { formatDateShort, formatTimeOnly, isPast, isSameLocalDay } from '../../lib/datetime';
 import { t } from '../../lib/i18n';
-import { PRIORITY_OPTIONS, TODO_STATUS_OPTIONS, isTodoOpen } from '../../model';
-import type { NoteTodoLink, Priority, TodoGroup, TodoItem, TodoProgress } from '../../model';
+import { PRIORITY_OPTIONS, TODO_STATUS_OPTIONS, isTodoOpen, labelsOf } from '../../model';
+import { LabelChip } from '../labels/LabelChip';
+import type { Label, NoteTodoLink, Priority, TodoGroup, TodoItem, TodoProgress } from '../../model';
 import type { DropPlacement } from '../../lib/listReorder';
 import { availableNoteOptions, linkedNotePills } from './todoNoteLinks';
 import { schedulePatchToTodoPatch, todoHasBody } from './todoBody';
@@ -92,6 +93,12 @@ export type TodoTaskRowProps = {
   subtaskCount?: number;
   /** Whether the task being dragged may become a sub-task of this row. */
   nestable?: boolean;
+  /** Every label by id, shared by every row. */
+  labelsById?: ReadonlyMap<string, Label>;
+  /** Goes to everything that has a label. */
+  onOpenLabel?: (labelId: string) => void;
+  /** Opens the label picker of this task at `anchor`. */
+  onEditLabels?: (id: string, anchor: HTMLElement | null) => void;
   /** Extra content below the row's own lines, inside it. */
   footer?: ReactNode;
   onAskAI: (item: TodoItem) => void;
@@ -146,6 +153,9 @@ export const TodoTaskRow = memo(function TodoTaskRow({
   menu,
   subtaskCount = 0,
   nestable = false,
+  labelsById,
+  onOpenLabel,
+  onEditLabels,
   footer,
   onAskAI,
   onBreakDown,
@@ -295,6 +305,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
     setScheduleOpen(false);
     if (inside && rowRef.current?.contains(inside)) (openedFrom.current ?? titleRef.current)?.focus({ preventScroll: true });
   };
+  const editLabels = onEditLabels ? () => onEditLabels(item.id, titleRef.current) : undefined;
   const openLinkPicker = onLinkNote ? () => setLinkPickerOpen(true) : undefined;
 
   const statusMeta = TODO_STATUS_OPTIONS.find((o) => o.value === item.status);
@@ -329,6 +340,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
       d: () => open('date', openSchedule, '[aria-label="Date"]'),
       a: addSubtask,
       l: openLinkPicker,
+      t: editLabels,
       Delete: () => deleteByKey(),
       Backspace: () => deleteByKey(),
     };
@@ -396,6 +408,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
         onStatus={(status) => onPatch(item.id, { status })}
         onAddSubtask={addSubtask}
         onLinkNote={openLinkPicker}
+        onLabels={editLabels}
         onMoveToList={(groupId) => onPatch(item.id, { groupId })}
         onAskAI={() => onAskAI(item)}
         onBreakDown={() => onBreakDown(item)}
@@ -407,7 +420,8 @@ export const TodoTaskRow = memo(function TodoTaskRow({
   const priority = PRIORITY_OPTIONS.find((p) => p.value === item.priority);
   const showsStatus = item.status === 'in_progress' || item.status === 'cancelled';
   const hasBody = todoHasBody(item);
-  const hasMeta = !!parentTag || !!progress || !!priority || showsStatus || hasBody || linkedNotes.length > 0;
+  const labels = labelsById && item.labelIds ? labelsOf(item, labelsById) : [];
+  const hasMeta = !!parentTag || !!progress || !!priority || showsStatus || hasBody || labels.length > 0 || linkedNotes.length > 0;
 
   const over = (e: React.DragEvent<HTMLLIElement>) => {
     if (!allowDrag) return;
@@ -426,7 +440,6 @@ export const TodoTaskRow = memo(function TodoTaskRow({
     item.status === 'cancelled' && 'todos-row--cancelled',
     item.status === 'in_progress' && 'todos-row--wip',
     isArchived && 'todos-row--archived-item',
-    item.priority && `todos-row--prio-${item.priority}`,
     editing && 'todos-row--editing',
     (openMenu || scheduleOpen) && 'todos-row--menu-open',
     confirmDelete && 'todos-row--confirming',
@@ -519,7 +532,7 @@ export const TodoTaskRow = memo(function TodoTaskRow({
               // The full title for a row that is cut after two lines.
               title={item.title}
               aria-expanded={titleExpanded}
-              aria-keyshortcuts="E F2 P S D A L Delete"
+              aria-keyshortcuts="E F2 P S D A L T Delete"
               role="button"
               tabIndex={0}
               onClick={(e) => {
@@ -671,6 +684,13 @@ export const TodoTaskRow = memo(function TodoTaskRow({
                       {statusMeta?.label ?? item.status}
                     </button>
                     {openMenu?.kind === 'status' && openMenu.at === 'meta' ? menuContent : null}
+                  </span>
+                ) : null}
+                {labels.length > 0 ? (
+                  <span className="todo-row-labels" role="group" aria-label={t('Labels')}>
+                    {labels.map((l) => (
+                      <LabelChip key={l.id} label={l} onOpen={onOpenLabel} />
+                    ))}
                   </span>
                 ) : null}
                 {hasBody ? (

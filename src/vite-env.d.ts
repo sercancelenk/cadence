@@ -9,6 +9,8 @@ export {};
 
 type AccountUser = { id: string; email: string; displayName?: string };
 
+type BetaChoiceState = { ok: boolean; error?: string; reason?: string; wantsBetas: boolean; stagedBeta: string | null };
+
 type UpdaterEvent =
   | { status: 'checking' }
   | { status: 'available'; version?: string; releaseDate?: string }
@@ -282,12 +284,14 @@ export type BackgroundSettings = {
   launchAtLogin: boolean;
   dockMode: BackgroundDockMode;
   showFocusInMenu: boolean;
+  /** macOS, while agent access is on: an assistant's question may open Cadence in the background. */
+  openForAgents?: boolean;
   /** macOS: the login item is registered but waits for the user's approval in System Settings. */
   loginItemNeedsApproval?: boolean;
 };
 
 export type BackgroundSettingsPatch = Partial<
-  Pick<BackgroundSettings, 'keepRunningOnClose' | 'launchAtLogin' | 'dockMode' | 'showFocusInMenu'>
+  Pick<BackgroundSettings, 'keepRunningOnClose' | 'launchAtLogin' | 'dockMode' | 'showFocusInMenu' | 'openForAgents'>
 >;
 
 /**
@@ -511,8 +515,8 @@ export type AgentAccessApi = {
   activity: () => Promise<{ rows: AgentActivityRow[] }>;
   /** Marks a change as taken back. The workspace is changed by this window. */
   undone: (p: { key: string; step?: { from: string; to: string } }) => Promise<{ ok: boolean; error?: string }>;
-  /** Keeps what a change replaces, before it is made; only for a change on its way. */
-  keepWords: (p: { key: string; words: import('./lib/agentAccess/writeCommon').AgentWords }) => Promise<{ ok: boolean; error?: string }>;
+  /** Keeps what a change replaces, before it is made; only for a change on its way. A note's goes into its version history too. */
+  keepWords: (p: { key: string; words: import('./lib/agentAccess/writeCommon').AgentWords }) => Promise<{ ok: boolean; error?: string; reason?: 'history' }>;
   /** What a change replaced, to take it back. */
   undoWords: (p: { key: string }) => Promise<{ ok: true; words: import('./lib/agentAccess/writeCommon').AgentWords } | { ok: false; error: string }>;
   onChanged: (cb: () => void) => () => void;
@@ -781,6 +785,9 @@ interface CadenceApi {
       }>;
       getAppVersion: () => Promise<string>;
       checkForUpdates: () => Promise<{ ok: boolean; reason?: string; error?: string }>;
+      /** Whether betas are offered too; `stagedBeta` is a beta macOS already holds and installs on quit. */
+      getBetaChoice?: () => Promise<BetaChoiceState>;
+      setBetaChoice?: (wantsBetas: boolean) => Promise<BetaChoiceState>;
       /** Same request as `aiGatewayChat`, but the reply is delivered in pieces to `onChunk`. */
       aiGatewayStream?: (
         req: {

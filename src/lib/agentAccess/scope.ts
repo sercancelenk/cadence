@@ -3,9 +3,10 @@
  * agents. Everything not opened here is closed, and a closed record is indistinguishable from a missing one.
  *
  * Never visible, whatever the grants say: locked notes, archived records and anything inside an archived list,
- * records the user hid one by one, and every other part of the workspace (people, history, settings).
+ * records the user hid one by one, and every other part of the workspace (people, history, settings). One exception:
+ * the report of finished work names finished tasks of an open list also once they are archived (`finishedTasks`).
  */
-import type { AppData, Note, NoteGroup, TodoGroup, TodoItem } from '../../core/model';
+import { isTodoOpen, type AppData, type Note, type NoteGroup, type TodoGroup, type TodoItem } from '../../core/model';
 import { effectivelyArchivedGroupIds, noteGroupsInDisplayOrder } from '../../core/model/noteGroupTree';
 
 export type AgentGrants = {
@@ -22,9 +23,9 @@ export type AgentGrants = {
 };
 
 export type AgentWriteGrants = {
-  /** New notes may be added here. */
+  /** New notes may be added here, and the notes here labelled. */
   noteLists: readonly string[];
-  /** New notes may be added in no list. */
+  /** The same for notes in no list. */
   unlistedNotes: boolean;
   /** Tasks may be added here, and the tasks here changed. */
   taskLists: readonly string[];
@@ -32,10 +33,14 @@ export type AgentWriteGrants = {
   createTaskLists?: boolean;
   /** Task lists an agent made. Only a mark: what opens a list is `taskLists`. */
   madeTaskLists?: readonly string[];
+  /** Existing notes may be changed here. Apart from adding notes: neither gives the other. Absent: none. */
+  editNoteLists?: readonly string[];
+  /** Existing notes in no list may be changed. */
+  editUnlistedNotes?: boolean;
 };
 
 /** The requests that change something. Kept here because this module is always loaded; main has the same list. */
-export const AGENT_WRITES: readonly string[] = ['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list'];
+export const AGENT_WRITES: readonly string[] = ['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list', 'set_labels', 'edit_note', 'archive_task'];
 
 export const NO_WRITE: AgentWriteGrants = Object.freeze({ noteLists: [], unlistedNotes: false, taskLists: [] });
 
@@ -63,8 +68,13 @@ export function writeWithin(grants: AgentGrants, write: AgentWriteGrants | undef
     ...(write.madeTaskLists?.some((id) => grants.taskLists.includes(id))
       ? { madeTaskLists: write.madeTaskLists.filter((id) => grants.taskLists.includes(id)) }
       : {}),
+    ...(write.editNoteLists?.some((id) => grants.noteLists.includes(id))
+      ? { editNoteLists: write.editNoteLists.filter((id) => grants.noteLists.includes(id)) }
+      : {}),
+    ...(write.editUnlistedNotes === true && grants.unlistedNotes ? { editUnlistedNotes: true } : {}),
   };
-  return next.noteLists.length || next.unlistedNotes || next.taskLists.length || next.createTaskLists ? next : undefined;
+  const any = next.noteLists.length || next.unlistedNotes || next.taskLists.length || next.createTaskLists || next.editNoteLists || next.editUnlistedNotes;
+  return any ? next : undefined;
 }
 
 /** Grants from an untrusted value. Anything malformed closes everything: half-read grants could drop a "hide". */
@@ -82,13 +92,16 @@ export function parseAgentGrants(raw: unknown): AgentGrants {
   const writeNotes = idList(w.noteLists);
   const writeTasks = idList(w.taskLists);
   const made = w.madeTaskLists === undefined ? [] : idList(w.madeTaskLists);
-  if (!writeNotes || !writeTasks || !made || typeof w.unlistedNotes !== 'boolean') return NO_GRANTS;
+  const editNotes = w.editNoteLists === undefined ? [] : idList(w.editNoteLists);
+  if (!writeNotes || !writeTasks || !made || !editNotes || typeof w.unlistedNotes !== 'boolean') return NO_GRANTS;
   const write = writeWithin(grants, {
     noteLists: writeNotes,
     taskLists: writeTasks,
     unlistedNotes: w.unlistedNotes,
     createTaskLists: w.createTaskLists === true,
     madeTaskLists: made,
+    editNoteLists: editNotes,
+    editUnlistedNotes: w.editUnlistedNotes === true,
   });
   return write ? { ...grants, write } : grants;
 }
@@ -100,7 +113,7 @@ export type AgentScope = {
   tasks: TodoItem[];
 };
 
-export type AgentScopeData = Pick<AppData, 'notes' | 'noteGroups' | 'todoGroups' | 'todoItems' | 'noteTodoLinks'>;
+export type AgentScopeData = Pick<AppData, 'notes' | 'noteGroups' | 'todoGroups' | 'todoItems' | 'noteTodoLinks' | 'labels'>;
 
 /** The only way agent code gets at notes and tasks. */
 export function agentScope(data: AgentScopeData, grants: AgentGrants): AgentScope {
@@ -125,3 +138,18 @@ export function agentScope(data: AgentScopeData, grants: AgentGrants): AgentScop
   );
   return { noteLists, notes, taskLists, tasks };
 }
+
+/**
+ * Finished tasks for the report, archived ones included: the only place where an agent meets an archived record, and it
+ * gets its title and dates there, never its details. An open task that was archived stays closed, and so does everything
+ * in an archived or closed list and what the user hid.
+ */
+export function finishedTasks(data: AgentScopeData, grants: AgentGrants): TodoItem[] {
+  const openLists = new Set(agentScope(data, grants).taskLists.map((g) => g.id));
+  const hidden = new Set(grants.hiddenTasks);
+  return (data.todoItems ?? []).filter((t) => openLists.has(t.groupId) && !hidden.has(t.id) && !isTodoOpen(t.status));
+}
+
+/** Whether agents may change existing notes where this one is. */
+export const mayEditNote = (grants: AgentGrants, note: Pick<Note, 'groupId'>): boolean =>
+  note.groupId ? grants.write?.editNoteLists?.includes(note.groupId) === true : grants.write?.editUnlistedNotes === true;

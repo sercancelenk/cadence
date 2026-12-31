@@ -1,0 +1,743 @@
+/* —— Labels: the chip on a row, the picker, the filter, the Labels page —— */
+
+[data-label-tone] {
+  --label-tone: var(--tone-slate);
+}
+[data-label-tone='amber'] { --label-tone: var(--tone-amber); }
+[data-label-tone='coral'] { --label-tone: var(--tone-coral); }
+[data-label-tone='orange'] { --label-tone: var(--tone-orange); }
+[data-label-tone='green'] { --label-tone: var(--tone-green); }
+[data-label-tone='blue'] { --label-tone: var(--tone-blue); }
+[data-label-tone='pink'] { --label-tone: var(--tone-pink); }
+[data-label-tone='violet'] { --label-tone: var(--tone-violet); }
+[data-label-tone='teal'] { --label-tone: var(--tone-teal); }
+
+.label-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--label-tone, var(--tone-slate));
+}
+
+/* The colour is in the dot and a light wash; the name keeps the text colour, so it reads in both themes. */
+.label-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 180px;
+  height: 20px;
+  margin: 0;
+  padding: 0 8px 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--label-tone) 15%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.label-chip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+button.label-chip {
+  cursor: pointer;
+}
+
+button.label-chip:hover {
+  background: color-mix(in srgb, var(--label-tone) 26%, transparent);
+}
+
+.label-chip:focus-visible,
+.label-chip__open:focus-visible,
+.label-chip__remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A chip with its own × (open note, active filter). */
+.label-chip--editable {
+  height: 24px;
+  padding: 0 2px 0 0;
+  font-size: 12px;
+}
+
+.label-chip--editable .label-chip__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 2px 0 9px;
+  border: 0;
+  border-radius: 999px 0 0 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.label-chip--editable .label-chip__open--still {
+  cursor: default;
+}
+
+.label-chip__remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.label-chip__remove:hover {
+  background: var(--surface-pressed);
+  color: var(--text);
+}
+
+/* —— Note row: in front of the preview, so the row keeps its height —— */
+.notes-page__list-second {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.note-row-labels {
+  /* The labels keep their room and the preview gives way; past this they share it. */
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 68%;
+  /* Room for the ring around the first dot of the selected note. */
+  margin-left: -2px;
+  padding-left: 2px;
+  overflow: hidden;
+}
+
+.notes-page__list-second .notes-page__list-preview {
+  flex: 1 1 0;
+}
+
+/* On a row a long name gives way and a short one stays readable. The limit is on the name, so chips shrink from what they show. */
+.note-row-labels .label-chip--short,
+.labels-page__row-labels .label-chip--short {
+  /* Not 1: a fraction of a pixel less, and the ellipsis takes whole letters. */
+  flex-shrink: 0;
+}
+
+.note-row-labels .label-chip__name {
+  max-width: 94px;
+}
+
+.note-row-labels .label-chip {
+  height: 17px;
+  max-width: none;
+  padding: 0;
+  gap: 4px;
+  background: none;
+  font-size: 11.5px;
+  line-height: 17px;
+  color: inherit;
+}
+
+.row-labels__more {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.notes-page__list-item--active .label-dot {
+  box-shadow: 0 0 0 1.5px var(--note-active-text);
+}
+
+.notes-page__list-item--active .row-labels__more {
+  color: inherit;
+}
+
+/* —— Task row: on the line under the title, each leads to its label —— */
+.todo-row-labels {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 24px;
+}
+
+/* —— Open note: labels stand before the linked tasks —— */
+.notes-entity-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.note-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin: 0;
+  padding: 0 10px 0 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.label-add:hover,
+.label-add[aria-expanded='true'] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* —— Picker —— */
+.label-picker {
+  position: fixed;
+  z-index: 5000;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(280px, calc(100vw - 16px));
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  font-size: 13px;
+}
+
+.label-picker__search {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  margin-bottom: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--input-border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--input-text);
+  font: inherit;
+}
+
+.label-picker__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.label-picker__item {
+  display: flex;
+  list-style: none;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.label-picker__item--active,
+.label-picker__item:hover {
+  background: var(--surface-hover);
+}
+
+.label-picker__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label-picker__check {
+  flex: none;
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.label-picker__item .label-dot {
+  width: 10px;
+  height: 10px;
+}
+
+.label-picker__item[aria-checked='mixed'] .label-picker__check {
+  color: var(--muted);
+}
+
+.label-picker__plus {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.label-picker__manage {
+  color: var(--muted);
+}
+
+.label-picker__empty {
+  margin: 0;
+  padding: 8px;
+  color: var(--muted);
+}
+
+.label-picker__foot {
+  flex: none;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* —— Filter —— */
+.label-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.label-filter-row--notes {
+  margin: 0;
+  padding: 10px 14px 2px;
+}
+
+.label-filter-row__lead {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.label-filter-row__clear {
+  height: 24px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.label-filter-row__clear:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+/* —— Labels page —— */
+.labels-page a,
+.labels-page a:hover {
+  text-decoration: none;
+}
+
+.labels-page__cols {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.labels-page__side,
+.labels-page__main {
+  min-width: 0;
+  padding: 10px;
+}
+
+.labels-page__main {
+  padding: 18px 20px 20px;
+  scroll-margin-top: 16px;
+}
+
+/* A long list scrolls by itself, so the chosen label and the field for a new one stay in sight. */
+.labels-page__side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 210px);
+}
+
+.labels-page__side-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.labels-page h1:focus,
+.labels-page h2:focus {
+  outline: none;
+}
+
+.labels-page__side-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.labels-page__label {
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+}
+
+.labels-page__label:hover {
+  background: var(--surface-hover);
+}
+
+.labels-page__label--on,
+.labels-page__label--on:hover {
+  background: color-mix(in srgb, var(--label-tone) 17%, transparent);
+}
+
+.labels-page__open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.labels-page__open .label-dot {
+  width: 11px;
+  height: 11px;
+}
+
+.labels-page__open-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.labels-page__count {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.labels-page__new {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.labels-page__new .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.labels-page__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.labels-page__head .label-dot {
+  width: 14px;
+  height: 14px;
+}
+
+.labels-page__head h2 {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 20px;
+}
+
+.labels-page__head-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.labels-page__colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+
+.labels-page__color {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.labels-page__color .label-dot {
+  width: 18px;
+  height: 18px;
+}
+
+.labels-page__color[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--label-tone);
+}
+
+.labels-page__section {
+  margin-top: 20px;
+}
+
+.labels-page__section h3 {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.labels-page__rows {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.labels-page__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.labels-page__row:hover {
+  background: var(--surface-hover);
+}
+
+.labels-page__row-ic {
+  flex: none;
+  display: inline-flex;
+  color: var(--muted);
+}
+
+.labels-page__row-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.labels-page__row--closed .labels-page__row-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.labels-page__row-labels .label-chip {
+  max-width: none;
+}
+
+.labels-page__row-labels .label-chip__name {
+  max-width: 110px;
+}
+
+.labels-page__row-labels {
+  /* The title gets the room first, but one short label stays. */
+  flex: 0 6 auto;
+  max-width: 45%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 112px;
+  overflow: hidden;
+}
+
+.labels-page__row-where {
+  flex: none;
+  max-width: 34%;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.labels-page__back {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.labels-page__none,
+.labels-page__main--empty p {
+  margin: 0;
+  padding: 10px 2px;
+  color: var(--muted);
+}
+
+.labels-page__hint {
+  margin: 8px 2px 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.labels-page__rename {
+  flex: 1 1 260px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.labels-page__rename .input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.labels-page__archived {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.labels-page a:focus-visible,
+.labels-page__color:focus-visible,
+.label-add:focus-visible,
+.label-filter-row__clear:focus-visible,
+.label-picker__manage:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* One column: first the labels, then the chosen one alone with a way back. */
+@media (max-width: 860px) {
+  .labels-page__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .labels-page--chosen .labels-page__top,
+  .labels-page--chosen .labels-page__side,
+  .labels-page__main--empty {
+    display: none;
+  }
+
+  .labels-page--chosen .labels-page__back {
+    display: inline-flex;
+  }
+
+  .labels-page__main {
+    padding: 14px;
+  }
+
+  .labels-page__side {
+    position: static;
+    max-height: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .todo-row-labels .label-chip {
+    max-width: 128px;
+  }
+
+  /* The name comes first; where it stands goes under it. */
+  .labels-page__row {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+
+  .labels-page__row-title {
+    flex: 1 1 calc(100% - 30px);
+  }
+
+  .labels-page__row-labels {
+    margin-left: 24px;
+  }
+
+  .labels-page__row-where {
+    max-width: 100%;
+    margin-left: 24px;
+  }
+
+  .labels-page__row-labels + .labels-page__row-where {
+    margin-left: 0;
+  }
+}

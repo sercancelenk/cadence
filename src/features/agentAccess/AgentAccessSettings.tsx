@@ -9,10 +9,10 @@ import { useToast } from '../../components/ui/Toast';
 import { useAppDataActions, useAppDataSelector } from '../../providers/AppDataContext';
 import { NO_GRANTS, NO_WRITE, type AgentGrants } from '../../lib/agentAccess/scope';
 import { agentSteps, parseAgentUndo, undoForAgent, undoNeedsWords, type AgentUndoOutcome, type AgentWords } from '../../lib/agentAccess/write';
-import type { AppData } from '../../model';
+import { labelsById, type AppData } from '../../model';
 import type { AgentAccessClient, AgentAccessResult, AgentAccessStatus, AgentActivityRow } from '../../vite-env';
 import { agentName } from './agents';
-import { openListNames, sameGrants, toggleId, withCreateTaskLists, withoutGoneLists, withoutTaskList } from './agentLists';
+import { editedNoteListNames, openListNames, sameGrants, toggleId, withCreateTaskLists, withoutGoneLists, withoutTaskList } from './agentLists';
 import { AgentListPicker } from './AgentListPicker';
 import { ConnectAgentDialog } from './ConnectAgentDialog';
 import { onConnectRequest, takeConnectRequest } from './connectRequest';
@@ -50,6 +50,11 @@ const ACTIONS: Record<string, string> = {
   move_task: t('Moved a task'),
   link_note: t('Linked a note to a task'),
   add_task_list: t('Made a task list'),
+  edit_note: t('Changed a note'),
+  archive_task: t('Archived a task'),
+  finished: t('Looked at finished tasks'),
+  labels: t('Looked at the labels'),
+  set_labels: t('Changed labels'),
 };
 
 function PinDialog({ title, detail, confirmLabel, onCancel, onSubmit }: {
@@ -232,6 +237,7 @@ export function AgentAccessSettings() {
   const commands = status.clients.filter((c) => c.kind === 'cli');
   const openLists = openListNames(status.grants ?? NO_GRANTS, noteGroups, todoGroups);
   const writeLists = openListNames(status.grants?.write ?? NO_WRITE, noteGroups, todoGroups);
+  const editLists = editedNoteListNames(status.grants ?? NO_GRANTS, noteGroups);
   const badge = !status.enabled ? t('Off') : stale ? t('Needs you') : status.paused ? t('Paused') : t('On');
 
   const blocked = status.noKey
@@ -243,10 +249,16 @@ export function AgentAccessSettings() {
         : null;
   const connectable = !busy && blocked === null && !stale;
 
+  /** Said wherever a PIN is about to allow it. */
+  const editNote = (lists: string[]) =>
+    lists.length
+      ? ` ${t('In {lists} they can also change notes that are already there. The earlier version of a note stays in its version history.', { lists: lists.join(', ') })}`
+      : '';
+
   const askToConfirm = () =>
     setPinAsk({
       title: t('Confirm agent access'),
-      detail: writeLists.length
+      detail: (writeLists.length
         ? t('Only confirm if these are the assistants and lists you want: {assistants}; {lists}; they can also change {writeLists}.', {
             assistants: assistants.map((c) => nameOf(c)).join(', ') || t('no assistant'),
             lists: openLists.join(', ') || t('no list'),
@@ -255,7 +267,7 @@ export function AgentAccessSettings() {
         : t('Only confirm if these are the assistants and lists you want: {assistants}; {lists}.', {
             assistants: assistants.map((c) => nameOf(c)).join(', ') || t('no assistant'),
             lists: openLists.join(', ') || t('no list'),
-          }),
+          })) + editNote(editLists),
       confirmLabel: t('Confirm'),
       confirms: true,
       run: (pin) => access.setEnabled({ enabled: true, pin }),
@@ -280,8 +292,9 @@ export function AgentAccessSettings() {
       toast.showSuccess(t('Lists saved'));
     } else if (result.needsPin) {
       const adds = openListNames(grants.write ?? NO_WRITE, noteGroups, todoGroups);
+      const edits = editedNoteListNames(grants, noteGroups);
       setPinAsk({
-        title: adds.length ? t('Give assistants these lists?') : t('Open these lists to assistants?'),
+        title: adds.length || edits.length ? t('Give assistants these lists?') : t('Open these lists to assistants?'),
         detail:
           t('The assistants you connect can read every note and task in them. What they read goes to their provider.') +
           (adds.length
@@ -292,8 +305,9 @@ export function AgentAccessSettings() {
                     assistants: assistants.map(nameOf).join(', '),
                   })
                 : t('In {lists} they can also add and change things without asking you. You can undo each change here.', { lists: adds.join(', ') }))
-            : ''),
-        confirmLabel: adds.length ? t('Allow') : t('Open lists'),
+            : '') +
+          editNote(edits),
+        confirmLabel: adds.length || edits.length ? t('Allow') : t('Open lists'),
         run: (pin) => access.setGrants({ grants, pin }),
         done: () => {
           setDraft(grants);
@@ -369,6 +383,13 @@ export function AgentAccessSettings() {
     return (named ? named.title : data.todoGroups.find((g) => g.id === id)?.name) || t('Deleted or untitled');
   };
 
+  /** The record holds label ids only, so a label deleted since has no name here. */
+  const labelChanges = (undo: { added: string[]; removed: { id: string }[] }) => {
+    const byId = labelsById(getLatestSnapshot().labels);
+    const name = (id: string) => byId.get(id)?.name ?? t('a deleted label');
+    return [...undo.added.map((id) => `+ ${name(id)}`), ...undo.removed.map(({ id }) => `− ${name(id)}`)].join(', ');
+  };
+
   const activityText = (r: AgentActivityRow) => {
     if (r.action === 'restarted') return t('The record starts here. What was in it before was removed or could not be opened.');
     if (r.action === 'shortened') {
@@ -386,11 +407,15 @@ export function AgentAccessSettings() {
             ? t('{action}: Cadence closed or locked before this was confirmed', { action: done })
             : r.action === 'link_note' && !undo
               ? t('{action}: they were linked already', { action: done })
-              : done;
+              : r.action === 'set_labels' && !undo
+                ? t('{action}: nothing to change', { action: done })
+                : done;
     const links = undo?.kind === 'added_task' ? (undo.links ?? 0) : 0;
     const named =
       undo?.kind === 'link'
         ? ` · ${titleOf(undo.noteId)}`
+        : undo?.kind === 'labels'
+        ? ` · ${labelChanges(undo)}`
         : links
           ? ` · ${tn(links, 'linked to a note', 'linked to {n} notes')}`
           : r.action === 'read' && r.records > 1
@@ -441,6 +466,7 @@ export function AgentAccessSettings() {
             ? t('Somebody else added to the list or changed it, so it stays as it is.')
             : t('It was changed again since, so it stays as it is.'),
         missing: t('What the change replaced is no longer kept, so it cannot be put back.'),
+        in_use: t('This note is open in the editor. Open another page first, then try again.'),
       }[outcome.error];
       toast.showError(t('Not undone'), why);
       return;
@@ -491,7 +517,7 @@ export function AgentAccessSettings() {
         <div className="agent-access__who">
           <strong>{name}</strong>
           <span className="muted small">
-            {c.paused ? t('Paused after you said no twice') : c.connected ? t('Connected') : unfinished ? t('Not finished') : t('Ready, not open now')}
+            {c.paused ? t('Paused after you said no twice') : c.connected ? t('Connected') : unfinished ? t('Not finished') : t('Ready')}
             {twice ? ` · ${t('added {date}', { date: new Date(c.createdAt).toLocaleDateString(displayLocale()) })}` : ''}
           </span>
         </div>
@@ -574,13 +600,23 @@ export function AgentAccessSettings() {
                 {openLists.length > 0 ? (
                   <span className="muted small">
                     {writeLists.length === 0
-                      ? t('They can’t change anything.')
+                      ? editLists.length === 0 && t('They can’t change anything.')
                       : writeLists.length > SHOWN_LISTS
                         ? t('They can add and change: {lists} and {n} more. Undo is under More.', {
                             lists: writeLists.slice(0, SHOWN_LISTS).join(', '),
                             n: writeLists.length - SHOWN_LISTS,
                           })
                         : t('They can add and change: {lists}. Undo is under More.', { lists: writeLists.join(', ') })}
+                  </span>
+                ) : null}
+                {editLists.length > 0 ? (
+                  <span className="muted small">
+                    {editLists.length > SHOWN_LISTS
+                      ? t('They can edit the notes in: {lists} and {n} more. Undo is under More.', {
+                          lists: editLists.slice(0, SHOWN_LISTS).join(', '),
+                          n: editLists.length - SHOWN_LISTS,
+                        })
+                      : t('They can edit the notes in: {lists}. Undo is under More.', { lists: editLists.join(', ') })}
                   </span>
                 ) : null}
               </div>
@@ -660,7 +696,7 @@ export function AgentAccessSettings() {
                   <li>{t('Connecting an assistant with your PIN is the permission. It lasts until you disconnect it. Nothing is shared while Cadence is locked.')}</li>
                   <li>
                     {t(
-                      'Assistants can’t delete anything. In lists you let them change, they can add tasks and sub-tasks, change a title, date or priority, add to the details or change a phrase in them, move tasks, and link notes you opened to them. What they add or change is listed above, with Undo, for 30 days.',
+                      'Assistants can’t delete anything. In lists you let them change, they can add tasks and sub-tasks, change a title, date or priority, add to the details or change a phrase in them, move tasks, archive finished ones, link notes you opened to them, and put labels on notes and tasks or take them off. Where you let them edit notes, they can change a title, add text or change a phrase. What they add or change is listed above, with Undo, for 30 days.',
                     )}
                   </li>
                 </ul>

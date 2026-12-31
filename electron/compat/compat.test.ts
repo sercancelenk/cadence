@@ -232,7 +232,7 @@ const images = ARCHIVE_IMAGES as Record<string, Buffer>;
 /** The ids the archive actions in scripts/compat/seed.mjs shelve (plus the fixture's own note and task below). */
 const SEED_ARCHIVED_IDS = [
   'doc-arch-0001', 'yaml-arch-0001', 'erd-arch-0001', 'sketch-arch-0001', 'item-arch-0001',
-  'note-arch-0001', 'ng-arch-0002', 'td-arch-0001', 'tg-arch-0002',
+  'note-arch-0001', 'ng-arch-0002', 'td-arch-0001', 'td-arch-0004', 'td-arch-0005', 'tg-arch-0002',
   ...FAMILIES.map((name: string) => `td-${name}-sub4`),
 ];
 

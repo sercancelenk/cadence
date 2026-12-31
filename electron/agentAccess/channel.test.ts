@@ -8,17 +8,18 @@ import type { Duplex } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-type Session = { clientId: string; stream: Duplex; close: () => void };
+type Session = { clientId: string; stream: Duplex; close: () => void; isBusy?: () => boolean; letGo?: () => void };
 type Channel = {
   start: () => Promise<{ ok: boolean; error?: string }>;
   stop: () => void;
+  clearLeftover: () => void;
   disconnect: (id?: string) => void;
   connectionCount: () => number;
 };
 type Link = { socket: net.Socket; send: (data: string | Buffer) => void };
 const { createAgentChannel } = require('./channel.cjs') as { createAgentChannel: (deps: Record<string, unknown>) => Channel };
 const { connectHelper } = require('./testing/referenceHelper.cjs') as {
-  connectHelper: (c: { clientId: string; secret: Buffer; socketPath: string }, onPlain?: (b: Buffer) => void) => Promise<Link>;
+  connectHelper: (c: { clientId: string; secret: Buffer; socketPath: string }, onPlain?: (b: Buffer) => void, o?: { lazy?: boolean }) => Promise<Link>;
 };
 const { encodeFrame } = require('./protocol.cjs') as { encodeFrame: (b: Buffer) => Buffer };
 
@@ -129,10 +130,119 @@ describe.skipIf(process.platform === 'win32')('agent channel', () => {
     expect(b.socket.destroyed).toBe(false);
   });
 
+  describe('unused connections', () => {
+    let time: number;
+    const client = (clientId: string) => ({ clientId, secret, socketPath });
+    const alive = (l: Link) => !l.socket.destroyed;
+    beforeEach(async () => {
+      channel.stop();
+      time = 0;
+      secrets.set('cursor', secret);
+      sessions = [];
+      channel = createAgentChannel({
+        socketPath,
+        getClientSecret: (id: string) => secrets.get(id) ?? null,
+        onSession: (s: Session) => {
+          s.letGo = () => s.stream.write('go');
+          s.stream.resume();
+          sessions.push(s);
+        },
+        maxUnused: 3,
+        leaveMs: 80,
+        idleMs: 1000,
+        sweepMs: 5,
+        now: () => time,
+      });
+      expect(await channel.start()).toEqual({ ok: true });
+    });
+    /** `polite`: closes when it is asked to. */
+    const connect = async (id: string, { lazy = true, polite = true } = {}) => {
+      let asked = 0;
+      const link: Link = await connectHelper(client(id), () => { asked += 1; if (polite) link.socket.destroy(); }, { lazy });
+      await until(() => sessions.length > 0);
+      time += 1;
+      return { ...link, asked: () => asked };
+    };
+
+    it('the client with the most pays, and of its connections the one that was quiet longest', async () => {
+      const quiet = await connect('cursor');
+      const [a, b] = [await connect('codex'), await connect('codex')];
+      a.send('something');
+      time += 1;
+      await new Promise((r) => setTimeout(r, 20));
+      const c = await connect('codex');
+      await until(() => !alive(b));
+      expect([quiet, a, c].map(alive)).toEqual([true, true, true]);
+      expect(channel.connectionCount()).toBe(3);
+    });
+
+    it('a connection at work stays, whatever comes; one that spoke meanwhile stays too', async () => {
+      const first = await connect('codex', { polite: false });
+      sessions[0].isBusy = () => true;
+      const second = await connect('codex', { polite: false });
+      await connect('codex');
+      await connect('codex');
+      expect(first.asked()).toBe(0);
+      await connect('codex');
+      await until(() => second.asked() === 1);
+      second.send('a question on its way');
+      await new Promise((r) => setTimeout(r, 150));
+      expect([first, second].map(alive)).toEqual([true, true]);
+    });
+
+    it('one that does not let go when asked is closed; older helpers, which would only come back at once, stay', async () => {
+      const stuck = await connect('codex', { polite: false });
+      const old = [];
+      for (let i = 0; i < 6; i += 1) old.push(await connect('codex', { lazy: false }));
+      for (let i = 0; i < 3; i += 1) await connect('codex');
+      await until(() => !alive(stuck));
+      expect(stuck.asked()).toBe(1);
+      expect(old.map((o) => [alive(o), o.asked()])).toEqual(old.map(() => [true, 0]));
+    });
+
+    it('one client cannot take the places of another', async () => {
+      channel.stop();
+      sessions = [];
+      channel = createAgentChannel({ socketPath, getClientSecret: () => secret, onSession: (s: Session) => sessions.push(s), maxPerClient: 5 });
+      await channel.start();
+      const many = await Promise.allSettled(Array.from({ length: 12 }, () => connect('codex', { lazy: false })));
+      expect(sessions).toHaveLength(5);
+      await until(() => channel.connectionCount() === 5);
+      for (const m of many) if (m.status === 'fulfilled') m.value.socket.on('error', () => {});
+      await connect('cursor');
+      await until(() => sessions.at(-1)?.clientId === 'cursor');
+    });
+
+    it('after a long silence they are let go also while there is room; older helpers would only come back', async () => {
+      const [lazy, old] = [await connect('codex'), await connect('codex', { lazy: false })];
+      time += 2000;
+      await until(() => !alive(lazy));
+      expect(alive(old)).toBe(true);
+    });
+
+    it('callers that never prove themselves make room for one that does', async () => {
+      const silent = Array.from({ length: 600 }, () => net.connect(socketPath).on('error', () => {}));
+      await until(() => channel.connectionCount() >= 200);
+      expect(alive(await connect('codex'))).toBe(true);
+      expect(channel.connectionCount()).toBeLessThan(300);
+      for (const s of silent) s.destroy();
+    });
+  });
+
   it('replaces its own leftover socket but never another file, and refuses a path that is too long', async () => {
+    channel.clearLeftover();
+    expect(fs.existsSync(socketPath)).toBe(true);
     channel.stop();
     await until(() => !fs.existsSync(socketPath));
+    // As after a crash: a socket nobody listens on.
+    const gone = net.createServer().listen(`${socketPath}.x`);
+    await new Promise((r) => gone.once('listening', r));
+    fs.linkSync(`${socketPath}.x`, socketPath);
+    gone.close();
+    channel.clearLeftover();
+    expect(fs.existsSync(socketPath)).toBe(false);
     fs.writeFileSync(socketPath, 'mine');
+    expect(() => channel.clearLeftover()).toThrow();
     expect(await channel.start()).toMatchObject({ ok: false, error: 'failed' });
     expect(fs.readFileSync(socketPath, 'utf8')).toBe('mine');
     const long = createAgentChannel({ socketPath: `/tmp/${'x'.repeat(120)}`, getClientSecret: () => null, onSession: () => {} });

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openQuickAdd, openQuickAddMenu } from '../lib/quickAddEvents';
 import { PATH_NOTES, PATH_TODOS, PATH_UTILITIES_TOOLS_SKETCH } from '../lib/routes';
@@ -54,8 +54,10 @@ vi.mock('./ui/RichTextEditor', () => ({
 import { QuickAddFab } from './QuickAddFab';
 
 let nav: NavigateFunction | null = null;
+let at: Location | null = null;
 function NavProbe() {
   nav = useNavigate();
+  at = useLocation();
   return null;
 }
 
@@ -203,6 +205,8 @@ describe('QuickAddFab note dialog has no title field', () => {
     expect(patch.bodyPlainText).toBe('Shopping list\nmilk\neggs');
     expect(typeof patch.body).toBe('string');
     expect(actions.removeNote).not.toHaveBeenCalled();
+    // Named to the page, which then shows it also when a label filter would hide it.
+    expect([at?.pathname, at?.search]).toEqual([PATH_NOTES, '?focus=note-provisional']);
   });
 
   it('keeps Add note disabled for a note of only spaces or empty lines', async () => {

@@ -35,6 +35,7 @@
   "connection closed",
   "unknown client",
   "wrong proof",
+  "too many connections",
   "agent connection refused: {}",
   "something else is at the socket path",
   "agent channel error: {}"
@@ -64,7 +65,12 @@
  "electron/agentAccess/index.cjs": [
   "Cadence {} is running and {}.",
   "agent access: {}",
-  "agent access: refresh failed"
+  "agent access: refresh failed",
+  "agent access: the list of tools could not be written: {}",
+  "agent access: who may open Cadence could not be written: {}"
+ ],
+ "electron/agentAccess/mcpSession.cjs": [
+  "a message was too long"
  ],
  "electron/agentAccess/setup.cjs": [
   "claude mcp add --scope user {} -- {}",
@@ -189,6 +195,7 @@
   "Go to Agenda",
   "Go to Planning",
   "Go to Notes",
+  "Go to Labels",
   "Go to Document (Utilities)",
   "Go to JSON / YAML (Utilities)",
   "Go to Tools (Utilities)",
@@ -204,6 +211,7 @@
   "Teams",
   "People",
   "Items",
+  "Labels",
   "Notes"
  ],
  "src/components/Layout.tsx": [
@@ -309,6 +317,7 @@
   "List",
   "Default team",
   "Genel",
+  "Label",
   "Notes",
   "Untitled {}",
   "Untitled",
@@ -574,6 +583,9 @@
   "Home",
   "End",
   "Plus"
+ ],
+ "src/lib/agentAccess/noteEdit.ts": [
+  "New note"
  ],
  "src/lib/noteExport.ts": [
   "Markdown (.md)",
@@ -871,5 +883,6 @@
   "UTC",
   "ISO",
   "ISO → epoch"
- ]
+ ],
+ "electron/updates/betaChoice.cjs": "*"
 }

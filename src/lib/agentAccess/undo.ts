@@ -4,17 +4,19 @@
  * agent made between a note and a task is taken away again, and only that one.
  */
 import { patchNote, updateTodoGroup, updateTodoItem } from '../../core/actions';
-import { restoreTodoPlaces, type TodoPlace } from '../../core/actions/todoTree';
+import { restoreTodoPlaces, updateTodoWithSubtasks, type TodoPlace } from '../../core/actions/todoTree';
 import { isTodoOpen, todoSubtasks, type AppData, type TodoItem } from '../../core/model';
+import { isNoteEditorOpen } from '../noteEditorBusy';
 import { bodyOf, sameBody } from './edit';
+import { undoLabels } from './labels';
 import { AGENT_MARK } from './view';
 import { PRIORITIES, STATUSES, type AgentStep, type AgentUndo, type AgentWords, type EditFields, type PlanFields } from './writeCommon';
 
 /**
  * `changed`: the record is not as the agent left it. For something the agent added, `anyway` goes on.
- * `missing`: what the change replaced is no longer kept, so it cannot be put back.
+ * `missing`: what the change replaced is no longer kept, so it cannot be put back. `in_use`: the note is open in the editor.
  */
-export type AgentUndoOutcome = { ok: true; data: AppData; step?: AgentStep } | { ok: false; error: 'gone' | 'changed' | 'missing' };
+export type AgentUndoOutcome = { ok: true; data: AppData; step?: AgentStep } | { ok: false; error: 'gone' | 'changed' | 'missing' | 'in_use' };
 
 type ActivityRows = readonly { undo?: unknown; undoneStep?: unknown }[];
 
@@ -84,22 +86,50 @@ function undoAddedList(data: AppData, id: string, rows: ActivityRows): AgentUndo
   return { ok: true, data: updateTodoGroup(data, id, { archived: true }) };
 }
 
+/** The whole note as it was, and only while it says what the agent left. A later word of the user is never replaced. */
+function undoNoteEdit(data: AppData, id: string, words: AgentWords | null | undefined, now: Date): AgentUndoOutcome {
+  const note = data.notes.find((n) => n.id === id);
+  if (!note || note.archived) return { ok: false, error: 'gone' };
+  if (note.locked || note.cipher) return { ok: false, error: 'changed' };
+  if (!words?.title || !words.details) return { ok: false, error: 'missing' };
+  if (note.title !== words.title.after || !sameBody(bodyOf(note), words.details.after)) return { ok: false, error: 'changed' };
+  // An open editor could save its own copy over what is put back.
+  if (isNoteEditorOpen(id)) return { ok: false, error: 'in_use' };
+  const updatedAt = now.toISOString();
+  const back = { title: words.title.before, ...bodyOf(words.details.before), body: words.details.before.body ?? '', updatedAt };
+  return { ok: true, data: { ...data, notes: data.notes.map((n) => (n.id === id ? { ...n, ...back } : n)) }, step: { from: note.updatedAt, to: updatedAt } };
+}
+
+/** Out of the archive again: what went in with this change and is still there under its stamp. Nothing else changes. */
+function undoArchive(data: AppData, undo: Extract<AgentUndo, { kind: 'archive' }>): AgentUndoOutcome {
+  const task = data.todoItems.find((t) => t.id === undo.id);
+  if (!task) return { ok: false, error: 'gone' };
+  if (!task.archived || task.archivedAt !== undo.at) return { ok: false, error: 'changed' };
+  const back = updateTodoWithSubtasks(data, undo.id, { archived: false });
+  const focus = new Set(undo.tasks.filter((t) => t.focus).map((t) => t.id));
+  const todoItems = focus.size ? back.todoItems.map((t) => (focus.has(t.id) && !t.archived ? { ...t, planFocusToday: true } : t)) : back.todoItems;
+  return { ok: true, data: { ...back, todoItems }, step: { from: task.updatedAt, to: todoItems.find((t) => t.id === undo.id)!.updatedAt } };
+}
+
 /** `steps`: what agents changed in this record, and what undoing that changed. */
 export function undoForAgent(data: AppData, undo: AgentUndo, options: AgentUndoOptions = {}): AgentUndoOutcome {
   const { anyway = false, now = new Date(), steps = [] } = options;
   if (undo.kind === 'added_note') {
     const note = data.notes.find((n) => n.id === undo.id);
     if (!note || note.archived) return { ok: false, error: 'gone' };
-    if (note.updatedAt !== undo.updatedAt && !anyway) return { ok: false, error: 'changed' };
+    if (!onlySteps(undo.updatedAt, note.updatedAt, steps) && !anyway) return { ok: false, error: 'changed' };
     return { ok: true, data: patchNote(data, note.id, { archived: true }) };
   }
   if (undo.kind === 'added_list') return undoAddedList(data, undo.id, options.rows ?? []);
+  if (undo.kind === 'edit_note') return undoNoteEdit(data, undo.id, options.words, now);
+  if (undo.kind === 'archive') return undoArchive(data, undo);
   if (undo.kind === 'link') {
     const links = data.noteTodoLinks ?? [];
     const left = links.filter((l) => !(l.id === undo.linkId && l.noteId === undo.noteId && l.todoId === undo.id));
     // Not `unlinkNoteTodo`: that takes away any link of the two, and the task's older `sourceNoteId`, which are the user's.
     return left.length === links.length ? { ok: false, error: 'gone' } : { ok: true, data: { ...data, noteTodoLinks: left } };
   }
+  if (undo.kind === 'labels') return undoLabels(data, undo);
   const task = data.todoItems.find((t) => t.id === undo.id);
   if (!task || task.archived) return { ok: false, error: 'gone' };
   if (undo.kind === 'added_task') return undoAddedTask(data, undo, task, { ...options, anyway, steps });
@@ -151,8 +181,8 @@ export function undoForAgent(data: AppData, undo: AgentUndo, options: AgentUndoO
     return { ok: true, data: back, step: { from: task.updatedAt, to: moved.updatedAt } };
   }
   if (!sameFields(task, undo.after, ['status', 'doneAt'])) return { ok: false, error: 'changed' };
-  const { status, doneAt, remindAt, remindRepeat, notified } = undo.before;
-  const back = put(updateTodoItem(data, task.id, { status }), { doneAt });
+  const { status, doneAt, cancelledAt, remindAt, remindRepeat, notified } = undo.before;
+  const back = put(updateTodoItem(data, task.id, { status }), { doneAt, ...(cancelledAt && status === 'cancelled' ? { cancelledAt } : {}) });
   // Only finishing a task clears its reminder. After any other change, a missing one was removed by the user.
   if (!remindAt || task.remindAt || !isTodoOpen(status) || isTodoOpen(undo.after.status)) return { ok: true, data: back, step };
   // Without `notified` a reminder that already went off would go off again.
@@ -167,7 +197,7 @@ const isStep = (s: unknown): s is AgentStep => !!s && typeof s === 'object' && t
 export function agentSteps(rows: ActivityRows, id: string): AgentStep[] {
   return rows.flatMap((row) => {
     const undo = parseAgentUndo(row.undo);
-    if (!undo || undo.id !== id || undo.kind === 'added_note' || undo.kind === 'added_task' || undo.kind === 'added_list' || undo.kind === 'link') return [];
+    if (!undo || undo.id !== id || undo.kind === 'added_note' || undo.kind === 'added_task' || undo.kind === 'added_list' || undo.kind === 'link' || undo.kind === 'labels') return [];
     return [undo.step, row.undoneStep].filter(isStep);
   });
 }
@@ -183,7 +213,17 @@ export function parseAgentUndo(raw: unknown): AgentUndo | null {
   if (!u || typeof u !== 'object' || !text(u.id)) return null;
   if (u.kind === 'added_note') return text(u.updatedAt) ? u : null;
   if (u.kind === 'added_list') return u;
+  if (u.kind === 'labels') {
+    const idList = (l: unknown) => Array.isArray(l) && l.length <= 50 && l.every(text);
+    const places = Array.isArray(u.removed) && u.removed.length <= 50 && u.removed.every((p) => text(p?.id) && Number.isInteger(p.at) && p.at >= 0);
+    return idList(u.added) && places && (u.created === undefined || idList(u.created)) ? u : null;
+  }
   if (u.kind === 'link') return text(u.noteId) && text(u.linkId) ? u : null;
+  if (u.kind === 'edit_note') return isStep(u.step) ? u : null;
+  if (u.kind === 'archive') {
+    const listed = Array.isArray(u.tasks) && u.tasks.length > 0 && u.tasks.length <= 50 && u.tasks.every((x) => text(x?.id));
+    return text(u.at) && listed && isStep(u.step) ? u : null;
+  }
   if (u.kind === 'added_task') {
     const subtasks = u.subtasks === undefined || (Array.isArray(u.subtasks) && u.subtasks.length <= 50 && u.subtasks.every((s) => text(s?.id) && text(s?.updatedAt)));
     return text(u.updatedAt) && subtasks && (u.links === undefined || Number.isInteger(u.links)) ? u : null;
@@ -203,7 +243,7 @@ export function parseAgentUndo(raw: unknown): AgentUndo | null {
   if (u.kind === 'status') {
     const { before: b, after: a } = u;
     const ok =
-      [b.status, a.status].every((s) => STATUSES.includes(s)) && [b.doneAt, b.remindAt, b.remindRepeat, a.doneAt].every(optionalText) &&
+      [b.status, a.status].every((s) => STATUSES.includes(s)) && [b.doneAt, b.cancelledAt, b.remindAt, b.remindRepeat, a.doneAt].every(optionalText) &&
       Array.isArray(b.notified) && b.notified.every(text);
     return ok ? u : null;
   }
@@ -216,4 +256,5 @@ export function parseAgentUndo(raw: unknown): AgentUndo | null {
 }
 
 /** Whether taking `undo` back needs the words main keeps for its change. */
-export const undoNeedsWords = (undo: AgentUndo): boolean => undo.kind === 'edit' && (undo.fields.includes('title') || undo.fields.includes('details'));
+export const undoNeedsWords = (undo: AgentUndo): boolean =>
+  undo.kind === 'edit_note' || (undo.kind === 'edit' && (undo.fields.includes('title') || undo.fields.includes('details')));

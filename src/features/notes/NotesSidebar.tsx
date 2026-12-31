@@ -5,9 +5,11 @@ import {
   IcChevronLeft,
   IcPlus,
   IcMoreHorizontal,
+  IcTag,
 } from '../../components/icons';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
-import type { Note, NoteGroup } from '../../model';
+import type { Label, Note, NoteGroup } from '../../model';
+import { LabelFilterButton, LabelFilterRow } from '../labels/LabelFilter';
 import type { DropPlacement } from '../../lib/listReorder';
 import type { RichTextBodyFields } from '../../lib/richTextBody';
 import { NotesHeaderMenu, type NotesHeaderMenuItem } from './NotesHeaderMenu';
@@ -56,7 +58,16 @@ export type NotesSidebarProps = {
   /** A dragged note was let go in its own list (reorder) or on another one (move). */
   onNoteDrop: (drop: NoteDrop) => void;
   onCollapseSidebar?: () => void;
+  /** Every label in the order they are shown, and by id. The filter shows once there is a label. */
+  labels?: readonly Label[];
+  labelsById?: ReadonlyMap<string, Label>;
+  /** Labels the list is narrowed to; `forest` then holds only the notes that have them all. */
+  labelFilter?: readonly string[];
+  onLabelFilterChange?: (ids: readonly string[]) => void;
 };
+
+const NO_LABELS: readonly Label[] = [];
+const NO_FILTER: readonly string[] = [];
 
 /**
  * `memo` so page state that the list does not read — editor buffers, version
@@ -91,6 +102,10 @@ export const NotesSidebar = memo(function NotesSidebar({
   decrypted,
   onNoteDrop,
   onCollapseSidebar,
+  labels = NO_LABELS,
+  labelsById,
+  labelFilter = NO_FILTER,
+  onLabelFilterChange,
 }: NotesSidebarProps) {
   const { confirm } = useConfirm();
   const isManual = sortMode === 'manual';
@@ -171,8 +186,9 @@ export const NotesSidebar = memo(function NotesSidebar({
       decrypted,
       isManual,
       today,
+      labelsById,
     }),
-    [selectedId, onNoteClick, onNoteContextMenu, decrypted, isManual, today],
+    [selectedId, onNoteClick, onNoteContextMenu, decrypted, isManual, today, labelsById],
   );
 
   return (
@@ -194,6 +210,22 @@ export const NotesSidebar = memo(function NotesSidebar({
           <h2>{t('Notes')}</h2>
         </div>
         <div className="notes-page__sidebar-secondary">
+          {onLabelFilterChange && labels.length > 0 ? (
+            <LabelFilterButton labels={labels} value={labelFilter} onChange={onLabelFilterChange} onOpenChange={onMenuOpenChange}>
+              {({ ref, open, toggle }) => (
+                <NotesIconButton
+                  buttonRef={ref}
+                  label={t('Filter by label')}
+                  pressed={labelFilter.length > 0}
+                  ariaExpanded={open}
+                  ariaHasPopup="dialog"
+                  onClick={toggle}
+                >
+                  <IcTag size={16} />
+                </NotesIconButton>
+              )}
+            </LabelFilterButton>
+          ) : null}
           <NotesHeaderMenu
             label={t('Sort notes by')}
             tooltip={t('Sort notes by')}
@@ -263,7 +295,15 @@ export const NotesSidebar = memo(function NotesSidebar({
         </form>
       ) : null}
 
-      {!hasContent ? (
+      {onLabelFilterChange && labelsById ? (
+        <LabelFilterRow byId={labelsById} value={labelFilter} onChange={onLabelFilterChange} className="label-filter-row--notes" />
+      ) : null}
+
+      {!hasContent && labelFilter.length > 0 ? (
+        <div className="notes-page__empty">
+          <p>{labelFilter.length > 1 ? t('No note has all these labels.') : t('No note has this label.')}</p>
+        </div>
+      ) : !hasContent ? (
         <div className="notes-page__empty">
           <p>{t('No notes yet.')}</p>
           <button type="button" className="btn btn--primary" onClick={() => onCreateNote()}>

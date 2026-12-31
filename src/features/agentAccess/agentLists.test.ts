@@ -3,7 +3,7 @@ import { reorderNoteGroup } from '../../core/actions';
 import { emptyData, type NoteGroup } from '../../core/model';
 import { agentScope } from '../../lib/agentAccess/scope';
 import { buildGroupForest, type GroupNode } from '../notes/noteGroupForest';
-import { noteListRows, onlyOpenIn, sameGrants, toggleNoteList, toggleNoteListWrite, withoutGoneLists, withWrite } from './agentLists';
+import { editedNoteListNames, noteListRows, onlyOpenIn, sameGrants, toggleNoteList, toggleNoteListEdit, toggleNoteListWrite, withoutGoneLists, withWrite } from './agentLists';
 
 const g = (id: string, parentId?: string, extra: Partial<NoteGroup> = {}) => ({ id, name: id, sortOrder: 0, createdAt: '', updatedAt: '', parentId, ...extra }) as NoteGroup;
 const none = { noteLists: [], unlistedNotes: false, taskLists: [], hiddenNotes: [], hiddenTasks: [] };
@@ -50,6 +50,27 @@ it('writing follows reading: only inside open lists, gone when they close, and p
   // Leaving the wizard: neither a list nor writing opened on the way stays.
   expect(onlyOpenIn(writing, open)).toEqual(open);
   expect(onlyOpenIn(withWrite(open, { noteLists: ['a', 'z'], unlistedNotes: true, taskLists: ['t'] }), writing).write).toEqual({ noteLists: ['a'], unlistedNotes: false, taskLists: [] });
+});
+
+it('editing notes is a permission of its own, inside open lists, and part of what counts as a change', () => {
+  const row = { id: 'a', name: 'a', depth: 0, children: ['a1', 'a2'] };
+  const open = { ...none, noteLists: ['a', 'a1', 'z'] };
+  const editing = toggleNoteListEdit(open, row, true);
+  expect(editing.write).toEqual({ noteLists: [], unlistedNotes: false, taskLists: [], editNoteLists: ['a', 'a1'] });
+  expect(sameGrants(editing, open)).toBe(false);
+  expect(toggleNoteListEdit(editing, row, false)).toEqual(open);
+  // Adding notes on and off leaves it alone, and the other way round.
+  const both = toggleNoteListWrite(editing, row, true);
+  expect(both.write).toMatchObject({ noteLists: ['a', 'a1'], editNoteLists: ['a', 'a1'] });
+  expect(toggleNoteListWrite(both, row, false)).toEqual(editing);
+  expect(toggleNoteList(editing, row, false)).toEqual({ ...open, noteLists: ['z'] });
+  expect(onlyOpenIn(editing, open)).toEqual(open);
+  expect(onlyOpenIn(both, editing)).toEqual(editing);
+  const loose = withWrite({ ...open, unlistedNotes: true }, { noteLists: [], unlistedNotes: false, taskLists: [], editUnlistedNotes: true });
+  expect(sameGrants(loose, { ...open, unlistedNotes: true })).toBe(false);
+  expect(onlyOpenIn(loose, { ...open, unlistedNotes: true }).write).toBeUndefined();
+  expect(withWrite({ ...loose, unlistedNotes: false }, loose.write).write).toBeUndefined();
+  expect(editedNoteListNames({ ...editing, write: { ...editing.write!, editUnlistedNotes: true } }, [g('a'), g('a1', 'a'), g('z')])).toEqual(['a', 'a1', 'Notes in no list']);
 });
 
 it('opens and closes a branch, and drops lists that are gone', () => {

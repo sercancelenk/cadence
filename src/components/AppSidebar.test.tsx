@@ -47,9 +47,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('AppSidebar layout', () => {
-  it('is one flat list of the nine daily places, in the agreed order', () => {
+  it('is one flat list of the ten daily places, in the agreed order', () => {
     mount();
-    expect(linkNames()).toEqual(['Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Sketch', 'Document', 'JSON / YAML', 'Teams']);
+    expect(linkNames()).toEqual(['Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Labels', 'Sketch', 'Document', 'JSON / YAML', 'Teams']);
   });
 
   it('has no group headings and nothing to fold', () => {
@@ -89,25 +89,25 @@ describe('AppSidebar layout', () => {
       </MemoryRouter>,
     );
     expect(linkNames()).toEqual([
-      'Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Sketch', 'Document', 'JSON / YAML', 'Teams', 'Utilities', 'Analytics', 'Games',
+      'Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Labels', 'Sketch', 'Document', 'JSON / YAML', 'Teams', 'Utilities', 'Analytics', 'Games',
     ]);
   });
 
   it('ignores a collapsed-groups value saved by an older version, and leaves it in place', () => {
     localStorage.setItem(GROUPS_KEY, JSON.stringify(['workspace', 'people', 'utilities']));
     mount('/utilities/document');
-    expect(linkNames()).toHaveLength(9);
+    expect(linkNames()).toHaveLength(10);
     expect(localStorage.getItem(GROUPS_KEY)).toBe(JSON.stringify(['workspace', 'people', 'utilities']));
     cleanup();
     localStorage.setItem(GROUPS_KEY, '{not json');
     mount('/agenda');
-    expect(linkNames()).toHaveLength(9);
+    expect(linkNames()).toHaveLength(10);
     expect(localStorage.getItem(GROUPS_KEY)).toBe('{not json');
   });
 
   it('renders the icon rail with every row reachable by its tooltip and name', () => {
     mount('/agenda', true);
-    expect(document.querySelectorAll('.app-sidebar__link')).toHaveLength(9);
+    expect(document.querySelectorAll('.app-sidebar__link')).toHaveLength(10);
     expect(screen.getByTitle('Sketch')).toBeTruthy();
     expect(screen.getByTitle('Teams')).toBeTruthy();
     expect(document.querySelector('.app-sidebar__link span:not(.app-sidebar__ic)')).toBeNull();
@@ -197,7 +197,7 @@ describe('AppSidebar tooltips', () => {
   const titles = () => Array.from(document.querySelectorAll('.app-sidebar__link')).map((a) => a.getAttribute('title'));
 
   it('shows only the destination name on every row, in the full sidebar and in the icon rail', () => {
-    const expected = ['Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Sketch', 'Document', 'JSON / YAML', 'Teams'];
+    const expected = ['Home', 'Agenda', 'Planning', 'To-dos', 'Notes', 'Labels', 'Sketch', 'Document', 'JSON / YAML', 'Teams'];
     mount();
     expect(titles()).toEqual(expected);
     cleanup();
@@ -290,7 +290,7 @@ describe('AppSidebar icon colours', () => {
   it('gives every menu icon a colour tone, spread over several hues', () => {
     mount('/agenda');
     const icons = [...document.querySelectorAll('.app-sidebar__ic')];
-    expect(icons).toHaveLength(9);
+    expect(icons).toHaveLength(10);
     const tones = icons.map((el) => el.getAttribute('data-tone'));
     for (const tone of tones) expect(TONES).toContain(tone);
     expect(new Set(tones).size).toBeGreaterThanOrEqual(6);

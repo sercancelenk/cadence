@@ -12,6 +12,37 @@ rather than per build number.
 
 ## Unreleased
 
+### Betas, if you want them
+
+- **Settings → About → Auto updates has a new choice: *Stable versions only* or *Stable and beta versions*.** Stable only is the default. A beta install starts with betas ticked, so nothing changes for it. With betas ticked a stable install is also offered a stable version before it is opened to everyone.
+- **Going back to stable only never installs an older version.** You stay on the version you have until a newer stable one comes out. A beta that is already downloaded is still installed when Cadence quits, and the screen says so; a beta that is still downloading is stopped.
+- The choice is kept in its own small file, so it survives updates and going back to an older version. Your notes and tasks are not touched.
+
+### Assistants also work when Cadence is closed
+
+- **An assistant's question opens Cadence by itself after you quit it**, in the background: no window, and you stay in the app you are in. Cadence is locked then, as after every start, and reads nothing out. It tells you with a notification; enter your PIN once and the assistant goes on, with the same question if you do it within half a minute.
+- It happens only for an assistant you connected and did not pause, and not in the first half minute after you quit (an hour, if you quit it again without a look at it). **Settings → Background & menu bar → *Open Cadence when an assistant asks*** turns it off.
+- **If the Cadence window crashes, it comes back by itself** with everything that was saved. Only the last few seconds of typing can be missing.
+- Starting and quitting Cadence no longer makes a snapshot when nothing changed since the last one, so starts alone do not push older versions out of **Backups**.
+
+### Finished work stays in your records
+
+- **Tasks you finished stay in Analytics → Activity after you archive them**, at the date you finished them, marked *Archived*. They used to disappear from the report. Cancelled tasks now keep the date you cancelled them, so a later edit does not move them. For tasks cancelled and archived in an earlier version that date was not recorded; they show at their last change.
+- **An assistant can tell you what you finished** between two dates, also the tasks you archived since, only from the task lists you opened. So the titles of finished, archived tasks in those lists can now be read by the assistants you connected; **Preview** next to a list shows them, and you can hide single ones. Everything else in the archive stays closed.
+- **An assistant can archive a finished task** in a list it may change. *Undo* brings it back.
+
+### Assistants can edit notes, where you allow it
+
+- **A new permission, *Can edit notes*, off for every list until you turn it on** under *What they can see*, once, with your PIN. The permission to add (and label) notes does not include it. In those lists an assistant can change a note's title, add text at the end, or change one phrase. It cannot delete a note or replace it as a whole; tables, pictures and files stay as they are.
+- **The old version goes into the version history first** (*Before an assistant’s change*); if that fails, nothing is changed. *Undo* puts the text back as long as you have not changed the note since. A note you have open or pinned to the desktop is left alone.
+
+### Labels for notes and tasks
+
+- **One set of colored labels for notes and tasks**, several on each. Add them on an open note, on selected notes, or on a task (**T**); the new **Labels** page shows the notes and tasks of a label together, and renames, recolors or deletes it. Deleting a label deletes no note or task, and *Undo* puts it back.
+- **Filter Notes and To-dos by label**; search and ⌘K find label names. While a filter hides part of a list, *Mark all complete* and *Clear closed* wait.
+- **Assistants find by label and label for you**, in the lists you let them change, with *Undo* for each change. They see only the labels on what they may read. A note list's permission is now called *Can add and label notes*.
+- Notes and tasks you do not label are stored exactly as before. An older version shows no labels and keeps them.
+
 ### Website, README and privacy policy
 
 - **The website and the README are shorter and up to date**, with new pictures in the light and the dark theme. The page follows the system theme and loads nothing from Google any more: its font comes with it.
@@ -24,6 +55,9 @@ rather than per build number.
 
 ### Fixed
 
+- **An assistant no longer connects and then gets nothing.** Its app starts a helper for every chat and keeps the old ones. After 16 of them Cadence turned each new one away, and a chat that began while Cadence was closed had no tools for good. Now Cadence lets connections go that nobody uses, and they come back by themselves with the next question: no PIN, no new permission. Many requests at once wait their turn instead of being refused, and when Cadence cannot answer, the assistant hears why. Chats that were open before this update keep the old helper; a new chat has the new one.
+- **What stands after “PİN” is hidden from assistants too.** Written with the Turkish capital İ, the word was not recognized, so the number after it was readable in lists you opened.
+- **Quick Add shows what it made**, also when a filter on the page would hide it.
 - **Deleting your only note no longer freezes Cadence.** With nothing else in the workspace, the delete was taken for lost data: saving stopped, new notes did not open, and the note was back after a restart. The same happened with the only task. The protection against an empty file replacing your data stays.
 - **A workspace that did not open once is never saved over.** If the disk was busy at start, Cadence showed an empty workspace and a "data may be missing" message; closing it and typing one note wrote that single note over everything else. Now Cadence says that the workspace could not be opened, saves nothing until it opens, and offers **Try again**.
 - **A note's version history is erased only after its delete is saved**, so a note that comes back after a failed save has its history with it.
@@ -37,6 +71,7 @@ rather than per build number.
 
 - **One line for everything.** The list's icon, all circles and the line to the sub-tasks share one centre; the list's name and all titles start at the same place. Sub-tasks stand one step in, tied to their task by a line with round corners.
 - **Actions where the pointer is.** Edit, priority, status, add sub-task, link a note, ⋯ and delete show next to the date while you point at a task. They never move the row, cover the title or leave an empty line. On a narrow window what does not fit is in ⋯, one click each.
+- **No more upright bar beside the circle** of urgent and high tasks. The flag and the word under the title say the priority.
 - **Edit in place** with the pencil, a double-click or E. Enter or ⌘/Ctrl+Enter saves. **What you type is not lost:** Esc offers *Undo*; another window, a lock, quitting, leaving the page or folding the list saves the words; a save that is refused keeps the editor open. A task that was changed somewhere else meanwhile keeps the newer words until you press Save.
 - **Undo after a delete**, also for a single task.
 - **Add several tasks in a row:** the field under **+** stays open after Enter and keeps the order you type in. ⇧ Enter opens the new task on its description.

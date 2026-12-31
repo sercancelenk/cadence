@@ -9,7 +9,7 @@ Günlük kullanım, yedekler, kurtarma ve depolama için pratik bir kılavuz. Ku
 ## Hızlı başlangıç
 
 1. **Hesap oluşturun** (masaüstünde ilk açılışta) ya da web uygulamasında giriş yapın. Parolanız, diskteki çalışma alanı dosyasını şifreler.
-2. **Kenar çubuğunu kullanın:** her gün açtığınız yerler buradadır: Ana sayfa, Ajanda, Planlama, Yapılacaklar, Notlar, Çizim, Belge, JSON / YAML ve Ekipler. Bulunduğunuz sayfanın satırı dolgulu görünür. Üst çubuğun sağındaki düğmeler gerisini açar: **Araçlar** (zaman, ER diyagramı, kodlama, hash, metin ve kod üretimi), **İstatistikler**, **Oyunlar** (açıksa) ve **Yapay zekâ** menüsü (yapay zekâ açıksa). Hesap, tema, Arşiv ve Ayarlar kenar çubuğunun altındadır. Pencere daraldığında kenar çubuğu yalnızca simgelere iner; adını görmek için imleci simgenin üzerine getirin. Kenar çubuğunda hangi yerlerin görüneceğini **Ayarlar → Kenar çubuğu** bölümünden seçersiniz (bkz. [Kenar çubuğunu özelleştirme](#kenar-çubuğunu-özelleştirme)).
+2. **Kenar çubuğunu kullanın:** her gün açtığınız yerler buradadır: Ana sayfa, Ajanda, Planlama, Yapılacaklar, Notlar, Etiketler, Çizim, Belge, JSON / YAML ve Ekipler. Bulunduğunuz sayfanın satırı dolgulu görünür. Üst çubuğun sağındaki düğmeler gerisini açar: **Araçlar** (zaman, ER diyagramı, kodlama, hash, metin ve kod üretimi), **İstatistikler**, **Oyunlar** (açıksa) ve **Yapay zekâ** menüsü (yapay zekâ açıksa). Hesap, tema, Arşiv ve Ayarlar kenar çubuğunun altındadır. Pencere daraldığında kenar çubuğu yalnızca simgelere iner; adını görmek için imleci simgenin üzerine getirin. Kenar çubuğunda hangi yerlerin görüneceğini **Ayarlar → Kenar çubuğu** bölümünden seçersiniz (bkz. [Kenar çubuğunu özelleştirme](#kenar-çubuğunu-özelleştirme)).
 3. Komut paletini açmak için her yerde **⌘K** (Mac) ya da **Ctrl+K** (Windows/Linux) tuşuna basın: notlarda, görevlerde ve ekip kayıtlarında başlıkları ve içerikleri arar.
 4. **Ayarlar → Veri ve yedek → Yedekleme ve kurtarma** güvence alanınızdır: dışa aktarma, içe aktarma ve (masaüstünde) otomatik yedekleri geri yükleme buradadır.
 5. **Kurtarma kodları** (isteğe bağlı ama masaüstünde önerilir): **Ayarlar → Hesap ve güvenlik → Kurtarma kodları** bölümünden oluşturun. Böylece hesap parolanızı bu cihazda veri kaybetmeden sıfırlayabilirsiniz.
@@ -25,7 +25,7 @@ Günlük kullanım, yedekler, kurtarma ve depolama için pratik bir kılavuz. Ku
 - **Eklemek** için listedeki **+** düğmesini kullanın: Enter görevi ekler ve alan bir sonraki görev için açık kalır, ⇧ Enter görevi ekleyip açıklamasını açar, Esc alanı kapatır.
 - Bir görevi kendi satırında **düzenleyin**: kalem simgesi, çift tıklama ya da **E** tuşu. Açıklama, Notlar'daki düzenleyicinin aynısıdır. Başlıkta Enter ya da ⌘/Ctrl+Enter kaydeder; Esc vazgeçer ve **Geri al** seçeneği sunar. Sayfadan ayrılmak ya da uygulamadan çıkmak, yazdıklarınızı kaydeder.
 - **Bir görevin işlemleri**, imleci üzerine getirdiğinizde tarihinin yanında görünür. Dar pencerede ya da dokunmatik ekranda ⋯ menüsündedir.
-- **Seçili görevde tuşlar:** ↑ ↓ görevden göreve geçer, → işlemlerine gider. **E** düzenler, **P** önceliği, **S** durumu, **D** tarihi ayarlar, **A** alt görev ekler, **L** not bağlar, **Delete** siler (iki kez basın).
+- **Seçili görevde tuşlar:** ↑ ↓ görevden göreve geçer, → işlemlerine gider. **E** düzenler, **P** önceliği, **S** durumu, **D** tarihi ayarlar, **A** alt görev ekler, **L** not bağlar, **T** etiketlerini açar, **Delete** siler (iki kez basın).
 - **Alt görevler:** bir görevde **Alt görev ekle** komutunu kullanın ya da bir görevi başka bir görevin ortasına sürükleyin. Görevin önündeki ok alt görevleri açıp kapatır. Her alt görevin kendi durumu, tarihi ve açıklaması vardır. Üst görevi taşımak ya da arşivlemek alt görevleri de götürür; silmeden önce sorulur ve **Geri al** her şeyi geri getirir.
 - **Hızlı ekle** (yüzen + düğmesi) her sayfadan görev ya da not oluşturur.
 - **Yinelenen hatırlatıcılar** (her gün / her hafta / her ay), uygulama arka plandayken masaüstü bildirimi olarak gelir.
@@ -42,6 +42,16 @@ Günlük kullanım, yedekler, kurtarma ve depolama için pratik bir kılavuz. Ku
 - Hassas notları **Notu kilitle** komutuyla, Notlar parolasıyla kilitleyin (PBKDF2 → AES-256-GCM). Kilit notun metnini korur, başlığını ve ekli dosyalarını korumaz. **Hesap parolamla kurtarmayı aç** seçeneğini açık bırakırsanız kilitli notları hesap parolanız da açar: Cadence Notlar parolasını sorduğunda **Parolayı mı unuttunuz?** düğmesini kullanın. Bu seçenek kapalıysa, parolasını unuttuğunuz notlar bir daha açılamaz.
 - **Sürüm geçmişi** (masaüstü): bir nottaki saat simgesini açarak önceki sürümlere göz atın ve geri dönün.
 - **Yapışkan notlar** (macOS masaüstü uygulaması): **Masaüstüne sabitle** (not başlığındaki yapışkan not simgesi ya da listede nota sağ tıklama), notu masaüstünüzde, her Space'te görünen küçük bir pencere olarak gösterir. Yapışkan not, notu salt okunur gösterir; içindeki görev kutularını işaretleyebilirsiniz; çift tıklama ya da **Cadence'te aç** notu Cadence'te açar. En fazla 8 not sabitlenebilir; kilitli notlar sabitlenemez. Yapışkan notun yeri, boyutu ve rengi yalnızca bu Mac'te hatırlanır ve çalışma alanınızın parçası değildir. Cadence kilitliyken tüm yapışkan notlar gizlenir ve içleri boşaltılır. En son eski markdown biçiminde kaydedilmiş bir not, Cadence'te bir kez düzenlenene kadar görev kutularını salt okunur gösterir. **⌘H** (**Cadence'i Gizle**) ve **Diğerlerini Gizle** yapışkan notları da gizler.
+
+### Etiketler
+
+Etiketler, notları ve görevleri listelerden bağımsız olarak bir araya getirir. İkisi de aynı renkli etiketleri kullanır; bir notta ya da görevde birden çok etiket olabilir.
+
+- **Eklemek ya da kaldırmak için:** açık notta metnin üstündeki **Etiket ekle** düğmesini, seçili bir ya da daha çok notta sağ tıklayıp **Etiketler…** seçeneğini, görevde **T** tuşunu ya da ⋯ → **Etiketler…** seçeneğini kullanın. Yazarak arayın; olmayan bir ad yazarsanız yeni etiket oluşur.
+- **Bir etiketi taşıyan her şeyi görmek için:** etiketi **Etiketler** sayfasında (kenar çubuğu), bir görevde, açık notta ya da ⌘K ile seçin. Notlar ve görevler orada bir arada durur; **Arşivdekileri göster** arşivdekileri de ekler.
+- **Listeyi filtrelemek için:** notların üstündeki etiket düğmesini ya da Yapılacaklar'da aramanın yanındaki **Etiketler** düğmesini kullanın. Birden çok etiket seçerseniz yalnızca hepsini taşıyanlar görünür. Bu sırada eklediğiniz not ya da görev de o etiketleri alır. *Tümünü tamamla* ve *Kapananları sil* listenin tamamına uygulandığı için filtreyi temizleyene kadar bekler. Filtre hatırlanmaz; yeni bir liste oluşturduğunuzda da temizlenir. Yapılacaklar'daki arama ve ⌘K, etiket adlarını da bulur.
+- **Ad ve renk değiştirme, silme:** Etiketler sayfasındadır. Bir etiketi silmek onu notlardan ve görevlerden kaldırır, hiçbirini silmez; **Geri al** etiketi yerine koyar.
+- Kilitli bir notun etiketleri, başlığı gibi, kilidi açmadan okunabilir. Hızlı not ve hızlı ekleme pencerelerinde etiket alanı yoktur; etiketi sonradan ekleyin.
 
 ### Notlardaki dosyalar
 
@@ -105,7 +115,7 @@ Bir `.md`, `.markdown` ya da `.txt` dosyasına çift tıklayıp Cadence'i seçin
 ### İstatistikler
 
 - **İstatistikler → Genel bakış**: tamamlanma oranı, oluşturulan ve tamamlanan görev grafiği, ekip bazında performans.
-- **İstatistikler → Çalışma özeti**: neyin ne zaman değiştiğini gösteren, tamamen yerel, zaman sıralı bir çalışma raporu.
+- **İstatistikler → Çalışma özeti**: neyin ne zaman değiştiğini gösteren, tamamen yerel, zaman sıralı bir çalışma raporu. Biten ve iptal edilen görevler, arşivledikten sonra da bitirdiğiniz tarihte, *Arşivde* işaretiyle burada kalır.
 
 ---
 
@@ -204,6 +214,19 @@ Cadence, **mevcut kullanıcıların hiçbir zaman taşımaya zorlanmaması** iç
 - İçe aktarma her zaman `normalizeData()` üzerinden geçer ve yerine koymadan önce mevcut durumunuzun yedeğini alır (masaüstü).
 - Güncellemeden sonra bir şey yanlış görünüyorsa **Yedekleme ve kurtarma** bölümünü kullanın; dosyaları elle silmeyin.
 
+### Beta sürümler (masaüstü)
+
+**Ayarlar → Hakkında → Otomatik güncellemeler** bölümünde iki seçenek var: **Yalnızca kararlı sürümler** (varsayılan) ve
+**Kararlı ve beta sürümler**. Beta sürüm, kararlı sürümden önce gelir ve hata içerebilir; yüklemeden önce bir yedek dışa aktarın.
+
+- Beta bir kurulumda beta seçeneği işaretli gelir. Kararlı bir sürüme güncellendikten sonra, beta seçeneğini kendiniz
+  işaretlemediyseniz yalnızca kararlı sürümler gelir.
+- Beta seçeneği işaretliyken, herkese açılmadan önce bir kararlı sürüm de size sunulabilir.
+- **Yalnızca kararlı sürümler** seçeneğine dönmek hiçbir zaman daha eski bir sürüm yüklemez: daha yeni bir kararlı sürüm
+  çıkana kadar kullandığınız sürümde kalırsınız. Daha eski bir kararlı sürüme dönmek için bir yedek dışa aktardıktan sonra
+  o sürümün `.dmg` dosyasını elle yükleyin.
+- İndirilmiş bir beta, Cadence kapanınca yine de yüklenir; ekranda bu yazar. İndirilmekte olan bir beta durdurulur.
+
 ---
 
 ## Depolama (masaüstü)
@@ -285,14 +308,16 @@ Mac'inizdeki bir yapay zekâ asistanı (ChatGPT uygulaması, Codex, Claude Code,
 Bilmeniz gerekenler:
 
 - Bağlı tüm asistanlar aynı açık listeleri paylaşır. *Görebilecekleri* altındaki **Değiştir** onları açar; bir listenin yanındaki **Önizleme**, listeyi bir asistanın gördüğü gibi gösterir ve tek tek notları ve görevleri gizlemenizi sağlar.
-- **Bir asistanın neleri değiştirebileceği:** *Not ekleyebilir* açık bir not listesinde yeni not ekleyebilir. *Görev ekleyip değiştirebilir* açık bir görev listesinde görev ve alt görev ekleyebilir, başlığı, son tarihi ya da önceliği değiştirebilir, açıklamaya ekleme yapabilir ya da içindeki bir ifadeyi değiştirebilir, görevleri yapılacak, devam ediyor, bitti ya da iptal edildi olarak işaretleyebilir ve görevleri listeler arasında, başka bir görevin altına ve Planlama'nın kutuları arasında taşıyabilir. Oradaki bir görevi okuyabildiği bir nota da bağlayabilir; bağlantı notta da görünür, notun metni değişmez. Gizlenmiş bir parolanın ya da anahtarın yanındaki metin olduğu gibi kalır. *Görev listesi oluşturabilir* açıkken (başlangıçta kapalıdır) görev listeleri de oluşturabilir ve sonra bunlara yazabilir; bu listeler *Asistan yazabilir* olarak işaretlenir. Bunu her liste için PIN'inizle açarsınız; bağlı her asistan bu izni alır.
-- **Geri alma:** *Diğer* altındaki *Asistanların yaptıklarını göster*, 30 gün boyunca her değişikliği listeler. **Geri al**, eklenen bir notu ya da görevi arşive taşır; bir metni, tarihi, durumu ya da yeri, siz o zamandan beri değiştirmediyseniz eski hâline getirir ve asistanın yaptığı bir bağlantıyı kaldırır.
+- **Bir asistanın neleri değiştirebileceği:** *Not ekleyip etiketleyebilir* açık bir not listesinde yeni not ekleyebilir, oradaki notlara etiket koyabilir ya da etiketlerini kaldırabilir. *Notları düzenleyebilir* açık bir not listesinde (başlangıçta kapalıdır ve not eklemeden ayrı bir izindir) bir notun başlığını değiştirebilir, sonuna metin ekleyebilir ya da içindeki bir ifadeyi değiştirebilir; notun tamamını hiçbir zaman baştan yazamaz, tablolar, görseller ve dosyalar olduğu gibi kalır. *Görev ekleyip değiştirebilir* açık bir görev listesinde görev ve alt görev ekleyebilir, başlığı, son tarihi ya da önceliği değiştirebilir, açıklamaya ekleme yapabilir ya da içindeki bir ifadeyi değiştirebilir, görevleri yapılacak, devam ediyor, bitti ya da iptal edildi olarak işaretleyebilir ve görevleri listeler arasında, başka bir görevin altına ve Planlama'nın kutuları arasında taşıyabilir, biten bir görevi arşivleyebilir. Oradaki bir görevi okuyabildiği bir nota da bağlayabilir; bağlantı notta da görünür, notun metni değişmez. Oradaki görevleri de, yeni etiketlerle de olsa, etiketleyebilir. Gizlenmiş bir parolanın ya da anahtarın yanındaki metin olduğu gibi kalır. *Görev listesi oluşturabilir* açıkken (başlangıçta kapalıdır) görev listeleri de oluşturabilir ve sonra bunlara yazabilir; bu listeler *Asistan yazabilir* olarak işaretlenir. Bunu her liste için PIN'inizle açarsınız; bağlı her asistan bu izni alır.
+- **Geri alma:** *Diğer* altındaki *Asistanların yaptıklarını göster*, 30 gün boyunca her değişikliği listeler. Bir asistan bir notu değiştirmeden önce notun eski hâli sürüm geçmişine kaydedilir; bu yapılamazsa not değiştirilmez. Açık olan ya da masaüstüne sabitlenmiş bir not değiştirilmez. **Geri al**, eklenen bir notu ya da görevi arşive taşır; bir metni, tarihi, durumu ya da yeri, siz o zamandan beri değiştirmediyseniz eski hâline getirir ve asistanın yaptığı bir bağlantıyı kaldırır. Arşivlediği bitmiş görev geri gelir.
+- **Neleri bitirdim?** Bir asistan, açtığınız görev listelerinden iki tarih arasında bitirdiğiniz ya da iptal ettiğiniz görevleri listeleyebilir. Sonradan arşivledikleriniz de başlıklarıyla birlikte listeye girer; listenin yanındaki **Önizleme** bunları gösterir ve tek tek gizlemenizi sağlar. Arşivdeki diğer her şey kapalı kalır.
 - Asistanın kendi uygulaması bir şeyi değiştirmeden önce yine de size sorabilir; bu soru Cadence'ten değil, o uygulamadan gelir.
 - Bir asistanın yanındaki ⋯ menüsündeki **Bağlantıyı kes**, asistanın anahtarını siler ve onun ayarlarından yalnızca Cadence'in kendi girdisini çıkarır. Sizin ya da başka programların yaptığı girdiler hiçbir zaman değiştirilmez. Cadence bir ayar dosyasını kendisi değiştirmeden önce dosyanın bir kopyasını kendi veri klasöründe saklar.
 - Bir asistanın okuduğu her şey, o asistanın kullandığı yapay zekâ sağlayıcısına gider. Yalnızca ihtiyaç duyduğu listeleri açın.
 - Parola, anahtar, kart numarası, IBAN ya da T.C. kimlik numarasına benzeyen değerler `⟦hidden:…⟧` ile değiştirilir. Cadence her gizli bilgiyi tanıyamaz; bu yüzden önce önizlemeye bakın.
-- Kilitli ve arşivlenmiş notlar, kişiler, ekipler, görseller ve sürüm geçmişi hiçbir zaman verilmez. Cadence kilitliyken asistanlar hiçbir şey alamaz.
+- Kilitli notlar, arşivlenmiş notlar, bitmemiş arşivlenmiş görevler, kişiler, ekipler, görseller ve sürüm geçmişi hiçbir zaman verilmez. Cadence kilitliyken asistanlar hiçbir şey alamaz.
 - Açık bir listeye taşıdığınız not ya da görev okunabilir hâle gelir. Açık bir listenin içinde oluşturduğunuz liste kapalı başlar.
+- **Cadence kapalıyken:** Pencereyi kapatmak bir şeyi değiştirmez, Cadence menü çubuğunda çalışmayı sürdürür. Cadence'ten çıktıktan sonra bir asistan soru sorarsa Cadence arka planda, pencere göstermeden yeniden açılır. O sırada kilitlidir: bir bildirim bunu söyler, PIN'inizi girince asistan devam eder. Çıktıktan sonraki ilk yarım dakikada kapalı kalır; asistan için açılan Cadence'ten hiç bakmadan çıkarsanız bir saat. Siz açana kadar kapalı kalmasını isterseniz **Ayarlar → Arka plan ve menü çubuğu** bölümünde *Bir asistan sorduğunda Cadence'i aç* seçeneğini kapatın.
 - İki kez hayır derseniz, siz sürdürene kadar o asistan duraklatılır. Kısa sürede çok fazla not ya da değişiklik olursa Cadence devam etmeden önce sorar.
 - *Diğer* altındaki **Tümünü duraklat** ve **Asistan erişimini kapat** hemen etkili olur; **Asistan erişimini duraklat** menü çubuğu menüsünde de vardır. Bir asistanın önceden okuduğu bilgiler onda kalır.
 - Bir yedeği geri yükledikten sonra, listeleri yeniden onaylayana kadar asistanlar hiçbir şey alamaz.

@@ -59,6 +59,7 @@
  */
 
 import { t, tn } from '../../lib/i18n';
+import { labelNameKey } from './labels';
 import { todoTree } from './todoTree';
 import type {
   AppData,
@@ -67,6 +68,7 @@ import type {
   NoteGroup,
   NoteTodoLink,
   NotesLock,
+  Label,
   Person,
   Team,
   TodoGroup,
@@ -84,6 +86,7 @@ export interface MergeAppendSummary {
   people: number;
   teams: number;
   notifiedReminderIds: number;
+  labels: number;
   /** Sum of every appended entity — the single number to show the user. */
   total: number;
   /**
@@ -203,6 +206,38 @@ function appendTodos(local: readonly TodoItem[], remote: readonly TodoItem[]): {
   return { merged: [...local, ...new Map(appended.map((t) => [t.id, t])).values()], added: accepted.size };
 }
 
+/**
+ * Labels by id, then by name: a label this device has under another id stands for the incoming one, and `standsFor` says
+ * which, so the notes and tasks that come along point at it. The local label keeps its name and colour.
+ */
+function appendLabels(local: readonly Label[], remote: readonly Label[]): { merged: Label[]; added: number; standsFor: Map<string, string> } {
+  const ids = new Set(local.map((l) => l.id));
+  const byName = new Map<string, string>();
+  for (const l of local) if (!byName.has(labelNameKey(l.name))) byName.set(labelNameKey(l.name), l.id);
+  const merged = [...local];
+  const standsFor = new Map<string, string>();
+  for (const l of remote) {
+    if (ids.has(l.id)) continue;
+    const twin = byName.get(labelNameKey(l.name));
+    if (twin !== undefined) {
+      standsFor.set(l.id, twin);
+      continue;
+    }
+    ids.add(l.id);
+    byName.set(labelNameKey(l.name), l.id);
+    merged.push(l);
+  }
+  return { merged, added: merged.length - local.length, standsFor };
+}
+
+/** Only records that come in are pointed at the labels of this device; local ones stay as they are. */
+function withLocalLabels<T extends { labelIds?: string[] }>(records: readonly T[], standsFor: ReadonlyMap<string, string>): readonly T[] {
+  if (standsFor.size === 0) return records;
+  return records.map((r) =>
+    r.labelIds?.some((id) => standsFor.has(id)) ? { ...r, labelIds: [...new Set(r.labelIds.map((id) => standsFor.get(id) ?? id))] } : r,
+  );
+}
+
 /** Same lock = same master-key salt and the same verifier; the recovery envelope may differ. */
 function sameNotesLock(a: NotesLock, b: NotesLock): boolean {
   return (
@@ -241,8 +276,9 @@ function appendMissingStrings(
 export function mergeAppendWorkspace(local: AppData, remote: AppData): MergeAppendResult {
   const idOf = (x: { id: string }): string => x.id;
 
+  const labels = appendLabels(local.labels ?? [], remote.labels ?? []);
   const localNotes = local.notes ?? [];
-  const notesAll = appendMissing<Note>(localNotes, remote.notes ?? [], idOf, noteSignature);
+  const notesAll = appendMissing<Note>(localNotes, withLocalLabels(remote.notes ?? [], labels.standsFor), idOf, noteSignature);
   const appendedNotes = notesAll.merged.slice(localNotes.length);
   const appendedLocked = appendedNotes.some((n) => n.locked);
   // Rule 6: with a local lock, incoming locked notes come only if they share it.
@@ -262,7 +298,7 @@ export function mergeAppendWorkspace(local: AppData, remote: AppData): MergeAppe
   const adoptRemoteLock =
     local.notesLock === undefined && remote.notesLock !== undefined && appendedLocked;
   const noteGroups = appendMissing<NoteGroup>(local.noteGroups ?? [], remote.noteGroups ?? [], idOf);
-  const todoItems = appendTodos(local.todoItems ?? [], remote.todoItems ?? []);
+  const todoItems = appendTodos(local.todoItems ?? [], withLocalLabels(remote.todoItems ?? [], labels.standsFor));
   const todoGroups = appendMissing<TodoGroup>(local.todoGroups ?? [], remote.todoGroups ?? [], idOf);
   const items = appendMissing<Item>(local.items ?? [], remote.items ?? [], idOf, itemSignature);
   const people = appendMissing<Person>(local.people ?? [], remote.people ?? [], idOf);
@@ -289,6 +325,7 @@ export function mergeAppendWorkspace(local: AppData, remote: AppData): MergeAppe
     people: people.added,
     teams: teams.added,
     notifiedReminderIds: notified.added,
+    labels: labels.added,
     total:
       notes.added +
       noteGroups.added +
@@ -298,7 +335,8 @@ export function mergeAppendWorkspace(local: AppData, remote: AppData): MergeAppe
       items.added +
       people.added +
       teams.added +
-      notified.added,
+      notified.added +
+      labels.added,
     skippedLockedNotes: skippedNoteIds.size,
   };
 
@@ -318,6 +356,7 @@ export function mergeAppendWorkspace(local: AppData, remote: AppData): MergeAppe
     notes: notes.merged,
     noteGroups: noteGroups.merged,
     noteTodoLinks: noteTodoLinks.merged,
+    ...(labels.added ? { labels: labels.merged } : {}),
   };
 
   return { data, summary };
@@ -339,6 +378,7 @@ export function describeMergeSummary(summary: MergeAppendSummary): string {
   push(summary.noteTodoLinks, tn(summary.noteTodoLinks, '{n} link', '{n} links'));
   const lists = summary.noteGroups + summary.todoGroups;
   push(lists, tn(lists, '{n} list', '{n} lists'));
+  push(summary.labels, tn(summary.labels, '{n} label', '{n} labels'));
   push(summary.people, tn(summary.people, '{n} person', '{n} people'));
   push(summary.teams, tn(summary.teams, '{n} team', '{n} teams'));
   const lead = t('Imported {list}.', { list: parts.join(', ') });

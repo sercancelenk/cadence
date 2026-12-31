@@ -21,6 +21,7 @@ const DOCK_MODES = Object.freeze(['dockAndMenuBar', 'menuBarOnly', 'dockOnly']);
  *   keepRunningOnClose: boolean;
  *   dockMode: DockMode;
  *   showFocusInMenu: boolean;
+ *   openForAgents: boolean;
  * }} BackgroundPrefs
  */
 
@@ -33,6 +34,8 @@ const DEFAULT_PREFS = Object.freeze({
   keepRunningOnClose: true,
   dockMode: 'dockAndMenuBar',
   showFocusInMenu: true,
+  // macOS: an assistant the user connected may open Cadence in the background (agentAccess/openForAgent.cjs).
+  openForAgents: true,
 });
 
 /**
@@ -52,6 +55,7 @@ function normalizePrefs(raw) {
       ? /** @type {DockMode} */ (o.dockMode)
       : DEFAULT_PREFS.dockMode,
     showFocusInMenu: typeof o.showFocusInMenu === 'boolean' ? o.showFocusInMenu : DEFAULT_PREFS.showFocusInMenu,
+    openForAgents: typeof o.openForAgents === 'boolean' ? o.openForAgents : DEFAULT_PREFS.openForAgents,
   };
 }
 
@@ -90,6 +94,7 @@ function applyPrefsPatch(prefs, partial) {
     next.dockMode = /** @type {DockMode} */ (p.dockMode);
   }
   if (typeof p.showFocusInMenu === 'boolean') next.showFocusInMenu = p.showFocusInMenu;
+  if (typeof p.openForAgents === 'boolean') next.openForAgents = p.openForAgents;
   return next;
 }
 

@@ -97,7 +97,8 @@ describe('agent protocol', () => {
 
   it('accepts only a well-formed hello and finish', () => {
     const nonce = V.helperNonce.toString('base64');
-    expect(p.parseHello(json({ v: 1, client: 'codex', nonce }))).toEqual({ clientId: 'codex', nonce: V.helperNonce });
+    expect(p.parseHello(json({ v: 1, client: 'codex', nonce }))).toEqual({ clientId: 'codex', nonce: V.helperNonce, lazy: false });
+    expect(p.parseHello(json({ v: 1, client: 'codex', nonce, lazy: true }))?.lazy).toBe(true);
     for (const bad of [
       { v: 2, client: 'codex', nonce },
       { v: 1, client: '../codex', nonce },

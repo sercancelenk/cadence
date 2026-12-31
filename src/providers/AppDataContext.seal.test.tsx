@@ -339,8 +339,8 @@ describe('browser storage', () => {
       await new Promise((r) => setTimeout(r, 120));
     });
     showTab();
-    // The hide write, then the visibility handler's own follow-up flush; the older payload is never written.
-    expect(writes).toEqual(['newer', 'newer']);
+    // The hide write. The visibility handler's own flush finds everything saved.
+    expect(writes).toEqual(['newer']);
     const before = writes.length;
     view.unmount();
     await settle();

@@ -25,6 +25,12 @@ const INDEX_VERSION = 1;
 const REVISION_RETENTION_MAX = 40;
 const REVISION_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const REVISION_MAX_BYTES = 2 * 1024 * 1024;
+/** Versions of one note whose text an agent wrote. They are counted by themselves, not among the user's 40. */
+const AGENT_TEXT_MAX = 5;
+/** A version as old as this is not counted on to stay for as long as an undo does. */
+const SAME_VERSION_MS = 30 * 24 * 60 * 60 * 1000;
+/** Stored in English and drawn in the interface language, like 'Before AI change' (NotesVersionHistoryPanel.tsx). */
+const AGENT_LABEL = 'Before an assistant’s change';
 
 /** @typedef {'autosave' | 'manual' | 'pre-restore' | 'lock' | 'session-end'} NoteRevisionTrigger */
 
@@ -38,6 +44,8 @@ const REVISION_MAX_BYTES = 2 * 1024 * 1024;
  * @property {string} summary
  * @property {boolean} locked
  * @property {string} [label]
+ * @property {true} [agentText] an agent wrote this text. Older versions keep the mark and do not use it.
+ * @property {string} [agentLeft] fingerprint of the text the agent's change left, to know that text again
  */
 
 /**
@@ -234,8 +242,17 @@ function pruneRevisionList(revisions) {
     const t = Date.parse(String(r.createdAt));
     return Number.isFinite(t) && now - t <= REVISION_RETENTION_MS;
   });
-  const kept = withinAge.slice(0, REVISION_RETENTION_MAX);
+  const spare = new Set([
+    ...withinAge.filter((r) => r.agentText !== true).slice(REVISION_RETENTION_MAX),
+    ...withinAge.filter((r) => r.agentText === true).slice(AGENT_TEXT_MAX),
+  ]);
+  const kept = withinAge.filter((r) => !spare.has(r));
   return { kept, prunedIds: sorted.filter((r) => !kept.some((k) => k.id === r.id)).map((r) => r.id) };
+}
+
+function pruneAgentTexts(revisions) {
+  const spare = revisions.filter((r) => r.agentText === true).slice(AGENT_TEXT_MAX);
+  return { kept: revisions.filter((r) => !spare.includes(r)), prunedIds: spare.map((r) => r.id) };
 }
 
 function collectAttachmentIdsFromDocNode(node, out) {
@@ -330,7 +347,11 @@ function collectReferencedAttachmentIdsFromNoteHistory(userId) {
   return collectReferencedAttachmentsFromNoteHistory(userId).ids;
 }
 
-function appendNoteRevision(userId, payload) {
+/**
+ * @param {{ agent?: { agentText: boolean; agentLeft: string } }} [options] only from the main process, never from a
+ *   window: this version is made room for before an agent's change.
+ */
+function appendNoteRevision(userId, payload, { agent } = {}) {
   const valid = validateRevisionPayload(payload);
   if (!valid.ok) return valid;
 
@@ -356,6 +377,7 @@ function appendNoteRevision(userId, payload) {
     summary: payload.summary,
     locked: valid.locked,
     ...(typeof payload.label === 'string' && payload.label.trim() ? { label: payload.label.trim() } : {}),
+    ...(agent?.agentText ? { agentText: true } : {}),
   };
 
   const revisionFile = {
@@ -384,8 +406,10 @@ function appendNoteRevision(userId, payload) {
     const revPath = path.join(dir, `${revisionId}.json`);
     writeStoredJson(userId, revPath, revisionFile);
 
-    index.revisions.unshift(meta);
-    const { kept, prunedIds } = pruneRevisionList(index.revisions);
+    index.revisions.unshift(agent ? { ...meta, agentLeft: agent.agentLeft } : meta);
+    // An agent's change makes room among texts agents wrote and nowhere else: a version of the user's goes, by age or
+    // number, only when the user's own next version comes.
+    const { kept, prunedIds } = agent ? pruneAgentTexts(index.revisions) : pruneRevisionList(index.revisions);
     index.revisions = kept;
     writeStoredJson(userId, path.join(dir, 'index.json'), index);
 
@@ -401,6 +425,43 @@ function appendNoteRevision(userId, payload) {
     }
 
     return { ok: true, revisionId, pruned: prunedIds.length };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err) };
+  }
+}
+
+/**
+ * What a note says, before an agent changes it. On disk when this says ok, also when the latest version already is that
+ * text. `after`: what the change makes of it. A text that an earlier change left, and the user did not touch, is an
+ * agent's; the latest version knows it by the fingerprint of that change, however long ago it was.
+ * @param {{ noteId: string; title: string; body: string; bodyFormat?: string; bodyPlainText?: string }} note
+ * @param {{ title: string; body?: string; bodyFormat?: string }} after
+ */
+function keepVersionBeforeAgent(userId, note, after) {
+  const [latest] = listNoteRevisions(userId, note.noteId).revisions;
+  const agentLeft = fingerprint(after);
+  if (latest && latest.locked !== true && Date.now() - Date.parse(String(latest.createdAt)) < SAME_VERSION_MS) {
+    const saved = readNoteRevision(userId, note.noteId, latest.id);
+    const same = saved.ok && saved.revision.title === note.title && saved.revision.body === note.body && (saved.revision.bodyFormat ?? undefined) === (note.bodyFormat ?? undefined);
+    if (same) return markAgentLeft(userId, note.noteId, latest.id, agentLeft);
+  }
+  return appendNoteRevision(userId, { ...note, trigger: 'manual', summary: 'Snapshot saved', locked: false, label: AGENT_LABEL }, {
+    agent: { agentText: latest?.agentLeft === fingerprint(note), agentLeft },
+  });
+}
+
+const fingerprint = ({ title, body = '', bodyFormat = 'markdown' }) =>
+  crypto.createHash('sha256').update(JSON.stringify([title, bodyFormat, body])).digest('base64url');
+
+function markAgentLeft(userId, noteId, revisionId, agentLeft) {
+  const index = readIndex(userId, noteId);
+  if (index.unreadable) return { ok: false, error: 'note history cannot be read or is sealed under another key' };
+  try {
+    writeStoredJson(userId, indexPathForNote(userId, noteId), {
+      ...index,
+      revisions: index.revisions.map((r) => (r.id === revisionId ? { ...r, agentLeft } : r)),
+    });
+    return { ok: true, revisionId, pruned: 0 };
   } catch (err) {
     return { ok: false, error: String(err?.message || err) };
   }
@@ -434,8 +495,8 @@ function relistNoteRevision(userId, noteId, revisionId) {
   if (raw === UNREADABLE) return;
   const revisions = Array.isArray(raw?.revisions) ? raw.revisions.filter((r) => r && typeof r.id === 'string') : [];
   if (revisions.some((r) => r.id === revisionId)) return;
-  const { createdAt, trigger, title, summary, locked, label } = payload;
-  revisions.push({ id: revisionId, noteId, createdAt, trigger, title, summary, locked: locked === true, ...(label ? { label } : {}) });
+  const { createdAt, trigger, title, summary, locked, label, agentText } = payload;
+  revisions.push({ id: revisionId, noteId, createdAt, trigger, title, summary, locked: locked === true, ...(label ? { label } : {}), ...(agentText === true ? { agentText } : {}) });
   revisions.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   writeStoredJson(userId, indexPath, { ...emptyIndex(noteId), revisions });
 }
@@ -735,10 +796,13 @@ function listNoteHistoryFiles(userId) {
 
 module.exports = {
   NOTE_HISTORY_DIRNAME,
+  noteHistoryRootForUser,
+  isHistoryLeftover,
   REVISION_RETENTION_MAX,
   initNoteHistory,
   sanitizeNoteId,
   appendNoteRevision,
+  keepVersionBeforeAgent,
   listNoteRevisions,
   readNoteRevision,
   relistNoteRevision,

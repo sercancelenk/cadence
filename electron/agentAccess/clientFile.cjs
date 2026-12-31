@@ -12,6 +12,7 @@ const path = require('path');
 const { CLIENT_ID_RE, SECRET_BYTES } = require('./protocol.cjs');
 
 const CLIENTS_DIRNAME = 'clients';
+const TOOLS_FILENAME = 'tools.json';
 
 function clientFilePath(rootDir, clientId) {
   if (!CLIENT_ID_RE.test(clientId)) throw new Error('invalid client id');
@@ -41,8 +42,26 @@ function writeClientFile(rootDir, client, fs = nodeFs) {
   return file;
 }
 
+/**
+ * The tools' names and descriptions, for the helper to name while Cadence is closed: some agent apps ask once, when a
+ * chat starts, and take an empty answer for good. Nothing in it is the user's.
+ */
+function writeToolList(rootDir, tools, fs = nodeFs) {
+  const file = path.join(rootDir, TOOLS_FILENAME);
+  const text = `${JSON.stringify({ v: 1, tools })}\n`;
+  try {
+    if (fs.readFileSync(file, 'utf8') === text) return;
+  } catch {
+    /* not there yet, or not readable: written below */
+  }
+  const tmp = `${file}.tmp`;
+  fs.rmSync(tmp, { force: true });
+  fs.writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' });
+  fs.renameSync(tmp, file);
+}
+
 function removeClientFile(rootDir, clientId, fs = nodeFs) {
   fs.rmSync(clientFilePath(rootDir, clientId), { force: true });
 }
 
-module.exports = { clientFilePath, writeClientFile, removeClientFile };
+module.exports = { clientFilePath, writeClientFile, writeToolList, removeClientFile };

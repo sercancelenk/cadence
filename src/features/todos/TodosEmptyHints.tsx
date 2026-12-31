@@ -50,6 +50,19 @@ export function TodosFilteredEmptyHint({
   );
 }
 
+/** Nothing on the page has the chosen labels: every list is left out then, so the page says why it is empty. */
+export function TodosNoLabelMatchHint({ onClear }: { onClear: () => void }) {
+  return (
+    <section className="card todos-empty-hint">
+      <h3 className="todos-empty-hint__title">{t('No tasks match the label filter')}</h3>
+      <p className="muted small todos-empty-hint__body">{t('Your tasks are all still here. Clear the filter to see them.')}</p>
+      <button type="button" className="btn btn--ghost" onClick={onClear}>
+        {t('Clear filter')}
+      </button>
+    </section>
+  );
+}
+
 export function TodosArchivedEmptyHint() {
   return (
     <section className="card todos-empty-hint">

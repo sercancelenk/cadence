@@ -2,7 +2,7 @@
 /**
  * Clicks through the real desktop app the way a user would and checks what survives a restart:
  * list order, the JSON / YAML buttons, the PIN lock, agent access and notes pinned to the desktop (macOS), and data
- * written by an older release.
+ * written by an older release, and a window whose page crashes.
  *
  *   node scripts/smoke-desktop.mjs [path to the packaged executable]
  *
@@ -12,12 +12,13 @@
  * that on a throwaway machine.
  * Screenshots of a failed run: CADENCE_SMOKE_SHOTS=<folder>.
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright';
+import { agentStart } from './smoke/agentStart.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executablePath = process.argv[2] ? path.resolve(process.argv[2]) : undefined;
@@ -29,9 +30,10 @@ const PASSWORD = 'smoke-password-123';
 const PIN = '4826';
 /** What an agent is offered (electron/agentAccess/tools.cjs). By name: a new tool is added here on purpose. */
 const AGENT_TOOLS = [
-  'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_planning',
+  'cadence_lists', 'cadence_search', 'cadence_read', 'cadence_tasks', 'cadence_today', 'cadence_finished', 'cadence_planning', 'cadence_labels',
   'cadence_add_note', 'cadence_add_task', 'cadence_set_task_status', 'cadence_plan_task',
   'cadence_edit_task', 'cadence_move_task', 'cadence_link_note', 'cadence_add_task_list',
+  'cadence_edit_note', 'cadence_archive_task', 'cadence_set_labels',
 ];
 
 const temp = [];
@@ -59,6 +61,7 @@ async function until(what, probe, ms = 15_000) {
 }
 
 let current = null;
+/** @param {string | null} userData null: the folder an installed Cadence uses */
 async function launch(userData) {
   const args = [];
   if (!executablePath) {
@@ -70,7 +73,7 @@ async function launch(userData) {
     }
     args.push(root);
   }
-  const app = await electron.launch({ executablePath, args, env: { ...process.env, CADENCE_USER_DATA_DIR: userData }, timeout: 90_000 });
+  const app = await electron.launch({ executablePath, args, env: { ...process.env, ...(userData ? { CADENCE_USER_DATA_DIR: userData } : {}) }, timeout: 90_000 });
   const page = await app.firstWindow();
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
@@ -169,6 +172,15 @@ async function typeInEditor(page, text) {
   await page.keyboard.insertText(text);
 }
 
+async function createPin(page) {
+  await openCard(page, /^Account & security/, /PIN protection/, page.getByLabel('New PIN', { exact: true }));
+  await page.getByLabel('New PIN', { exact: true }).fill(PIN);
+  await page.getByLabel('Confirm PIN').fill(PIN);
+  await page.getByLabel('Account password (to create a PIN)').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create PIN' }).click();
+  await page.getByRole('button', { name: 'Lock now' }).first().waitFor();
+}
+
 async function workspaceScenario() {
   const userData = tempDir();
   let run = await launch(userData);
@@ -225,12 +237,7 @@ async function workspaceScenario() {
   await until('converted again', async () => /^name: cadence/.test(await editorText(page)));
   const yaml = await editorText(page);
 
-  // PIN.
-  await openCard(page, /^Account & security/, /PIN protection/, page.getByLabel('New PIN', { exact: true }));
-  await page.getByLabel('New PIN', { exact: true }).fill(PIN);
-  await page.getByLabel('Confirm PIN').fill(PIN);
-  await page.getByLabel('Account password (to create a PIN)').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Create PIN' }).click();
+  await createPin(page);
   await page.getByRole('button', { name: 'Lock now' }).click();
   await lockScreen(page).waitFor();
   await unlock(page, '0000');
@@ -371,6 +378,103 @@ async function newUserScenario() {
   await run.stop();
 }
 
+/**
+ * The window's page crashes, as it does when macOS runs out of memory: it comes back by itself with everything that was
+ * saved, and saves again. One that keeps crashing asks instead of trying forever.
+ */
+async function crashScenario() {
+  const userData = tempDir();
+  const run = await launch(userData);
+  const { app } = run;
+  await register(run.page);
+  await goto(run.page, '#/notes');
+  await newList(run.page, 'Before the crash');
+  await until('the list is saved', () => run.page.evaluate(async () => (await window.cadence.loadData()).noteGroups.some((g) => g.name === 'Before the crash')));
+  await createPin(run.page);
+  await app.evaluate(({ dialog }) => {
+    globalThis.__asked = 0;
+    dialog.showMessageBox = async () => ((globalThis.__asked += 1), { response: 0 });
+  });
+  const main = (body) => app.evaluate(({ BrowserWindow }, code) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(code), body);
+  const lockScreen = () => main(`!!document.querySelector('input[placeholder="PIN"]') && !document.querySelector('[aria-label="Account menu"]')`);
+  /** Back on the lock screen, and then with the PIN. */
+  const back = async () => {
+    if (!(await until('the lock screen', lockScreen, 30_000).catch(() => false))) return false;
+    await main(`(() => {
+      const field = document.querySelector('input[placeholder="PIN"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(PIN)});
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      setTimeout(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Unlock').click(), 100);
+    })()`);
+    return until('the window is back', () => main(`!!document.querySelector('[aria-label="Account menu"]')`), 30_000).catch(() => false);
+  };
+  const crash = async () => {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
+    await sleep(500);
+  };
+  const has = (name) => main(`window.cadence.loadData().then((d) => !!d?.noteGroups?.some((g) => g.name === ${JSON.stringify(name)}))`);
+  await crash();
+  check(await until('the lock screen', lockScreen, 30_000).catch(() => false), 'a window whose page crashed comes back by itself, and asks for the PIN');
+  check(!(await main('document.body.innerText')).includes('Before the crash'), 'nothing shows before that');
+  check(await back(), 'the PIN opens it');
+  check(await has('Before the crash'), 'with everything that was saved');
+  // Playwright cannot use a page again that crashed once, so this clicks from inside.
+  await main(`(async () => {
+    const wait = async (find) => { for (let i = 0; i < 100; i += 1) { const el = find(); if (el) return el; await new Promise((r) => setTimeout(r, 100)); } throw new Error('not found: ' + find); };
+    const named = (tag, name) => [...document.querySelectorAll(tag)].find((el) => (el.getAttribute('aria-label') ?? el.textContent).trim() === name);
+    location.hash = '#/notes';
+    (await wait(() => named('button', 'New note or list'))).click();
+    (await wait(() => named('[role="menuitem"]', 'New list'))).click();
+    const field = await wait(() => document.querySelector('input[aria-label="New list name"]'));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'After the crash');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    (await wait(() => named('button', 'Create'))).click();
+  })()`);
+  check(await until('saved after the crash', () => has('After the crash')).catch(() => false), 'and saves again');
+  await crash();
+  await back();
+  check((await app.evaluate(() => globalThis.__asked)) === 0, 'nothing is asked about a crash or two');
+  await crash();
+  check((await back()) && (await app.evaluate(() => globalThis.__asked)) === 1, 'after more of them Cadence asks once and goes on');
+  check((await has('Before the crash')) && (await has('After the crash')), 'nothing saved was lost');
+  await run.stop();
+}
+
+/**
+ * Opened and quit again with nothing changed, locked and unlocked, as an assistant may do it many times a day: no new
+ * backup, or the copies of what was there earlier would be pushed out one by one.
+ */
+async function idleStartsScenario() {
+  const userData = tempDir();
+  let run = await launch(userData);
+  await register(run.page);
+  await goto(run.page, '#/notes');
+  await newList(run.page, 'Kept');
+  await fileScenario(run);
+  await createPin(run.page);
+  await sleep(1000);
+  await run.stop();
+  const sets = () => {
+    const root = path.join(userData, 'backups');
+    return fs.readdirSync(root).flatMap((user) => fs.readdirSync(path.join(root, user)).filter((name) => name.startsWith('data-'))).length;
+  };
+  const counts = [];
+  for (let i = 0; i < 5; i += 1) {
+    run = await launch(userData);
+    await lockScreen(run.page).waitFor({ timeout: 60_000 });
+    if (i % 2 === 0) {
+      await unlock(run.page, PIN);
+      await signedIn(run.page).waitFor({ timeout: 60_000 });
+      await sleep(1000);
+    }
+    await run.stop();
+    counts.push(sets());
+  }
+  // The first two still save what was made in the first session in its final form.
+  const settled = counts.slice(1);
+  check(settled[0] > 0 && settled.every((n) => n === settled[0]), 'starts without a change add no backup', counts.join(', '));
+}
+
 /** A file goes into a note, is encrypted on disk, and comes back out through Open and Save a copy. */
 async function fileScenario({ app, page }) {
   const dir = tempDir();
@@ -440,10 +544,37 @@ function helper(file, args, input, done) {
   });
 }
 
-async function agentScenario(run, lists, userData) {
-  const { app, page } = run;
-  const [openList, closedList] = lists;
-  // One note with a secret in the list that will be opened, one in a list that stays closed.
+const connectButton = (page) => page.getByRole('button', { name: /^Connect (an assistant|another)$/ });
+
+async function pinDialogOn(page, confirm) {
+  const dialog = page.getByRole('dialog').last();
+  await dialog.getByLabel('PIN', { exact: true }).fill(PIN);
+  await dialog.getByRole('button', { name: confirm }).click();
+}
+
+/** The wizard up to the point where it shows what to add. `boxes`: what is ticked in it, lists first. */
+async function startWizardOn(page, agent, boxes, confirm = 'Open lists and continue') {
+  await connectButton(page).click();
+  const dialog = page.getByRole('dialog').last();
+  await dialog.getByRole('button', { name: agent }).click();
+  for (const name of boxes) await dialog.getByRole('checkbox', { name, exact: true }).check();
+  await pinDialogOn(page, confirm);
+  await dialog.locator('.agent-access__code').first().waitFor();
+  return dialog;
+}
+
+/** @returns {Promise<string>} the settings the user would copy into the agent */
+async function connectByHand(page, boxes) {
+  await openCard(page, /^Integrations/, /^Agent access/, connectButton(page));
+  const manual = await startWizardOn(page, /^Another assistant/, boxes);
+  const settings = await manual.locator('.agent-access__code').first().innerText();
+  await manual.getByRole('button', { name: 'I added it' }).click();
+  await manual.getByRole('button', { name: 'Done' }).click();
+  return settings;
+}
+
+/** One note with a secret in the list that will be opened, one in a list that stays closed. */
+async function writeAgentNotes(page, openList, closedList) {
   await goto(page, '#/notes');
   for (const [list, text] of [[openList, 'Smoke open note\nPassword: kedi1234'], [closedList, 'Smoke closed note']]) {
     await page.locator('.notes-page__group-head', { hasText: list }).hover();
@@ -454,6 +585,12 @@ async function agentScenario(run, lists, userData) {
     await page.keyboard.insertText(text);
     await sleep(1200);
   }
+}
+
+async function agentScenario(run, lists, userData) {
+  const { app, page } = run;
+  const [openList, closedList] = lists;
+  await writeAgentNotes(page, openList, closedList);
 
   // The question is a native sheet that a script cannot press; answer it at Electron's dialog call instead.
   await app.evaluate(({ dialog }) => {
@@ -467,27 +604,9 @@ async function agentScenario(run, lists, userData) {
     };
   });
 
-  const connectButton = page.getByRole('button', { name: /^Connect (an assistant|another)$/ });
-  const pinDialog = async (confirm) => {
-    const dialog = page.getByRole('dialog').last();
-    await dialog.getByLabel('PIN', { exact: true }).fill(PIN);
-    await dialog.getByRole('button', { name: confirm }).click();
-  };
-  /** The wizard up to the point where it shows what to add. */
-  const startWizard = async (agent) => {
-    await connectButton.click();
-    const dialog = page.getByRole('dialog').last();
-    await dialog.getByRole('button', { name: agent }).click();
-    await dialog.getByRole('checkbox', { name: openList, exact: true }).check();
-    await pinDialog('Open lists and continue');
-    await dialog.locator('.agent-access__code').first().waitFor();
-    return dialog;
-  };
-  await openCard(page, /^Integrations/, /^Agent access/, connectButton);
-  const manual = await startWizard(/^Another assistant/);
-  const settings = await manual.locator('.agent-access__code').first().innerText();
-  await manual.getByRole('button', { name: 'I added it' }).click();
-  await manual.getByRole('button', { name: 'Done' }).click();
+  const pinDialog = (confirm) => pinDialogOn(page, confirm);
+  const startWizard = (agent) => startWizardOn(page, agent, [openList]);
+  const settings = await connectByHand(page, [openList]);
   check(true, 'the wizard opens one list with the PIN and connects an agent');
 
   await page.getByRole('button', { name: 'Change what assistants can see' }).click();
@@ -565,12 +684,22 @@ async function awayAndBack(run, file, clientFile, { hello, rpc, call }, userData
   });
   await unlock(next.page, PIN);
   await signedIn(next.page).waitFor();
-  await until('the helper connects again', async () => out.includes('list_changed'), 20_000);
-  child.stdin.write(rpc(4, 'tools/list', {}) + call(5, 'cadence_search'));
-  await until('answers after Cadence came back', async () => answer(4) && answer(5));
-  const missing = AGENT_TOOLS.filter((name) => !answer(4).result.tools.some((t) => t.name === name));
-  check(missing.length === 0 && answer(4).result.tools.length === AGENT_TOOLS.length, 'every tool is offered again', `missing: ${missing.join(', ') || 'none'}, offered: ${answer(4).result.tools.length}`);
-  check(answer(5).result.content[0].text.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
+  // It connects when the agent asks something, not before. Cadence begins to listen a moment after the unlock.
+  let id = 3;
+  await until('the same helper is answered again', async () => {
+    id += 1;
+    child.stdin.write(call(id, 'cadence_search'));
+    await until('an answer', async () => answer(id));
+    return !answer(id).result.isError;
+  }, 20_000);
+  const found = answer(id).result.content[0].text;
+  child.stdin.write(rpc(id + 1, 'tools/list', {}));
+  await until('the tools', async () => answer(id + 1));
+  const { tools } = answer(id + 1).result;
+  check(out.includes('list_changed'), 'the agent hears that the tools may have changed');
+  const missing = AGENT_TOOLS.filter((name) => !tools.some((t) => t.name === name));
+  check(missing.length === 0 && tools.length === AGENT_TOOLS.length, 'every tool is offered again', `missing: ${missing.join(', ') || 'none'}, offered: ${tools.length}`);
+  check(found.includes('Smoke open note'), 'the same helper reaches Cadence once it is open again', out);
   child.stdin.end();
   return next;
 }
@@ -688,10 +817,72 @@ async function oldDataScenario() {
   }
 }
 
-const scenarios = [['New user', newUserScenario], ['Workspace', workspaceScenario], ['Pinned notes', pinnedNotesScenario], ['Data of an older release', oldDataScenario]];
+/**
+ * Cadence is quit and an assistant asks (scripts/smoke/agentStart.mjs). macOS opens the installed app with the account's own
+ * data folder, so this runs only on a throwaway machine, with the app in a folder it would be installed to.
+ */
+async function agentStartScenario() {
+  const bundle = executablePath?.match(/^(.*\.app)\/Contents\/MacOS\/[^/]+$/)?.[1];
+  if (!isMac || !process.env.CI || !bundle) {
+    console.log('- skipped: needs the packaged app on a throwaway Mac');
+    return;
+  }
+  const dataDir = path.join(os.homedir(), 'Library/Application Support/Cadence');
+  if (fs.existsSync(dataDir)) throw new Error(`there is Cadence data on this machine: ${dataDir}`);
+  const state = path.join(tempDir(), 'appstate');
+  execFileSync('swiftc', ['-O', path.join(root, 'scripts/smoke/mac-app-state.swift'), '-o', state]);
+  const { page, app } = await launch(null);
+  await register(page);
+  await goto(page, '#/notes');
+  await newList(page, 'Open list');
+  await newList(page, 'Closed list');
+  await writeAgentNotes(page, 'Open list', 'Closed list');
+  const taskList = await page.evaluate(async () => (await window.cadence.loadData()).todoGroups[0].name);
+  await createPin(page);
+  const settings = await connectByHand(page, ['Open list', 'Can add and label notes in Open list', 'Can edit notes in Open list', taskList, `Can add and change tasks in ${taskList}`]);
+  const [entry] = Object.values(JSON.parse(settings).mcpServers);
+  await sleep(1000);
+  await app.close();
+  await agentStart({
+    check,
+    until,
+    sleep,
+    bundle,
+    dataDir,
+    helper: entry.command,
+    clientFile: entry.args[1],
+    pin: PIN,
+    noteList: 'Open list',
+    taskList,
+    secret: 'kedi1234',
+    userGoesTo: async (name) => {
+      execFileSync('open', ['-a', name]);
+      await sleep(2000);
+    },
+    openByHand: () => execFileSync('open', ['-a', bundle]),
+    state: (pid) => JSON.parse(execFileSync(state, [String(pid)], { encoding: 'utf8' })),
+    watch: (seconds) => new Promise((resolve) => {
+      const child = spawn(state, ['watch', String(seconds)]);
+      let out = '';
+      child.stdout.on('data', (d) => (out += d));
+      child.once('close', () => resolve(out.trim().replaceAll('\n', ' | ')));
+    }),
+  });
+}
+
+const scenarios = [
+  ['New user', newUserScenario],
+  ['Workspace', workspaceScenario],
+  ['Pinned notes', pinnedNotesScenario],
+  ['Crash', crashScenario],
+  ['Starts without a change', idleStartsScenario],
+  ['Data of an older release', oldDataScenario],
+];
+/** On its own only: it uses the data folder of an installed Cadence. */
+const alone = [['Assistant opens Cadence', agentStartScenario]];
 /** CADENCE_SMOKE_ONLY="New user" runs one of them. */
 const only = process.env.CADENCE_SMOKE_ONLY;
-for (const [name, scenario] of scenarios.filter(([n]) => !only || n === only)) {
+for (const [name, scenario] of only ? [...scenarios, ...alone].filter(([n]) => n === only) : scenarios) {
   console.log(`\n${name}`);
   try {
     await scenario();

@@ -41,6 +41,14 @@ export function toggleNoteListWrite(grants: AgentGrants, row: NoteListRow, on: b
   return withWrite(grants, { ...write, noteLists: on ? [...rest, ...ids] : rest });
 }
 
+/** Letting agents change the notes of a list, like letting them add to it: the open lists inside it go along. */
+export function toggleNoteListEdit(grants: AgentGrants, row: NoteListRow, on: boolean): AgentGrants {
+  const write = grants.write ?? NO_WRITE;
+  const ids = new Set([row.id, ...row.children]);
+  const rest = (write.editNoteLists ?? []).filter((id) => !ids.has(id));
+  return withWrite(grants, { ...write, editNoteLists: on ? [...rest, ...ids] : rest });
+}
+
 export function toggleId(ids: readonly string[], id: string, on: boolean): string[] {
   const rest = ids.filter((x) => x !== id);
   return on ? [...rest, id] : rest;
@@ -66,7 +74,13 @@ export function onlyOpenIn(grants: AgentGrants, before: AgentGrants): AgentGrant
     noteLists: now.noteLists.filter((id) => then.noteLists.includes(id)),
     taskLists: now.taskLists.filter((id) => then.taskLists.includes(id)),
   });
-  return withWrite(common(grants, before), common(grants.write ?? NO_WRITE, before.write ?? NO_WRITE));
+  const now = grants.write ?? NO_WRITE;
+  const then = before.write ?? NO_WRITE;
+  return withWrite(common(grants, before), {
+    ...common(now, then),
+    editNoteLists: (now.editNoteLists ?? []).filter((id) => then.editNoteLists?.includes(id)),
+    editUnlistedNotes: now.editUnlistedNotes === true && then.editUnlistedNotes === true,
+  });
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
@@ -78,7 +92,9 @@ export function sameGrants(a: AgentGrants | null, b: AgentGrants | null): boolea
     p.unlistedNotes === q.unlistedNotes &&
     sameIds(p.noteLists, q.noteLists) &&
     sameIds(p.taskLists, q.taskLists) &&
-    (p.createTaskLists === true) === (q.createTaskLists === true);
+    (p.createTaskLists === true) === (q.createTaskLists === true) &&
+    sameIds(p.editNoteLists ?? [], q.editNoteLists ?? []) &&
+    (p.editUnlistedNotes === true) === (q.editUnlistedNotes === true);
   return (
     sameLists(x, y) &&
     sameLists(x.write ?? NO_WRITE, y.write ?? NO_WRITE) &&
@@ -95,6 +111,10 @@ export function openListNames(grants: AgentWriteGrants, noteGroups: AppData['not
     ...todoGroups.filter((g) => !g.archived && grants.taskLists.includes(g.id)).map((g) => g.name),
   ];
 }
+
+/** Where agents may change notes that are there already, by name. */
+export const editedNoteListNames = (grants: AgentGrants, noteGroups: AppData['noteGroups']): string[] =>
+  openListNames({ noteLists: grants.write?.editNoteLists ?? [], unlistedNotes: grants.write?.editUnlistedNotes === true, taskLists: [] }, noteGroups, []);
 
 /** `grants` with making task lists on or off. Off keeps the lists already made, and what they are open for. */
 export function withCreateTaskLists(grants: AgentGrants, on: boolean): AgentGrants {

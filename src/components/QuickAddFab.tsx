@@ -11,6 +11,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from '../AccountContext';
 import { useAppDataActions, useAppDataSelector } from '../AppDataContext';
 import type { AppData } from '../model';
+import { uuid } from '../lib/uuid';
 import {
   richBodyFieldsIsEmpty,
   richTextPayloadToBodyFields,
@@ -306,14 +307,16 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
     if (mode === 'task') {
       const trimmedTitle = title.trim();
       const targetGroupId = creatingList ? addTodoGroup(newListName.trim()) : groupId;
-      addTodoItem(targetGroupId, trimmedTitle, todoBodyExtras(bodyFields));
+      const id = uuid();
+      addTodoItem(targetGroupId, trimmedTitle, { ...todoBodyExtras(bodyFields), id });
       try {
         localStorage.setItem(QUICK_ADD_LAST_LIST_KEY, targetGroupId);
       } catch {
         /* ignore */
       }
       onClose();
-      navigate(PATH_TODOS);
+      // By its id: the page then shows it, also when a label filter there would hide it.
+      navigate(`${PATH_TODOS}?focus=${encodeURIComponent(id)}`);
       return;
     }
     const id = noteId ?? addNote();
@@ -327,7 +330,7 @@ function QuickAddDialog({ mode, onClose }: DialogProps) {
       bodyPlainText: bodyFields.bodyPlainText,
     });
     onClose();
-    navigate(PATH_NOTES);
+    navigate(`${PATH_NOTES}?focus=${encodeURIComponent(id)}`);
   };
 
   const isTask = mode === 'task';

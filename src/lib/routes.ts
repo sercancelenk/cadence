@@ -4,6 +4,7 @@ export const PATH_TEAMS = '/teams';
 export const PATH_TODOS = '/todos';
 export const PATH_AGENDA = '/agenda';
 export const PATH_NOTES = '/notes';
+export const PATH_LABELS = '/labels';
 export const PATH_GAMES = '/games';
 export const PATH_GAMES_2048 = '/games/2048';
 export const PATH_GAMES_PATHWAY = '/games/pathway';

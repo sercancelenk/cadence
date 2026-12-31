@@ -224,3 +224,24 @@ export function replaceInBody(record: Titled, find: string, replacement: string)
   if (found.byMask) return { ok: false, error: 'hidden_value' };
   return { ok: true, fields: richFields(docWith(found.place, replacement), record.bodyFormat) };
 }
+
+export type RenameOutcome = { ok: true; fields: BodyFields } | { ok: false; error: 'unreadable' | 'title_not_plain' };
+
+/**
+ * A note's title is the first line of its text, so a new title goes there. Only when that line is the title the agent
+ * read, stands at the start of a paragraph or heading, and is text alone: nothing else is ever put in its place.
+ */
+export function renameFirstLine(fields: BodyFields, isTitle: (line: string) => boolean, title: string): RenameOutcome {
+  const body = readBody(fields);
+  if (body.kind === 'empty') return { ok: true, fields };
+  if (body.kind !== 'rich') return { ok: false, error: 'unreadable' };
+  const first = (body.doc.content ?? []).findIndex((node) => node.type !== 'paragraph' || (node.content ?? []).some((kid) => kid.type !== 'text' || kid.text?.trim()));
+  const block = body.doc.content?.[first];
+  if (!block || (block.type !== 'paragraph' && block.type !== 'heading')) return { ok: false, error: 'title_not_plain' };
+  const text = (block.content ?? []).map(inlineChars).join('');
+  const start = text.length - text.trimStart().length;
+  const stop = text.indexOf('\n', start);
+  const line = text.slice(start, stop === -1 ? undefined : stop).trimEnd();
+  if (!line || line.includes(OBJECT) || !isTitle(line)) return { ok: false, error: 'title_not_plain' };
+  return { ok: true, fields: richFields(withBlock(body.doc, [first], replaceInBlock(block, start, start + line.length, title)), fields.bodyFormat) };
+}

@@ -458,12 +458,23 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.agent-access__list {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
 .agent-access__list > button {
   margin-inline-start: auto;
 }
 .agent-access__list > .agent-access__write {
   flex-shrink: 0;
   color: var(--muted);
+}
+@media (max-width: 560px) {
+  /* Under the list's name, not beside the boxes of the lists. */
+  .agent-access__list > .agent-access__write {
+    flex-basis: 100%;
+    padding-inline-start: 26px;
+  }
 }
 .agent-access__client {
   padding-block: 4px;
@@ -546,4 +557,51 @@
 .agent-access__activity {
   max-height: 260px;
   overflow: auto;
+}
+
+/* Settings → Auto updates: stable only, or betas too. Native radios, so keyboard and VoiceOver work as on macOS. */
+.update-channel {
+  border: 0;
+  padding: 0;
+  margin: 14px 0 0;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.update-channel__legend {
+  padding: 0;
+  margin-bottom: 2px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+.update-channel__option {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  line-height: 1.35;
+}
+.update-channel__option input[type='radio'] {
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+/* The usual 2px accent ring, around the whole choice: on a native radio an outline is drawn square. */
+.update-channel__option input[type='radio']:focus-visible {
+  outline: none;
+}
+.update-channel__option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.update-channel__hint,
+.update-channel__staged {
+  margin: 2px 0 0;
+  line-height: 1.35;
+}
+.update-channel__staged {
+  color: var(--text);
 }

@@ -13,6 +13,7 @@ import {
   IcPencil,
   IcSliders,
   IcStickyNote,
+  IcTag,
   IcTarget,
 } from './icons';
 import {
@@ -20,6 +21,7 @@ import {
   PATH_ANALYTICS,
   PATH_GAMES,
   PATH_HOME,
+  PATH_LABELS,
   PATH_NOTES,
   PATH_PLANNING,
   PATH_TEAMS,
@@ -41,6 +43,7 @@ export type SidebarDestinationId =
   | 'planning'
   | 'todos'
   | 'notes'
+  | 'labels'
   | 'analytics'
   | 'document'
   | 'sketch'
@@ -86,6 +89,7 @@ export const SIDEBAR_DESTINATIONS: readonly SidebarDestination[] = [
   { id: 'planning', placement: 'sidebar', to: PATH_PLANNING, label: t('Planning'), Icon: IcTarget, tone: 'orange', mobileWeb: true, matches: (p) => underPath(p, PATH_PLANNING) },
   { id: 'todos', placement: 'sidebar', to: PATH_TODOS, label: t('To-dos'), Icon: IcListTodo, tone: 'green', mobileWeb: true, matches: (p) => underPath(p, PATH_TODOS) },
   { id: 'notes', placement: 'sidebar', to: PATH_NOTES, label: t('Notes'), Icon: IcStickyNote, tone: 'blue', mobileWeb: true, matches: (p) => underPath(p, PATH_NOTES) },
+  { id: 'labels', placement: 'sidebar', to: PATH_LABELS, label: t('Labels'), Icon: IcTag, tone: 'teal', mobileWeb: true, matches: (p) => underPath(p, PATH_LABELS) },
   { id: 'sketch', placement: 'sidebar', to: PATH_UTILITIES_TOOLS_SKETCH, label: t('Sketch'), Icon: IcPencil, tone: 'violet', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_TOOLS_SKETCH) },
   { id: 'document', placement: 'sidebar', to: PATH_UTILITIES_DOCUMENT, label: t('Document'), Icon: IcFileText, tone: 'blue', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_DOCUMENT) },
   { id: 'structured', placement: 'sidebar', to: PATH_UTILITIES_STRUCTURED, label: 'JSON / YAML', Icon: IcBraces, tone: 'amber', mobileWeb: false, matches: (p) => underPath(p, PATH_UTILITIES_STRUCTURED) },

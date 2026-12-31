@@ -1095,6 +1095,10 @@ export function updateTodoItem(
       let nextDoneAt = x.doneAt;
       if (nextDone && !x.done) nextDoneAt = updatedAt;
       else if (!nextDone) nextDoneAt = undefined;
+      // Finished before its time was kept: the last change is the best that is known, and this one must not move it.
+      else nextDoneAt = x.doneAt ?? x.updatedAt;
+      const cancelledAt =
+        nextStatus !== 'cancelled' ? undefined : x.status === 'cancelled' ? x.cancelledAt ?? x.updatedAt : updatedAt;
 
       const priority =
         patch.priority !== undefined ? (patch.priority || undefined) : x.priority;
@@ -1165,6 +1169,7 @@ export function updateTodoItem(
         status: nextStatus,
         done: nextDone,
         doneAt: nextDoneAt,
+        cancelledAt,
         priority,
         planInHub,
         planImportant,
@@ -1313,7 +1318,8 @@ export function addNote(data: AppData, id: string, groupId?: string): AppData {
 export function replaceNote(data: AppData, note: Note): AppData {
   return {
     ...data,
-    notes: data.notes.map((n) => (n.id === note.id ? { ...note, updatedAt: nowIso() } : n)),
+    // The whole note comes from a snapshot; labels changed meanwhile have their own actions and stay as they are now.
+    notes: data.notes.map((n) => (n.id === note.id ? { ...note, labelIds: n.labelIds, updatedAt: nowIso() } : n)),
   };
 }
 

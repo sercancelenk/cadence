@@ -4,7 +4,7 @@ import { useAppDataSelector } from '../../providers/AppDataContext';
 import type { AgentGrants } from '../../lib/agentAccess/scope';
 import type { AppData } from '../../model';
 import { NO_WRITE } from '../../lib/agentAccess/scope';
-import { noteListRows, toggleId, toggleNoteList, toggleNoteListWrite, withWrite } from './agentLists';
+import { noteListRows, toggleId, toggleNoteList, toggleNoteListEdit, toggleNoteListWrite, withWrite } from './agentLists';
 import type { PreviewTarget } from './AgentPreviewDialog';
 import { t, tc, tn } from '../../lib/i18n';
 
@@ -54,7 +54,8 @@ export function AgentListPicker({ grants, onChange, onPreview, disabled }: {
               {closedInside > 0 ? (
                 <span className="muted small">{tn(closedInside, '1 list inside is closed', '{n} lists inside are closed')}</span>
               ) : null}
-              {open ? mayChange(row.name, t('Can add notes'), write.noteLists.includes(row.id), (on) => onChange(toggleNoteListWrite(grants, row, on))) : null}
+              {open ? mayChange(row.name, t('Can add and label notes'), write.noteLists.includes(row.id), (on) => onChange(toggleNoteListWrite(grants, row, on))) : null}
+              {open ? mayChange(row.name, t('Can edit notes'), write.editNoteLists?.includes(row.id) === true, (on) => onChange(toggleNoteListEdit(grants, row, on))) : null}
               {preview(row.name, { name: row.name, list: { noteList: row.id } })}
             </div>
           );
@@ -64,7 +65,8 @@ export function AgentListPicker({ grants, onChange, onPreview, disabled }: {
             <input type="checkbox" checked={grants.unlistedNotes} onChange={(e) => onChange(withWrite({ ...grants, unlistedNotes: e.target.checked }, grants.write))} />
             <span>{t('Notes in no list')}</span>
           </label>
-          {grants.unlistedNotes ? mayChange(tc('agent list', 'no list'), t('Can add notes'), write.unlistedNotes, (on) => onChange(withWrite(grants, { ...write, unlistedNotes: on }))) : null}
+          {grants.unlistedNotes ? mayChange(tc('agent list', 'no list'), t('Can add and label notes'), write.unlistedNotes, (on) => onChange(withWrite(grants, { ...write, unlistedNotes: on }))) : null}
+          {grants.unlistedNotes ? mayChange(tc('agent list', 'no list'), t('Can edit notes'), write.editUnlistedNotes === true, (on) => onChange(withWrite(grants, { ...write, editUnlistedNotes: on }))) : null}
           {preview(t('notes in no list'), { name: t('Notes in no list'), list: 'unlistedNotes' })}
         </div>
       </fieldset>
@@ -92,7 +94,12 @@ export function AgentListPicker({ grants, onChange, onPreview, disabled }: {
       </fieldset>
       <p className="muted small">
         {t(
-          'A note or task moved into an open list becomes readable. A list you make inside an open one starts closed. Changing tasks means their status, box in Planning, title, date and priority, adding sub-tasks, moving them, linking open notes to them, and adding to their details or changing a phrase there. Assistants cannot delete anything.',
+          'A note or task moved into an open list becomes readable. A list you make inside an open one starts closed. Changing tasks means their status, box in Planning, title, date and priority, adding sub-tasks, moving them, linking open notes to them, adding to their details or changing a phrase there, and archiving finished ones. Finished tasks stay in what assistants can report, by title and date, also after you archive them. Assistants cannot delete anything.',
+        )}
+      </p>
+      <p className="muted small">
+        {t(
+          'Editing notes means changing the title, adding text or changing a phrase in notes that are already there. The earlier version stays in the note’s version history. Text inside a note can try to talk an assistant into changing other notes, so allow this only where you need it.',
         )}
       </p>
     </>

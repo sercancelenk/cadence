@@ -193,6 +193,16 @@ function MacBackgroundSettings() {
           label={t('Show today’s focus in the menu')}
           hint={t('Up to 5 tasks from Planning, and only while Cadence is unlocked.')}
         />
+
+        {settings.openForAgents === undefined ? null : (
+          <ToggleRow
+            checked={settings.openForAgents}
+            disabled={busy}
+            onChange={(v) => update({ openForAgents: v })}
+            label={t('Open Cadence when an assistant asks')}
+            hint={t('After you quit Cadence, a question from an assistant you connected opens it in the background. It stays locked until you unlock it.')}
+          />
+        )}
       </div>
     </>
   );

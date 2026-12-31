@@ -30,6 +30,7 @@ There is no cloud account, no sync service and no telemetry. It speaks English a
 **On a Mac** (macOS 12 or later, Apple silicon and Intel): download the `.dmg` from the
 [latest release](https://github.com/sercancelenk/cadence/releases/latest), open it and drag Cadence into Applications. It is
 signed and notarized, and it updates itself. On first launch you make an account that exists only on that Mac.
+It is offered stable versions only, unless you choose betas too in *Settings → About → Auto updates*.
 
 **On a phone or any other computer**: open the [web app](https://sercancelenk.github.io/cadence/app/). To keep it on a phone,
 use *Share → Add to Home Screen* on an iPhone, or *⋮ → Install app* on Android. The web app keeps its own data in that browser,

@@ -38,6 +38,11 @@ on:
         type: choice
         options: [full, desktop]
         default: full
+      release:
+        description: 'desktop only: a published tag (v2026.12.110). Tries its signed .dmg instead of building one'
+        required: false
+        type: string
+        default: ''
 
 # Avoid wasting minutes on superseded commits — keep only the latest
 # run per ref. Released builds (workflow_call from release.yml) get
@@ -203,6 +208,32 @@ jobs:
         if: github.event_name != 'workflow_call' || inputs.profile == 'full'
         run: npm run build:pwa
 
+  # The program agent apps start, from its own Swift source, against the app's own channel (docs/rules/assistant-access.md).
+  # The image brings Swift and OpenSSL's headers.
+  agent-helper:
+    if: inputs.profile != 'desktop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - name: Cache node_modules
+        id: node-modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies (no electron binary)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund --prefer-offline
+      - name: Build the helper for Linux
+        run: node scripts/build-agent-helper-linux.mjs "$RUNNER_TEMP/helper"
+      - name: Many chats, long silences, restarts and cut connections
+        run: CADENCE_AGENT_HELPER="$RUNNER_TEMP/helper/cadence-agent" npm run check:agent-helper
+
   e2e:
     # Pinned: ubuntu-latest moved to 26.04, where Playwright 1.60 has no
     # Chromium build ("does not support chromium on ubuntu26.04-x64").
@@ -260,9 +291,9 @@ jobs:
           - os: macos-latest
             helpers: npm run build:reminder-helper && npm run build:agent-helper
             package: npx electron-builder --mac dir --arm64 --publish never -c.mac.notarize=false -c.mac.hardenedRuntime=false -c.mac.identity=-
-            app: release/mac-arm64/Cadence.app/Contents/MacOS/Cadence
+            app: /Applications/Cadence.app/Contents/MacOS/Cadence
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
@@ -282,7 +313,30 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --prefer-offline
       - name: Build
+        if: ${{ !inputs.release }}
         run: ${{ matrix.helpers }} && npm run build:web && ${{ matrix.package }}
+      # Where a user has it, from the first start on: the keychain remembers which app asked.
+      - name: Install it
+        if: ${{ !inputs.release }}
+        run: ditto release/mac-arm64/Cadence.app /Applications/Cadence.app
+      # The very file users get. macOS itself says whether it would let them open it.
+      - name: Install the published app
+        if: ${{ inputs.release }}
+        run: |
+          mkdir dmg
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir dmg
+          ls -l dmg
+          volume=$(hdiutil attach -nobrowse -readonly dmg/*.dmg | grep -o '/Volumes/.*')
+          ditto "$volume/Cadence.app" /Applications/Cadence.app
+          hdiutil detach "$volume"
+          codesign --verify --deep --strict --verbose=2 /Applications/Cadence.app
+          xcrun stapler validate /Applications/Cadence.app
+          spctl --assess --type execute --verbose=2 /Applications/Cadence.app
+          version=$(plutil -extract CFBundleShortVersionString raw /Applications/Cadence.app/Contents/Info.plist)
+          echo "$version" && [ "v$version" = "$TAG" ]
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
       - name: The packaged app starts
         run: node scripts/smoke-packaged.mjs "${{ matrix.app }}"
       # With a server of the user's own in each, which connecting and disconnecting Cadence must leave alone.
@@ -299,6 +353,14 @@ jobs:
       - name: Click through the packaged app
         run: node scripts/smoke-desktop.mjs "${{ matrix.app }}"
         env:
+          CADENCE_SMOKE_SHOTS: smoke-shots
+      # macOS opens the app itself here, with the account's own data folder.
+      - name: Quit it and let an assistant open it
+        # Also after a red scenario above: one run shows everything that is wrong.
+        if: ${{ !cancelled() }}
+        run: node --experimental-websocket scripts/smoke-desktop.mjs "${{ matrix.app }}"
+        env:
+          CADENCE_SMOKE_ONLY: Assistant opens Cadence
           CADENCE_SMOKE_SHOTS: smoke-shots
       - name: Keep the screenshots of a failed run
         if: failure()

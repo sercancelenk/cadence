@@ -1,5 +1,7 @@
-import { IcSearch, IcSliders, IcSparkles, IcX } from '../../components/icons';
+import { IcSearch, IcSliders, IcSparkles, IcTag, IcX } from '../../components/icons';
 import { t, tn } from '../../lib/i18n';
+import type { Label } from '../../model';
+import { LabelFilterButton, LabelFilterRow } from '../labels/LabelFilter';
 import {
   SORT_OPTIONS,
   STATUS_FILTER_OPTIONS,
@@ -27,6 +29,10 @@ type Props = {
   onFiltersOpenChange: (open: boolean) => void;
   aiEnabled: boolean;
   onOpenExtractor: () => void;
+  labels: readonly Label[];
+  labelsById: ReadonlyMap<string, Label>;
+  labelFilter: readonly string[];
+  onLabelFilterChange: (ids: readonly string[]) => void;
 };
 
 export function TodosToolbar({
@@ -47,6 +53,10 @@ export function TodosToolbar({
   onFiltersOpenChange,
   aiEnabled,
   onOpenExtractor,
+  labels,
+  labelsById,
+  labelFilter,
+  onLabelFilterChange,
 }: Props) {
   const activeCount =
     (sortMode !== 'manual' ? 1 : 0) +
@@ -106,6 +116,31 @@ export function TodosToolbar({
           ) : null}
         </div>
         <div className="todos-toolbar__row-actions">
+          {labels.length > 0 ? (
+            <LabelFilterButton labels={labels} value={labelFilter} onChange={onLabelFilterChange}>
+              {({ ref, open, toggle }) => (
+                <button
+                  ref={ref}
+                  type="button"
+                  className={`todos-toolbar__filters-btn${open ? ' todos-toolbar__filters-btn--open' : ''}${
+                    labelFilter.length > 0 ? ' todos-toolbar__filters-btn--active' : ''
+                  }`}
+                  aria-haspopup="dialog"
+                  aria-expanded={open}
+                  title={t('Filter by label')}
+                  onClick={toggle}
+                >
+                  <IcTag size={15} />
+                  <span>{t('Labels')}</span>
+                  {labelFilter.length > 0 ? (
+                    <span className="todos-toolbar__filters-badge" aria-label={tn(labelFilter.length, '{n} label chosen', '{n} labels chosen')}>
+                      {labelFilter.length}
+                    </span>
+                  ) : null}
+                </button>
+              )}
+            </LabelFilterButton>
+          ) : null}
           <button
             type="button"
             className={`todos-toolbar__filters-btn${
@@ -137,6 +172,7 @@ export function TodosToolbar({
           ) : null}
         </div>
       </div>
+      <LabelFilterRow byId={labelsById} value={labelFilter} onChange={onLabelFilterChange} />
       {filtersOpen ? (
         <div id="todos-toolbar-filters" className="todos-toolbar__filters">
           <label className="todos-toolbar__filter">

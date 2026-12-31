@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_WRITES } from '../../src/lib/agentAccess/scope';
 
 const require = createRequire(import.meta.url);
-const { createAgentAccess, BRAKE_CHANGES, BRAKE_RECORDS, BRAKE_YES_MS, WRITES, CONSENT_MS, MAX_REQUESTS_PER_MINUTE, TERMINAL_MS } = require('./controller.cjs');
+const { createAgentAccess, BRAKE_CHANGES, BRAKE_RECORDS, BRAKE_YES_MS, WRITES, CONSENT_MS, MAX_REQUESTS_PER_MINUTE, REQUEST_RESERVE, TERMINAL_MS } = require('./controller.cjs');
 const { createAccessStore } = require('./accessStore.cjs');
 const { createActivityLog } = require('./activityLog.cjs');
 const { encryptPayload, decryptPayload } = require('../persistence/dataEnvelope.cjs');
@@ -14,7 +14,7 @@ const GRANTS = { noteLists: ['n'], unlistedNotes: false, taskLists: ['t'], hidde
 type Result = { ok: boolean; error?: string; result?: unknown; needsPin?: boolean; status?: any; clientId?: string };
 
 /** The controller with everything around it in memory. */
-function setup() {
+function setup(options: { turnMs?: number } = {}) {
   const files = new Map<string, string>();
   const w = {
     account: 'a' as string | null,
@@ -36,6 +36,8 @@ function setup() {
     access: null as any,
     restamped: [] as [string[], string][],
     words: new Map<string, unknown>(),
+    versions: [] as [string, any, any][],
+    historyOk: true,
   };
   const sealed = (prefix: string) => ({
     readText: (id: string) => files.get(prefix + id) ?? null,
@@ -60,6 +62,7 @@ function setup() {
         remove: (id: string, key: string) => w.words.delete(`${id}|${key}`),
         prune: () => {},
       },
+      keepNoteVersion: (id: string, note: unknown, after: unknown) => (w.versions.push([id, note, after]), w.historyOk),
       relay: {
         ask: async (body: unknown, options?: { onLate?: (o: any) => void }) => {
           w.relayed.push(body);
@@ -83,6 +86,7 @@ function setup() {
       onRestamped: (from: string[], to: string) => w.restamped.push([from, to]),
       now: () => w.time,
       patienceMs: 40,
+      ...options,
     });
   w.access = make();
   return { w, restart: async () => { w.access = make(); await w.access.refresh(); } };
@@ -184,6 +188,44 @@ describe('agent access', () => {
     await restart();
     await w.access.handle(w.access.openSession(id), read);
     expect(w.asked).toHaveLength(2);
+  });
+
+  it('lets connected assistants open Cadence, never a paused one or the command, and knows nothing before the first unlock', async () => {
+    const may = () => w.access.mayOpenCadence();
+    expect(may()).toEqual([]);
+    const { id } = await turnOn();
+    const codex = await turnOn('codex');
+    await turnOn('cli');
+    expect(may()).toEqual([id, codex.id]);
+    w.unlocked = false;
+    await w.access.refresh();
+    expect(may()).toEqual([id, codex.id]);
+
+    await restart();
+    expect(may()).toBeNull();
+    w.pin = false;
+    expect(may()).toEqual([]);
+    w.pin = true;
+    w.allowed = false;
+    expect(may()).toEqual([]);
+    w.allowed = true;
+    w.unlocked = true;
+    await w.access.refresh();
+    expect(may()).toEqual([id, codex.id]);
+
+    w.access.setPaused(true);
+    expect(may()).toEqual([]);
+    w.access.setPaused(false);
+    await w.access.revoke({ clientId: id });
+    expect(may()).toEqual([codex.id]);
+    // Signed out, and another account signed in but not unlocked: nothing of the first one stays.
+    w.account = 'b';
+    w.unlocked = false;
+    await w.access.refresh();
+    expect(may()).toEqual([]);
+    w.account = null;
+    await w.access.refresh();
+    expect(may()).toEqual([]);
   });
 
   it('needs the right PIN to turn on, open lists or connect, and none to close', async () => {
@@ -298,6 +340,7 @@ describe('agent access', () => {
     expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'denied' });
     expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'denied' });
     expect(await w.access.handle(session, read)).toEqual({ ok: false, error: 'client_paused' });
+    expect(w.access.mayOpenCadence()).toEqual([]);
     expect(w.relayed).toHaveLength(0);
     expect(log().map((r) => r.outcome)).toEqual(['denied', 'denied']);
     await restart();
@@ -379,6 +422,19 @@ describe('agent access', () => {
     w.time += BRAKE_YES_MS;
     expect((await w.access.handle(session, read)).ok).toBe(true);
     expect(w.asked).toHaveLength(2);
+  });
+
+  it('counts every label a change makes as a change of its own', async () => {
+    const { session } = await turnOn();
+    await w.access.setGrants({ grants: { ...GRANTS, write: { noteLists: [], unlistedNotes: false, taskLists: ['t'] } }, pin: '1234' });
+    const created = Array.from({ length: 10 }, (_x, i) => `label${i}`);
+    w.reply = { ok: true, answer: { result: {}, recordIds: ['t1'], hidden: 0 }, undo: { kind: 'labels', id: 't1', added: created, removed: [], created } };
+    w.answers = [false];
+    let made = 0;
+    while (made < BRAKE_CHANGES && (await w.access.handle(session, { tool: 'set_labels', id: 't1', add: created })).ok) made += 1;
+    // Eleven each: the fifth goes past the limit, and the sixth is asked about.
+    expect(made).toBe(Math.ceil(BRAKE_CHANGES / 11));
+    expect(w.asked).toHaveLength(1);
   });
 
   it('a command asks every time, except in a terminal with a session', async () => {
@@ -637,6 +693,68 @@ describe('agent access', () => {
       expect(w.access.undoWords({ key }).ok).toBe(false);
     });
 
+    describe('of notes that are there already', () => {
+      const EDIT = { ...GRANTS, write: { noteLists: [], unlistedNotes: false, taskLists: [], editNoteLists: ['n'] } };
+      const AT = '2026-12-20T09:00:00.000Z';
+      const LATER = '2026-12-20T09:05:00.000Z';
+      const body = { body: 'old text', bodyFormat: 'markdown', bodyPlainText: 'old text' };
+      const words = { title: { before: 'Old', after: 'New' }, details: { before: body, after: { body: 'new text' } } };
+      const edit = { tool: 'edit_note', id: 'note-one', updatedAt: AT, title: 'New' };
+      const done = { ok: true, answer: { result: {}, recordIds: ['note-one'], hidden: 0 }, undo: { kind: 'edit_note', id: 'note-one', step: { from: AT, to: LATER } } };
+
+      it('need the PIN once, apart from adding notes, and none to be stopped; then nothing asks again', async () => {
+        const { session } = await turnOn();
+        const adding = { ...GRANTS, write: { noteLists: ['n'], unlistedNotes: false, taskLists: ['t'] } };
+        expect((await w.access.setGrants({ grants: adding, pin: '1234' })).ok).toBe(true);
+        const both = { ...adding, write: { ...adding.write, editNoteLists: ['n'] } };
+        expect(await w.access.setGrants({ grants: both })).toMatchObject({ ok: false, needsPin: true });
+        expect((await w.access.setGrants({ grants: both, pin: '1234' })).ok).toBe(true);
+        w.reply = (b: { key: string }) => (w.access.keepWords({ key: b.key, words }), done);
+        await restart();
+        const again = w.access.openSession(session.clientId);
+        for (let i = 0; i < 3; i += 1) expect((await w.access.handle(again, edit)).ok).toBe(true);
+        expect(w.asked).toEqual([]);
+        expect((await w.access.setGrants({ grants: adding })).ok).toBe(true);
+        expect(w.access.status().grants.write.editNoteLists).toBeUndefined();
+        const loose = { ...GRANTS, unlistedNotes: true };
+        expect((await w.access.setGrants({ grants: loose, pin: '1234' })).ok).toBe(true);
+        expect(await w.access.setGrants({ grants: { ...loose, write: { noteLists: [], unlistedNotes: false, taskLists: [], editUnlistedNotes: true } } })).toMatchObject({ needsPin: true });
+      });
+
+      it('never go wider than the lists open for reading, and close everything when malformed', async () => {
+        await turnOn();
+        expect((await w.access.setGrants({ grants: { ...EDIT, write: { ...EDIT.write, editNoteLists: ['n', 'closed'], editUnlistedNotes: true } }, pin: '1234' })).ok).toBe(true);
+        expect(w.access.status().grants.write).toEqual(EDIT.write);
+        expect((await w.access.setGrants({ grants: { ...EDIT, write: { ...EDIT.write, editNoteLists: 'n' } }, pin: '1234' })).ok).toBe(false);
+      });
+
+      it('put what the note said into its version history first, of the note the agent asked for', async () => {
+        const { session } = await turnOn();
+        await w.access.setGrants({ grants: EDIT, pin: '1234' });
+        let kept: Result | null = null;
+        w.reply = (b: { key: string }) => ((kept = w.access.keepWords({ key: b.key, words })), done);
+        expect((await w.access.handle(session, edit)).ok).toBe(true);
+        expect(kept).toEqual({ ok: true });
+        expect(w.versions).toEqual([['a', { noteId: 'note-one', title: 'Old', ...body }, { title: words.title.after, body: words.details.after.body, bodyFormat: words.details.after.bodyFormat }]]);
+        expect(decryptPayload(w.files.get('log-a')!, KEY)).not.toMatch(/Old|old text|new text/);
+      });
+
+      it('are not made when the earlier version could not be kept', async () => {
+        const { session } = await turnOn();
+        await w.access.setGrants({ grants: EDIT, pin: '1234' });
+        w.historyOk = false;
+        let kept: any = null;
+        w.reply = (b: { key: string }) => ((kept = w.access.keepWords({ key: b.key, words })), { ok: false, error: 'no_history' });
+        expect(await w.access.handle(session, edit)).toEqual({ ok: false, error: 'no_history' });
+        expect(kept).toMatchObject({ ok: false, reason: 'history' });
+        expect(w.words.size).toBe(0);
+        w.historyOk = true;
+        w.reply = (b: { key: string }) => ((kept = w.access.keepWords({ key: b.key, words: { title: words.title } })), done);
+        await w.access.handle(session, edit);
+        expect(kept.ok).toBe(false);
+      });
+    });
+
     describe('lists made by agents', () => {
       const LISTS = { ...WRITE, write: { ...WRITE.write, createTaskLists: true } };
       const list = { tool: 'add_task_list', name: 'Payments' };
@@ -769,15 +887,53 @@ describe('agent access', () => {
   });
 
   it('limits how often a client may ask, whatever connection it uses', async () => {
+    ({ w, restart } = setup({ turnMs: 0 }));
+    await w.access.refresh();
     const { id, session } = await turnOn();
-    const all = await Promise.all(Array.from({ length: MAX_REQUESTS_PER_MINUTE + 5 }, () => w.access.handle(session, read)));
-    expect(all.filter((r) => r.ok)).toHaveLength(MAX_REQUESTS_PER_MINUTE);
+    const all = await Promise.all(Array.from({ length: REQUEST_RESERVE }, () => w.access.handle(session, read)));
+    expect(all.filter((r) => r.ok)).toHaveLength(REQUEST_RESERVE);
     expect(await w.access.handle(w.access.openSession(id), read)).toEqual({ ok: false, error: 'too_many' });
     expect(await w.access.startTerminal(session)).toEqual({ ok: false, error: 'too_many' });
     // The same request over and over is one line.
-    expect(log()).toMatchObject([{ action: 'read', times: MAX_REQUESTS_PER_MINUTE }]);
+    expect(log()).toMatchObject([{ action: 'read', times: REQUEST_RESERVE }]);
+    // From then on so many a minute, not all of them again.
     w.time += 60_000;
-    expect((await w.access.handle(session, read)).ok).toBe(true);
+    const later = await Promise.all(Array.from({ length: MAX_REQUESTS_PER_MINUTE + 5 }, () => w.access.handle(session, read)));
+    expect(later.filter((r) => r.ok)).toHaveLength(MAX_REQUESTS_PER_MINUTE);
+  });
+
+  it('a request over the limit waits its turn, and is refused only when the wait would be long', async () => {
+    ({ w, restart } = setup({ turnMs: 3_000 }));
+    await w.access.refresh();
+    const { id, session } = await turnOn();
+    await Promise.all(Array.from({ length: REQUEST_RESERVE }, () => w.access.handle(session, read)));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const done: string[] = [];
+      const ask = (name: string, by = session) => w.access.handle(by, read).then((r) => done.push(`${name} ${r.ok ? 'ok' : r.error}`));
+      // One second each, whatever chat asks; what ends while it waits gets nothing.
+      const other = w.access.openSession(id);
+      const all = [ask('a'), ask('b', other), ask('c'), ask('d')];
+      await vi.advanceTimersByTimeAsync(0);
+      expect(done).toEqual(['d too_many']);
+      w.access.closeSession(other);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(done).toEqual(['d too_many', 'a ok']);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await Promise.all(all);
+      expect(done).toEqual(['d too_many', 'a ok', 'b not_ready', 'c ok']);
+      // A terminal that is gone when its turn comes is not asked about either.
+      w.time += 3_000;
+      const asked = w.asked.length;
+      const terminal = w.access.openSession(id);
+      const token = w.access.startTerminal(terminal);
+      w.access.closeSession(terminal);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(await token).toEqual({ ok: false, error: 'not_ready' });
+      expect(w.asked).toHaveLength(asked);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stays paused over a restart, and works again after a resume', async () => {

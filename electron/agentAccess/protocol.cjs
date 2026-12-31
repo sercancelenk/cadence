@@ -164,7 +164,7 @@ function parseHello(frame) {
   if (!o || o.v !== PROTOCOL_VERSION) return null;
   if (typeof o.client !== 'string' || !CLIENT_ID_RE.test(o.client)) return null;
   const nonce = decodeBytes(o.nonce, NONCE_BYTES);
-  return nonce ? { clientId: o.client, nonce } : null;
+  return nonce ? { clientId: o.client, nonce, lazy: o.lazy === true } : null;
 }
 
 /** @returns {Buffer | null} */

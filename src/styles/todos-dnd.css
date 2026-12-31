@@ -89,6 +89,13 @@
   overflow-y: auto;
 }
 
+/* A little closer in a short window, so nothing has to scroll from 700px up, whatever the date and the font make wrap. */
+@media (max-height: 782px) {
+  .sched-pop {
+    gap: 6px;
+  }
+}
+
 /* Default placement: below the trigger.
    `data-placement` is set by SchedulePopover on mount based on viewport
    collision detection. Flipping is a pure CSS swap of top/bottom anchor,
@@ -356,6 +363,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
 }
 
 .sched-pop__clear {

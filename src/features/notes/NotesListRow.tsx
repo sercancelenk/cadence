@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from 'react';
 import { IcGrip, IcLock, IcUnlock } from '../../components/icons';
-import type { Note } from '../../model';
+import { labelsOf, type Label, type Note } from '../../model';
+import { RowLabels } from '../labels/LabelChip';
 import { noteDisplayTitle, noteSidebarPreview, noteTimeLabel } from './noteDisplay';
 import { noteDragId } from './sidebarDragRules';
 import { PLACEHOLDER_TITLE } from './notePreferences';
@@ -19,6 +20,7 @@ export type NotesListRowProps = {
   isManual: boolean;
   /** Local `YYYY-MM-DD`, for the short time label. */
   today: string;
+  labelsById?: ReadonlyMap<string, Label>;
   nested?: boolean;
 };
 
@@ -36,6 +38,7 @@ export const NotesListRow = memo(function NotesListRow({
   decrypted,
   isManual,
   today,
+  labelsById,
   nested = false,
 }: NotesListRowProps) {
   const drag = useSidebarSortable(noteDragId(n.id));
@@ -44,6 +47,7 @@ export const NotesListRow = memo(function NotesListRow({
   const shownTitle = noteDisplayTitle(n, decrypted);
   const title = shownTitle === PLACEHOLDER_TITLE ? t('New note') : shownTitle;
   const preview = noteSidebarPreview(n, decrypted) || '—';
+  const labels = labelsById && n.labelIds ? labelsOf(n, labelsById) : [];
 
   const liClass = [
     'notes-page__list-row',
@@ -118,7 +122,14 @@ export const NotesListRow = memo(function NotesListRow({
             {noteTimeLabel(n.updatedAt, today)}
           </time>
         </div>
-        <div className="notes-page__list-preview">{preview}</div>
+        {labels.length ? (
+          <div className="notes-page__list-second">
+            <RowLabels labels={labels} className="note-row-labels" />
+            <div className="notes-page__list-preview">{preview}</div>
+          </div>
+        ) : (
+          <div className="notes-page__list-preview">{preview}</div>
+        )}
       </button>
     </li>
   );

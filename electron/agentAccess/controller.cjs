@@ -31,11 +31,18 @@ const BRAKE_RECORDS = 300;
 const BRAKE_CHANGES = 50;
 const BRAKE_YES_MS = 60 * 60_000;
 /** What changes the workspace. The same as `AGENT_WRITES` in src/lib/agentAccess/scope.ts. */
-const WRITES = Object.freeze(['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list']);
+const WRITES = Object.freeze(['add_note', 'add_task', 'set_status', 'plan', 'edit_task', 'move_task', 'link_note', 'add_task_list', 'set_labels', 'edit_note', 'archive_task']);
 /** Lists agents made are marked in the sealed settings; the mark stays small. */
 const MAX_MADE_LISTS = 1_000;
-/** A person's agent does not come near this; one stuck in a loop, or flooding the activity record, does. */
+/**
+ * For one stuck in a loop, or flooding the activity record. All chats of an agent count together, and a few of them at work
+ * at once can come near it: so there is a reserve for bursts, and a request over it waits its turn (`TURN_MS`) and is
+ * refused only when the wait would be long.
+ */
 const MAX_REQUESTS_PER_MINUTE = 60;
+const REQUEST_RESERVE = 300;
+/** Agent apps wait at least 60 seconds for an answer. */
+const TURN_MS = 30_000;
 /** Two times no in a row pause a client. */
 const MAX_DENIALS = 2;
 
@@ -65,6 +72,7 @@ function kindName(kind) {
  *   store: ReturnType<typeof import('./accessStore.cjs').createAccessStore>;
  *   activity: ReturnType<typeof import('./activityLog.cjs').createActivityLog>;
  *   words: ReturnType<typeof import('./undoWords.cjs').createUndoWords>;
+ *   keepNoteVersion?: (accountId: string, note: { noteId: string; title: string; body: string; bodyFormat?: string; bodyPlainText?: string }, after: { title: string; body?: string; bodyFormat?: string }) => boolean;
  *   relay: { ask: (body: object, options?: { onLate?: (o: import('./requestRelay.cjs').RelayOutcome) => void }) => Promise<import('./requestRelay.cjs').RelayOutcome>; failAll: (error: string) => void };
  *   channel: { start: () => Promise<{ ok: boolean; error?: string }>; stop: () => void; disconnect: (id?: string) => void; connectedClients: () => string[] };
  *   clientFiles: { write: (client: { id: string; secret: string }) => string; remove: (id: string) => void };
@@ -74,6 +82,7 @@ function kindName(kind) {
  *   log?: (message: string) => void;
  *   now?: () => number;
  *   patienceMs?: number;
+ *   turnMs?: number;
  * }} deps
  */
 function createAgentAccess(deps) {
@@ -96,12 +105,14 @@ function createAgentAccess(deps) {
   const brakes = new Map();
   /** @type {Map<string, number>} */
   const denials = new Map();
-  /** @type {Map<string, number[]>} when each client asked, in the last minute */
-  const recent = new Map();
-  /** @type {Set<string>} keys of changes on their way: only they may keep words (`keepWords`) */
-  const underway = new Set();
+  /** @type {Map<string, { left: number; at: number }>} what each client may still ask right away; below 0: how many wait */
+  const reserves = new Map();
+  /** @type {Map<string, object>} changes on their way, by key, with their request: only they may keep words (`keepWords`) */
+  const underway = new Map();
 
   const state = () => (loaded && loaded.status === 'ok' ? loaded.state : null);
+  /** The account of this start was left: what was known about it no longer counts. */
+  let leftAccount = false;
   /** Stamps replaced outside the settings screen: a window still holding one of them has not heard of the change. */
   let superseded = [];
 
@@ -121,7 +132,7 @@ function createAgentAccess(deps) {
     sessions.clear();
     brakes.clear();
     denials.clear();
-    recent.clear();
+    reserves.clear();
     deps.activity.forget();
     underway.clear();
     loaded = null;
@@ -136,6 +147,7 @@ function createAgentAccess(deps) {
   async function refresh() {
     const current = deps.currentAccount();
     if (current !== account) {
+      leftAccount ||= account !== null;
       dropAccount();
       account = current;
     }
@@ -160,6 +172,19 @@ function createAgentAccess(deps) {
     // Turned off or signed out while it was starting.
     if (!shouldListen()) deps.channel.stop();
     changed();
+  }
+
+  /**
+   * Assistants whose question may open Cadence while it is closed (openForAgent.cjs). A paused one may not, and neither
+   * may the `cadence` command, which asks each time.
+   * @returns {string[] | null} null: not known before the account was unlocked for the first time
+   */
+  function mayOpenCadence() {
+    if (!deps.supported || !deps.featureAllowed() || !deps.pinIsSet() || deps.currentAccount() === null) return [];
+    if (!loaded || loaded.status === 'no-key') return leftAccount ? [] : null;
+    const s = state();
+    if (!s || !s.enabled || s.paused || deps.currentAccount() !== account) return [];
+    return s.clients.filter((c) => c.kind !== 'cli' && !c.paused).map((c) => c.id);
   }
 
   /** Why nothing may leave right now, or null. */
@@ -197,13 +222,19 @@ function createAgentAccess(deps) {
     return deps.activity.append(account, line, { expected });
   }
 
-  function tooMany(clientId) {
+  /** @returns {Promise<boolean>} whether the client may ask now, after waiting its turn if need be */
+  async function turnFor(clientId) {
+    const perMs = MAX_REQUESTS_PER_MINUTE / 60_000;
     const moment = now();
-    const times = (recent.get(clientId) ?? []).filter((at) => moment - at < 60_000);
-    recent.set(clientId, times);
-    if (times.length >= MAX_REQUESTS_PER_MINUTE) return true;
-    times.push(moment);
-    return false;
+    const r = reserves.get(clientId) ?? { left: REQUEST_RESERVE, at: moment };
+    // The clock was set back: from there on.
+    r.at = Math.min(r.at, moment);
+    const left = Math.min(REQUEST_RESERVE, r.left + (moment - r.at) * perMs) - 1;
+    const wait = left >= 0 ? 0 : -left / perMs;
+    if (wait > (deps.turnMs ?? TURN_MS)) return false;
+    reserves.set(clientId, { left, at: moment });
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    return true;
   }
 
   function countAnswer(clientId, action, answer) {
@@ -265,7 +296,7 @@ function createAgentAccess(deps) {
   }
 
   function openCounts(g = state().grants) {
-    const notes = g.noteLists.length + (g.unlistedNotes ? 1 : 0);
+    const notes = new Set([...g.noteLists, ...(g.editNoteLists ?? [])]).size + (g.unlistedNotes || g.editUnlistedNotes ? 1 : 0);
     return t('{notes} and {tasks}', {
       notes: tn(notes, '{n} note list', '{n} note lists'),
       tasks: tn(g.taskLists.length, '{n} task list', '{n} task lists'),
@@ -362,7 +393,8 @@ function createAgentAccess(deps) {
    */
   async function handle(session, request, options = {}) {
     const refuse = (error) => ({ ok: false, error });
-    if (tooMany(session.clientId)) return refuse('too_many');
+    if (!(await turnFor(session.clientId))) return refuse('too_many');
+    if (!sessions.has(session)) return refuse('not_ready');
     const how = { action: request.tool, ...options };
     let closed = closedReason(session.clientId) ?? (await consent(session, how)) ?? closedReason(session.clientId);
     if (closed) return refuse(closed);
@@ -426,15 +458,16 @@ function createAgentAccess(deps) {
     };
     // With a new list the settings have a new stamp, which the workspace takes over with the list.
     const sent = listing ? { grants: state().grants, stamp: state().stamp, previousStamp } : { grants, stamp };
-    underway.add(key);
+    underway.set(key, request);
     const outcome = await deps.relay.ask({ request, ...sent, newId, key }, { onLate: complete });
     // Words that come later belong to a change nobody waits for any more: it is not made.
     underway.delete(key);
     complete(outcome);
     if (listing && !(outcome.ok && outcome.answer.recordIds[0] === newId && outcome.undo)) closeMadeList(newId);
     if (!outcome.ok) return refuse(outcome.error);
-    // Every further task a change touched counts for the brake as a change of its own.
-    outcome.answer.recordIds.slice(1).forEach((_id, i) => brakes.get(`${clientId}|write`)?.seen.set(`${key}/${i}`, now()));
+    // Every further task a change touched, and every label it made, counts for the brake as a change of its own.
+    const further = outcome.answer.recordIds.length - 1 + (Array.isArray(outcome.undo?.created) ? outcome.undo.created.length : 0);
+    for (let i = 0; i < further; i += 1) brakes.get(`${clientId}|write`)?.seen.set(`${key}/${i}`, now());
     // Made, but locked, paused or closed meanwhile: nothing about it leaves.
     if (closedReason(clientId) || state().stamp !== sent.stamp || !sessions.has(session)) return refuse('unconfirmed');
     return { ok: true, result: outcome.answer.result };
@@ -472,7 +505,8 @@ function createAgentAccess(deps) {
 
   /** `cadence session`: a token that spares one terminal the question for a while. */
   async function startTerminal(session) {
-    if (tooMany(session.clientId)) return { ok: false, error: 'too_many' };
+    if (!(await turnFor(session.clientId))) return { ok: false, error: 'too_many' };
+    if (!sessions.has(session)) return { ok: false, error: 'not_ready' };
     const closed =
       closedReason(session.clientId) ??
       (await consent(session, { action: 'session', command: 'session' })) ??
@@ -711,13 +745,27 @@ function createAgentAccess(deps) {
 
   const unlocked = () => account !== null && deps.gate.contentAllowed() && deps.currentAccount() === account;
 
+  /** What a note says before an agent changes it, into the note's own version history. */
+  function keepNote(request, words) {
+    const { title, details } = words ?? {};
+    if (typeof request.id !== 'string' || typeof title?.before !== 'string' || typeof title.after !== 'string') return false;
+    if (![details?.before, details?.after].every((d) => d && typeof d === 'object')) return false;
+    const { body = '', bodyFormat, bodyPlainText } = details.before;
+    const after = { title: title.after, body: details.after.body, bodyFormat: details.after.bodyFormat };
+    return deps.keepNoteVersion?.(account, { noteId: request.id, title: title.before, body, bodyFormat, bodyPlainText }, after) === true;
+  }
+
   /**
    * The main window keeps the words a change replaces, before it makes the change. Only for a change on its way: one
    * that was given up on is not made.
    */
   function keepWords({ key, words } = {}) {
     if (!unlocked()) return failure(t('Unlock Cadence first.'));
-    if (typeof key !== 'string' || !underway.has(key)) return failure(t('This change is no longer on its way.'));
+    const request = typeof key === 'string' ? underway.get(key) : undefined;
+    if (!request) return failure(t('This change is no longer on its way.'));
+    if (request.tool === 'edit_note' && !keepNote(request, words)) {
+      return { ...failure(t('Could not keep what the change replaces.')), reason: 'history' };
+    }
     return deps.words.put(account, key, words) ? { ok: true } : failure(t('Could not keep what the change replaces.'));
   }
 
@@ -730,6 +778,7 @@ function createAgentAccess(deps) {
 
   return {
     refresh,
+    mayOpenCadence,
     handle,
     startTerminal,
     openSession,
@@ -763,4 +812,4 @@ function createAgentAccess(deps) {
   };
 }
 
-module.exports = { createAgentAccess, WRITES, BRAKE_RECORDS, BRAKE_CHANGES, BRAKE_YES_MS, MAX_REQUESTS_PER_MINUTE, CONSENT_MS, TERMINAL_MS };
+module.exports = { createAgentAccess, WRITES, BRAKE_RECORDS, BRAKE_CHANGES, BRAKE_YES_MS, MAX_REQUESTS_PER_MINUTE, REQUEST_RESERVE, CONSENT_MS, TERMINAL_MS };

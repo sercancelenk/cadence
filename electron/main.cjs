@@ -93,7 +93,10 @@ const {
 const { TRAY_ACTIONS } = require('./background/trayMenu.cjs');
 const { createFocusSummaryStore } = require('./background/focusSummary.cjs');
 const { createLockGate } = require('./lockGate.cjs');
+const { createBetaChoice } = require('./updates/betaChoice.cjs');
 const { createDesktopAgentAccess, listAgentAccessFiles } = require('./agentAccess/index.cjs');
+const { START_FLAG, bundleOf, mayOpenForAgent } = require('./agentAccess/openForAgent.cjs');
+const { createWindowRecovery } = require('./windowRecovery.cjs');
 const { createPinGuard, UNREADABLE: PIN_UNREADABLE } = require('./pinGuard.cjs');
 const { createCodeSafe } = require('./codeSafe/codeSafe.cjs');
 const { createWayBack } = require('./wayBack.cjs');
@@ -231,8 +234,11 @@ const {
 } = require('./noteFileIo.cjs');
 const {
   NOTE_HISTORY_DIRNAME,
+  noteHistoryRootForUser,
+  isHistoryLeftover,
   initNoteHistory,
   appendNoteRevision,
+  keepVersionBeforeAgent,
   listNoteRevisions,
   readNoteRevision,
   relistNoteRevision,
@@ -264,7 +270,7 @@ const {
   listDailyMirrorFolders,
 } = require('./dailyBackupMirror.cjs');
 const { getRetentionState, changeRetention } = require('./backupRetention.cjs');
-const { pruneSnapshotDir, readSnapshotPrefs } = require('./persistence/snapshotRetention.cjs');
+const { newestSetHolds, pruneSnapshotDir, readSnapshotPrefs } = require('./persistence/snapshotRetention.cjs');
 
 /** Atomic + fsync'd JSON write. See persistence/durableWrite.cjs for the why. */
 const writeJsonText = createDurableJsonWriter({ fs, path });
@@ -380,6 +386,14 @@ if (process.platform === 'win32') {
 const IS_DEV = !!process.env.VITE_DEV_SERVER_URL;
 app.setName(IS_DEV ? `${APP_NAME} (Dev)` : APP_NAME);
 
+/** Tests and smoke runs: this start uses a data folder of its own. */
+let dataDirOverridden = false;
+/** An assistant asked while Cadence was closed, and its helper opened it: nobody is looking (agentAccess/openForAgent.cjs). */
+const OPENED_FOR_AGENT = process.platform === 'darwin' && process.argv.includes(START_FLAG);
+/** Set once the main window was on screen. Until then a start by an assistant decides nothing the user should see first. */
+let windowSeen = false;
+const startedUnseen = () => OPENED_FOR_AGENT && !windowSeen;
+
 // Custom protocol for rich-text image sidecars (`cadence-attachment://…`).
 // Must be registered before `app.ready` so `<img src>` loads work in the renderer.
 protocol.registerSchemesAsPrivileged([
@@ -402,6 +416,10 @@ protocol.registerSchemesAsPrivileged([
   const overrideDir = process.env.CADENCE_USER_DATA_DIR;
   const overridden = !!overrideDir && path.isAbsolute(overrideDir);
   const newDir = overridden ? overrideDir : path.join(appDataDir, IS_DEV ? `${APP_NAME} (Dev)` : APP_NAME);
+  dataDirOverridden = overridden;
+
+  // Before anything is read or moved, and before the single instance lock (openForAgent.cjs says why).
+  if (OPENED_FOR_AGENT && !mayOpenForAgent({ dataDir: newDir, accountsFile: `${DATA_FILE_PREFIX}-accounts.json` })) process.exit(0);
 
   try {
     fs.mkdirSync(newDir, { recursive: true });
@@ -779,6 +797,9 @@ const agentAccess = createDesktopAgentAccess({
       : path.join(__dirname, 'agentAccess', 'native', 'cadence-agent'),
   version: () => app.getVersion(),
   isPackaged: () => app.isPackaged,
+  // A build in development, or a data folder of its own, would open the wrong Cadence.
+  opensForAgents: () => app.isPackaged && !dataDirOverridden && getBackgroundPrefs().openForAgents,
+  appBundle: () => bundleOf(process.execPath),
   currentAccount: () => readSessionUserId(),
   gate: lockGate,
   featureAllowed: () => isFeatureAllowed('agentAccess'),
@@ -788,6 +809,7 @@ const agentAccess = createDesktopAgentAccess({
   seal: (text, key) => encryptPayload(text, key),
   open: (text, key) => decryptPayload(text, key),
   writeFile: (file, bytes) => writeBinaryFile(file, bytes),
+  keepNoteVersion: (uid, note, after) => keepVersionBeforeAgent(uid, note, after).ok === true,
   newId: () => crypto.randomUUID(),
   sendToMain: (channel, payload) => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return false;
@@ -1076,6 +1098,8 @@ if (!gotLock) {
 }
 
 app.on('second-instance', (_event, commandLine) => {
+  // An assistant asked at the moment the user opened Cadence: nothing to bring forward.
+  if (commandLine.includes(START_FLAG)) return;
   const url = commandLine.find((arg) => typeof arg === 'string' && arg.startsWith('cadence://'));
   if (url) deliverDeepLink(url);
   // Windows / Linux "Open with": the file comes on the second instance's command line.
@@ -1551,11 +1575,13 @@ function pruneUnusedAttachments(userId, unusedIds, now) {
   return expired.length;
 }
 
+const isAttachmentFile = (name) => name.endsWith('.cadenc') || name.endsWith('.bin');
+
 function snapshotAttachmentsForUser(userId, label, ts) {
   try {
     const srcDir = attachmentsDirForUser(userId);
     if (!fs.existsSync(srcDir)) return null;
-    const files = fs.readdirSync(srcDir).filter((n) => n.endsWith('.cadenc') || n.endsWith('.bin'));
+    const files = fs.readdirSync(srcDir).filter(isAttachmentFile);
     if (!files.length) return null;
     const dir = backupsDirForUser(userId);
     fs.mkdirSync(dir, { recursive: true });
@@ -2376,6 +2402,24 @@ function refuseWhenWorkspaceUnreadable(userId) {
   return { ok: false, error: workspaceUnreadableExportError(), code: 'workspace-unreadable' };
 }
 
+/** Whether the newest snapshot holds the workspace files as they are now, byte for byte. */
+function newestSnapshotIsCurrent(userId) {
+  try {
+    const live = [
+      { suffix: '', file: dataPathForUser(userId) },
+      ...listMonthlyShardPathsForUser(userId).map(({ monthKey, path: file }) => ({ suffix: monthKey, file })),
+    ].filter(({ file }) => fs.statSync(file).size > 0);
+    const sidecars = [
+      { prefix: 'attachments-', dir: attachmentsDirForUser(userId), leaveOut: (name) => !isAttachmentFile(name) },
+      { prefix: 'note-history-', dir: noteHistoryRootForUser(userId), leaveOut: isHistoryLeftover },
+    ];
+    return newestSetHolds({ fs, path, dir: backupsDirForUser(userId), live, sidecars, shardFilename: backupShardFilename });
+  } catch (err) {
+    console.warn('[cadence] could not compare with the newest snapshot', err);
+    return false;
+  }
+}
+
 /**
  * Snapshot the user's current on-disk data file into `backups/<userId>/` so a
  * subsequent write can never silently destroy unreadable contents.
@@ -2413,6 +2457,8 @@ const lastSnapshotBytesByUser = new Map();
  *   trim that follows must not delete (the one a restore is reading from)
  */
 function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = null, { protectSetKey = null } = {}) {
+  /** The files of this set so far. */
+  const made = [];
   try {
     const dir = backupsDirForUser(userId);
     fs.mkdirSync(dir, { recursive: true });
@@ -2425,6 +2471,7 @@ function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = nul
       const stat = fs.statSync(baseLive);
       if (stat.size) {
         const name = `data-${label}-${ts}.json`;
+        made.push(path.join(dir, name));
         fs.copyFileSync(baseLive, path.join(dir, name));
         copied = true;
       }
@@ -2436,6 +2483,7 @@ function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = nul
       if (!stat.size) continue;
       const baseName = `data-${label}-${ts}.json`;
       const shardName = backupShardFilename(baseName, monthKey);
+      made.push(path.join(dir, shardName));
       fs.copyFileSync(shardLive, path.join(dir, shardName));
       copied = true;
     }
@@ -2459,6 +2507,15 @@ function snapshotCurrentDataFile(userId, label = 'pre-write', contentBytes = nul
     return path.join(dir, `data-${label}-${ts}.json`);
   } catch (err) {
     console.warn('[cadence] snapshot failed (continuing)', err);
+    // With a file that never reads, every start would add half a set and push a whole one out. Before a write half a
+    // copy is better than none, so there it stays.
+    for (const file of label === 'launch' ? made : []) {
+      try {
+        fs.rmSync(file, { force: true });
+      } catch {
+        /* stays, as an incomplete copy */
+      }
+    }
     return null;
   }
 }
@@ -3249,6 +3306,49 @@ function openExternalSafe(url) {
   return true;
 }
 
+function loadMainPage(win) {
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) win.loadURL(devUrl);
+  else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+}
+
+const windowRecovery = createWindowRecovery({
+  getWindow: () => mainWindow,
+  load: loadMainPage,
+  isBusy: () => windowsClosing() || isBackgroundQuitting() || quitSave.isWaiting() || importsRunning > 0 || workspaceImportLockUid !== null,
+  ask: (win, options) => dialog.showMessageBox(win, options),
+  quit: () => requestQuitFromBackground(),
+  onReloaded: (win) => {
+    if (win.isVisible()) notify(t('Cadence reopened its window after an error'), t('What was saved is safe. The last few seconds of typing may be missing.'));
+  },
+});
+
+/** A message from macOS or the desktop about Cadence itself; a click opens the window. Best effort. */
+function notify(title, body) {
+  try {
+    if (!Notification.isSupported()) return null;
+    const n = new Notification({ title, body });
+    n.on('click', () => showMainWindow());
+    n.show();
+    return n;
+  } catch (err) {
+    console.warn('[cadence] notification failed', err);
+    return null;
+  }
+}
+
+/** After a start by an assistant: the one thing the user has to do, without taking them out of what they are doing. */
+function askToUnlockForAgent() {
+  if (lockGate.contentAllowed()) return;
+  const asked = notify(t('Cadence is locked'), t('An assistant wants to use your notes and tasks. Click to unlock Cadence.'));
+  if (!asked) return;
+  const off = lockGate.subscribe((state) => {
+    if (!state.contentAllowed) return;
+    off();
+    asked.close();
+  });
+}
+
 /**
  * @param {{ startHidden?: boolean }} [options] startHidden: load the renderer without showing the window
  *   (launch at login into the menu bar, or a quick capture that needs the renderer while the window is closed).
@@ -3289,6 +3389,7 @@ function createWindow(options = {}) {
     if (options.startHidden) return;
     mainWindow.show();
   });
+  mainWindow.once('show', () => (windowSeen = true));
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -3364,9 +3465,8 @@ function createWindow(options = {}) {
     openExternalSafe(targetUrl);
   });
 
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devUrl) {
-    mainWindow.loadURL(devUrl);
+  loadMainPage(mainWindow);
+  if (process.env.VITE_DEV_SERVER_URL) {
     // Dev convenience: log every renderer load failure to the main-process
     // console so a "stuck on blank window" symptom always has a paper trail
     // visible in the terminal that started `npm run dev`. Without this the
@@ -3378,8 +3478,6 @@ function createWindow(options = {}) {
     mainWindow.webContents.on('render-process-gone', (_e, details) => {
       console.error(LOG_TAG, 'renderer process gone', details);
     });
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   }
 
   mainWindow.webContents.once('did-finish-load', () => {
@@ -3388,9 +3486,15 @@ function createWindow(options = {}) {
 
   // A crashed page took its open files with it: file mode forgets them. Their backups stay until the file's
   // next close, sign-out, quit or start-up (a 'recovered' copy may hold text nobody was asked about).
-  mainWindow.webContents.on('render-process-gone', () => {
+  mainWindow.webContents.on('render-process-gone', (_e, details) => {
+    // The lock screen went with the page, so nothing outside it may show content either.
+    lockGate.onSessionOrRendererReset();
     quitSave.setReady(false);
+    // Nobody is there to answer an agent: say so at once, not after a wait for each request.
+    agentAccess.relay.setReady(false);
+    agentAccess.relay.failAll('not_ready');
     externalFiles.onMainRendererReset('crashed');
+    windowRecovery.crashed(win, details?.reason);
   });
 
   attachWindowCloseHandler(mainWindow);
@@ -3551,6 +3655,20 @@ function buildMenu() {
 
 let updaterInstance = null;
 let lastUpdaterEvent = null;
+/** Settings → "betas too": read once, lazily, so a bad file never holds up the start. */
+let betaChoiceInstance = null;
+function getBetaChoice() {
+  if (!betaChoiceInstance) {
+    betaChoiceInstance = createBetaChoice({
+      fs,
+      userDataDir: app.getPath('userData'),
+      appVersion: app.getVersion(),
+      isChecking: () => updateCheckInFlight,
+      recheck: () => runUpdateCheck('beta-choice', { minGapMs: 0 }),
+    });
+  }
+  return betaChoiceInstance;
+}
 
 // ---- Auto-update scheduling --------------------------------------------
 //
@@ -3685,7 +3803,9 @@ async function runUpdateCheck(reason, opts = {}) {
   const prev = readLastUpdateCheckAt();
   writeLastUpdateCheckAt(now);
   try {
-    await u.checkForUpdatesAndNotify();
+    const { allowPrerelease } = await getBetaChoice().applyTo(u);
+    const result = await u.checkForUpdatesAndNotify();
+    getBetaChoice().noteCheckResult(result, allowPrerelease);
     return { ok: true };
   } catch (err) {
     console.error(`[cadence] update check (${reason}) failed`, err);
@@ -3693,6 +3813,7 @@ async function runUpdateCheck(reason, opts = {}) {
     return { ok: false, skipped: 'error' };
   } finally {
     updateCheckInFlight = false;
+    getBetaChoice().checkEnded();
   }
 }
 
@@ -3715,6 +3836,12 @@ function getAutoUpdater() {
       });
     });
     autoUpdater.on('update-not-available', (info) => {
+      // Something macOS already holds is installed on quit whatever this check found: say that, not "up to date".
+      const staged = getBetaChoice().stagedVersion();
+      if (staged) {
+        broadcastUpdaterEvent({ status: 'downloaded', version: staged });
+        return;
+      }
       broadcastUpdaterEvent({
         status: 'not-available',
         version: (info && typeof info.version === 'string' ? info.version : undefined) || app.getVersion(),
@@ -3730,11 +3857,14 @@ function getAutoUpdater() {
       });
     });
     autoUpdater.on('update-downloaded', (info) => {
+      getBetaChoice().noteDownloaded(info && typeof info.version === 'string' ? info.version : undefined);
       broadcastUpdaterEvent({
         status: 'downloaded',
         version: info && typeof info.version === 'string' ? info.version : undefined,
       });
     });
+    // Betas were given up while one was coming in. A new check follows, unless there is no connection now.
+    autoUpdater.on('update-cancelled', () => broadcastUpdaterEvent({ status: 'not-available', version: app.getVersion() }));
     autoUpdater.on('error', (err) => {
       console.error('[cadence] autoUpdater error', err);
       broadcastUpdaterEvent({
@@ -5945,6 +6075,19 @@ ipcMain.handle('app:checkUpdates', async () => {
   return { ok: true };
 });
 
+ipcMain.handle('app:getBetaChoice', (event) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', wantsBetas: false, stagedBeta: null };
+  return { ok: true, ...getBetaChoice().describe() };
+});
+
+ipcMain.handle('app:setBetaChoice', (event, wantsBetas) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', ...getBetaChoice().describe() };
+  const blocked = requirePolicyFeature('updateCheck', isFeatureAllowed);
+  if (blocked) return { ...blocked, ...getBetaChoice().describe() };
+  if (typeof wantsBetas !== 'boolean') return { ok: false, error: 'invalid', ...getBetaChoice().describe() };
+  return getBetaChoice().choose(wantsBetas);
+});
+
 ipcMain.handle('app:installUpdate', async () => {
   if (!app.isPackaged) return { ok: false, reason: 'dev' };
   const blocked = requirePolicyFeature('updateCheck', isFeatureAllowed);
@@ -6557,7 +6700,10 @@ quickCapture.registerIpc(ipcMain);
 stickies.registerIpc(ipcMain, isMainWindowSender);
 externalFiles.registerIpc(ipcMain);
 
-ipcMain.handle('background:get', () => getBackgroundSettings());
+/** The switch for assistants is there only while one can use it. */
+const backgroundSettings = () => ({ ...getBackgroundSettings(), ...(agentAccess.isOn() ? { openForAgents: getBackgroundPrefs().openForAgents } : {}) });
+
+ipcMain.handle('background:get', () => backgroundSettings());
 
 // ---------- IPC: keyboard shortcuts ---------------------------------------------
 
@@ -6574,8 +6720,10 @@ ipcMain.handle('shortcuts:reset', (event) => {
   return shortcuts.reset();
 });
 ipcMain.handle('background:set', (event, partial) => {
-  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', ...getBackgroundSettings() };
-  return setBackgroundSettingsV2(partial || {});
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', ...backgroundSettings() };
+  const done = setBackgroundSettingsV2(partial || {});
+  agentAccess.keepStartPermit();
+  return { ...done, ...backgroundSettings() };
 });
 
 /**
@@ -6602,7 +6750,7 @@ ipcMain.handle('account:session', () => {
   if (unreadable) return { user: null, accountsUnreadable: true };
   const u = users.find((x) => x.id === uid);
   if (!u || typeof u.email !== 'string') {
-    clearSession();
+    if (!startedUnseen()) clearSession();
     return { user: null };
   }
   // A different account than the one the app was open with: its own PIN applies from here, starting locked.
@@ -6677,7 +6825,7 @@ ipcMain.handle('account:session', () => {
         void upgradeNoteHistoryToEncryptedAsync(u.id).catch((err) => {
           console.warn('[cadence] note-history upgrade failed (continuing)', err);
         });
-      } else if (candidates.length && encryptedHead) {
+      } else if (candidates.length && encryptedHead && !startedUnseen()) {
         // The cache is unusable for this file. Drop it so the next
         // successful login can rewrite a valid one. A file that could not be read says nothing about
         // the key: dropping it then could lock out someone who has forgotten the password.
@@ -7945,9 +8093,13 @@ app.whenReady().then(() => {
   shortcuts.start();
   // Sticky notes listen for unplugged displays (screen is usable from here on).
   stickies.start();
-  const startHidden = shouldStartHidden();
+  agentAccess.clearLeftovers();
+  const startHidden = OPENED_FOR_AGENT || shouldStartHidden();
   applyInitialDock(!startHidden);
   createWindow({ startHidden });
+  if (OPENED_FOR_AGENT) askToUnlockForAgent();
+  // Whoever may no longer open Cadence is taken off the list now, not only once the user has unlocked it.
+  agentAccess.keepStartPermit();
   const launchUrl = process.argv.find((arg) => typeof arg === 'string' && arg.startsWith('cadence://'));
   if (launchUrl) deliverDeepLink(launchUrl);
   // Files the app was launched with: on Windows / Linux on the command line (macOS sends `open-file`).
@@ -7965,7 +8117,8 @@ app.whenReady().then(() => {
   setupAutoUpdater();
 
   // Take a "known good at launch" snapshot of every per-user data file we can
-  // find. This runs before the renderer even loads, so even if a buggy save
+  // find, unless the newest snapshot already holds exactly these bytes: starts alone
+  // must not push older versions out. This runs before the renderer even loads, so even if a buggy save
   // later in this session destroys live state, the user can recover.
   try {
     const userData = app.getPath('userData');
@@ -7975,7 +8128,8 @@ app.whenReady().then(() => {
     for (const name of fs.readdirSync(userData)) {
       const m = name.match(LAUNCH_DATA_RE);
       if (!m) continue;
-      snapshotCurrentDataFile(m[1], 'launch');
+      if (newestSnapshotIsCurrent(m[1])) lastSnapshotAtByUser.set(m[1], Date.now());
+      else snapshotCurrentDataFile(m[1], 'launch');
     }
   } catch (err) {
     console.warn('[cadence] launch snapshot failed', err);
@@ -7997,6 +8151,7 @@ app.whenReady().then(() => {
 app.on('will-quit', () => {
   shortcuts.stop();
   agentAccess.stop();
+  agentAccess.onQuit(isClosingForUpdate() || getBetaChoice().stagedVersion() ? 'update' : startedUnseen() ? 'declined' : 'quit');
   // Sticky positions still waiting for their debounce are written now.
   stickies.stop();
   // The quit went ahead: file mode leaves nothing behind but a backup whose write never verified.

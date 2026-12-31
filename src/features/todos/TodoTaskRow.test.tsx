@@ -65,6 +65,16 @@ const ui = (p: TodoTaskRowProps) => (
 
 afterEach(cleanup);
 
+it.each(['top', 'sub'] as const)('the line under the title of a %s task says the priority: it is said nowhere else', (level) => {
+  for (const [priority, word] of [['urgent', 'Urgent'], ['high', 'High'], ['normal', 'Normal'], ['low', 'Low']] as const) {
+    const { container, unmount } = render(ui(props({ level, item: item({ priority, body: '', bodyPlainText: '' }) })));
+    const said = container.querySelector(`.todos-row__sub .todos-row__value--${priority}`)!;
+    expect(said.textContent).toBe(word);
+    expect(said.querySelector('svg')).toBeTruthy();
+    unmount();
+  }
+});
+
 describe('existing bug: "No priority" clears the priority', () => {
   it('sends an empty priority, which the store reads as clear (undefined would mean keep)', () => {
     const onPatch = vi.fn();

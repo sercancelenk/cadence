@@ -255,6 +255,30 @@ function isStrictlyNewer(a, b) {
 }
 
 /**
+ * Labelling a record leaves its `updatedAt` alone, so nothing tells a copy with the label from one without. The base file
+ * is written before the shards: when a save was cut off between the two, the base has the labels of the last change. For
+ * two copies of the same `updatedAt` the labels are therefore the base's; everything else stays as `dedupeById` decided.
+ * @param {unknown[]} fromBase
+ * @param {unknown[]} merged
+ */
+function keepBaseLabels(fromBase, merged) {
+  /** @type {Map<string, Record<string, unknown>>} */
+  const base = new Map();
+  for (const r of fromBase) {
+    const id = r && typeof r === 'object' ? /** @type {{ id?: unknown }} */ (r).id : undefined;
+    if (typeof id === 'string') base.set(id, /** @type {Record<string, unknown>} */ (r));
+  }
+  return merged.map((r) => {
+    const rec = /** @type {Record<string, unknown>} */ (r);
+    const from = typeof rec?.id === 'string' ? base.get(rec.id) : undefined;
+    if (!from || from === rec || typeof rec.updatedAt !== 'string' || from.updatedAt !== rec.updatedAt) return r;
+    if (JSON.stringify(from.labelIds) === JSON.stringify(rec.labelIds)) return r;
+    const { labelIds: _stale, ...rest } = rec;
+    return from.labelIds === undefined ? rest : { ...rest, labelIds: from.labelIds };
+  });
+}
+
+/**
  * Merge base workspace (may still hold legacy bulk) with shard partials.
  * Later entries win on id collision — shard copies override stale base bulk —
  * unless the base copy has a strictly newer `updatedAt`: an older app version
@@ -274,7 +298,7 @@ function mergeMonthlyShardPartials(baseWorkspace, shardPartials) {
     for (const partial of shardPartials) {
       if (Array.isArray(partial[key])) fromShards.push(...partial[key]);
     }
-    merged[key] = dedupeById([...fromBase, ...fromShards]);
+    merged[key] = keepBaseLabels(fromBase, dedupeById([...fromBase, ...fromShards]));
   }
 
   return merged;
