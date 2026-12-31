@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright';
+import { startAgent } from './smoke/agentClient.mjs';
 import { agentStart } from './smoke/agentStart.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -870,6 +871,116 @@ async function agentStartScenario() {
   });
 }
 
+/**
+ * The published app updates itself to the published `CADENCE_SMOKE_UPDATE_TO`, as on a user's Mac: found, downloaded, installed by
+ * macOS and started again. What comes back is as users get it and cannot be driven from outside, so this looks at the screen,
+ * types the PIN on the keyboard and asks for a note through the assistant that was connected before.
+ */
+async function updateScenario() {
+  const to = process.env.CADENCE_SMOKE_UPDATE_TO;
+  const bundle = executablePath?.match(/^(.*\.app)\/Contents\/MacOS\/[^/]+$/)?.[1];
+  if (!isMac || !process.env.CI || !bundle || !to) {
+    console.log('- skipped: needs a published app on a throwaway Mac, and the version to update to');
+    return;
+  }
+  const dataDir = path.join(os.homedir(), 'Library/Application Support/Cadence');
+  if (fs.existsSync(dataDir)) throw new Error(`there is Cadence data on this machine: ${dataDir}`);
+  const reader = path.join(tempDir(), 'screen-text');
+  execFileSync('swiftc', ['-O', path.join(root, 'scripts/smoke/screen-text.swift'), '-o', reader]);
+  const folder = shots ?? tempDir();
+  fs.mkdirSync(folder, { recursive: true });
+  const screen = (name) => {
+    const file = path.join(folder, `update-${name}.png`);
+    execFileSync('screencapture', ['-x', file]);
+    return execFileSync(reader, [file], { encoding: 'utf8' });
+  };
+  const seen = (what, pattern, ms = 60_000) => until(what, async () => (pattern.test(screen('now')) ? screen(what.replace(/\W+/g, '-')) : ''), ms);
+  const version = () => execFileSync('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', path.join(bundle, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
+  const pids = () => {
+    try {
+      return execFileSync('pgrep', ['-x', 'Cadence'], { encoding: 'utf8' }).trim().split('\n').map(Number);
+    } catch {
+      return [];
+    }
+  };
+
+  const from = version();
+  const { page, app } = await launch(null);
+  await register(page);
+  check((await page.evaluate(() => window.cadence.accountGetRememberMe())).enabled, 'stay signed in is on');
+  await goto(page, '#/notes');
+  await newList(page, 'Open list');
+  await newList(page, 'Closed list');
+  await writeAgentNotes(page, 'Open list', 'Closed list');
+  await createPin(page);
+  const [entry] = Object.values(JSON.parse(await connectByHand(page, ['Open list'])).mcpServers);
+
+  await openCard(page, /^About/, /^Auto updates/, page.getByRole('button', { name: 'Check for updates' }));
+  const askForUpdates = async () => {
+    await page.getByRole('button', { name: 'Check for updates' }).click();
+    const modal = page.locator('.updater-backdrop');
+    await modal.getByText(/ready to install|latest version|could not|failed/i).first().waitFor({ timeout: 10 * 60_000 });
+    return modal;
+  };
+  const betas = page.getByRole('radio', { name: 'Stable and beta versions' });
+  if (to.includes('-beta')) {
+    const modal = await askForUpdates();
+    const said = await modal.innerText();
+    check(/latest version/i.test(said), 'with stable versions only it is offered nothing', said);
+    await modal.getByRole('button', { name: 'OK' }).click();
+    await betas.check();
+    await sleep(3000);
+  }
+  const modal = await askForUpdates();
+  const said = await modal.innerText();
+  check(/ready to install/i.test(said), 'the new version is found and downloaded', said);
+  const before = await page.evaluate(async () => {
+    const d = await window.cadence.loadData();
+    return { notes: d.notes.length, lists: d.noteGroups?.length, tasks: d.todoItems.length };
+  });
+  console.log(`  before: ${from}, ${JSON.stringify(before)}`);
+  const [old] = pids();
+  const closed = app.waitForEvent('close', { timeout: 120_000 });
+  await modal.getByRole('button', { name: 'Install & restart' }).click();
+  await closed;
+  await until('the new version starts by itself', async () => version() === to && pids().length > 0 && !pids().includes(old), 180_000);
+  check(true, `${from} became ${to} and started again by itself`);
+  execFileSync('codesign', ['--verify', '--deep', '--strict', bundle]);
+  execFileSync('spctl', ['--assess', '--type', 'execute', bundle]);
+  check(true, 'macOS accepts what was installed');
+
+  const typePin = () => execFileSync('osascript', [
+    '-e', 'tell application "Cadence" to activate', '-e', 'delay 1',
+    '-e', `tell application "System Events" to keystroke "${PIN}"`, '-e', 'delay 0.5', '-e', 'tell application "System Events" to key code 36',
+  ]);
+  /** Through the signed helper of the new version, with the key the old one kept in the keychain. */
+  const readsTheNote = async (when) => {
+    const agent = startAgent(entry.command, entry.args[1]);
+    await agent.open();
+    const answer = await until('an answer', async () => {
+      const a = await agent.call('cadence_search', { query: 'Smoke' }, 60_000);
+      return a.error ? null : a;
+    }, 90_000).catch((err) => ({ text: err.message }));
+    check(answer.text.includes('Smoke open note') && !answer.text.includes('kedi1234') && !answer.text.includes('closed note'), `${when}: the note is there, and the assistant connected before reads it`, answer.text);
+    agent.child.stdin.end();
+  };
+  for (const when of ['after the update', 'after one more start']) {
+    // A lost keychain key would show the sign-in page, a refused one a question of macOS.
+    const text = await seen(`lock screen ${when}`, /Unlock/);
+    check(!/create account|keychain/i.test(text), `${when}: still signed in, only the PIN is asked for`, text);
+    typePin();
+    await readsTheNote(when);
+    screen(`open-${when.replaceAll(' ', '-')}`);
+    if (when === 'after the update') {
+      execFileSync('osascript', ['-e', 'tell application "Cadence" to quit']);
+      await until('it quits', async () => pids().length === 0, 30_000);
+      execFileSync('open', ['-a', bundle]);
+    }
+  }
+  execFileSync('osascript', ['-e', 'tell application "Cadence" to quit']);
+  await until('it quits', async () => pids().length === 0, 30_000);
+}
+
 const scenarios = [
   ['New user', newUserScenario],
   ['Workspace', workspaceScenario],
@@ -879,7 +990,10 @@ const scenarios = [
   ['Data of an older release', oldDataScenario],
 ];
 /** On its own only: it uses the data folder of an installed Cadence. */
-const alone = [['Assistant opens Cadence', agentStartScenario]];
+const alone = [
+  ['Assistant opens Cadence', agentStartScenario],
+  ['Updates itself', updateScenario],
+];
 /** CADENCE_SMOKE_ONLY="New user" runs one of them. */
 const only = process.env.CADENCE_SMOKE_ONLY;
 for (const [name, scenario] of only ? [...scenarios, ...alone].filter(([n]) => n === only) : scenarios) {

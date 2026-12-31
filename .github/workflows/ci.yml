@@ -43,6 +43,11 @@ on:
         required: false
         type: string
         default: ''
+      update_from:
+        description: 'desktop only, with release: an older published tag. The run only lets that one update itself to release'
+        required: false
+        type: string
+        default: ''
 
 # Avoid wasting minutes on superseded commits — keep only the latest
 # run per ref. Released builds (workflow_call from release.yml) get
@@ -290,7 +295,7 @@ jobs:
   # The real app with the real keychain, on a throwaway machine. Unsigned, no secrets, nothing published.
   # Start it by hand: Actions > CI > Run workflow > profile "desktop".
   desktop:
-    if: github.event_name == 'workflow_dispatch' && inputs.profile == 'desktop'
+    if: github.event_name == 'workflow_dispatch' && inputs.profile == 'desktop' && !inputs.update_from
     strategy:
       fail-fast: false
       matrix:
@@ -396,7 +401,7 @@ jobs:
 
   # The other half of the universal app, on the processor it is for: it starts there too, with the same doors closed.
   desktop-intel:
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.profile == 'desktop' }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.profile == 'desktop' && !inputs.update_from }}
     needs: desktop
     runs-on: macos-15-intel
     timeout-minutes: 20
@@ -414,3 +419,40 @@ jobs:
       - run: ditto -x -k "$RUNNER_TEMP/app.zip" /Applications
       - name: It starts as it is, and its doors are closed
         run: node scripts/smoke/closed-doors.mjs /Applications/Cadence.app/Contents/MacOS/Cadence ${{ inputs.release && '--signed' || '' }}
+
+  # A published version updates itself to `release`, on a Mac that has never seen Cadence.
+  desktop-update:
+    if: github.event_name == 'workflow_dispatch' && inputs.profile == 'desktop' && inputs.release && inputs.update_from
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci --no-audit --no-fund --prefer-offline
+      - name: Install the older one
+        run: |
+          gh release download "$FROM" --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir dmg
+          volume=$(hdiutil attach -nobrowse -readonly dmg/*.dmg | grep -o '/Volumes/.*')
+          ditto "$volume/Cadence.app" /Applications/Cadence.app
+          hdiutil detach "$volume"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.update_from }}
+      - name: Let it update itself
+        run: CADENCE_SMOKE_UPDATE_TO="${TAG#v}" node scripts/smoke-desktop.mjs /Applications/Cadence.app/Contents/MacOS/Cadence
+        env:
+          TAG: ${{ inputs.release }}
+          CADENCE_SMOKE_ONLY: Updates itself
+          CADENCE_SMOKE_SHOTS: smoke-shots
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: update-shots
+          path: smoke-shots
+          if-no-files-found: ignore
+          retention-days: 3
