@@ -1127,20 +1127,20 @@ html[data-window-chrome='inset']:has(.app-modal-backdrop, .ai-backdrop, .updater
 }
 
 /* Icon rail on a short window (the 880x560 minimum is about 520px of content). The roomy rail (toggle, 32px
-   logo, nine 40px rows, stacked footer) needs a window of about 722px, so up to 740px (18px of slack for
+   logo, ten 40px rows, stacked footer) needs a window of about 764px, so up to 782px (18px of slack for
    rounding and fonts) the rail tightens: 32px rows, a 24px logo, and the footer buttons in a 2 x 2 grid of
-   32px targets under the save status. 464px of panel then holds the 32px toggle, the 24px logo, 304 of rows,
-   90 of footer and the tight padding, so the nine rows never scroll at any window height from 528px up
+   32px targets under the save status. That holds ten rows from 562px up; below, the rows close up (up to 600px)
+   and the logo goes (up to 550px), so the ten rows never scroll at any window height from 528px up
    (guarded by e2e/shell-layout.spec.ts). Only rail selectors live here: the expanded sidebar is unaffected.
    Focus rings go inside the row, because the scrolling nav would clip an outer ring. */
-@media (max-height: 740px) {
+@media (max-height: 782px) {
   /* The rail's width rule above reads this token, so a short window only overrides the value. */
   .app-shell--nav-collapsed {
     --sidebar-w-collapsed: 76px;
   }
 
   /* The brand block now stacks the 32px toggle above the logo (+32px), so the panel's own spacing and the
-     logo give back 20px: the nine rows still fit at 880x528 without a scrollbar. The toggle's 18px icon
+     logo give back 20px. The toggle's 18px icon
      already has 7px of its own box above it, so the panel's top padding is only 2px and those 4px go
      under the logo instead, keeping it off the active Home pill. */
   .app-shell--nav-collapsed .app-sidebar {
@@ -1217,6 +1217,20 @@ html[data-window-chrome='inset']:has(.app-modal-backdrop, .ai-backdrop, .updater
   .app-shell--nav-collapsed .app-sidebar__foot-btn:focus-visible,
   .app-shell--nav-collapsed .account-menu__trigger:focus-visible {
     outline-offset: -2px;
+  }
+}
+
+@media (max-height: 600px) {
+  .app-shell--nav-collapsed .app-sidebar__nav,
+  .app-shell--nav-collapsed .app-sidebar__item {
+    gap: 0;
+  }
+}
+
+/* Only where the window has a title bar of its own (Linux, a browser): macOS stops at 560px. */
+@media (max-height: 550px) {
+  .app-shell--nav-collapsed .app-sidebar__logo {
+    display: none;
   }
 }
 

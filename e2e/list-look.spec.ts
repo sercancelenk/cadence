@@ -205,7 +205,7 @@ test('to-dos: the calendar of a row is whole in every window, its last row inclu
       expect(seen.doneOnTop, where).toBe(true);
       expect(seen.sideways, where).toBeLessThanOrEqual(0);
       // Nothing to scroll where the window has the room.
-      if (height >= 700) expect(seen.hidden, where).toBeLessThanOrEqual(1);
+      if (height >= 700) expect(seen.hidden, `${where} ${JSON.stringify(seen)}`).toBeLessThanOrEqual(1);
       await popover.getByRole('button', { name: 'Done' }).click();
       await expect(popover).toHaveCount(0);
     }
