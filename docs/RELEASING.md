@@ -43,11 +43,12 @@ v2026.12.105, which has no setting).
 
 ## Release notes
 
-The text of `docs/release-notes/v<version>.md` becomes the text of the release on GitHub, for every channel. The version is the
+The text of `docs/release-notes/v<version>.md` becomes the text of the release on GitHub, for every channel, without its first
+line, which is for the website ([the format](./release-notes/README.md); `<!-- released: not yet -->` until the version is opened to everyone, and for good in a beta). The version is the
 year, the month and the number of the workflow run, which nobody chooses: it is **one more than the last run of Release**,
 whatever became of that run. After `v2026.12.106` a beta needs `v2026.12.107-beta.1.md`, a stable `v2026.12.107.md`.
 
-Without that file, or with an empty one, the macOS job stops before it builds anything and names the file the next run needs.
+Without that file, or with one that has no first line or no text, the macOS job stops before it builds anything and names the file the next run needs.
 Mind the month: it is the one (UTC) in which the workflow starts.
 
 `scripts/ci/release.mjs` hands the file to `gh`, which makes the release as a draft, uploads everything and only then shows it.
@@ -85,8 +86,9 @@ First the beta installs get it, then everyone, with the very same files.
    website and the README first ("The lowest macOS" above); they go live in the last step.
 6. **Open it to everyone.** On GitHub: **Releases** > the release > the pencil (**Edit**) > untick **Set as a pre-release** >
    tick **Set as the latest release** > **Update release**. Change nothing else: not the tag, not the files.
-7. Check it: <https://github.com/sercancelenk/cadence/releases/latest> leads to the new version. Then run **Deploy PWA to
-   GitHub Pages** if the landing page or the web app changed (always when the lowest macOS did).
+7. Check it: <https://github.com/sercancelenk/cadence/releases/latest> leads to the new version, with the text of its file in
+   [release-notes](./release-notes/README.md) as its description. Put the day into the first line of that file, and run
+   **Deploy site to GitHub Pages**: the website (its *What's new* page too) and the web app follow.
 
 If the trial finds a problem, do not open it. Fix it and run **stable-trial** again (a higher version). An install that already
 took the first trial is a stable install now: unless betas were ticked in Settings, it is offered no further beta or trial,

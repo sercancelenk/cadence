@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -9,7 +9,7 @@ import { parse } from 'yaml';
 type Release = {
   fuseWires: (program: Buffer) => string[];
   fuseProblems: (wires: string[], architectures: number) => string[];
-  findNotes: (version: string, base?: string) => string;
+  readNotes: (version: string, base?: string) => { file: string; text: string };
   releaseFiles: (version: string) => string[];
   completeUpdateFile: (dir: string, version: string) => Promise<string[]>;
   feedProblems: (feed: unknown, o: { version: string; owner: string; repo: string }) => string[];
@@ -74,16 +74,34 @@ describe('the address the app updates from', () => {
 });
 
 describe('release notes', () => {
-  it('are the file of exactly this version', async () => {
-    const { findNotes } = await load();
-    mkdirSync(path.join(dir, 'docs/release-notes'), { recursive: true });
-    writeFileSync(path.join(dir, `docs/release-notes/v${VERSION}.md`), 'Electron 44, and doors closed.\n');
-    expect(findNotes(VERSION, dir)).toBe(`docs/release-notes/v${VERSION}.md`);
+  const FILE = `docs/release-notes/v${VERSION}.md`;
+  const write = (text: string) => writeFileSync(path.join(dir, FILE), text);
+  beforeEach(() => void mkdirSync(path.join(dir, 'docs/release-notes'), { recursive: true }));
+
+  it.each(['<!-- released: not yet -->', '<!-- released: 2026-12-31 -->'])('reach GitHub without their first line (%s), and the file stays as it is', async (first) => {
+    const { readNotes } = await load();
+    const source = `${first}\r\n\r\n**Doors** closed.\r\n\r\n<!-- kept -->\r\n- Electron 44\r\n`;
+    write(source);
+    expect(readNotes(VERSION, dir)).toEqual({ file: FILE, text: '**Doors** closed.\n\n<!-- kept -->\n- Electron 44\n' });
+    expect(readFileSync(path.join(dir, FILE), 'utf8')).toBe(source);
+  });
+
+  it('are the file of exactly this version, with a first line and a text', async () => {
+    const { readNotes } = await load();
     // This run's number is used up, so the message names the next one.
-    expect(() => findNotes('2026.12.108', dir)).toThrow(/v2026\.12\.108\.md is missing.*add docs\/release-notes\/v2026\.12\.109\.md/);
-    expect(() => findNotes('2026.12.108-beta.1', dir)).toThrow(/v2026\.12\.109-beta\.1\.md/);
-    writeFileSync(path.join(dir, `docs/release-notes/v${VERSION}.md`), ' \n');
-    expect(() => findNotes(VERSION, dir)).toThrow(/empty/);
+    expect(() => readNotes('2026.12.108', dir)).toThrow(/v2026\.12\.108\.md is missing.*add docs\/release-notes\/v2026\.12\.109\.md/);
+    expect(() => readNotes('2026.12.108-beta.1', dir)).toThrow(/v2026\.12\.109-beta\.1\.md/);
+    write('Electron 44, and doors closed.\n');
+    expect(() => readNotes(VERSION, dir)).toThrow(/first line/);
+    write('<!-- released: not yet -->\n \n');
+    expect(() => readNotes(VERSION, dir)).toThrow(/empty/);
+  });
+
+  it('of every version in the repository can go to GitHub', async () => {
+    const { readNotes } = await load();
+    const versions = readdirSync('docs/release-notes').flatMap((name) => /^v(.+)\.md$/.exec(name)?.[1] ?? []);
+    expect(versions).toContain('2026.12.106');
+    for (const version of versions) expect(readNotes(version).text).not.toMatch(/^<!-- released/);
   });
 });
 

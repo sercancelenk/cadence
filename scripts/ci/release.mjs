@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isBetaVersion, isReleaseVersion } from '../release-version.mjs';
@@ -57,21 +58,27 @@ export function fuseProblems(wires, architectures) {
 
 const notesFile = (version) => `docs/release-notes/v${version}.md`;
 
-/** @returns {string} the path of the notes of `version`, relative to the repository */
-export function findNotes(version, base = root) {
+/** The first line of a notes file says when the version was opened to everyone (docs/release-notes/README.md). */
+const FIRST_LINE = /^<!-- released: (\d{4}-\d{2}-\d{2}|not yet) -->$/;
+
+/** @returns {{file: string, text: string}} the file of `version`, and what GitHub shows of it: all but the first line */
+export function readNotes(version, base = root) {
   const file = notesFile(version);
-  let text;
+  let source;
   try {
-    text = fs.readFileSync(path.join(base, file), 'utf8');
+    source = fs.readFileSync(path.join(base, file), 'utf8');
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     // This run has used up its number, also when it ends here.
     const next = version.replace(/^(\d+\.\d+\.)(\d+)/, (_, month, build) => month + (Number(build) + 1));
     throw new Error(`There are no release notes: ${file} is missing, so nothing was built. The next run is ${next}: add ${notesFile(next)} (another month if it is one by then) and start it again.`);
   }
-  if (text.trim().length < 20) throw new Error(`${file} is empty`);
+  const [first, ...rest] = source.replaceAll('\r\n', '\n').split('\n');
+  if (!FIRST_LINE.test(first.trim())) throw new Error(`${file}: the first line must be <!-- released: YYYY-MM-DD --> (or: not yet)`);
+  const text = `${rest.join('\n').trim()}\n`;
+  if (text.length < 20) throw new Error(`${file} is empty`);
   if (text.length > MAX_NOTES) throw new Error(`${file} is longer than GitHub takes (${text.length} of ${MAX_NOTES} characters)`);
-  return file;
+  return { file, text };
 }
 
 /** The files of a release, update file last. */
@@ -129,7 +136,7 @@ export function releaseArguments({ version, channel, dir, notes, commit }) {
 
 async function main([step, dir, channel]) {
   const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  if (step === 'notes') return console.log(`✓ ${findNotes(version)}`);
+  if (step === 'notes') return console.log(`✓ ${readNotes(version).file}`);
   const out = path.resolve(dir ?? '');
   if (step === 'check') {
     const app = path.join(out, 'mac-universal', 'Cadence.app', 'Contents');
@@ -145,9 +152,10 @@ async function main([step, dir, channel]) {
     return console.log(`✓ ${version}: fuses, macOS ${lowest}, its own update address, files and update file`);
   }
   if (step === 'publish') {
-    const notes = findNotes(version);
     await completeUpdateFile(out, version);
-    const args = releaseArguments({ version, channel, dir: out, notes: path.join(root, notes), commit: process.env.GITHUB_SHA });
+    const notes = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-notes-')), 'notes.md');
+    fs.writeFileSync(notes, readNotes(version).text);
+    const args = releaseArguments({ version, channel, dir: out, notes, commit: process.env.GITHUB_SHA });
     await createRequire(import.meta.url)('./publish-gate.cjs').waitForGate();
     execFileSync('gh', args, { stdio: 'inherit' });
     return console.log(`✓ v${version} is out, with its notes`);

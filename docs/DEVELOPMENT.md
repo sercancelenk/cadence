@@ -253,7 +253,7 @@ tab and pick the workflow you want; CI runs first as a gate inside it.
 
 ### Updating the mobile PWA
 
-1. **Actions** tab → **Deploy PWA to GitHub Pages** → **Run workflow**.
+1. **Actions** tab → **Deploy site to GitHub Pages** → **Run workflow**.
 2. Same CI gate, then the PWA bundle is rebuilt and Pages is updated. The service worker `CACHE_VERSION` invalidation makes existing installs pull the new shell on next visit.
 
 Required repository permissions: **Settings → Actions → General → Workflow permissions = Read and write**.
