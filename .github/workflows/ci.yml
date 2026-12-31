@@ -327,7 +327,8 @@ jobs:
       - name: Build
         if: ${{ !inputs.release }}
         # A version above every published one, or the app would fetch the real release as its update.
-        run: npm pkg set version=2099.1.1 && ${{ matrix.helpers }} && npm run build:web && ${{ matrix.package }} && node scripts/ci/release.mjs check release
+        # Without a certificate its own parts are strangers to each other, so this copy cannot ask for our libraries only.
+        run: npm pkg set version=2099.1.1 && npm pkg delete build.mac.additionalArguments && ${{ matrix.helpers }} && npm run build:web && ${{ matrix.package }} && node scripts/ci/release.mjs check release
       # Where a user has it, from the first start on: the keychain remembers which app asked.
       - name: Install it
         if: ${{ !inputs.release }}

@@ -5,11 +5,11 @@
  *
  *   node scripts/smoke/closed-doors.mjs <path to the packaged executable> [--signed]
  *
- * --signed: a build with the hardened runtime, so macOS must refuse to load foreign code into it too.
+ * --signed: a build with our certificate, so macOS must refuse to load foreign code into it too.
  * Uses throwaway data folders only, and no debugger: that is the point. What the app does once it is open is checked on a
  * copy made for it (scripts/smoke/open-for-checks.mjs).
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -44,8 +44,8 @@ const freePort = () =>
     });
   });
 let windows = null;
+const state = path.join(scratch, 'appstate');
 if (process.platform === 'darwin') {
-  const state = path.join(scratch, 'appstate');
   execFileSync('swiftc', ['-O', path.join(here, 'mac-app-state.swift'), '-o', state]);
   windows = (pid) => JSON.parse(execFileSync(state, [String(pid)], { encoding: 'utf8' })).windows;
 }
@@ -172,6 +172,8 @@ if (process.platform !== 'win32') {
   if (process.platform === 'darwin') execFileSync('ditto', [bundle, `${copy}.app`]);
   else fs.cpSync(bundle, copy, { recursive: true });
   const folder = process.platform === 'darwin' ? path.join(`${copy}.app`, 'Contents/MacOS') : copy;
+  // macOS itself ends a changed copy that it has never seen ("Taskgated Invalid Signature"), but not one that ran before the change.
+  await withApp({ program: path.join(folder, path.basename(executable)) }, ({ isUp, said }) => check(isUp, 'a copy of it opens too', said().slice(-300)));
   const renamed = path.join(folder, 'Electron');
   fs.linkSync(path.join(folder, path.basename(executable)), renamed);
   const port = await freePort();
@@ -181,14 +183,30 @@ if (process.platform !== 'win32') {
   });
 }
 if (process.platform === 'darwin' && signed) {
+  const contents = path.resolve(path.dirname(executable), '..');
+  const helpers = path.join(contents, 'MacOS/helpers');
+  const parts = [
+    executable,
+    ...fs.readdirSync(path.join(contents, 'Frameworks')).filter((name) => /\.(app|framework)$/.test(name)).map((name) => path.join(contents, 'Frameworks', name)),
+    ...fs.readdirSync(helpers).map((name) => path.join(helpers, name)),
+  ];
+  const flags = (part) => spawnSync('codesign', ['-d', '--verbose=2', part], { encoding: 'utf8' }).stderr.match(/flags=\S+/)?.[0] ?? 'not signed';
+  const weak = parts.filter((part) => !/[(,]library-validation[,)]/.test(flags(part)) || !/[(,]runtime[,)]/.test(flags(part)));
+  check(weak.length === 0, `each of its ${parts.length} parts is signed to take our own libraries only`, weak.map((part) => `${path.basename(part)} ${flags(part)}`).join('; '));
+
   const proof = path.join(scratch, 'injected');
   const source = path.join(scratch, 'inject.c');
   const lib = path.join(scratch, 'inject.dylib');
   fs.writeFileSync(source, `#include <stdio.h>\n__attribute__((constructor)) static void in(void) { FILE *f = fopen(${JSON.stringify(proof)}, "w"); if (f) fclose(f); }\n`);
   execFileSync('clang', ['-dynamiclib', '-arch', 'arm64', '-arch', 'x86_64', source, '-o', lib]);
-  await withApp({ env: { DYLD_INSERT_LIBRARIES: lib } }, ({ isUp }) => {
-    check(isUp && !fs.existsSync(proof), 'DYLD_INSERT_LIBRARIES loads no foreign library');
+  execFileSync('/bin/sh', ['-c', 'cp "$0" "$1" && codesign -f -s - "$1" && DYLD_INSERT_LIBRARIES="$2" "$1"', state, path.join(scratch, 'open'), lib], { stdio: 'ignore' });
+  check(fs.existsSync(proof), 'the foreign library loads into a program without this protection');
+  fs.rmSync(proof, { force: true });
+  await withApp({ env: { DYLD_INSERT_LIBRARIES: lib } }, ({ isUp, said }) => {
+    check(!fs.existsSync(proof), 'DYLD_INSERT_LIBRARIES loads it not into Cadence');
+    check(isUp, 'which opens all the same', said().slice(-600));
   });
+  fs.rmSync(proof, { force: true });
   for (const helper of fs.readdirSync(path.join(path.dirname(executable), 'helpers'))) {
     try {
       execFileSync(path.join(path.dirname(executable), 'helpers', helper), ['--none'], { env: { ...process.env, DYLD_INSERT_LIBRARIES: lib }, stdio: 'ignore', timeout: 5000 });

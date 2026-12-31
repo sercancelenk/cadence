@@ -46,7 +46,8 @@ v2026.12.105, which has no setting).
 The text of `docs/release-notes/v<version>.md` becomes the text of the release on GitHub, for every channel, without its first
 line, which is for the website ([the format](./release-notes/README.md); `<!-- released: not yet -->` until the version is opened to everyone, and for good in a beta). The version is the
 year, the month and the number of the workflow run, which nobody chooses: it is **one more than the last run of Release**,
-whatever became of that run. After `v2026.12.106` a beta needs `v2026.12.107-beta.1.md`, a stable `v2026.12.107.md`.
+whatever became of that run. After run 107, a beta needs `v2026.12.108-beta.1.md`, a stable `v2026.12.108.md`,
+also when run 107 published nothing.
 
 Without that file, or with one that has no first line or no text, the macOS job stops before it builds anything and names the file the next run needs.
 Mind the month: it is the one (UTC) in which the workflow starts.
@@ -144,7 +145,8 @@ supported release. It then puts the app into `/Applications`, quits it and lets 
 (`scripts/smoke/agentStart.mjs`): one question, 64 at once, a quit in the middle of work, menu bar only. **After a release is
 published, run it again with its tag in `release`**: it then takes the published, signed `.dmg`, checks signature and
 notarization, and does all of the above with it (signed again without an identity before the clicking starts: what users get
-cannot be driven from outside). It does not cover an update being installed at that moment, Touch ID, the native question sheet, a notification on screen or a real
+cannot be driven from outside). **Then a third time, with the tag of the latest stable in `update_from` as well**: that version,
+as users have it, finds the new one, installs it and starts again, and the note, the PIN and the kept sign-in are still there. The runs do not cover Touch ID, the native question sheet, a notification on screen or a real
 AI agent.
 
 ## Windows is switched off

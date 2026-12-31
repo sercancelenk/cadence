@@ -58,6 +58,11 @@ function validateMacBlock(label, mac) {
     for (const problem of problems) fail(`${label}: ${problem}`);
     if (problems.length === 0) ok(`${label}: ${name} packaging`);
   }
+  // Written into the signature itself, `library` also holds on a Mac whose owner switched System Integrity Protection off.
+  // There the hardened runtime alone lets DYLD_INSERT_LIBRARIES through (seen on GitHub's Macs, which run without it).
+  if (mac.hardenedRuntime !== true || JSON.stringify(mac.additionalArguments) !== JSON.stringify(['--options', 'runtime,library'])) {
+    fail(`${label}: the signature must say hardenedRuntime and additionalArguments ["--options", "runtime,library"]`);
+  } else ok(`${label}: signature takes our own libraries only`);
 }
 
 function validateWinBlock(label, win) {
