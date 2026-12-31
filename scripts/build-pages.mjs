@@ -9,6 +9,7 @@
  *   ├── index.html              ← marketing landing (from landing/)
  *   ├── 404.html                ← deep-link bounce + "not found" (from landing/)
  *   ├── landing.css
+ *   ├── whats-new/index.html    ← from docs/release-notes (scripts/release-notes.mjs)
  *   ├── icon.svg, favicon-32.png, …   (shared brand assets)
  *   ├── share.png               ← link preview picture (from landing/)
  *   ├── fonts/                  ← the app's own font (from src/assets/fonts)
@@ -31,6 +32,7 @@ import { cp, mkdir, readdir, copyFile, access, rm, readFile, writeFile } from 'n
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { buildWhatsNew, readReleaseNotes } from './release-notes.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
@@ -97,6 +99,12 @@ async function main() {
   for (const entry of await readdir(landingSrc)) {
     await cp(join(landingSrc, entry), join(dist, entry), { recursive: true });
   }
+
+  //    What's new: the page of landing/whats-new, filled from the release notes.
+  const whatsNew = join(dist, 'whats-new', 'index.html');
+  const notes = readReleaseNotes(join(root, 'docs', 'release-notes'));
+  await writeFile(whatsNew, buildWhatsNew(await readFile(whatsNew, 'utf8'), notes));
+  console.log(`✓ docs/release-notes/  → dist/whats-new/ (${notes.map((n) => n.version).join(', ')})`);
 
   // 2. Shared brand assets so the landing can reference them at the root.
   //    (The PWA already has its own copies under dist/app/.)

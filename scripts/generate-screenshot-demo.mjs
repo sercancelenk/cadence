@@ -95,6 +95,12 @@ const noteGroups = [
   { id: L_HOME, name: 'Home', sortOrder: 2, createdAt: start },
 ];
 
+// Labels, shared by notes and tasks.
+const WEBSITE = id(9, 1);
+const QUESTION = id(9, 2);
+const label = (labelId, name, color) => ({ id: labelId, name, color, createdAt: start, updatedAt: start });
+const labels = [label(WEBSITE, 'Website', 'violet'), label(QUESTION, 'Ask Ruth', 'teal')];
+
 const plain = (body) => body.replace(/^\s*[-|>#]+\s?/gm, ' ').replace(/\[[ x]\]|[*`|]/g, ' ').replace(/\s+/g, ' ').trim();
 const note = (n, groupId, title, body, updatedAt, more = {}) => ({
   id: id(7, n),
@@ -130,7 +136,7 @@ const notes = [
 | Emails | Jonas | 26 January |
 | Help articles | Mei | 29 January |`,
     ago(8),
-    { pinned: true },
+    { pinned: true, labelIds: [WEBSITE] },
   ),
   note(2, L_LAUNCH, 'Words we like', 'Plain, warm, short. *Sign up*, not *register*. *Your place*, not *your slot*.', ago(95)),
   note(3, L_LAUNCH, 'Welcome email', 'Subject: Your place is ready\n\nHello, and thank you for joining us this spring.', at(-1, 16, 20)),
@@ -178,12 +184,12 @@ const plan = (important, urgent, planOrder, today = false) => ({
 });
 const PAGE = id(6, 1);
 const todoItems = [
-  task(1, T_LAUNCH, 'Finish the new page', { status: 'in_progress', priority: 'urgent', dueAt: at(0, 17), ...plan(true, true, 0, true) }),
+  task(1, T_LAUNCH, 'Finish the new page', { status: 'in_progress', priority: 'urgent', dueAt: at(0, 17), labelIds: [WEBSITE], ...plan(true, true, 0, true) }),
   task(2, T_LAUNCH, 'Choose the opening photo', { status: 'done', parentId: PAGE }),
   task(3, T_LAUNCH, 'Shorten the first paragraph', { status: 'done', parentId: PAGE }),
   task(4, T_LAUNCH, 'Read it aloud, top to bottom', { parentId: PAGE, dueAt: at(0, 15) }),
   task(5, T_LAUNCH, 'Try the sign-up on an old phone', { parentId: PAGE, priority: 'high', dueAt: at(1, 12) }),
-  task(6, T_LAUNCH, 'Send the welcome email to Ruth for a last look', { priority: 'high', dueAt: at(1, 11), ...plan(true, true, 1, true) }),
+  task(6, T_LAUNCH, 'Send the welcome email to Ruth for a last look', { priority: 'high', dueAt: at(1, 11), labelIds: [QUESTION], ...plan(true, true, 1, true) }),
   task(7, T_LAUNCH, 'Write the help article about booking for two', { dueAt: at(6, 12), ...plan(true, false, 1) }),
   task(8, T_LAUNCH, 'Order the printed cards', { status: 'done', priority: 'high' }),
   task(9, T_WEEK, 'Prepare the 1:1 with Ada', { priority: 'high', dueAt: at(0, 14), remindAt: at(0, 13, 45), ...plan(true, false, 0, true) }),
@@ -218,6 +224,7 @@ const workspace = {
   notes,
   noteGroups,
   noteTodoLinks,
+  labels,
 };
 
 mkdirSync(dirname(OUT), { recursive: true });
