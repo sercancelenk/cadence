@@ -1,7 +1,11 @@
-import { IcSearch, IcSliders, IcSparkles, IcTag, IcX } from '../../components/icons';
-import { t, tn } from '../../lib/i18n';
-import type { Label } from '../../model';
+import { Fragment, useId, useRef } from 'react';
+import { IcFlag, IcSearch, IcSliders, IcSparkles, IcTag, IcX } from '../../components/icons';
+import { t, tc, tn } from '../../lib/i18n';
+import { PRIORITY_OPTIONS, type Label, type Priority } from '../../model';
 import { LabelFilterButton, LabelFilterRow } from '../labels/LabelFilter';
+import { labelFilterOn, type LabelFilterValue } from '../labels/labelFilterModel';
+import { useFocusWhenLost } from '../labels/useFocusWhenLost';
+import { NO_PRIORITY_FILTER, togglePriority, type PriorityFilter } from './priorityFilter';
 import {
   SORT_OPTIONS,
   STATUS_FILTER_OPTIONS,
@@ -31,9 +35,15 @@ type Props = {
   onOpenExtractor: () => void;
   labels: readonly Label[];
   labelsById: ReadonlyMap<string, Label>;
-  labelFilter: readonly string[];
-  onLabelFilterChange: (ids: readonly string[]) => void;
+  labelFilter: LabelFilterValue;
+  onLabelFilterChange: (value: LabelFilterValue) => void;
+  /** Lasts while the page is open, never stored (like the label filter). */
+  priorityFilter: PriorityFilter;
+  onPriorityFilterChange: (value: PriorityFilter) => void;
 };
+
+/** Priority chips take the colours of labels: the same chip, a flag in front. */
+const PRIORITY_TONE: Record<Priority, string> = { urgent: 'coral', high: 'amber', normal: 'blue', low: 'slate' };
 
 export function TodosToolbar({
   itemViewMode,
@@ -57,19 +67,31 @@ export function TodosToolbar({
   labelsById,
   labelFilter,
   onLabelFilterChange,
+  priorityFilter,
+  onPriorityFilterChange,
 }: Props) {
   const activeCount =
     (sortMode !== 'manual' ? 1 : 0) +
     (statusFilter !== 'all' ? 1 : 0) +
+    (priorityFilter.length > 0 ? 1 : 0) +
     (hideDone ? 1 : 0) +
     (showArchived ? 1 : 0);
+  const labelCount = labelFilter.include.length + labelFilter.exclude.length;
+  const priorityHeading = useId();
+  const filtersButton = useRef<HTMLButtonElement>(null);
+  const priorityClear = useRef<HTMLButtonElement>(null);
+  // The last × of the priority row takes the row away: focus goes to the chips left, else to the Filters button.
+  useFocusWhenLost(priorityFilter.length, priorityClear);
+  useFocusWhenLost(priorityFilter.length === 0, filtersButton);
 
   const resetFilters = () => {
     onSortModeChange('manual');
     onStatusFilterChange('all');
+    onPriorityFilterChange(NO_PRIORITY_FILTER);
     onHideDoneChange(false);
     onShowArchivedChange(false);
   };
+  const priorityChosen = PRIORITY_OPTIONS.filter((o) => priorityFilter.includes(o.value));
 
   return (
     <section className="card todos-toolbar">
@@ -123,7 +145,7 @@ export function TodosToolbar({
                   ref={ref}
                   type="button"
                   className={`todos-toolbar__filters-btn${open ? ' todos-toolbar__filters-btn--open' : ''}${
-                    labelFilter.length > 0 ? ' todos-toolbar__filters-btn--active' : ''
+                    labelFilterOn(labelFilter) ? ' todos-toolbar__filters-btn--active' : ''
                   }`}
                   aria-haspopup="dialog"
                   aria-expanded={open}
@@ -132,9 +154,9 @@ export function TodosToolbar({
                 >
                   <IcTag size={15} />
                   <span>{t('Labels')}</span>
-                  {labelFilter.length > 0 ? (
-                    <span className="todos-toolbar__filters-badge" aria-label={tn(labelFilter.length, '{n} label chosen', '{n} labels chosen')}>
-                      {labelFilter.length}
+                  {labelCount > 0 ? (
+                    <span className="todos-toolbar__filters-badge" aria-label={tn(labelCount, '{n} label chosen', '{n} labels chosen')}>
+                      {labelCount}
                     </span>
                   ) : null}
                 </button>
@@ -142,6 +164,7 @@ export function TodosToolbar({
             </LabelFilterButton>
           ) : null}
           <button
+            ref={filtersButton}
             type="button"
             className={`todos-toolbar__filters-btn${
               filtersOpen ? ' todos-toolbar__filters-btn--open' : ''
@@ -173,6 +196,37 @@ export function TodosToolbar({
         </div>
       </div>
       <LabelFilterRow byId={labelsById} value={labelFilter} onChange={onLabelFilterChange} />
+      {priorityChosen.length > 0 ? (
+        <div className="label-filter-row todos-toolbar__priority-row" role="group" aria-label={t('Priority filter')}>
+          <span className="label-filter-row__lead">{t('Priority:')}</span>
+          {priorityChosen.map((o, i) => {
+            const remove = t('Remove {priority} from the filter', { priority: o.label });
+            return (
+              <Fragment key={o.value}>
+                {i > 0 ? <span className="label-filter-row__join">{tc('label filter', 'or')}</span> : null}
+                <span className="label-chip label-chip--editable" data-label-tone={PRIORITY_TONE[o.value]}>
+                  <span className="label-chip__open label-chip__open--still todos-toolbar__priority-chip">
+                    <IcFlag size={12} />
+                    <span className="label-chip__name">{o.label}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="label-chip__remove"
+                    title={remove}
+                    aria-label={remove}
+                    onClick={() => onPriorityFilterChange(togglePriority(priorityFilter, o.value, false))}
+                  >
+                    <IcX size={11} />
+                  </button>
+                </span>
+              </Fragment>
+            );
+          })}
+          <button ref={priorityClear} type="button" className="label-filter-row__clear" onClick={() => onPriorityFilterChange(NO_PRIORITY_FILTER)}>
+            {t('Clear filter')}
+          </button>
+        </div>
+      ) : null}
       {filtersOpen ? (
         <div id="todos-toolbar-filters" className="todos-toolbar__filters">
           <label className="todos-toolbar__filter">
@@ -207,6 +261,29 @@ export function TodosToolbar({
               ))}
             </select>
           </label>
+          <div className="todos-toolbar__filter" role="group" aria-labelledby={priorityHeading}>
+            <span id={priorityHeading} className="muted small">
+              {t('Priority')}
+            </span>
+            <span className="todos-toolbar__priorities">
+              {PRIORITY_OPTIONS.map((o) => {
+                const on = priorityFilter.includes(o.value);
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    className={`todos-toolbar__priority todos-toolbar__priority--${o.value}`}
+                    aria-pressed={on}
+                    title={o.value === 'normal' ? t('Normal, and tasks with no priority') : undefined}
+                    onClick={() => onPriorityFilterChange(togglePriority(priorityFilter, o.value, !on))}
+                  >
+                    <IcFlag size={12} />
+                    {o.label}
+                  </button>
+                );
+              })}
+            </span>
+          </div>
           <label className="todos-toolbar__check">
             <input type="checkbox" checked={hideDone} onChange={(e) => onHideDoneChange(e.target.checked)} />
             <span className="small">{t('Hide closed')}</span>

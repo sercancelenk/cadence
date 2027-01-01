@@ -50,14 +50,25 @@ export function TodosFilteredEmptyHint({
   );
 }
 
-/** Nothing on the page has the chosen labels: every list is left out then, so the page says why it is empty. */
-export function TodosNoLabelMatchHint({ onClear }: { onClear: () => void }) {
+/**
+ * Nothing on the page passes the label or priority filter: every list is left out then, so the page says why it is
+ * empty. `by`: which of the two is on. The button clears both.
+ */
+export function TodosNoLabelMatchHint({ by = 'label', onClear }: { by?: 'label' | 'priority' | 'both'; onClear: () => void }) {
   return (
     <section className="card todos-empty-hint">
-      <h3 className="todos-empty-hint__title">{t('No tasks match the label filter')}</h3>
-      <p className="muted small todos-empty-hint__body">{t('Your tasks are all still here. Clear the filter to see them.')}</p>
+      <h3 className="todos-empty-hint__title">
+        {by === 'label'
+          ? t('No tasks match the label filter')
+          : by === 'priority'
+            ? t('No tasks match the priority filter')
+            : t('No tasks match the label and priority filters')}
+      </h3>
+      <p className="muted small todos-empty-hint__body">
+        {by === 'both' ? t('Your tasks are all still here. Clear the filters to see them.') : t('Your tasks are all still here. Clear the filter to see them.')}
+      </p>
       <button type="button" className="btn btn--ghost" onClick={onClear}>
-        {t('Clear filter')}
+        {by === 'both' ? t('Clear filters') : t('Clear filter')}
       </button>
     </section>
   );

@@ -41,7 +41,8 @@ import {
 } from '../features/notes';
 import { buildGroupForest, flattenForestNoteIds, withoutEmptyGroups } from '../features/notes/noteGroupForest';
 import { NoteLabels, RecordLabelPicker } from '../features/labels/RecordLabels';
-import { useLabelFilter } from '../features/labels/useLabelFilter';
+import { useKeptWhileFiltered, useLabelFilter } from '../features/labels/useLabelFilter';
+import { labelFilterOn, labelsForNewRecord, NO_LABEL_FILTER, type LabelFilterValue } from '../features/labels/labelFilterModel';
 import { useLabels } from '../features/labels/useLabels';
 import { changeLabels } from '../core/actions/labels';
 import { addTodoItem as appendTodoItem, moveNoteToGroup, reorderNoteGroup } from '../core/actions';
@@ -63,7 +64,7 @@ import { purgeHistoryAfterDelete } from '../features/notes/purgeHistoryAfterDele
 import { useFlushOnNoteSwitch } from '../features/notes/useFlushOnNoteSwitch';
 import type { DropPlacement } from '../lib/listReorder';
 import { defaultTodoGroupId } from '../lib/todoGroupPick';
-import type { AppData } from '../model';
+import type { AppData, Note } from '../model';
 import { isNoteEffectivelyArchived } from '../model';
 import { PATH_ARCHIVE } from '../lib/routes';
 import { stickyPinFailureMessage, useStickyPinAction, type StickyPinAction } from '../features/stickies/useStickyPinAction';
@@ -151,14 +152,17 @@ export function NotesPage() {
   // While the list is narrowed to a label, lists stand open, and folding one is not remembered.
   const [foldedWhileFiltered, setFoldedWhileFiltered] = useState<ReadonlySet<string>>(() => new Set());
   const filtering = labelFilter.on;
-  const setLabelFilterIds = labelFilter.setIds;
+  const setLabelFilterValue = labelFilter.set;
   const onLabelFilterChange = useCallback(
-    (ids: readonly string[]) => {
-      setLabelFilterIds(ids);
+    (value: LabelFilterValue) => {
+      setLabelFilterValue(value);
       setFoldedWhileFiltered(new Set());
     },
-    [setLabelFilterIds],
+    [setLabelFilterValue],
   );
+  const clearLabelFilter = useCallback(() => onLabelFilterChange(NO_LABEL_FILTER), [onLabelFilterChange]);
+  // Notes made under a filter that has no single answer (any of several labels) get no label; they stay listed here.
+  const { kept: keptNotes, keep: keepNote } = useKeptWhileFiltered(labelFilter.value);
 
   const stored = useNoteGroupExpand(user?.id ?? '');
   const isExpanded = useCallback(
@@ -209,7 +213,8 @@ export function NotesPage() {
   // layout effect below.
   const [heldSortNoteId, setHeldSortNoteId] = useState<string | null>(null);
   const { sortMode, setSortMode, notes } = useNotesSort(visibleNotes, user?.id, heldSortNoteId);
-  const matchesLabels = labelFilter.matches;
+  const passesLabels = labelFilter.matches;
+  const matchesLabels = useCallback((n: Note) => keptNotes.has(n.id) || passesLabels(n), [keptNotes, passesLabels]);
   // What the list holds now. When the open note goes, the next one opens from here, never one the filter hides.
   const listedNotes = useMemo(() => (filtering ? notes.filter(matchesLabels) : notes), [filtering, notes, matchesLabels]);
   // Built once and shared: the sidebar draws it, bulk selection orders by it.
@@ -235,8 +240,8 @@ export function NotesPage() {
   useEffect(() => {
     if (!linkedNoteId || !filtering) return;
     const linked = notesWorkspace.notes.find((n) => n.id === linkedNoteId);
-    if (linked && !matchesLabels(linked)) onLabelFilterChange([]);
-  }, [linkedNoteId, filtering, matchesLabels, notesWorkspace.notes, onLabelFilterChange]);
+    if (linked && !matchesLabels(linked)) clearLabelFilter();
+  }, [linkedNoteId, filtering, matchesLabels, notesWorkspace.notes, clearLabelFilter]);
 
   // Actions on several notes must never reach one the filter hides.
   const { bulkIds, clearBulk } = bulkSelection;
@@ -359,13 +364,16 @@ export function NotesPage() {
     if (selectedId !== pendingId) setSelectedId(pendingId);
   }, [notesWorkspace.notes, selectedId, setSelectedId, expandGroup]);
 
-  // What is made while the list is narrowed to a label gets it; it would be missing from the list otherwise.
-  const filterIds = labelFilter.ids;
+  // What is made while the list is narrowed by label stays in sight: it gets the labels when the filter has one answer
+  // for them, and is kept in the list otherwise (or when that write is refused). Never an excluded label.
+  const filterValue = labelFilter.value;
   const labelNewNote = useCallback(
     (id: string) => {
-      if (filterIds.length) update((d) => changeLabels(d, { noteIds: [id] }, { add: filterIds }));
+      if (!labelFilterOn(filterValue)) return;
+      const add = labelsForNewRecord(filterValue);
+      if (add === null || (add.length > 0 && !update((d) => changeLabels(d, { noteIds: [id] }, { add })))) keepNote(id);
     },
-    [filterIds, update],
+    [filterValue, keepNote, update],
   );
 
   const onCreate = useCallback(
@@ -613,12 +621,12 @@ export function NotesPage() {
   const onCreateGroup = useCallback(
     (name: string, parentId?: string) => {
       // A new list is empty, so a label filter would hide it.
-      onLabelFilterChange([]);
+      clearLabelFilter();
       const id = addNoteGroup(name, parentId);
       if (parentId) expandGroup(parentId);
       expandGroup(id);
     },
-    [addNoteGroup, expandGroup, onLabelFilterChange],
+    [addNoteGroup, expandGroup, clearLabelFilter],
   );
 
   const onSetGroupArchived = useCallback(
@@ -765,7 +773,7 @@ export function NotesPage() {
         onCollapseSidebar={collapseSidebar}
         labels={labels}
         labelsById={labelsById}
-        labelFilter={labelFilter.ids}
+        labelFilter={labelFilter.value}
         onLabelFilterChange={onLabelFilterChange}
       />
 
