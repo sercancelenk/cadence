@@ -1,6 +1,7 @@
 import { CollapsibleCard } from '../ui/CollapsibleCard';
 import { formatAppVersion } from '../../lib/appVersionLabel';
 import { useAppVersion } from '../../hooks/useAppVersion';
+import { WhatsNewButton } from '../../features/whatsNew/WhatsNewButton';
 import { t, tc, tx } from '../../lib/i18n';
 import { PRIVACY_URL, TERMS_URL, desktopDownloadUrl } from '../../lib/webEdition';
 import {
@@ -61,6 +62,9 @@ export function WebVersionCard({ schemaVersion }: { schemaVersion: number }) {
         {v.isCalVer ? <span className="muted small"> ({v.raw})</span> : null}
       </p>
       <p className="muted small">{t('Data schema v{version}', { version: schemaVersion })}</p>
+      <div className="row" style={{ margin: '12px 0' }}>
+        <WhatsNewButton appVersion={version} />
+      </div>
       <WebTrustLinks />
     </CollapsibleCard>
   );

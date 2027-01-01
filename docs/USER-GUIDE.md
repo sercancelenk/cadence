@@ -228,6 +228,13 @@ versions**. A beta comes before a stable release and can have faults, so export 
 - A beta that is already downloaded is still installed when Cadence quits; the screen says so. One that is still
   downloading is stopped.
 
+### What's new
+
+After an update, the desktop app shows once what changed since the version you had, newest first, when you are signed in
+and not busy. It does not come back for that version. Open it again any time under **Settings → About → Application
+version → What's new** (in the web app: **Web app version**). The notes are in English and work offline; the full list is
+on the website's What's new page. A stable install shows stable versions; a beta install shows betas too.
+
 ---
 
 ## Storage (desktop)

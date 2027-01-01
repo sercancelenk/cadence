@@ -98,6 +98,7 @@ const { TRAY_ACTIONS } = require('./background/trayMenu.cjs');
 const { createFocusSummaryStore } = require('./background/focusSummary.cjs');
 const { createLockGate } = require('./lockGate.cjs');
 const { createBetaChoice } = require('./updates/betaChoice.cjs');
+const { createWhatsNewMark } = require('./updates/whatsNewMark.cjs');
 const { createDesktopAgentAccess, listAgentAccessFiles } = require('./agentAccess/index.cjs');
 const { START_FLAG, bundleOf, mayOpenForAgent } = require('./agentAccess/openForAgent.cjs');
 const { createWindowRecovery } = require('./windowRecovery.cjs');
@@ -3674,6 +3675,23 @@ function getBetaChoice() {
   return betaChoiceInstance;
 }
 
+/** "What's new" after an update: which version this device has seen (electron/updates/whatsNewMark.cjs). */
+let whatsNewMarkInstance = null;
+function getWhatsNewMark() {
+  if (!whatsNewMarkInstance) {
+    whatsNewMarkInstance = createWhatsNewMark({
+      fs,
+      userDataDir: app.getPath('userData'),
+      appVersion: app.getVersion(),
+      hadAccounts: () => {
+        const accounts = readAccounts();
+        return !!accounts.unreadable || accounts.users.length > 0;
+      },
+    });
+  }
+  return whatsNewMarkInstance;
+}
+
 // ---- Auto-update scheduling --------------------------------------------
 //
 // We trigger an update probe in four situations:
@@ -6084,6 +6102,16 @@ ipcMain.handle('app:getBetaChoice', (event) => {
   return { ok: true, ...getBetaChoice().describe() };
 });
 
+ipcMain.handle('app:getWhatsNew', (event) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender' };
+  return getWhatsNewMark().describe();
+});
+
+ipcMain.handle('app:markWhatsNewSeen', (event) => {
+  if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender' };
+  return getWhatsNewMark().markSeen();
+});
+
 ipcMain.handle('app:setBetaChoice', (event, wantsBetas) => {
   if (!isMainWindowSender(event.sender)) return { ok: false, error: 'invalid-sender', ...getBetaChoice().describe() };
   const blocked = requirePolicyFeature('updateCheck', isFeatureAllowed);
@@ -7983,6 +8011,12 @@ app.on('web-contents-created', (_e, contents) => {
 
 app.whenReady().then(() => {
   initCrashReporting(app.getPath('userData'));
+  // Before any window exists, so no account made in this run can count as one the device already had.
+  try {
+    getWhatsNewMark().start();
+  } catch (err) {
+    console.warn(LOG_TAG, "what's new mark could not be read", err?.code || err?.message);
+  }
   void sweepStaleScratch(app.getPath('userData'));
   // Daily backup: besides sign-in and every save, check again when the window comes back, after the
   // computer wakes, and every half hour while the app (or its tray icon) is running.
