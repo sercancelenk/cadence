@@ -244,9 +244,12 @@ export function useNotesEditor(
   }, []);
   useEffect(() => {
     if (!selected?.locked || !decryptedForSelected) return;
-    if (titleRef.current.get(selected.id)?.body === decryptedForSelected.body) return;
+    const title = selected.title ?? '';
+    const known = titleRef.current.get(selected.id);
+    // Also when only the title is new: the field above the text, or an assistant, gave it.
+    if (known?.body === decryptedForSelected.body && known.titles.includes(title)) return;
     titleRef.current.set(selected.id, {
-      titles: [selected.title ?? ''],
+      titles: [title],
       body: decryptedForSelected.body,
       own: noteOwnTitle(selected, decryptedForSelected) !== null,
     });

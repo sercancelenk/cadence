@@ -57,7 +57,7 @@ import type { AiEditorTarget } from '../lib/ai/editorTarget';
 import { notesAiRequest } from '../lib/ai/entryPoints';
 import { useFeatures } from '../lib/features';
 import { useNotesUnlock } from '../lib/NotesUnlockContext';
-import { tryAppendNoteRevision } from '../lib/noteRevision/noteRevisionStore';
+import { noteSnapshotFromNote, tryAppendNoteRevision } from '../lib/noteRevision/noteRevisionStore';
 import { runBeforeFlushHooks } from '../lib/pendingSaveFlush';
 import { movableGroups } from '../features/notes/noteGroupForest';
 import { purgeHistoryAfterDelete } from '../features/notes/purgeHistoryAfterDelete';
@@ -68,6 +68,7 @@ import type { AppData, Note } from '../model';
 import { isNoteEffectivelyArchived } from '../model';
 import { PATH_ARCHIVE } from '../lib/routes';
 import { stickyPinFailureMessage, useStickyPinAction, type StickyPinAction } from '../features/stickies/useStickyPinAction';
+import { firstLineTitle } from '../lib/noteTitle';
 import { noteOwnTitle } from '../features/notes/noteDisplay';
 import { NoteTitleField } from '../features/notes/NoteTitleField';
 import type { NotesStickyAction } from '../features/notes/NotesDetailHeader';
@@ -854,8 +855,8 @@ export function NotesPage() {
                 key={selected.id}
                 title={selected.title ?? ''}
                 own={noteOwnTitle(selected, decryptedForSelected) !== null}
-                plainText={notePlainText(selected, decryptedForSelected)}
-                onEdited={(title) => captureAfterSave(selected, { ...selected, title }, 'autosave', { force: true })}
+                firstLine={() => firstLineTitle(selected.locked ? (decryptedForSelected ?? {}) : selected, notePlainText(selected, decryptedForSelected))}
+                onEdited={() => void tryAppendNoteRevision(null, noteSnapshotFromNote(selected), 'manual', { force: true, label: 'Before title change' })}
                 onChange={(title) => patchNote(selected.id, { title }, { typing: true })}
                 onDone={() => document.querySelector<HTMLElement>('.notes-page__editor .ProseMirror')?.focus()}
               />

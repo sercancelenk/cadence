@@ -27,6 +27,7 @@ function triggerLabel(revision: NoteRevisionPayload): string {
   const label = revision.label?.trim();
   // Stored in English by the AI edit (NotesPage); only drawn here in the interface language.
   if (label === 'Before AI change') return t('Before AI change');
+  if (label === 'Before title change') return t('Before title change');
   if (label === 'Before an assistant’s change') return t('Before an assistant’s change');
   if (label) return label;
   switch (revision.trigger) {

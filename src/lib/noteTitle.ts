@@ -55,10 +55,17 @@ function editorFirstLine(doc: RichTextDoc): string {
     }
     if (node.type === 'hardBreak') return !!line.trim();
     for (const child of node.content ?? []) if (walk(child)) return true;
-    return node.type !== 'doc' && !!line.trim();
+    // A chip or a picture within a line has nothing in it and does not end the line.
+    return node.type !== 'doc' && Array.isArray(node.content) && !!line.trim();
   };
   walk(doc);
   return firstLineOf(line);
+}
+
+/** The title a note gets when it has none of its own: its first line, as the editor would store it. */
+export function firstLineTitle(body: Body, plainText: string): string {
+  const doc = body.bodyFormat === 'markdown' ? null : parseRichDoc(body.body);
+  return doc ? editorFirstLine(doc) : firstLineOf(plainText);
 }
 
 const known = new WeakMap<object, { title: string; own: string | null }>();

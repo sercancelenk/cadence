@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { firstLineOf } from '../../lib/noteTitle';
 import { t } from '../../lib/i18n';
 
 /** Long enough for any title; a pasted page of text is cut here. */
@@ -12,7 +11,7 @@ const TITLE_MAX = 200;
 export function NoteTitleField({
   title,
   own,
-  plainText,
+  firstLine,
   onChange,
   onEdited,
   onDone,
@@ -20,10 +19,11 @@ export function NoteTitleField({
   title: string;
   /** Whether the note has a title of its own. */
   own: boolean;
-  plainText: string;
+  /** What the title becomes when the field is left empty. */
+  firstLine: () => string;
   onChange: (title: string) => void;
   /** The first change since the field was entered, before it is made: the version history takes the old title. */
-  onEdited?: (next: string) => void;
+  onEdited?: () => void;
   /** Enter: on to the text. */
   onDone?: () => void;
 }) {
@@ -48,7 +48,7 @@ export function NoteTitleField({
         setEditing(true);
       }}
       onChange={(e) => {
-        if (!changed.current) onEdited?.(e.target.value);
+        if (!changed.current) onEdited?.();
         changed.current = true;
         onChange(e.target.value);
       }}
@@ -68,7 +68,7 @@ export function NoteTitleField({
       onBlur={() => {
         setEditing(false);
         if (undone.current || !changed.current) return;
-        const next = title.trim() || firstLineOf(plainText);
+        const next = title.trim() || firstLine();
         if (next !== title) onChange(next);
       }}
     />

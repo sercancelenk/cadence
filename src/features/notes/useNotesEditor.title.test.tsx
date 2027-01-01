@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyData, type AppData, type Note } from '../../model';
 import type { NotesUnlockApi } from '../../providers/NotesUnlockContext';
 import { patchNote as patch } from '../../core/actions';
-import { ownNoteTitle } from '../../lib/noteTitle';
+import { firstLineTitle, ownNoteTitle } from '../../lib/noteTitle';
 import { NoteTitleField } from './NoteTitleField';
 import { plainTextFromBodyFields } from '../../lib/richTextBody';
 import { noteDisplayTitle } from './noteDisplay';
@@ -95,6 +95,7 @@ describe('the title while the text is edited', () => {
     ['a code block', 'hunter2', { type: 'codeBlock', content: [{ type: 'text', text: 'hunter2' }] }],
     ['a line break', 'Milk', { type: 'paragraph', content: [{ type: 'text', text: 'Milk' }, { type: 'hardBreak' }, { type: 'text', text: 'eggs' }] }],
     ['a date', 'Due', { type: 'paragraph', content: [{ type: 'text', text: 'Due ' }, { type: 'dateChip', attrs: { label: 'Jan 1' } }] }],
+    ['a date in the middle', 'Due  pay rent', { type: 'paragraph', content: [{ type: 'text', text: 'Due ' }, { type: 'dateChip', attrs: { label: 'Jan 5' } }, { type: 'text', text: ' pay rent' }] }],
     ['a picture', 'x', { type: 'image', attrs: { src: 'cadence-attachment://i', alt: 'photo.png' } }],
   ])('a first line with %s is no title of its own, so a locked note does not keep the old one', async (_what, title, first) => {
     const body = JSON.stringify({ type: 'doc', content: [first, ...doc('x').content] });
@@ -106,6 +107,16 @@ describe('the title while the text is edited', () => {
     // Taken out of the lock, the plain text is made from the stored one.
     const unlocked = make(title, 'x', { body, bodyPlainText: plainTextFromBodyFields({ body, bodyFormat: 'prosemirror' }) });
     expect(noteDisplayTitle(unlocked)).toBe(unlocked.bodyPlainText!.split('\n')[0]);
+  });
+
+  it('a locked note whose own title was emptied takes its first line, alone, and follows it again', async () => {
+    const body = JSON.stringify({ type: 'doc', content: [{ type: 'codeBlock', content: [{ type: 'text', text: 'hunter2' }] }, ...doc('bank PIN 1234').content] });
+    const e = open(make('Bank', '', { locked: true, cipher: { ivB64: 'a', cipherB64: 'b' } }));
+    act(() => e.result.current.setDecrypted({ noteId: 'n', body, bodyFormat: 'prosemirror' }));
+    expect(firstLineTitle({ body, bodyFormat: 'prosemirror' }, 'hunter2bank PIN 1234')).toBe('hunter2');
+    act(() => e.result.current.setData((d) => patch(d, 'n', { title: 'hunter2' })));
+    await e.type('Bread');
+    expect(e.title()).toBe('Bread');
   });
 
   it('a late edit of the note that was open before keeps to that note and its title', async () => {
@@ -134,7 +145,7 @@ describe('NoteTitleField', () => {
   const edited = vi.fn();
   function Field({ title: first, text }: { title: string; text: string }) {
     const [title, setTitle] = useState(first);
-    return <><NoteTitleField title={title} own={ownNoteTitle(title, text) !== null} plainText={text} onChange={setTitle} onEdited={edited} /><output>{title}</output></>;
+    return <><NoteTitleField title={title} own={ownNoteTitle(title, text) !== null} firstLine={() => firstLineTitle({ bodyFormat: 'markdown' }, text)} onChange={setTitle} onEdited={edited} /><output>{title}</output></>;
   }
   it('shows only a title of its own; emptied, the first line is the title again', () => {
     const { unmount } = render(<Field title="Milk" text={'Milk\nbread'} />);
@@ -149,8 +160,8 @@ describe('NoteTitleField', () => {
     fireEvent.blur(field);
     expect(screen.getByRole('status').textContent).toBe('Milk');
     expect(screen.queryByRole('textbox')).toBeNull();
-    // The old title goes into the version history once, before the first change.
-    expect(edited.mock.calls).toEqual([['Milk']]);
+    // Once, before the first change: the page then puts the note as it is into the version history.
+    expect(edited).toHaveBeenCalledTimes(1);
   });
 
   it('Escape puts back the title it was entered with', () => {

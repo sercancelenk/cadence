@@ -74,7 +74,7 @@ const button = (name: string | RegExp) => {
 const click = (name: string | RegExp) => act(async () => { fireEvent.click(button(name)); });
 const save = () => act(async () => { await api.flushPendingSave().catch(() => undefined); });
 const editor = () => document.querySelector('.ProseMirror');
-const mount = async () => {
+const mount = async (shown: () => unknown = () => button('Create your first note')) => {
   render(
     <MemoryRouter initialEntries={['/notes']}>
       <ConfirmProvider>
@@ -84,7 +84,7 @@ const mount = async () => {
       </ConfirmProvider>
     </MemoryRouter>,
   );
-  await waitFor(() => button('Create your first note'));
+  await waitFor(shown);
 };
 async function deleteFromHeader() {
   await click('Delete note');
@@ -133,6 +133,27 @@ describe('NotesPage: the only note of a new user', () => {
     await waitFor(() => expect(editor()).not.toBeNull());
     await save();
     expect(disk.notes).toHaveLength(1);
+  });
+
+  it('keeps the old title in the version history, and an emptied title takes the first line', async () => {
+    const now = new Date().toISOString();
+    disk.notes = [{ id: 'n1', title: 'Budget 2027', body: 'Rent first\nthen food', createdAt: now, updatedAt: now } as unknown as AppData['notes'][number]];
+    await mount(() => expect(editor()).not.toBeNull());
+    const field = () => document.querySelector<HTMLInputElement>('input[aria-label="Note title"]')!;
+    const type = (value: string) => act(async () => { fireEvent.change(field(), { target: { value } }); });
+    const append = (window as unknown as { cadence: { noteHistoryAppend: ReturnType<typeof vi.fn> } }).cadence.noteHistoryAppend;
+    const kept = () => append.mock.calls.map((c) => JSON.stringify(c)).filter((c) => c.includes('Before title change'));
+
+    await waitFor(() => expect(field()?.value).toBe('Budget 2027'));
+    await act(async () => { fireEvent.focus(field()); });
+    await type('Costs');
+    await type('');
+    await waitFor(() => expect(kept()).toHaveLength(1));
+    expect(kept()[0]).toContain('Budget 2027');
+    await act(async () => { fireEvent.blur(field()); });
+    await save();
+    expect(disk.notes[0].title).toBe('Rent first');
+    expect(disk.notes[0].body).toContain('then food');
   });
 
   it('keeps the history of a note whose delete is refused, and says so instead of waiting for a note that never comes', async () => {

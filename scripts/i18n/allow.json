@@ -804,6 +804,7 @@
  ],
  "src/views/NotesPage.tsx": [
   "Before AI change",
+  "Before title change",
   "minmax(0, {}px) 6px minmax(0, 1fr)"
  ],
  "src/views/People.tsx": [

@@ -175,6 +175,7 @@ export const notes: Readonly<Record<string, string>> = {
   'Could not save a checkpoint before restore. Try again.': 'Geri dönmeden önce notun şu anki hâli kaydedilemedi. Yeniden deneyin.',
   'The version is restored, but it could not be saved to disk yet. Press Cmd/Ctrl+S to try saving again.': 'Bu sürüme dönüldü, ancak henüz diske kaydedilemedi. Yeniden kaydetmek için Cmd/Ctrl+S tuşlarına basın.',
   'Could not restore this version.': 'Bu sürüme dönülemedi.',
+  'Before title change': 'Başlık değişmeden önce',
   'Before AI change': 'Yapay zekâ değişikliğinden önce',
   'Before an assistant’s change': 'Asistanın değişikliğinden önce',
   'Manual save': 'Elle kaydedildi',
