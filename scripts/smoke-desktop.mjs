@@ -640,6 +640,15 @@ async function agentScenario(run, lists, userData) {
   check(!found.out.includes('kedi1234'), 'the password never reaches the agent');
   check((await app.evaluate(() => globalThis.__asked)).length === 0, 'the PIN was the permission: no question for each chat');
 
+  // "Refresh connection" runs the real helper itself, the way an assistant does.
+  await page.getByRole('button', { name: 'Refresh connection' }).click();
+  const refreshed = await until('the connection check', async () => {
+    const said = await page.locator('.agent-access p[role="status"]').last().innerText();
+    return /Checking/.test(said) ? '' : said;
+  }, 30_000).catch((err) => err.message);
+  check(/^Assistants can reach Cadence\./.test(refreshed), '"Refresh connection" reaches Cadence through the real helper', refreshed);
+  await assistantLoad(app, file, clientFile);
+
   if (process.env.CI) {
     await realAgents(page, startWizard);
     await page.locator('.agent-access__more > summary').click();
@@ -666,6 +675,37 @@ async function agentScenario(run, lists, userData) {
     if (asked) await page.getByRole('dialog').last().getByRole('button', { name: 'Cancel' }).click();
   }
   return awayAndBack(run, file, clientFile, { hello, rpc, call }, userData);
+}
+
+/**
+ * Whether the activity record weighs on the app: an assistant asks 100 times without a pause through the real helper,
+ * while the main process's event loop is measured (the same thread takes the window's input on macOS). Each answer
+ * writes a line to the record first, synced to disk.
+ */
+async function assistantLoad(app, file, clientFile) {
+  const agent = startAgent(file, clientFile);
+  await agent.open();
+  await agent.call('cadence_search', { query: 'Smoke' });
+  await app.evaluate(() => {
+    const { monitorEventLoopDelay } = process.mainModule.require('perf_hooks');
+    globalThis.__loop = monitorEventLoopDelay({ resolution: 1 });
+    globalThis.__loop.enable();
+  });
+  const from = Date.now();
+  let refused = 0;
+  for (let i = 0; i < 100; i += 1) if ((await agent.call('cadence_search', { query: 'Smoke' })).error) refused += 1;
+  const took = Date.now() - from;
+  const loop = await app.evaluate(() => {
+    const h = globalThis.__loop;
+    h.disable();
+    const ms = (ns) => Math.round(ns / 1e5) / 10;
+    return { p50: ms(h.percentile(50)), p99: ms(h.percentile(99)), max: ms(h.max) };
+  });
+  agent.child.stdin.end();
+  console.log(`  assistant at work: 100 questions in ${took} ms; main process delay p50 ${loop.p50} ms, p99 ${loop.p99} ms, max ${loop.max} ms`);
+  check(refused === 0, 'an assistant that asks without a pause gets every answer', `${refused} refused`);
+  // A frame is 16 ms: a few frames now and then would not be felt, a stall every question would.
+  check(loop.p99 < 50, 'an assistant at work does not hold up the app', JSON.stringify(loop));
 }
 
 /** Desktop apps start the helper once and keep it: Cadence may be closed then, and be opened only later. */
@@ -974,10 +1014,21 @@ async function updateScenario() {
   });
   console.log(`  before: ${from}, ${JSON.stringify(before)}`);
   const [old] = pids();
+  // A chat that stays open through the update, as agent apps keep theirs: its helper is the old version's program.
+  const kept = startAgent(entry.command, entry.args[1]);
+  await kept.open();
+  const keptBefore = await kept.call('cadence_search', { query: 'Smoke' }, 60_000);
+  check(keptBefore.text.includes('Smoke open note'), 'before the update, the chat that stays open reads the note', keptBefore.text);
   const closed = app.waitForEvent('close', { timeout: 120_000 });
   await modal.getByRole('button', { name: 'Install & restart' }).click();
   await closed;
+  const during = await kept.call('cadence_search', { query: 'Smoke' }, 60_000).catch((err) => ({ error: true, text: err.message }));
+  console.log(`  during the update it hears: ${during.text}`);
+  check(during.error && /nothing was read or changed|may or may not have been made/i.test(during.text), 'during the update, the open chat hears why, and whether anything was done', during.text);
   await until('the new version starts by itself', async () => version() === to && pids().length > 0 && !pids().includes(old), 180_000);
+  const beforePin = await kept.call('cadence_search', { query: 'Smoke' }, 60_000).catch((err) => ({ error: true, text: err.message }));
+  console.log(`  after the update, before the PIN, it hears: ${beforePin.text}`);
+  check(beforePin.error && /locked|unlock/i.test(beforePin.text) && !beforePin.text.includes('Smoke open note'), 'after the update, before the PIN, the open chat hears that Cadence is locked', beforePin.text);
   check(true, `${from} became ${to} and started again by itself`);
   execFileSync('codesign', ['--verify', '--deep', '--strict', bundle]);
   execFileSync('spctl', ['--assess', '--type', 'execute', bundle]);
@@ -1005,6 +1056,16 @@ async function updateScenario() {
     const text = await seen(`lock screen ${when}`, /Unlock/);
     check(!/create account|keychain/i.test(text), `${when}: still signed in, only the PIN is asked for`, text);
     typePin();
+    if (when === 'after the update') {
+      const from = Date.now();
+      const again = await until('the open chat is answered', async () => {
+        const a = await kept.call('cadence_search', { query: 'Smoke' }, 60_000);
+        return a.error ? null : a;
+      }, 60_000).catch((err) => ({ text: err.message }));
+      console.log(`  the open chat is answered ${Date.now() - from} ms after the PIN`);
+      check(again.text.includes('Smoke open note') && !again.text.includes('kedi1234'), 'the chat that stayed open through the update is answered after the PIN, by the old helper', again.text);
+      kept.child.stdin.end();
+    }
     await readsTheNote(when);
     // The assistant's answer can be faster than the window.
     await sleep(3000);
