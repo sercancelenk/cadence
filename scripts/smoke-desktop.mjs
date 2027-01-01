@@ -1006,6 +1006,8 @@ async function updateScenario() {
     await sleep(3000);
   }
   const modal = await askForUpdates();
+  // The dialog opens on the answer of the check before; the new one follows by itself.
+  await modal.getByText(/ready to install|could not|failed/i).first().waitFor({ timeout: 10 * 60_000 }).catch(() => undefined);
   const said = await modal.innerText();
   check(/ready to install/i.test(said), 'the new version is found and downloaded', said);
   const before = await page.evaluate(async () => {
@@ -1026,7 +1028,12 @@ async function updateScenario() {
   console.log(`  during the update it hears: ${during.text}`);
   check(during.error && /nothing was read or changed|may or may not have been made/i.test(during.text), 'during the update, the open chat hears why, and whether anything was done', during.text);
   await until('the new version starts by itself', async () => version() === to && pids().length > 0 && !pids().includes(old), 180_000);
-  const beforePin = await kept.call('cadence_search', { query: 'Smoke' }, 60_000).catch((err) => ({ error: true, text: err.message }));
+  // For the first seconds the new version runs but does not listen yet, and the helper still says that it is being updated.
+  let beforePin;
+  await until('it listens', async () => {
+    beforePin = await kept.call('cadence_search', { query: 'Smoke' }, 60_000).catch((err) => ({ error: true, text: err.message }));
+    return !/being updated/i.test(beforePin.text);
+  }, 60_000).catch(() => undefined);
   console.log(`  after the update, before the PIN, it hears: ${beforePin.text}`);
   check(beforePin.error && /locked|unlock/i.test(beforePin.text) && !beforePin.text.includes('Smoke open note'), 'after the update, before the PIN, the open chat hears that Cadence is locked', beforePin.text);
   check(true, `${from} became ${to} and started again by itself`);
