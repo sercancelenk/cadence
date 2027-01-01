@@ -12,6 +12,16 @@ rather than per build number.
 
 ## Unreleased
 
+### Filters, What's new in the app, and fixes
+
+- **Filter To-dos by priority** (Urgent, High, Normal, Low, one or more), together with labels, status and search. **Filter by label, in To-dos and Notes, also with *any of them* and *without***; *all of them* stays the default. A new record gets what the filter clearly asks for, otherwise nothing, and stays in sight until the filter changes.
+- **What's new inside the app**, once after an update and any time under Settings → About, from the same `docs/release-notes/` files as the website and GitHub.
+- **The window itself never scrolls.** Text for screen readers far down a long page counted as part of the document, so the whole window could be scrolled away with the top bar and the sidebar.
+- **A note keeps the title it was given** (an import, a tab moved from Tools, an AI text, a note from an old version) when its text is edited. The list shows it, and it can be changed above the text. Assistants can change it too, without touching the text.
+- **Assistants after an update:** a question in the first half minute waits for the unlock; a helper that finds Cadence locked since its start tells it with an empty file, and the lock screen, the menu bar and one notification say that an assistant waits. New: **Refresh connection** in Agent access.
+- *Mark all complete* and *Clear closed* wait under every search or filter that hides a task they would change, not only under the label filter.
+- The menu bar icon is the dial of the app icon.
+
 ### A newer engine, and closed doors
 
 - **Cadence now needs macOS 13 or later.** It runs on Electron 44, which gets security fixes again; the version before no longer did. A Mac with macOS 12 is not offered this version and keeps the one it has, with everything in it.
