@@ -167,6 +167,18 @@ function createAgentChannel(deps) {
     }
   }
 
+  /**
+   * Lets go of every connection nobody uses right now, whatever its age (Settings, "Refresh connection"). Their helpers
+   * connect again with their agent's next question; one with a question under way, and one of an older helper that does
+   * not connect again by itself, stays.
+   * @returns {number} how many were let go
+   */
+  function releaseUnused() {
+    const all = unused();
+    for (const found of all) release(...found);
+    return all.length;
+  }
+
   /** Lets go what nobody uses, also while there is room. */
   function sweep() {
     for (const [socket, entry] of unused()) {
@@ -342,6 +354,7 @@ function createAgentChannel(deps) {
     start,
     stop,
     disconnect,
+    releaseUnused,
     clearLeftover,
     isListening: () => server !== null,
     connectionCount: () => sockets.size,

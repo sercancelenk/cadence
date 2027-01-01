@@ -31,7 +31,7 @@ const MAX_FOCUS_ITEMS_IN_MENU = 5;
  *   Global shortcuts that are registered right now, shown beside their items.
  * @typedef {{ supported: boolean; visible: boolean; pinnedCount: number; items: { noteId: string; title: string }[] }} TrayStickiesState
  *   Desktop sticky notes (macOS). `items` holds titles only while content is allowed.
- * @typedef {{ signedIn: boolean; contentAllowed: boolean; showFocusInMenu: boolean; focusItems: FocusItem[]; accelerators?: TrayAccelerators; stickies?: TrayStickiesState; agentAccess?: { on: boolean; paused: boolean } }} TrayMenuState
+ * @typedef {{ signedIn: boolean; contentAllowed: boolean; showFocusInMenu: boolean; focusItems: FocusItem[]; accelerators?: TrayAccelerators; stickies?: TrayStickiesState; agentAccess?: { on: boolean; paused: boolean; waiting?: boolean } }} TrayMenuState
  * @typedef {(action: string, payload?: { itemId: string }) => void} TrayActionHandler
  * @typedef {{ label?: string; type?: 'separator'; enabled?: boolean; click?: () => void; accelerator?: string; registerAccelerator?: boolean; submenu?: TrayMenuItem[] }} TrayMenuItem
  */
@@ -56,6 +56,8 @@ function buildTrayMenuTemplate(state, onAction) {
   if (!state.signedIn || !state.contentAllowed) {
     return [
       { label: state.signedIn ? t('Cadence is locked') : t('Signed out'), enabled: false },
+      // That an assistant asked, never who or what.
+      ...(state.signedIn && state.agentAccess?.waiting ? [{ label: t('An assistant is waiting for you to unlock'), enabled: false }] : []),
       withKeys(item(t('Open Cadence'), TRAY_ACTIONS.OPEN_APP), keys.toggleCadence),
       separator,
       item(t('Quit Cadence'), TRAY_ACTIONS.QUIT),

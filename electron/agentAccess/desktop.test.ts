@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import childProcess, { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
@@ -56,6 +56,7 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
   let questions: { message: string }[];
   let answers: number[];
   let connectAsked: string[];
+  let waitingSaid: boolean[];
   let shown: number;
   let stamp: string | undefined;
   let safeStorage: object | undefined;
@@ -76,6 +77,7 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
           isLoading = () => false;
           send = (channel: string, payload: any) => {
             if (channel === 'agent-access:connect-asked') connectAsked.push(payload);
+            if (channel === 'agent-access:waiting') waitingSaid.push(payload);
             if (channel !== 'agent-access:request') return;
             const { requestId, request, grants, stamp: sent, newId, key, previousStamp } = payload;
             // What AgentAccessBridge does, without React.
@@ -158,6 +160,7 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     questions = [];
     answers = [];
     connectAsked = [];
+    waitingSaid = [];
     shown = 0;
     stamp = undefined;
     safeStorage = undefined;
@@ -778,6 +781,77 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     await h.invoke('account:logout');
     await gone;
     expect((await call('status')).enabled).toBe(false);
+  });
+
+  it('locked: the assistant hears to ask for the PIN, and the lock screen and the menu bar that one waits, until the unlock', async () => {
+    const client = mcp(clientFile(await connect()));
+    await client.start();
+    expect((await client.tool('cadence_lists')).isError).toBeFalsy();
+    h.listeners.get('auth:reportLocked')({ sender: win.webContents });
+    const said = await client.tool('cadence_search', { query: 'kafka' });
+    expect(said.content[0].text).toBe(
+      'Cadence is locked, so nothing was read or changed. Ask the user to enter their PIN in Cadence, then try again. Do not ask for the PIN yourself.',
+    );
+    expect(JSON.stringify(said)).not.toContain('Kafka');
+    expect(waitingSaid).toEqual([true]);
+    expect(await call('waiting')).toEqual({ waiting: true });
+    await client.tool('cadence_today');
+    expect(waitingSaid).toEqual([true]);
+    expect((await h.invoke('auth:verify', { pin: '1234' })).ok).toBe(true);
+    await vi.waitFor(() => expect(waitingSaid).toEqual([true, false]));
+    expect(await call('waiting')).toEqual({ waiting: false });
+    expect(JSON.stringify(await client.tool('cadence_search', { query: 'kafka' }))).toContain('Kafka');
+  });
+
+  describe('"Refresh connection"', () => {
+    let started: string[][];
+    /** What the link to the helper starts; the native helper is only built on a Mac. */
+    let helper: (args: string[]) => ChildProcess;
+    beforeEach(() => {
+      started = [];
+      helper = (args) => spawn(process.execPath, [HELPER, ...args]);
+      vi.spyOn(childProcess, 'spawn').mockImplementation(((file: string, args: string[], options: object) => {
+        if (!String(file).endsWith('-agent')) return spawn(file, args, options);
+        started.push(args);
+        const child = helper(args);
+        children.push(child);
+        return child;
+      }) as typeof childProcess.spawn);
+    });
+
+    it('checks the whole way with the helper, changes and records nothing, and many presses are one check', async () => {
+      const id = await connect();
+      const open = mcp(clientFile(id));
+      await open.start();
+      const before = await call('status');
+      const results = await Promise.all(Array.from({ length: 100 }, () => call('refreshConnection')));
+      expect(results.every((r) => r.ok && r.result === 'works')).toBe(true);
+      expect(started).toEqual([['mcp', clientFile(id)]]);
+      expect(questions).toHaveLength(0);
+      expect((await call('activity')).rows).toEqual([]);
+      const after = await call('status');
+      expect([after.stamp, after.paused, after.grants, after.clients.length]).toEqual([before.stamp, false, GRANTS, 1]);
+      // The chat that was open goes on.
+      expect(JSON.stringify(await open.tool('cadence_lists'))).toContain('Work');
+      expect((await call('refreshConnection')).result).toBe('works');
+      expect(started).toHaveLength(2);
+    });
+
+    it('keeps a pause, and says what is wrong when the helper does not answer or Cadence is locked', async () => {
+      await connect();
+      expect((await call('setPaused', { paused: true })).ok).toBe(true);
+      expect(await call('refreshConnection')).toMatchObject({ ok: true, result: 'paused', status: { paused: true } });
+      // A helper that ends at once, and one that answers by itself as if Cadence were away.
+      helper = () => spawn(process.execPath, ['-e', '']);
+      expect(await call('refreshConnection')).toMatchObject({ ok: false, result: 'no_answer' });
+      helper = () =>
+        spawn(process.execPath, ['-e', `process.stdin.once('data', () => console.log(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { serverInfo: { name: 'cadence', version: '0' } } })))`]);
+      expect(await call('refreshConnection')).toMatchObject({ ok: false, result: 'no_answer' });
+      h.listeners.get('auth:reportLocked')({ sender: win.webContents });
+      expect(await call('refreshConnection')).toMatchObject({ ok: false, result: 'locked' });
+      expect(started).toHaveLength(3);
+      expect((await call('status')).paused).toBe(true);
+    });
   });
 
   it('only the main window may call, and a wrong PIN counts towards the lockout', async () => {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerFlushPendingSave, unregisterFlushPendingSave } from '../lib/pendingSaveFlush';
 import { AuthGate, AuthProvider, useSession } from './AuthContext';
@@ -52,6 +52,25 @@ afterEach(() => {
 });
 
 describe('AuthGate', () => {
+  it('says in one quiet line that an assistant is waiting, and nothing of its question', async () => {
+    installBridge((pin) => ({ ok: pin === '1234' }));
+    let tell: (waiting: boolean) => void = () => {};
+    const bridge = (window as unknown as { cadence: Record<string, unknown> }).cadence;
+    bridge.agentAccess = {
+      waiting: async () => ({ waiting: false }),
+      onWaiting: (cb: (waiting: boolean) => void) => ((tell = cb), () => (tell = () => {})),
+    };
+    const input = await renderLocked();
+    const line = 'An assistant is waiting. It can go on once you unlock Cadence.';
+    expect(screen.queryByText(line)).toBeNull();
+    act(() => tell(true));
+    expect(screen.getByRole('status').textContent).toBe(line);
+    expect(document.activeElement).toBe(input);
+    await typePinAndSubmit(input, '1234');
+    await screen.findByText('workspace');
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
   it('shows the lockout message instead of "Incorrect PIN" while locked out', async () => {
     installBridge(() => ({ ok: false, lockedOut: true, retryAfterMs: 60_000, error: 'Too many attempts. Try again in about 1 minute.' }));
     const input = await renderLocked();

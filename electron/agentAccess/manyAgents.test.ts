@@ -24,7 +24,7 @@ type Agent = {
 type Client = { clientId: string; secret: Buffer; socketPath: string };
 type Link = { socket: net.Socket; send: (d: string) => void };
 type Session = { clientId: string; stream: import('node:stream').Duplex; isBusy?: () => boolean; letGo?: () => void };
-type Channel = { start: () => Promise<{ ok: boolean }>; stop: () => void; connectionCount: () => number };
+type Channel = { start: () => Promise<{ ok: boolean }>; stop: () => void; connectionCount: () => number; releaseUnused: () => number };
 const { createAgentChannel, MAX_UNUSED } = require('./channel.cjs') as { createAgentChannel: (d: object) => Channel; MAX_UNUSED: number };
 const { serveMcp, LET_GO } = require('./mcpSession.cjs') as { serveMcp: (d: object) => { isWaiting: () => boolean }; LET_GO: string };
 const { createClientPace } = require('./lineGate.cjs') as { createClientPace: () => object };
@@ -147,6 +147,26 @@ describe.skipIf(process.platform === 'win32')('many agents at once', () => {
     expect([busy.connects, busy.lost]).toEqual([1, 0]);
     answer = async () => ({ ok: true, result: {} });
     expect(await idle.call()).toMatchObject({ error: false });
+  });
+
+  it('"Refresh connection" lets every unused one go at once, never one at work or of an older helper', async () => {
+    const [idle, busy] = [agent(), agent()];
+    await idle.open();
+    const older = await connectHelper(client('older'));
+    let finish = () => {};
+    answer = () => new Promise((resolve) => (finish = () => resolve({ ok: true, result: {} })));
+    const call = busy.call();
+    await until(() => asked.length === 1);
+    for (let press = 0; press < 100; press += 1) app.releaseUnused();
+    await until(() => !idle.isConnected() && app.connectionCount() === 2);
+    expect(older.socket.destroyed).toBe(false);
+    finish();
+    expect(await call).toMatchObject({ error: false });
+    expect([busy.connects, busy.lost]).toEqual([1, 0]);
+    answer = async () => ({ ok: true, result: {} });
+    expect(await idle.call()).toMatchObject({ error: false });
+    expect([idle.connects, idle.lost]).toEqual([2, 0]);
+    older.socket.destroy();
   });
 
   it('keeps every one that is at work, also far more than unused ones are kept', async () => {

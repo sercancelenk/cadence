@@ -221,4 +221,13 @@ export const agentAccess: Readonly<Record<string, string>> = {
   'They can edit the notes in: {lists} and {n} more. Undo is under More.': 'Notları düzenleyebilecekleri listeler: {lists} ve {n} liste daha. Geri almak için Diğer bölümüne bakın.',
   'They can edit the notes in: {lists}. Undo is under More.': 'Notları düzenleyebilecekleri listeler: {lists}. Geri almak için Diğer bölümüne bakın.',
   'This note is open in the editor. Open another page first, then try again.': 'Bu not düzenleyicide açık. Önce başka bir sayfaya geçin, sonra yeniden deneyin.',
+  'Refresh connection': 'Bağlantıyı yenile',
+  'Checking the connection…': 'Bağlantı denetleniyor…',
+  'Assistants can reach Cadence. If a chat still cannot, start a new chat there.': "Asistanlar Cadence'e ulaşabiliyor. Bir sohbet hâlâ ulaşamıyorsa o asistanda yeni bir sohbet başlatın.",
+  'The connection works. Assistants are paused, so they read nothing until you resume them.': 'Bağlantı çalışıyor. Asistanlar duraklatıldı; siz sürdürene kadar hiçbir şey okuyamazlar.',
+  'Unlock Cadence first.': "Önce Cadence'in kilidini açın.",
+  'Agent access is off.': 'Asistan erişimi kapalı.',
+  'Assistants cannot connect right now. Quit Cadence and open it again.': "Asistanlar şu anda bağlanamıyor. Cadence'ten çıkıp yeniden açın.",
+  'The helper program did not answer. Quit Cadence and open it again, then refresh once more.': "Yardımcı program yanıt vermedi. Cadence'ten çıkıp yeniden açın, ardından bağlantıyı bir kez daha yenileyin.",
+  'An assistant is waiting. It can go on once you unlock Cadence.': "Bir asistan bekliyor. Cadence'in kilidini açtığınızda devam edebilir.",
 };
