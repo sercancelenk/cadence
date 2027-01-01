@@ -788,6 +788,10 @@ interface CadenceApi {
       /** Whether betas are offered too; `stagedBeta` is a beta macOS already holds and installs on quit. */
       getBetaChoice?: () => Promise<BetaChoiceState>;
       setBetaChoice?: (wantsBetas: boolean) => Promise<BetaChoiceState>;
+      /** "What's new": the running version and the newest one this device has seen (null: updated from before the mark). */
+      getWhatsNew?: () => Promise<{ ok: true; version: string; seen: string | null } | { ok: false; version?: string; error?: string }>;
+      /** Marks the running version's notes as seen; never lowers the mark. `ok: false`: not stored. */
+      markWhatsNewSeen?: () => Promise<{ ok: true; seen: string } | { ok: false; error?: string }>;
       /** Same request as `aiGatewayChat`, but the reply is delivered in pieces to `onChunk`. */
       aiGatewayStream?: (
         req: {

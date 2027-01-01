@@ -201,6 +201,8 @@ const api = {
   checkForUpdates: () => ipcRenderer.invoke('app:checkUpdates'),
   getBetaChoice: () => ipcRenderer.invoke('app:getBetaChoice'),
   setBetaChoice: (wantsBetas) => ipcRenderer.invoke('app:setBetaChoice', wantsBetas),
+  getWhatsNew: () => ipcRenderer.invoke('app:getWhatsNew'),
+  markWhatsNewSeen: () => ipcRenderer.invoke('app:markWhatsNewSeen'),
   aiGatewayChat: (req) => ipcRenderer.invoke('ai:gatewayChat', req),
   // Streamed reply: `onChunk` gets each piece as the main process reads it; resolves like aiGatewayChat.
   aiGatewayStream: (req, onChunk) => {
