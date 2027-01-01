@@ -10,6 +10,7 @@ import {
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import type { Label, Note, NoteGroup } from '../../model';
 import { LabelFilterButton, LabelFilterRow } from '../labels/LabelFilter';
+import { labelFilterOn, NO_LABEL_FILTER, type LabelFilterValue } from '../labels/labelFilterModel';
 import type { DropPlacement } from '../../lib/listReorder';
 import type { RichTextBodyFields } from '../../lib/richTextBody';
 import { NotesHeaderMenu, type NotesHeaderMenuItem } from './NotesHeaderMenu';
@@ -61,13 +62,12 @@ export type NotesSidebarProps = {
   /** Every label in the order they are shown, and by id. The filter shows once there is a label. */
   labels?: readonly Label[];
   labelsById?: ReadonlyMap<string, Label>;
-  /** Labels the list is narrowed to; `forest` then holds only the notes that have them all. */
-  labelFilter?: readonly string[];
-  onLabelFilterChange?: (ids: readonly string[]) => void;
+  /** What the list is narrowed to by label; `forest` then holds only the notes that pass it. */
+  labelFilter?: LabelFilterValue;
+  onLabelFilterChange?: (value: LabelFilterValue) => void;
 };
 
 const NO_LABELS: readonly Label[] = [];
-const NO_FILTER: readonly string[] = [];
 
 /**
  * `memo` so page state that the list does not read — editor buffers, version
@@ -104,7 +104,7 @@ export const NotesSidebar = memo(function NotesSidebar({
   onCollapseSidebar,
   labels = NO_LABELS,
   labelsById,
-  labelFilter = NO_FILTER,
+  labelFilter = NO_LABEL_FILTER,
   onLabelFilterChange,
 }: NotesSidebarProps) {
   const { confirm } = useConfirm();
@@ -216,7 +216,7 @@ export const NotesSidebar = memo(function NotesSidebar({
                 <NotesIconButton
                   buttonRef={ref}
                   label={t('Filter by label')}
-                  pressed={labelFilter.length > 0}
+                  pressed={labelFilterOn(labelFilter)}
                   ariaExpanded={open}
                   ariaHasPopup="dialog"
                   onClick={toggle}
@@ -299,9 +299,9 @@ export const NotesSidebar = memo(function NotesSidebar({
         <LabelFilterRow byId={labelsById} value={labelFilter} onChange={onLabelFilterChange} className="label-filter-row--notes" />
       ) : null}
 
-      {!hasContent && labelFilter.length > 0 ? (
+      {!hasContent && labelFilterOn(labelFilter) ? (
         <div className="notes-page__empty">
-          <p>{labelFilter.length > 1 ? t('No note has all these labels.') : t('No note has this label.')}</p>
+          <p>{noNoteMatches(labelFilter)}</p>
         </div>
       ) : !hasContent ? (
         <div className="notes-page__empty">
@@ -367,3 +367,10 @@ export const NotesSidebar = memo(function NotesSidebar({
     </aside>
   );
 });
+
+/** Why the list is empty under a label filter, right for every way it can be set. */
+export function noNoteMatches(f: LabelFilterValue): string {
+  if (f.exclude.length > 0) return t('No note matches this label filter.');
+  if (f.include.length === 1) return t('No note has this label.');
+  return f.match === 'any' ? t('No note has any of these labels.') : t('No note has all these labels.');
+}

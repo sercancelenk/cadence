@@ -1,9 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { IcCheck, IcPlus, IcTag } from '../../components/icons';
+import { IcCheck, IcEyeOff, IcPlus, IcTag } from '../../components/icons';
 import { foldForSearch } from '../../lib/commandPaletteSearch';
 import { cleanLabelName, findLabelByName, labelTone, LABEL_NAME_MAX, type Label } from '../../model';
 import { t } from '../../lib/i18n';
+import type { LabelMatch } from './labelFilterModel';
 import { LabelDot } from './LabelChip';
 import { pickerView, placePicker, PICKER_MAX_HEIGHT, type PickerAnchor, type PickerPlace } from './placePicker';
 
@@ -21,6 +22,16 @@ export type LabelPickerProps = {
   /** `restoreFocus`: closed from the keyboard. */
   onClose: (restoreFocus: boolean) => void;
   title: string;
+  /**
+   * Only where the picker narrows a list: each row also says "does not have" (Shift+Enter, or its own button), and with
+   * `match` the choice between all and any of the picked labels shows.
+   */
+  filter?: {
+    excluded: (id: string) => boolean;
+    onExclude: (id: string, on: boolean) => void;
+    /** Left out while it means nothing (fewer than two labels picked). */
+    match?: { value: LabelMatch; onChange: (match: LabelMatch) => void };
+  };
 };
 
 const isPoint = (a: LabelPickerProps['anchor']): a is { x: number; y: number } => 'x' in a;
@@ -29,7 +40,7 @@ const isPoint = (a: LabelPickerProps['anchor']): a is { x: number; y: number } =
  * Search, tick and make labels in one small panel. Focus stays in the search field: ↑ ↓ choose, Enter ticks and leaves the
  * panel open, Tab goes to *Manage labels* and then closes, Escape closes. It hangs on `document.body`, so no list or card cuts it off.
  */
-export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onManage, onClose, title }: LabelPickerProps) {
+export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onManage, onClose, title, filter }: LabelPickerProps) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [made, setMade] = useState('');
@@ -37,6 +48,7 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
+  const hintId = useId();
   const close = useRef(onClose);
   close.current = onClose;
   const at = useRef(anchor);
@@ -88,7 +100,7 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
       window.removeEventListener('scroll', onScroll, true);
     };
     // Again when the list grows or shrinks: the room was measured for the rows of then.
-  }, [count]);
+  }, [count, !!filter?.match]);
 
   const placed = place !== null;
   useEffect(() => {
@@ -121,6 +133,15 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
     if (label) onToggle(label.id, stateOf(label.id) !== true);
     else if (canCreate) create();
   };
+  const runExclude = (index: number) => {
+    const label = found[index];
+    if (label && filter) filter.onExclude(label.id, !filter.excluded(label.id));
+  };
+  /** Tab goes through the search field, the all/any choice and *Manage labels*, then closes; Shift+Tab goes back the same way. */
+  const focusables = () =>
+    [input.current, ...Array.from(panel.current?.querySelectorAll<HTMLElement>('.label-picker__match-btn') ?? []), manageButton.current].filter(
+      (el): el is HTMLElement => !!el,
+    );
 
   const onKeyDown = (e: KeyboardEvent) => {
     // The row or list this hangs on has keys of its own; the app's own (⌘K, ⌘S) go through.
@@ -131,9 +152,12 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
     }
     e.stopPropagation();
     if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Tab' && !e.shiftKey && e.target === input.current && manageButton.current) {
+    const chain = focusables();
+    const here = chain.indexOf(e.target as HTMLElement);
+    const next = here === -1 ? undefined : chain[here + (e.shiftKey ? -1 : 1)];
+    if (e.key === 'Tab' && next) {
       e.preventDefault();
-      manageButton.current.focus();
+      next.focus();
     } else if (e.key === 'Escape' || e.key === 'Tab') {
       e.preventDefault();
       close.current(true);
@@ -144,7 +168,9 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
       if (count) setActive((current + (e.key === 'ArrowDown' ? 1 : count - 1)) % count);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (!e.repeat) run(current);
+      if (e.repeat) return;
+      if (e.shiftKey && filter) runExclude(current);
+      else run(current);
     }
   };
 
@@ -185,6 +211,7 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
         aria-expanded
         aria-controls={listId}
         aria-activedescendant={count ? `${listId}-${current}` : undefined}
+        aria-describedby={filter && found.length > 0 ? hintId : undefined}
         aria-label={onCreate ? t('Find a label or type a new name') : t('Find a label')}
         placeholder={onCreate ? t('Find a label or type a new name…') : t('Find a label…')}
         autoComplete="off"
@@ -197,9 +224,60 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
           setMade('');
         }}
       />
+      {filter?.match ? (
+        <div className="label-picker__match" role="group" aria-label={t('Labels to match')}>
+          {(['all', 'any'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              className="label-picker__match-btn"
+              aria-pressed={filter.match!.value === m}
+              onClick={() => filter.match!.onChange(m)}
+            >
+              {m === 'all' ? t('All of them') : t('Any of them')}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <ul id={listId} className="label-picker__list" role="listbox" aria-multiselectable aria-label={t('Labels')}>
         {found.map((l, i) => {
           const on = stateOf(l.id);
+          if (filter) {
+            const off = filter.excluded(l.id);
+            const row = option(i);
+            return (
+              <li key={l.id} role="none" className={`label-picker__row${off ? ' label-picker__row--excluded' : ''}`}>
+                <div
+                  {...row}
+                  aria-selected={on === true}
+                  aria-checked={on}
+                  className={`label-picker__item${i === current ? ' label-picker__item--active' : ''}`}
+                  data-label-tone={labelTone(l.color)}
+                  title={l.name}
+                >
+                  <LabelDot color={l.color} />
+                  <span className="label-picker__name">{l.name}</span>
+                  {off ? <span className="sr-only">{t('(excluded)')}</span> : null}
+                  <span className="label-picker__check" aria-hidden>
+                    {on === true ? <IcCheck size={14} strokeWidth={2.6} /> : null}
+                  </span>
+                </div>
+                <div
+                  id={`${listId}-${i}-not`}
+                  role="option"
+                  aria-selected={off}
+                  aria-label={t('Without “{name}”', { name: l.name })}
+                  title={t('Without “{name}”', { name: l.name })}
+                  className={`label-picker__exclude${off ? ' label-picker__exclude--on' : ''}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseMove={row.onMouseMove}
+                  onClick={() => runExclude(i)}
+                >
+                  <IcEyeOff size={14} />
+                </div>
+              </li>
+            );
+          }
           return (
             <li
               key={l.id}
@@ -230,6 +308,11 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
       <span className="sr-only" role="status">
         {made ? t('“{name}” is made and added.', { name: made }) : ''}
       </span>
+      {filter && found.length > 0 ? (
+        <p id={hintId} className="label-picker__hint">
+          {t('Shift+Enter or the eye: hide what has the label')}
+        </p>
+      ) : null}
       {count === 0 ? (
         <p className="label-picker__empty" role="status">{labels.length === 0 ? t('No labels yet. Type a name to make the first one.') : t('No label with that name.')}</p>
       ) : null}

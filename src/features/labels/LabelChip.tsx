@@ -1,4 +1,4 @@
-import { IcX } from '../../components/icons';
+import { IcEyeOff, IcX } from '../../components/icons';
 import { labelTone, type Label } from '../../model';
 import { t } from '../../lib/i18n';
 
@@ -61,20 +61,23 @@ export function RowLabels({ labels, className }: { labels: readonly Label[]; cla
   );
 }
 
-/** A label with its own ×: on the open note, and in a filter. */
+/** A label with its own ×: on the open note, and in a filter. `excluded`: a filter hides what has it (eye mark, struck through). */
 export function EditableLabelChip({
   label,
   onOpen,
   onRemove,
   removeLabel,
+  excluded = false,
 }: {
   label: Label;
   onOpen?: (id: string) => void;
   onRemove: (id: string) => void;
   removeLabel: string;
+  excluded?: boolean;
 }) {
   return (
-    <span className="label-chip label-chip--editable" data-label-tone={labelTone(label.color)}>
+    <span className={`label-chip label-chip--editable${excluded ? ' label-chip--excluded' : ''}`} data-label-tone={labelTone(label.color)}>
+      {excluded ? <IcEyeOff size={11} className="label-chip__off" /> : null}
       {onOpen ? (
         <button
           type="button"

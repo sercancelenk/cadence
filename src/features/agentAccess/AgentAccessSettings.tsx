@@ -10,7 +10,7 @@ import { useAppDataActions, useAppDataSelector } from '../../providers/AppDataCo
 import { NO_GRANTS, NO_WRITE, type AgentGrants } from '../../lib/agentAccess/scope';
 import { agentSteps, parseAgentUndo, undoForAgent, undoNeedsWords, type AgentUndoOutcome, type AgentWords } from '../../lib/agentAccess/write';
 import { labelsById, type AppData } from '../../model';
-import type { AgentAccessClient, AgentAccessResult, AgentAccessStatus, AgentActivityRow } from '../../vite-env';
+import type { AgentAccessCheck, AgentAccessClient, AgentAccessResult, AgentAccessStatus, AgentActivityRow } from '../../vite-env';
 import { agentName } from './agents';
 import { editedNoteListNames, openListNames, sameGrants, toggleId, withCreateTaskLists, withoutGoneLists, withoutTaskList } from './agentLists';
 import { AgentListPicker } from './AgentListPicker';
@@ -138,6 +138,9 @@ export function AgentAccessSettings() {
   /** An agent's link asked for the wizard. Shown once the settings are known, and never over another window. */
   const [asked, setAsked] = useState(takeConnectRequest);
   const [busy, setBusy] = useState(false);
+  /** "Refresh connection": under way, and what it found last. */
+  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState<{ ok: boolean; line: string } | null>(null);
   /** Main reports every step of a change; the result of the call is the one that counts. */
   const changing = useRef(0);
   const alive = useRef(true);
@@ -483,6 +486,47 @@ export function AgentAccessSettings() {
     showActivity();
   };
 
+  /** One plain line: what works, or what the user has to do. */
+  const checkLine = (r: AgentAccessCheck): string => {
+    switch (r.result) {
+      case 'works': {
+        const paused = r.status.clients.find((c) => c.paused);
+        const unfinished = r.status.clients.find((c) => c.entry === 'pending');
+        if (paused) return t('The connection works, but {name} is paused. Resume it above.', { name: nameOf(paused) });
+        if (unfinished) return t('The connection works. Finish setting up {name} above.', { name: nameOf(unfinished) });
+        return t('Assistants can reach Cadence. If a chat still cannot, start a new chat there.');
+      }
+      case 'paused':
+        return t('The connection works. Assistants are paused, so they read nothing until you resume them.');
+      case 'locked':
+        return t('Unlock Cadence first.');
+      case 'off':
+        return t('Agent access is off.');
+      case 'helper_missing':
+        return t('A part of this copy of Cadence is missing, so assistants cannot connect. Install Cadence again.');
+      case 'misplaced':
+        return t('Move Cadence to your Applications folder and open it from there first.');
+      case 'not_listening':
+        return (r.status.problem && PROBLEMS[r.status.problem]) || t('Assistants cannot connect right now. Quit Cadence and open it again.');
+      default:
+        return t('The helper program did not answer. Quit Cadence and open it again, then refresh once more.');
+    }
+  };
+  const refreshConnection = async () => {
+    if (checking) return;
+    setChecking(true);
+    setChecked(null);
+    try {
+      const r = await access.refreshConnection();
+      if (alive.current) setChecked({ ok: r.ok, line: checkLine(r) });
+    } catch {
+      if (alive.current) setChecked({ ok: false, line: t('Something went wrong. Try again.') });
+    } finally {
+      if (alive.current) setChecking(false);
+      void load();
+    }
+  };
+
   const showActivity = () => void access.activity().then(setActivity, () => setActivity({ rows: [] }));
   const activityList = activity ? (
     <div className="agent-access__activity">
@@ -569,6 +613,9 @@ export function AgentAccessSettings() {
     notice = <p role="status">{t('Paused. Assistants can read nothing until you resume.')}</p>;
   }
 
+  /** The notice says what to do first; renewing the connection would change nothing about it. */
+  const needsUser = status.enabled && (!status.pinSet || stale || blocked !== null);
+
   return (
     <CollapsibleCard id="agent-access" title={t('Agent access')} defaultOpen={false} badge={badge}>
       <div className="stack agent-access">
@@ -579,11 +626,21 @@ export function AgentAccessSettings() {
           <>
             <h4>{t('Assistants')}</h4>
             {assistants.length === 0 ? <p className="muted">{t('None connected.')}</p> : assistants.map(clientRow)}
-            <div>
+            <div className="row">
               <Button type="button" variant={assistants.length === 0 ? 'primary' : 'secondary'} disabled={!connectable} onClick={() => setConnecting({})}>
                 {assistants.length === 0 ? t('Connect an assistant') : t('Connect another')}
               </Button>
+              {status.clients.length > 0 ? (
+                <Button type="button" variant="secondary" disabled={checking || needsUser} aria-busy={checking} onClick={() => void refreshConnection()}>
+                  {t('Refresh connection')}
+                </Button>
+              ) : null}
             </div>
+            {status.clients.length > 0 ? (
+              <p className={checked?.ok === false ? 'small' : 'muted small'} role="status">
+                {checking ? t('Checking the connection…') : needsUser ? '' : (checked?.line ?? '')}
+              </p>
+            ) : null}
 
             <h4>{t('What they can see')}</h4>
             <div className="agent-access__client">

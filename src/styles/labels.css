@@ -337,7 +337,7 @@ button.label-chip:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 6px 14px;
   margin-top: 10px;
 }
 
@@ -368,6 +368,133 @@ button.label-chip:hover {
 .label-filter-row__clear:hover {
   background: var(--surface-hover);
   color: var(--text);
+}
+
+/* Filter use of the picker: each row also has "does not have". */
+.label-picker__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  list-style: none;
+}
+
+.label-picker__row .label-picker__item {
+  flex: 1;
+  min-width: 0;
+}
+
+.label-picker__exclude {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.label-picker__exclude:hover,
+.label-picker__row:hover .label-picker__exclude,
+.label-picker__row:has(.label-picker__item--active) .label-picker__exclude {
+  opacity: 1;
+}
+
+.label-picker__exclude:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.label-picker__exclude--on {
+  opacity: 1;
+  background: color-mix(in srgb, var(--danger, #d33) 14%, transparent);
+  color: var(--text);
+}
+
+.label-picker__row--excluded .label-picker__name {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.label-picker__match {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  margin-bottom: 6px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--surface-hover);
+}
+
+.label-picker__match-btn {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  margin: 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.label-picker__match-btn[aria-pressed='true'] {
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm, 0 1px 2px rgb(0 0 0 / 12%));
+}
+
+.label-picker__match-btn:focus-visible,
+.label-picker__exclude:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.label-picker__hint {
+  flex: none;
+  margin: 4px 0 0;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Touch: no hover, so the eye is always plain to see. */
+@media (hover: none) {
+  .label-picker__exclude {
+    opacity: 1;
+  }
+}
+
+.label-filter-row__part {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label-filter-row__join {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.label-chip--excluded .label-chip__name {
+  text-decoration: line-through;
+}
+
+.label-chip__off {
+  flex: none;
+  margin-left: 8px;
+  color: var(--muted);
+}
+
+.label-chip--excluded .label-chip__open {
+  padding-left: 5px;
 }
 
 /* —— Labels page —— */

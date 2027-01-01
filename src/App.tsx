@@ -15,6 +15,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { AiLauncher } from './components/AiLauncher';
 import { NotesUnlockProvider } from './providers/NotesUnlockContext';
 import { WelcomeTour } from './components/WelcomeTour';
+import { WhatsNewHost } from './features/whatsNew/WhatsNewHost';
 import { useAnswerQuitSave } from './hooks/useAnswerQuitSave';
 import { useAppDeepLink } from './hooks/useAppDeepLink';
 import { useConnectLink } from './features/agentAccess/useConnectLink';
@@ -267,6 +268,7 @@ function AppRoutes() {
       <CommandPalette />
       <AiLauncher />
       <WelcomeTour />
+      <WhatsNewHost />
       <BreakReminderCard />
       <ShortcutsCheatSheetHost />
       <FileModeHost />

@@ -13,6 +13,8 @@ import { AssistantListTag } from '../agentAccess/AssistantListTag';
 import { prefetchRichTextEditor } from './prefetchRichTextEditor';
 import { isSectionOpen, type SortMode, type StatusFilter, type TodoItemViewMode } from './todoPreferences';
 import { todoPassesFilters } from './sortTodoItemsByGroup';
+import { labelFilterOn, NO_LABEL_FILTER, type LabelFilterValue } from '../labels/labelFilterModel';
+import { NO_PRIORITY_FILTER, type PriorityFilter } from './priorityFilter';
 import { uuid } from '../../lib/uuid';
 import { TodoAddField } from './TodoAddField';
 import { TodoTaskRow, type TodoDropPlacement, type TodoRowPatch } from './TodoTaskRow';
@@ -41,7 +43,7 @@ export type TodoListSectionCallbacks = {
   updateTodoGroupPriority: (id: string, priority: Priority | undefined) => void;
   moveTodoGroup: (id: string, dir: 'up' | 'down') => void;
   removeTodoGroup: (id: string) => void;
-  clearCompletedInGroup: (groupId: string) => void;
+  clearCompletedInGroup: (groupId: string, asked?: readonly string[]) => void;
   markAllCompleteInGroup: (groupId: string) => void;
   reorderTodoGroup: (sourceId: string, targetId: string | null) => void;
   onOpenSourceNote: (noteId: string) => void;
@@ -97,8 +99,12 @@ export type TodoListSectionProps = {
   /** How many rows mount first and per step; defaults suit the real page. */
   progressive?: ProgressiveConfig;
   labelsById?: ReadonlyMap<string, Label>;
-  /** Only tasks with all of these labels are shown. */
-  labelFilter?: readonly string[];
+  /** Only tasks that pass it are shown. */
+  labelFilter?: LabelFilterValue;
+  /** Only tasks with one of these priorities are shown (none: all). */
+  priorityFilter?: PriorityFilter;
+  /** Tasks made under those two filters that they had no single answer for: shown anyway. */
+  keptIds?: ReadonlySet<string>;
   attachmentUserId: string;
   totalGroupCount: number;
   isGroupDragSrc: boolean;
@@ -116,7 +122,7 @@ export type TodoListSectionProps = {
 };
 
 const NO_CLOSED: ReadonlySet<string> = new Set();
-const NO_LABELS: readonly string[] = [];
+const NO_KEPT: ReadonlySet<string> = new Set();
 const unitRow = (u: TodoRowUnit) => ({ id: u.item.id });
 
 /**
@@ -190,7 +196,9 @@ export function TodoListSection(props: TodoListSectionProps) {
     onParentOpenChange,
     progressive = DEFAULT_PROGRESSIVE,
     labelsById,
-    labelFilter = NO_LABELS,
+    labelFilter = NO_LABEL_FILTER,
+    priorityFilter = NO_PRIORITY_FILTER,
+    keptIds = NO_KEPT,
     attachmentUserId,
     totalGroupCount,
     isGroupDragSrc: isDragSrc,
@@ -235,10 +243,13 @@ export function TodoListSection(props: TodoListSectionProps) {
 
   // The full lists. Counts, search, status filter, hide-done and sort all run
   // against these; progressive mounting below only limits what is in the DOM.
-  const labelled = labelFilter.length > 0;
+  const labelled = labelFilterOn(labelFilter);
+  // Narrowed by label or priority: a list with nothing left is left out.
+  const narrowed = labelled || priorityFilter.length > 0;
   const matches = useCallback(
-    (it: TodoItem) => todoPassesFilters(it, { query: q, status: statusFilter, labels: labelFilter, labelsById }),
-    [labelFilter, labelsById, q, statusFilter],
+    (it: TodoItem) =>
+      todoPassesFilters(it, { query: q, status: statusFilter, labels: labelFilter, priorities: priorityFilter, kept: keptIds, labelsById }),
+    [labelFilter, priorityFilter, keptIds, labelsById, q, statusFilter],
   );
   const matchedList = useMemo(() => list.filter(matches), [list, matches]);
   const closed = useMemo(() => matchedList.filter((x) => !isTodoOpen(x.status)), [matchedList]);
@@ -250,7 +261,7 @@ export function TodoListSection(props: TodoListSectionProps) {
       allItems,
       matches,
       hideDone,
-      filtering: q.trim() !== '' || statusFilter !== 'all' || labelled,
+      filtering: q.trim() !== '' || statusFilter !== 'all' || narrowed,
       closedParents,
       focusedId: focusedTaskId,
       isEditing: isTodoEditorBusy,
@@ -258,7 +269,7 @@ export function TodoListSection(props: TodoListSectionProps) {
     });
     return [...built.active, ...built.closed];
     // editorVersion: a folded group keeps a sub-task that is being edited until that edit ends.
-  }, [editorVersion, list, allItems, matches, q, statusFilter, labelled, hideDone, closedParents, focusedTaskId, sortMode]);
+  }, [editorVersion, list, allItems, matches, q, statusFilter, narrowed, hideDone, closedParents, focusedTaskId, sortMode]);
   const unitRows = useMemo(() => units.map(unitRow), [units]);
   const mounted = useProgressiveRows(unitRows, unitIdHolding(units, focusedTaskId), progressive);
   const unitById = useMemo(() => new Map(units.map((u) => [u.item.id, u])), [units]);
@@ -371,15 +382,21 @@ export function TodoListSection(props: TodoListSectionProps) {
   };
 
   if (archivedView && list.length === 0) return null;
-  if ((q.trim() || labelled) && matchedList.length === 0) return null;
+  if ((q.trim() || narrowed) && matchedList.length === 0) return null;
 
   const totalActive = list.filter((x) => isTodoOpen(x.status)).length;
   const totalClosed = list.filter((x) => !isTodoOpen(x.status)).length;
   const sectionOpen = isSectionOpen(sectionOpenMap, g.id);
   const clearable = archivedView ? [] : clearableClosedTodos({ todoItems: allItems }, g.id);
   const isAdding = addingOpen;
-  // These two act on the whole list. With a label filter on, most of it may be out of sight, so they wait.
-  const wholeListTitle = labelled ? t('This acts on the whole list, also on tasks the label filter hides. Clear the filter first.') : undefined;
+  // These two act on the whole list. While a search or a filter hides a task they would change or delete, they wait.
+  const markable = archivedView ? [] : allItems.filter((x) => x.groupId === g.id && !x.archived && isTodoOpen(x.status));
+  const markHides = markable.some((x) => !matches(x));
+  const clearHides = clearable.some((x) => !matches(x));
+  const onlyLabels = labelled && !q.trim() && statusFilter === 'all' && priorityFilter.length === 0;
+  const hiddenTitle = onlyLabels
+    ? t('This acts on the whole list, also on tasks the label filter hides. Clear the filter first.')
+    : t('This acts on the whole list, also on tasks the search or filters hide. Clear them first.');
 
   const peers = allGroupsSorted.filter(
     (p) => !!p.pinned === !!g.pinned && !!p.archived === !!g.archived,
@@ -632,8 +649,8 @@ export function TodoListSection(props: TodoListSectionProps) {
             <button
               type="button"
               className="todos-section__menu-item"
-              disabled={labelled || totalActive === 0}
-              title={wholeListTitle}
+              disabled={markHides || totalActive === 0}
+              title={markHides ? hiddenTitle : undefined}
               onClick={async () => {
                 if (
                   await confirm({
@@ -651,11 +668,11 @@ export function TodoListSection(props: TodoListSectionProps) {
             <button
               type="button"
               className="todos-section__menu-item"
-              disabled={labelled || clearable.length === 0}
-              title={wholeListTitle ?? t('Removes the done and cancelled tasks from this list')}
+              disabled={clearHides || clearable.length === 0}
+              title={clearHides ? hiddenTitle : t('Removes the done and cancelled tasks from this list')}
               onClick={async () => {
                 if (await confirm(clearClosedQuestion(g.name, clearable, allItems, g.id))) {
-                  actions.clearCompletedInGroup(g.id);
+                  actions.clearCompletedInGroup(g.id, clearable.map((x) => x.id));
                 }
               }}
             >

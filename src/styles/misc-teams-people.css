@@ -1201,6 +1201,68 @@
   background: var(--accent-soft);
 }
 
+/* Priority filter: four toggles, any number on. */
+.todos-toolbar__priorities {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.todos-toolbar__priority {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--tp-divider);
+  border-radius: var(--radius-sm);
+  background: var(--tp-input-bg);
+  color: var(--tp-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.todos-toolbar__priority:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--tp-divider));
+}
+
+.todos-toolbar__priority[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--tp-divider));
+  background: var(--accent-soft);
+  color: var(--tp-text);
+  font-weight: 600;
+}
+
+.todos-toolbar__priority:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.todos-toolbar__priority--urgent .ui-ic {
+  color: var(--task-urgent);
+}
+
+.todos-toolbar__priority--high .ui-ic {
+  color: var(--task-high);
+}
+
+.todos-toolbar__priority--normal .ui-ic {
+  color: var(--task-normal);
+}
+
+.todos-toolbar__priority--low .ui-ic {
+  color: var(--task-low);
+}
+
+.todos-toolbar__priority-row {
+  margin-top: 6px;
+}
+
+.todos-toolbar__priority-chip {
+  gap: 5px;
+}
+
 .todos-toolbar__check {
   display: inline-flex;
   align-items: center;

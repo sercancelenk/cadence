@@ -325,7 +325,12 @@ struct Opener {
     /// Asked for a tool call that found nobody listening. Many programs may ask at once: one of them opens it, the
     /// others wait for that.
     func open() -> Outcome {
-        if stillRuns() { return permit() == nil ? .closed(nil) : .running(since: lastStart()) }
+        if stillRuns() {
+            guard permit() != nil else { return .closed(nil) }
+            sayWaiting()
+            // Also right after it started by itself, as it does after an update: its user is about to unlock it.
+            return .running(since: [lastStart(), runningSince()].compactMap { $0 }.max())
+        }
         guard let bundle = Opener.bundle(), permit() != nil else { return .closed(nil) }
         let lock = Darwin.open(folder + "/start.lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard lock >= 0 else { return .closed(nil) }
@@ -367,6 +372,24 @@ struct Opener {
     }
 
     func stillRuns() -> Bool { return Opener.cadenceRuns(folder + "/agent.sock") }
+
+    /// When the Cadence that runs was started: the age of the link itself, not of what it names.
+    private func runningSince() -> Date? {
+        let link = URL(fileURLWithPath: folder).deletingLastPathComponent().path + "/SingletonLock"
+        let date = (try? FileManager.default.attributesOfItem(atPath: link))?[.modificationDate] as? Date
+        // In the future: the clock was set back meanwhile, so it says nothing.
+        return date.flatMap { $0 <= Date() ? $0 : nil }
+    }
+
+    /// Cadence does not listen before it is unlocked, so it cannot know that somebody asked. An empty file tells it
+    /// (../index.cjs, `watchForWaiting`), and the lock screen says that an assistant waits; never which, or for what.
+    private func sayWaiting() {
+        let file = Darwin.open(folder + "/waiting", O_WRONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard file >= 0 else { return }
+        // Opening it is not enough: it would stay as old as it is.
+        _ = futimes(file, nil)
+        close(file)
+    }
 
     private static func waitUntilItRuns(_ socketPath: String) -> Bool {
         let limit = Date(timeIntervalSinceNow: startSeconds)

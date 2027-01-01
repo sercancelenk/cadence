@@ -39,6 +39,7 @@ A practical guide to daily use, backups, recovery, and storage. For install and 
 - **In a note**: type `/` for blocks, select text for the format bubble, double-click an image to enlarge it, **⌘-click** (**Ctrl+click** on Windows) a link to open it.
 - **Drag a note** to reorder it in its list (this switches the sort to **Manual**), or onto another list to move it there.
 - **Order your lists**: drag a list, right-click it and choose **Move up** / **Move down**, or focus it and press **⌥↑** / **⌥↓** (**Alt+↑** / **Alt+↓** on Windows). A list moves among the lists next to it, with its sub-lists and notes; to put it inside another list use **Move to**. New lists still start at the top.
+- **Title**: a note's first line is its title. A note that came with a title of its own (an imported file, a tab moved from Tools, a text an AI feature saved) shows that one above the text, and keeps it while you edit. Change it there; empty it, and the first line is the title again.
 - **Lock** sensitive notes with a workspace passphrase (PBKDF2 → AES-256-GCM). It covers the text, not the title, labels or attached files. If you leave **Enable recovery using my account password** on, your account password opens locked notes too: use **Forgot passphrase?** when Cadence asks for the passphrase. With it off, notes under a forgotten passphrase cannot be opened again.
 - **Version history** (desktop): open the clock icon on a note to browse and restore earlier revisions.
 - **Sticky notes** (macOS desktop app): **Pin to desktop** (the sticky-note icon in the note header, or right-click a note in the list) shows the note as a small window on your desktop, on every Space. A sticky shows the note read-only; you can tick its task boxes, and double-click or **Open in Cadence** opens the note here. Up to 8 notes can be pinned; locked notes can't be. Where a sticky sits, its size and color are remembered on this Mac only and are not part of your workspace. While Cadence is locked, every sticky is hidden and emptied. A note that was last saved in the older markdown format shows its task boxes read-only until you edit it once in Cadence. **⌘H** (Hide Cadence) and **Hide Others** also hide the sticky notes.
@@ -49,7 +50,8 @@ Labels group notes and tasks across lists. One set of colored labels serves both
 
 - **Add or remove:** on an open note with **Add label** above the text, on one or more selected notes with a right-click and **Labels…**, on a task with **T** or ⋯ → **Labels…**. Type to find a label; a name that is not there yet becomes a new one.
 - **See everything with a label:** choose it on the **Labels** page (sidebar), on a task, on an open note or with ⌘K. Its notes and tasks stand together there; **Show archived** adds those in the archive.
-- **Filter a list:** the label button above the notes, or **Labels** next to the search in To-dos. With several labels, only what has all of them is shown. What you add meanwhile gets those labels. *Mark all complete* and *Clear closed* wait until you clear the filter, because they act on the whole list. The filter is not remembered, and making a new list clears it. Search in To-dos and ⌘K also find label names.
+- **Filter a list:** the label button above the notes, or **Labels** next to the search in To-dos. With several labels, only what has all of them is shown; choose **Any of them** in the picker to show what has at least one. The eye on a label (or ⇧ Enter) hides what has it. The line under the search reads what is shown, for example *Only: Website or Print · Without: Idea*; × takes a label out. What you add meanwhile gets the labels when the filter asks for exactly those; with *any of* several it gets none and stays in sight until you change the filter. An excluded label is never added. *Mark all complete* and *Clear closed* wait while a search or a filter hides a task they would change, because they act on the whole list. The filter is not remembered, and making a new list clears it. Search in To-dos and ⌘K also find label names.
+- **Filter by priority (To-dos):** **Filters** → *Priority*: pick one or more of Urgent, High, Normal, Low. A task without a priority counts as Normal. The chosen ones stay in sight under the search, each with its ×. A task added while one priority is picked gets it; with several, it gets none and stays in sight until you change the filter. Like the label filter it is not remembered.
 - **Rename, recolor, delete:** on the Labels page. Deleting a label takes it off its notes and tasks and deletes none of them; **Undo** puts it back.
 - A locked note's labels can be read without unlocking it, like its title. Quick note and quick add have no label field; add labels afterwards.
 
@@ -227,6 +229,13 @@ versions**. A beta comes before a stable release and can have faults, so export 
 - A beta that is already downloaded is still installed when Cadence quits; the screen says so. One that is still
   downloading is stopped.
 
+### What's new
+
+After an update, the desktop app shows once what changed since the version you had, newest first, when you are signed in
+and not busy. It does not come back for that version. Open it again any time under **Settings → About → Application
+version → What's new** (in the web app: **Web app version**). The notes are in English and work offline; the full list is
+on the website's What's new page. A stable install shows stable versions; a beta install shows betas too.
+
 ---
 
 ## Storage (desktop)
@@ -318,6 +327,8 @@ Good to know:
 - Locked notes, archived notes, archived tasks that are not finished, people, teams, images and version history are never given. Agents get nothing while Cadence is locked.
 - A note or task you move into an open list becomes readable. A list you make inside an open one starts closed.
 - **When Cadence is closed:** closing its window changes nothing, it goes on in the menu bar. After you quit it, a question from an assistant opens it again in the background, without a window. It is locked then: a notification says so, and once you enter your PIN the assistant goes on. In the first half minute after you quit it stays closed; for an hour if you quit the one that was opened for an assistant without looking at it. To keep it closed until you open it yourself, turn off *Open Cadence when an assistant asks* in **Settings → Background & menu bar**.
+- **After an update or a restart** Cadence asks for your PIN first, and assistants get nothing until you enter it; a chat that asks meanwhile hears that Cadence is locked. If an assistant asked while Cadence was locked, the lock screen and the menu bar menu say so, in one line, without what it asked.
+- **Refresh connection**, under *Assistants*, lets go of unused connections, checks the way to Cadence with the helper program, and says in one line whether assistants can reach Cadence or what to do. It changes no setting and stops no question at work. If a chat still cannot reach Cadence afterwards, start a new chat in that assistant.
 - If you say no twice, that agent is paused until you resume it. After very many notes or changes in a short time, Cadence asks before it goes on.
 - **Pause all** and **Turn off agent access**, under *More*, work at once, and **Pause** is in the menu bar menu too. What an agent already read stays with it.
 - After restoring a backup, agents get nothing until you confirm the lists again.

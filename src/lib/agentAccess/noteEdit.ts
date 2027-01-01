@@ -9,6 +9,7 @@
 import { patchNote } from '../../core/actions';
 import type { AppData, Note } from '../../core/model';
 import { isNoteEditorOpen } from '../noteEditorBusy';
+import { ownTitleOver } from '../noteTitle';
 import { plainTextFromBodyFields, type RichTextBodyFields } from '../richTextBody';
 import { appendToBody, renameFirstLine, replaceInBody, type BodyFields } from './bodyEdit';
 import { bodyOf, FIND_MAX, keepsHidden, phrase, sameBody, WITH_MAX } from './edit';
@@ -67,7 +68,10 @@ export function editNote(data: AppData, grants: AgentGrants, r: NoteEditRequest,
   // The title follows the first line, as it does when the user types. One that stood apart from it before stays.
   const together = !note.title.trim() || !firstLine(before) || isTitleOf(note)(firstLine(before));
   let nextTitle = !sameBody(fields, before) && together ? firstLine(fields) || note.title : note.title;
-  if (renames) {
+  // A title of its own stands above the text, which then stays as it is.
+  const apart = !!firstLine(before) && !together && ownTitleOver(note.title, note, plainTextFromBodyFields(note)) !== null;
+  if (renames && apart) nextTitle = title;
+  else if (renames) {
     const renamed = renameFirstLine(fields, isTitleOf(note), title);
     if (!renamed.ok) return fail(renamed.error === 'unreadable' ? 'note_unreadable' : renamed.error);
     // The first line really is the new title now, or it is not changed at all.

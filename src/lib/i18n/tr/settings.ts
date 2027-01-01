@@ -907,4 +907,12 @@ export const settings: Readonly<Record<string, string>> = {
   'JSON backup downloads from the Backup card.': 'Yedek kartından JSON yedek indirme.',
   'Periodic + manual checks against GitHub Releases.': 'GitHub Releases üzerinden düzenli ve elle denetim.',
   'snapshot-kind::Before restore': 'Geri yüklemeden önce',
+  "What's new": 'Yenilikler',
+  "What's new in Cadence": "Cadence'teki yenilikler",
+  'Beta': 'Beta',
+  'Released on {date}': 'Yayın tarihi: {date}',
+  'All versions on the website': 'Tüm sürümler web sitesinde',
+  'Release notes are written in English.': 'Sürüm notları yalnızca İngilizce.',
+  'There are no release notes in this version of Cadence.': "Cadence'in bu sürümünde sürüm notu yok.",
+  'Earlier versions': 'Önceki sürümler',
 };

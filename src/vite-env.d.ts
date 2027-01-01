@@ -461,6 +461,13 @@ export type AgentAccessStatus = {
   command: { name: string; installed: boolean; path: string };
 };
 export type UnfinishedImport = { id: string; kind: 'zip' | 'folder' | 'snapshot'; name: string; startedAt: string };
+/** What "Refresh connection" found; `ok` when an assistant can reach Cadence now. */
+export type AgentAccessCheck = {
+  ok: boolean;
+  result: 'works' | 'paused' | 'off' | 'locked' | 'helper_missing' | 'misplaced' | 'not_listening' | 'no_answer';
+  status: AgentAccessStatus;
+};
+
 export type AgentAccessResult =
   /** `byHand`: entries the user has to delete from an agent's settings. */
   | { ok: true; status: AgentAccessStatus; clientId?: string; byHand?: { agent: string; where: string; text: string }[] }
@@ -512,6 +519,10 @@ export type AgentAccessApi = {
   revoke: (p: { clientId: string }) => Promise<AgentAccessResult>;
   resumeClient: (p: { clientId: string }) => Promise<AgentAccessResult>;
   setPaused: (p: { paused: boolean }) => Promise<AgentAccessResult>;
+  refreshConnection: () => Promise<AgentAccessCheck>;
+  /** Whether an assistant asked while Cadence was locked; nothing about the question. */
+  waiting?: () => Promise<{ waiting: boolean }>;
+  onWaiting?: (cb: (waiting: boolean) => void) => () => void;
   activity: () => Promise<{ rows: AgentActivityRow[] }>;
   /** Marks a change as taken back. The workspace is changed by this window. */
   undone: (p: { key: string; step?: { from: string; to: string } }) => Promise<{ ok: boolean; error?: string }>;
@@ -788,6 +799,10 @@ interface CadenceApi {
       /** Whether betas are offered too; `stagedBeta` is a beta macOS already holds and installs on quit. */
       getBetaChoice?: () => Promise<BetaChoiceState>;
       setBetaChoice?: (wantsBetas: boolean) => Promise<BetaChoiceState>;
+      /** "What's new": the running version and the newest one this device has seen (null: updated from before the mark). */
+      getWhatsNew?: () => Promise<{ ok: true; version: string; seen: string | null } | { ok: false; version?: string; error?: string }>;
+      /** Marks the running version's notes as seen; never lowers the mark. `ok: false`: not stored. */
+      markWhatsNewSeen?: () => Promise<{ ok: true; seen: string } | { ok: false; error?: string }>;
       /** Same request as `aiGatewayChat`, but the reply is delivered in pieces to `onChunk`. */
       aiGatewayStream?: (
         req: {

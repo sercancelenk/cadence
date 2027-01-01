@@ -22,7 +22,7 @@ import {
   runBeforeFlushHooks,
 } from '../../lib/pendingSaveFlush';
 import type { SaveKind } from '../../lib/saveTiming';
-import { deriveStoredTitleFromPlainText } from './noteDisplay';
+import { deriveStoredTitleFromPlainText, noteOwnTitle } from './noteDisplay';
 import { t } from '../../lib/i18n';
 
 /**
@@ -227,6 +227,34 @@ export function useNotesEditor(
     return decrypted;
   }, [selected, decrypted]);
 
+  /**
+   * What this page last knew about a note's title: whether it is its own, apart from the first line (lib/noteTitle.ts).
+   * `titles`: the one it had and the one written, since the page may not have drawn the newest yet, or the write may have
+   * been refused. `body`: the text it was known with, so a note replaced from outside is looked at anew.
+   */
+  const titleRef = useRef(new Map<string, { titles: string[]; body: string | undefined; own: boolean }>());
+  const ownsTitle = useCallback((note: Note): boolean => {
+    const title = note.title ?? '';
+    const known = titleRef.current.get(note.id);
+    const same = known?.titles.includes(title) ? known : undefined;
+    // The text of a locked note may be gone again when its last edit arrives. Never seen open: nothing says the title may go.
+    if (note.locked) return same?.own ?? true;
+    // It stays its own when the first line comes to read the same for a moment while typing.
+    return noteOwnTitle(note) !== null || (same?.own === true && same.body === note.body);
+  }, []);
+  useEffect(() => {
+    if (!selected?.locked || !decryptedForSelected) return;
+    const title = selected.title ?? '';
+    const known = titleRef.current.get(selected.id);
+    // Also when only the title is new: the field above the text, or an assistant, gave it.
+    if (known?.body === decryptedForSelected.body && known.titles.includes(title)) return;
+    titleRef.current.set(selected.id, {
+      titles: [title],
+      body: decryptedForSelected.body,
+      own: noteOwnTitle(selected, decryptedForSelected) !== null,
+    });
+  }, [selected, decryptedForSelected]);
+
   const editorReady = !!selected && (!selected.locked || !!decryptedForSelected);
 
   // Unlocked notes read body/format only from `selected` so a debounced
@@ -334,20 +362,23 @@ export function useNotesEditor(
     const selected = noteForFlush(flushedNoteId);
     if (!selected) return;
     const fields = richBodyFieldsFromPayload(payload);
-    const derivedTitle = deriveStoredTitleFromPlainText(payload.plainText);
-    const titleChanged = (selected.title ?? '') !== derivedTitle;
+    const own = ownsTitle(selected);
+    const nextTitle = own ? (selected.title ?? '') : deriveStoredTitleFromPlainText(payload.plainText);
+    const titleChanged = (selected.title ?? '') !== nextTitle;
+    const rememberTitle = () => titleRef.current.set(selected.id, { titles: [selected.title ?? '', nextTitle], body: fields.body, own });
     if (noteBodyPatchIsNoOp(selected, fields, { nextBodyIsCanonical: true }) && !titleChanged) {
       return;
     }
     latestBodyFieldsRef.current = { noteId: selected.id, ...fields };
     const prev = selected;
     if (!selected.locked) {
+      rememberTitle();
       const nextNote = noteForRevisionSnapshot(
-        { ...selected, title: derivedTitle },
+        { ...selected, title: nextTitle },
         fields,
       );
       rememberRevisionNote(nextNote);
-      patchNote(selected.id, { ...fields, title: derivedTitle }, { typing: true });
+      patchNote(selected.id, titleChanged ? { ...fields, title: nextTitle } : fields, { typing: true });
       captureRevision?.(prev, nextNote, 'autosave');
       return;
     }
@@ -363,10 +394,11 @@ export function useNotesEditor(
       onEncryptErrorRef.current?.(ENCRYPT_FAIL_MESSAGE);
       return;
     }
+    rememberTitle();
     setDecrypted({ noteId: selected.id, ...fields });
     if (titleChanged) {
-      patchNote(selected.id, { title: derivedTitle });
-      rememberRevisionNote({ ...selected, title: derivedTitle });
+      patchNote(selected.id, { title: nextTitle });
+      rememberRevisionNote({ ...selected, title: nextTitle });
     }
     // NOTE: do NOT publish a revision snapshot with the new plaintext signature
     // yet — the matching ciphertext is still encrypting below. Until it lands,
@@ -409,7 +441,7 @@ export function useNotesEditor(
         if (applied !== false && keptDraftBaseRef.current?.noteId === noteId) keptDraftBaseRef.current = null;
         const nextNote: Note = {
           ...selected,
-          title: derivedTitle,
+          title: nextTitle,
           body: '',
           locked: true,
           cipher,
@@ -424,7 +456,7 @@ export function useNotesEditor(
         endOperation();
       }
     })();
-  }, [captureRevision, noteForFlush, patchNote, rememberRevisionNote, unlock, update]);
+  }, [captureRevision, noteForFlush, ownsTitle, patchNote, rememberRevisionNote, unlock, update]);
 
   const hideSelected = async () => {
     if (!selected || !selected.locked) return;

@@ -9,6 +9,7 @@
 
 const nodeFs = require('fs');
 const path = require('path');
+const childProcess = require('child_process');
 const { createAccessStore, CLIENT_KINDS } = require('./accessStore.cjs');
 const { createActivityLog } = require('./activityLog.cjs');
 const { createUndoWords, wordFiles } = require('./undoWords.cjs');
@@ -23,6 +24,11 @@ const { t } = require('../i18n/index.cjs');
 const { createHelperLink, isTemporaryPlace } = require('./helperLink.cjs');
 const { PERMIT_FILENAME, createStartPermit } = require('./openForAgent.cjs');
 const { createAgentConnector } = require('./connect/agents.cjs');
+
+/** How long the helper may take to start, reach Cadence and answer: a few seconds at most, unless something hangs. */
+const PROBE_MS = 10_000;
+/** The clients checked at once by "Refresh connection". More are rare; the first ones show whether the way works. */
+const MAX_PROBES = 8;
 
 const accessFile = (dataDir, accountId) => path.join(dataDir, `agent-access-${accountId}.json`);
 const activityFile = (dataDir, accountId) => path.join(dataDir, `agent-activity-${accountId}.json`);
@@ -64,7 +70,11 @@ function listAgentAccessFiles(dataDir, accountId, fs = nodeFs) {
  *   log?: (message: string) => void;
  *   fs?: typeof nodeFs;
  *   patienceMs?: number;
- * }} deps writeFile replaces a file whole and only says true once it is on disk.
+ *   runHelper?: (args: string[]) => import('child_process').ChildProcess;
+ *   probeMs?: number;
+ *   startedAt?: () => number;
+ * }} deps writeFile replaces a file whole and only says true once it is on disk. runHelper: starts the helper as an
+ *   agent would (tests put a stand-in there). startedAt: when this copy started, in ms.
  */
 function createDesktopAgentAccess(deps) {
   const fs = deps.fs ?? nodeFs;
@@ -213,6 +223,60 @@ function createDesktopAgentAccess(deps) {
     patienceMs: deps.patienceMs,
   });
 
+  /**
+   * An assistant asked while Cadence was locked, and nobody has unlocked it since: the lock screen and the menu bar say
+   * so, in one line. Memory only, and nothing of the question: not who, not what.
+   */
+  let waiting = false;
+  function setWaiting(next) {
+    if (waiting === next) return;
+    waiting = next;
+    deps.sendToMain('agent-access:waiting', next);
+  }
+  /**
+   * Locked since it started, as after an update, Cadence does not listen, so nobody can ask it. The helper then touches
+   * this empty file (native/main.swift, `sayWaiting`). Anyone who can write here runs as the user already, and all it does
+   * is show the line.
+   */
+  const waitingFile = () => path.join(rootDir(), 'waiting');
+  let watched = null;
+  function watchForWaiting(onWaiting = () => {}) {
+    if (watched || deps.platform !== 'darwin' || deps.gate.contentAllowed()) return;
+    const file = waitingFile();
+    const since = deps.startedAt?.() ?? performance.timeOrigin;
+    const say = () => {
+      if (waiting || deps.gate.contentAllowed()) return;
+      setWaiting(true);
+      onWaiting();
+    };
+    watched = file;
+    // One look at one file every two seconds, and only until the unlock.
+    // Any new time counts from here on, also an earlier one: the clock may be set back meanwhile.
+    nodeFs.watchFile(file, { interval: 2000, persistent: false }, (now, before) => {
+      if (now.mtimeMs > 0 && now.mtimeMs !== before.mtimeMs) say();
+    });
+    try {
+      if (nodeFs.lstatSync(file).mtimeMs >= since) say();
+    } catch {
+      /* nobody asked yet */
+    }
+  }
+  function unwatchWaiting() {
+    if (!watched) return;
+    nodeFs.unwatchFile(watched);
+    try {
+      nodeFs.rmSync(watched, { force: true });
+    } catch {
+      /* too old to count the next time */
+    }
+    watched = null;
+  }
+  /** Notes a refusal for the lock on the way out, the answer unchanged. */
+  const noteLocked = (answer) => {
+    if (answer && answer.ok === false && answer.error === 'locked') setWaiting(true);
+    return answer;
+  };
+
   const command = () => createCommandFile({ dir: path.join(deps.homeDir(), '.local', 'bin'), name: name(), fs });
 
   /** A client proved its secret: speak the command's or MCP's language with it. */
@@ -228,7 +292,7 @@ function createDesktopAgentAccess(deps) {
         underway -= 1;
       }
     };
-    const handle = (request, options) => counted(access.handle(session, request, options));
+    const handle = (request, options) => counted(access.handle(session, request, options).then(noteLocked));
     connection.isBusy = () => underway > 0;
     stream.on('close', () => access.closeSession(session));
     if (access.clientKind(clientId) === 'cli') {
@@ -391,6 +455,102 @@ function createDesktopAgentAccess(deps) {
     return { ...withStatus(done), byHand };
   }
 
+  // ---------- "Refresh connection" in the settings screen ----------
+
+  /** A program the user's shell or agent app set up may change what the helper does: it gets only what it needs. */
+  const runHelper =
+    deps.runHelper ??
+    ((args) =>
+      // The link was checked just before; what it leads to is started directly, so nothing can be put in its place meanwhile.
+      childProcess.spawn(deps.helperPath(), args, {
+        stdio: ['pipe', 'pipe', 'ignore'],
+        env: { ...Object.fromEntries(['HOME', 'USER', 'LOGNAME', 'TMPDIR'].filter((k) => process.env[k]).map((k) => [k, process.env[k]])), PATH: '/usr/bin:/bin' },
+      }));
+
+  /**
+   * Starts the helper for one client, the way its agent does, and asks what needs no permission and leaves no line in the
+   * activity record: the tools over MCP, or `status` for the `cadence` command. Only an answer from this Cadence counts;
+   * one the helper gives by itself while Cadence is away does not.
+   * @returns {Promise<boolean>}
+   */
+  function probe(c) {
+    const cli = c.kind === 'cli';
+    const file = clientFilePath(rootDir(), c.id);
+    return new Promise((resolve) => {
+      /** @type {import('child_process').ChildProcess} */
+      let child;
+      try {
+        child = runHelper(cli ? ['cli', file, 'status'] : ['mcp', file]);
+      } catch {
+        resolve(false);
+        return;
+      }
+      let out = '';
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        child.stdin?.end();
+        child.kill();
+        resolve(ok);
+      };
+      // Reached only when the helper or Cadence hangs: the user hears that it did not answer.
+      const timer = setTimeout(() => done(false), deps.probeMs ?? PROBE_MS);
+      const send = (message) => child.stdin?.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+      child.on('error', () => done(false));
+      child.stdin?.on('error', () => {});
+      child.on('close', (code) => done(cli && code === 0 && out.startsWith(`Cadence ${deps.version()} is running`)));
+      child.stdout?.on('data', (chunk) => {
+        out += chunk;
+        if (out.length > 4_000_000) return done(false);
+        if (cli) return;
+        for (let end = out.indexOf('\n'); end !== -1; end = out.indexOf('\n')) {
+          let message = null;
+          try {
+            message = JSON.parse(out.slice(0, end));
+          } catch {
+            /* not ours to read */
+          }
+          out = out.slice(end + 1);
+          if (message?.id === 1) {
+            if (message.result?.serverInfo?.version !== deps.version()) return done(false);
+            send({ method: 'notifications/initialized' });
+            send({ id: 2, method: 'tools/list', params: {} });
+          } else if (message?.id === 2) {
+            return done(Array.isArray(message.result?.tools) && message.result.tools.length === require('./tools.cjs').toolList().length);
+          }
+        }
+      });
+      if (cli) child.stdin?.end();
+      else send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'cadence-check', version: deps.version() } } });
+    });
+  }
+
+  /**
+   * Lets go of unused connections, so that their helpers connect anew with their next question, points the link at this
+   * copy's helper, listens again if listening had stopped, and checks the whole way with the real helper. It changes no
+   * setting, asks for no PIN and cuts no question at work. Presses while one runs share its answer.
+   * @returns {Promise<{ ok: boolean; result: 'works' | 'paused' | 'off' | 'locked' | 'helper_missing' | 'misplaced' | 'not_listening' | 'no_answer'; status: ReturnType<typeof status> }>}
+   */
+  async function checkConnection() {
+    const answer = (result) => ({ ok: result === 'works' || result === 'paused', result, status: status() });
+    if (!deps.gate.contentAllowed()) return answer('locked');
+    if (!access.isOn()) return answer('off');
+    if (!helperExists()) return answer('helper_missing');
+    if (!getLink().refresh()) return answer('misplaced');
+    // Starts listening when it stopped; what listens goes on.
+    await access.refresh();
+    const s = access.status();
+    if (!channel?.isListening()) return answer(s.enabled ? 'not_listening' : 'off');
+    channel.releaseUnused();
+    const reached = await Promise.all(s.clients.slice(0, MAX_PROBES).map(probe));
+    if (!reached.every(Boolean)) return answer('no_answer');
+    return answer(s.paused ? 'paused' : 'works');
+  }
+  let checking = null;
+  const refreshConnection = () => (checking ??= checkConnection().finally(() => (checking = null)));
+
   async function setEnabled(request = {}) {
     const { clients } = access.status();
     if (request.enabled !== true) await cancelEntry();
@@ -402,6 +562,10 @@ function createDesktopAgentAccess(deps) {
 
   return {
     refresh: () => {
+      if (deps.gate.contentAllowed()) {
+        setWaiting(false);
+        unwatchWaiting();
+      }
       void access
         .refresh()
         .then(() => {
@@ -433,6 +597,12 @@ function createDesktopAgentAccess(deps) {
     },
     isOn: access.isOn,
     isPaused: access.isPaused,
+    isWaiting: () => waiting,
+    watchForWaiting,
+    /** Opened for an assistant: it waits for the unlock. */
+    markWaiting: () => {
+      if (!deps.gate.contentAllowed()) setWaiting(true);
+    },
     setPaused: access.setPaused,
     tellRestamped: access.tellRestamped,
     cancelQuestions: access.cancelQuestions,
@@ -456,6 +626,8 @@ function createDesktopAgentAccess(deps) {
       revoke,
       resumeClient: async (r) => withStatus(await access.resumeClient(r ?? {})),
       setPaused: (r) => withStatus(access.setPaused(r?.paused === true)),
+      refreshConnection,
+      waiting: () => ({ waiting }),
       activity: access.activity,
       undone: (r) => access.undone(r ?? {}),
       keepWords: (r) => access.keepWords(r ?? {}),

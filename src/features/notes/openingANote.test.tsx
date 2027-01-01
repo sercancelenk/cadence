@@ -114,7 +114,7 @@ describe('selecting a note writes nothing', () => {
 describe('real edits still land', () => {
   it('derives the title from the first line and patches the note, right after it was selected', async () => {
     const { patchNote, view, select } = setup(NOTES.empty!);
-    select(NOTES.pm!);
+    select({ ...NOTES.pm!, title: 'First line' });
     await flush();
     expect(patchNote).not.toHaveBeenCalled();
     await act(async () => {

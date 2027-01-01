@@ -871,8 +871,9 @@ export function clearableClosedTodos(data: Pick<AppData, 'todoItems'>, groupId: 
   );
 }
 
-export function clearCompletedInGroup(data: AppData, groupId: string): AppData {
-  const gone = new Set(clearableClosedTodos(data, groupId).map((t) => t.id));
+/** `asked`: the tasks the user said yes to. One that was closed while the question was open stays. */
+export function clearCompletedInGroup(data: AppData, groupId: string, asked?: readonly string[]): AppData {
+  const gone = new Set(clearableClosedTodos(data, groupId).flatMap((t) => (!asked || asked.includes(t.id) ? t.id : [])));
   return { ...data, todoItems: data.todoItems.filter((t) => !gone.has(t.id)) };
 }
 

@@ -169,7 +169,7 @@ describe('To-dos', () => {
     await filterBy('Ada');
     expect(taskRows()).toEqual([]);
     expect(screen.getByText('No tasks match the label filter')).toBeTruthy();
-    await press(within(screen.getByRole('group', { name: 'Label filter' })).getByRole('button', { name: 'Clear filter' }));
+    await press(within(screen.getByRole('group', { name: 'Label filter' })).getByRole('button', { name: 'Clear filter: labels' }));
     expect(taskRows()).toEqual(['p', 'a', 'g', 'b', 'c'].filter((id) => taskRows().includes(id)).sort((x, y) => taskRows().indexOf(x) - taskRows().indexOf(y)));
     expect(taskRows()).toHaveLength(5);
   });
@@ -288,7 +288,7 @@ describe('Notes', () => {
     // Folding a list now is not remembered.
     await press(button(/^Launch/));
     expect(noteRows()).toEqual([]);
-    await press(button('Clear filter'));
+    await press(button('Clear filter: labels'));
     expect(noteRows()).toEqual(expect.arrayContaining(['plan', 'mail', 'cake', 'safe']));
   });
 
@@ -399,7 +399,7 @@ describe('the picker', () => {
     expect(taskRows()).toEqual([]);
     await key(search(), 'Escape');
     expect(document.activeElement).not.toBe(document.body);
-    const clear = within(screen.getByRole('group', { name: 'Label filter' })).getByRole('button', { name: 'Clear filter' });
+    const clear = within(screen.getByRole('group', { name: 'Label filter' })).getByRole('button', { name: 'Clear filter: labels' });
     clear.focus();
     await press(clear);
     expect(document.activeElement!.getAttribute('title')).toBe('Filter by label');
@@ -480,4 +480,331 @@ it('says that labels did not change when Cadence cannot save', async () => {
   await press(option('Fikir'));
   expect(await screen.findByText('Labels not changed')).toBeTruthy();
   expect(labelIdsOf('p')).not.toContain('idea');
+});
+
+describe('filters with "any", "not" and priority', () => {
+  const openPicker = () => press(screen.getAllByRole('button', { name: /^(Filter by label|Labels)/ }).find((b) => b.getAttribute('aria-haspopup') === 'dialog')!);
+  const without = (name: string) => within(picker()!).getByRole('option', { name: `Without “${name}”` });
+  const filterRow = () => screen.getByRole('group', { name: 'Label filter' });
+  const addTask = async (title: string, list = 'Work') => {
+    if (!screen.queryByRole('textbox', { name: `New task in ${list}` })) await press(button(`Add task to ${list}`));
+    const field = screen.getByRole('textbox', { name: `New task in ${list}` });
+    await act(async () => void fireEvent.change(field, { target: { value: title } }));
+    await key(field, 'Enter');
+    return data().todoItems.find((t) => t.title === title)!;
+  };
+  const panel = () => document.getElementById('todos-toolbar-filters')!;
+  const openFilters = async () => {
+    if (!document.getElementById('todos-toolbar-filters')) await press(screen.getByRole('button', { name: /^Filters/ }));
+  };
+  const pickPriority = async (...names: string[]) => {
+    await openFilters();
+    for (const n of names) await press(within(panel()).getByRole('button', { name: n }));
+  };
+  /** Work: p urgent (parent of a, high), b done with no priority, c done and low. Garden: g normal. */
+  const prioritised = () => {
+    const w = labelledWorkspace();
+    const at = (id: string) => w.todoItems.find((t) => t.id === id)!;
+    at('p').priority = 'urgent';
+    at('a').priority = 'high';
+    at('c').priority = 'low';
+    at('g').priority = 'normal';
+    return w;
+  };
+
+  it('"any" of two labels and an excluded one narrow the tasks, and the row reads as a sentence', async () => {
+    await open('/todos');
+    await openPicker();
+    expect(within(picker()!).queryByRole('group', { name: 'Labels to match' })).toBeNull();
+    await press(option('Baskı'));
+    await press(option('Ada'));
+    const match = within(picker()!).getByRole('group', { name: 'Labels to match' });
+    expect(within(match).getByRole('button', { name: 'All of them' }).getAttribute('aria-pressed')).toBe('true');
+    expect(taskRows()).toEqual([]);
+    await press(within(match).getByRole('button', { name: 'Any of them' }));
+    expect(taskRows()).toEqual(['a', 'b']);
+    await press(without('Fikir'));
+    expect(without('Fikir').getAttribute('aria-selected')).toBe('true');
+    expect(taskRows()).toEqual(['a']);
+    await key(search(), 'Escape');
+
+    const row = filterRow();
+    const words = row.querySelectorAll('.label-filter-row__lead, .label-filter-row__join, .label-chip__name, .label-filter-row__clear');
+    expect(Array.from(words).map((el) => el.textContent)).toEqual([
+      'Only:',
+      'Baskı',
+      'or',
+      'Ada',
+      'Without:',
+      'Fikir',
+      'Clear filter',
+    ]);
+    const off = row.querySelector('.label-chip--excluded')!;
+    expect(off.querySelector('.label-chip__name')!.textContent).toBe('Fikir');
+    expect(off.querySelector('.label-chip__off')).not.toBeNull();
+    const badge = screen.getAllByRole('button', { name: /^Labels/ })[0]!.querySelector('.todos-toolbar__filters-badge')!;
+    expect(badge.textContent).toBe('3');
+
+    await press(within(row).getByRole('button', { name: 'Remove Fikir from the filter' }));
+    expect(taskRows()).toEqual(['a', 'b']);
+  });
+
+  it('Shift+Enter excludes by keyboard; picking an excluded label includes it instead', async () => {
+    await open('/todos');
+    await openPicker();
+    expect(search().getAttribute('aria-describedby')).toBeTruthy();
+    await type('Bas');
+    await key(search(), 'Enter', { shiftKey: true });
+    expect(option(/^Baskı/).getAttribute('aria-selected')).toBe('false');
+    expect(without('Baskı').getAttribute('aria-selected')).toBe('true');
+    expect(taskRows()).toEqual(expect.arrayContaining(['p', 'g', 'c']));
+    expect(taskRows()).toHaveLength(3);
+    await key(search(), 'Enter');
+    expect(without('Baskı').getAttribute('aria-selected')).toBe('false');
+    expect(taskRows()).toEqual(['a', 'b']);
+  });
+
+  it('Tab goes through the all/any choice before "Manage labels"', async () => {
+    await open('/todos');
+    await filterBy('Baskı', 'Ada');
+    await openPicker();
+    await key(search(), 'Tab');
+    expect(document.activeElement!.textContent).toBe('All of them');
+    await key(document.activeElement!, 'Tab');
+    expect(document.activeElement!.textContent).toBe('Any of them');
+    await key(document.activeElement!, 'Tab');
+    expect(document.activeElement!.textContent).toBe('Manage labels');
+    for (const back of ['Any of them', 'All of them']) {
+      await key(document.activeElement!, 'Tab', { shiftKey: true });
+      expect(document.activeElement!.textContent).toBe(back);
+    }
+    await key(document.activeElement!, 'Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(search());
+    await key(search(), 'Tab', { shiftKey: true });
+    expect(picker()).toBeNull();
+  });
+
+  it('what is added under "any of two" gets no label and stays in sight until the filter changes', async () => {
+    await open('/todos');
+    await openPicker();
+    await press(option('Baskı'));
+    await press(option('Ada'));
+    await press(within(picker()!).getByRole('button', { name: 'Any of them' }));
+    await key(search(), 'Escape');
+    const made = await addTask('Ask the printer');
+    expect(made.labelIds).toBeUndefined();
+    expect(taskRows()).toContain(made.id);
+    await press(within(filterRow()).getByRole('button', { name: 'Remove Ada from the filter' }));
+    expect(taskRows()).not.toContain(made.id);
+  });
+
+  it('an excluded label is never given; an "all" filter still gives its labels', async () => {
+    await open('/todos');
+    await openPicker();
+    await press(option('Baskı'));
+    await press(without('Fikir'));
+    await key(search(), 'Escape');
+    const made = await addTask('Order paper');
+    expect(made.labelIds).toEqual(['press']);
+    expect(taskRows()).toContain(made.id);
+  });
+
+  it('a label deleted meanwhile stops filtering, also when it was excluded', async () => {
+    await open('/todos');
+    await openPicker();
+    await press(without('Baskı'));
+    await key(search(), 'Escape');
+    expect(taskRows()).not.toContain('a');
+    await act(async () => void api.update((d) => ({ ...d, labels: d.labels!.filter((l) => l.id !== 'press') })));
+    await waitFor(() => expect(taskRows()).toContain('a'));
+    expect(screen.queryByRole('group', { name: 'Label filter' })).toBeNull();
+  });
+
+  it('priority: any of the picked ones, a task without one counts as Normal, and the filter stays in sight', async () => {
+    await open('/todos', prioritised());
+    await pickPriority('Urgent');
+    expect(taskRows()).toEqual(['p']);
+    await pickPriority('High');
+    expect(taskRows()).toEqual(['p', 'a']);
+    expect(within(panel()).getByRole('button', { name: 'High' }).getAttribute('aria-pressed')).toBe('true');
+    await pickPriority('Urgent', 'High', 'Normal');
+    expect(taskRows()).toEqual(expect.arrayContaining(['g', 'b']));
+    expect(taskRows()).toHaveLength(2);
+    expect(screen.getByRole('button', { name: /^Filters/ }).querySelector('.todos-toolbar__filters-badge')!.textContent).toBe('1');
+
+    await press(screen.getByRole('button', { name: /^Filters/ }));
+    expect(document.getElementById('todos-toolbar-filters')).toBeNull();
+    const row = screen.getByRole('group', { name: 'Priority filter' });
+    expect(Array.from(row.querySelectorAll('.label-chip__name')).map((c) => c.textContent)).toEqual(['Normal']);
+    await press(within(row).getByRole('button', { name: 'Remove Normal from the filter' }));
+    expect(screen.queryByRole('group', { name: 'Priority filter' })).toBeNull();
+    expect(taskRows()).toHaveLength(5);
+  });
+
+  it('priority and labels together; the empty page says which filters and clears both', async () => {
+    await open('/todos', prioritised());
+    await filterBy('Fikir');
+    await pickPriority('Urgent');
+    expect(taskRows()).toEqual([]);
+    expect(screen.getByText('No tasks match the label and priority filters')).toBeTruthy();
+    await press(button('Clear filters'));
+    expect(taskRows()).toHaveLength(5);
+    expect(screen.queryByRole('group', { name: 'Label filter' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Priority filter' })).toBeNull();
+  });
+
+  it('a task added under one priority gets it; under several without Normal nothing is written and it stays', async () => {
+    await open('/todos', prioritised());
+    await pickPriority('High');
+    const one = await addTask('Fix the gate');
+    expect(one.priority).toBe('high');
+    expect(taskRows()).toContain(one.id);
+
+    await pickPriority('Urgent');
+    const two = await addTask('Pay the bill');
+    expect(two.priority).toBeUndefined();
+    expect(taskRows()).toContain(two.id);
+    await pickPriority('Urgent');
+    expect(taskRows()).not.toContain(two.id);
+
+    await pickPriority('High', 'Normal');
+    const normal = await addTask('Water plants');
+    expect(normal.priority).toBeUndefined();
+    expect(taskRows()).toContain(normal.id);
+  });
+
+  it('a sub-task added under a priority filter gets the priority', async () => {
+    await open('/todos', prioritised());
+    await pickPriority('Urgent');
+    await press(within(taskRow('p')).getByRole('button', { name: 'Add sub-task' }));
+    const field = screen.getByRole('textbox', { name: 'New sub-task of Task p' });
+    await act(async () => void fireEvent.change(field, { target: { value: 'Step one' } }));
+    await key(field, 'Enter');
+    const made = data().todoItems.find((t) => t.title === 'Step one')!;
+    expect(made.parentId).toBe('p');
+    expect(made.priority).toBe('urgent');
+    expect(taskRows()).toContain(made.id);
+  });
+
+  it('going to a task the priority filter hides clears that filter', async () => {
+    await open('/todos', prioritised());
+    await pickPriority('High');
+    expect(taskRows()).toEqual(['a']);
+    await press(within(taskRow('a')).getByRole('button', { name: /Sub-task of .*Task p.*Go to it/ }));
+    await waitFor(() => expect(taskRows()).toContain('p'));
+    expect(screen.queryByRole('group', { name: 'Priority filter' })).toBeNull();
+  });
+});
+
+describe('whole-list actions under every filter', () => {
+  const wholeList = () =>
+    [/Mark all complete/, /Clear closed/].map((name) => screen.getAllByRole('button', { name, hidden: true })[0] as HTMLButtonElement);
+  const before = () => labelledWorkspace().todoItems.map((t) => `${t.id}:${t.status}`);
+  const statuses = () => data().todoItems.map((t) => `${t.id}:${t.status}`);
+  const pressAll = async () => {
+    for (const b of wholeList()) await press(b);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(statuses()).toEqual(before());
+    expect(data().todoItems).toHaveLength(labelledWorkspace().todoItems.length);
+  };
+  const prioritised = () => {
+    const w = labelledWorkspace();
+    w.todoItems.find((t) => t.id === 'p')!.priority = 'urgent';
+    w.todoItems.find((t) => t.id === 'a')!.priority = 'high';
+    return w;
+  };
+  const pick = async (name: string) => {
+    if (!document.getElementById('todos-toolbar-filters')) await press(screen.getByRole('button', { name: /^Filters/ }));
+    await press(within(document.getElementById('todos-toolbar-filters')!).getByRole('button', { name }));
+  };
+
+  it('a priority filter that shows the parent and hides its sub-task', async () => {
+    await open('/todos', prioritised());
+    await pick('Urgent');
+    expect(taskRows()).toEqual(['p']);
+    expect(wholeList().map((b) => b.disabled)).toEqual([true, true]);
+    expect(wholeList()[0]!.title).toContain('search or filters hide');
+    await pressAll();
+  });
+
+  it('a priority filter that hides the parent and shows its sub-task', async () => {
+    await open('/todos', prioritised());
+    await pick('High');
+    expect(taskRows()).toEqual(['a']);
+    expect(wholeList().map((b) => b.disabled)).toEqual([true, true]);
+    await pressAll();
+  });
+
+  it('"any" and "not" label filters', async () => {
+    await open('/todos');
+    await press(screen.getAllByRole('button', { name: /^(Filter by label|Labels)/ }).find((b) => b.getAttribute('aria-haspopup') === 'dialog')!);
+    await press(within(picker()!).getByRole('option', { name: 'Without “Fikir”' }));
+    await key(search(), 'Escape');
+    expect(taskRows()).not.toContain('b');
+    expect(wholeList().map((b) => b.disabled)).toEqual([false, true]);
+    expect(wholeList()[1]!.title).toContain('tasks the label filter hides');
+    await press(wholeList()[1]!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(statuses()).toEqual(before());
+  });
+
+  it('a search, and a status filter', async () => {
+    await open('/todos');
+    await act(async () => void fireEvent.change(screen.getByRole('searchbox', { name: 'Search tasks' }), { target: { value: 'Task a' } }));
+    await waitFor(() => expect(taskRows()).toEqual(['a']));
+    expect(wholeList().map((b) => b.disabled)).toEqual([true, true]);
+    await pressAll();
+    await act(async () => void fireEvent.change(screen.getByRole('searchbox', { name: 'Search tasks' }), { target: { value: '' } }));
+    await press(screen.getByRole('button', { name: /^Filters/ }));
+    await act(async () => void fireEvent.change(screen.getByRole('combobox', { name: 'Filter by status' }), { target: { value: 'done' } }));
+    await waitFor(() => expect(taskRows()).toEqual(['b', 'c']));
+    // Every open task is hidden, so marking them done waits; the closed ones are all in sight.
+    expect(wholeList().map((b) => b.disabled)).toEqual([true, false]);
+  });
+});
+
+describe('Notes with "any" and "not"', () => {
+  const openPicker = () => press(screen.getAllByRole('button', { name: /^(Filter by label|Labels)/ }).find((b) => b.getAttribute('aria-haspopup') === 'dialog')!);
+
+  it('narrows the list, and a selection the new filter hides is let go', async () => {
+    await open('/notes');
+    await press(button(/^Launch/));
+    await press(button(/^Home/));
+    const row = (id: string) => document.querySelector(`[data-note-id="${id}"]`)!;
+    await press(row('cake'));
+    await act(async () => void fireEvent.click(row('mail'), { metaKey: true }));
+    await openPicker();
+    await press(within(picker()!).getByRole('option', { name: 'Without “Baskı”' }));
+    await key(search(), 'Escape');
+    expect(noteRows()).toEqual(expect.arrayContaining(['cake', 'safe']));
+    expect(noteRows()).not.toContain('mail');
+    await act(async () => void fireEvent.contextMenu(row('cake')));
+    expect(screen.queryByText(/notes selected/)).toBeNull();
+  });
+
+  it('a new note under "any of two" gets no label and stays listed', async () => {
+    await open('/notes');
+    await openPicker();
+    await press(option('Fikir'));
+    await press(option('Ada'));
+    await press(within(picker()!).getByRole('button', { name: 'Any of them' }));
+    await key(search(), 'Escape');
+    expect(noteRows()).toEqual(expect.arrayContaining(['plan', 'safe']));
+    await press(button('New note or list'));
+    await press(screen.getByRole('menuitem', { name: 'New note' }));
+    const made = data().notes.find((n) => !labelledWorkspace().notes.some((o) => o.id === n.id))!;
+    expect(made.labelIds).toBeUndefined();
+    await waitFor(() => expect(noteRows()).toContain(made.id));
+  });
+
+  it('says why the list is empty when only exclusions hide everything', async () => {
+    const w = labelledWorkspace();
+    w.notes = w.notes.map((n) => (n.archived ? n : { ...n, labelIds: ['idea'] }));
+    await open('/notes', w);
+    await openPicker();
+    await press(within(picker()!).getByRole('option', { name: 'Without “Fikir”' }));
+    await key(search(), 'Escape');
+    expect(noteRows()).toEqual([]);
+    expect(screen.getByText('No note matches this label filter.')).toBeTruthy();
+  });
 });

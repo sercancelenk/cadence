@@ -1,4 +1,6 @@
-import { hasEveryLabel, labelNameKey, labelsOf, priorityRank, todoStatusRank } from '../../model';
+import { labelNameKey, labelsOf, priorityRank, todoStatusRank } from '../../model';
+import { NO_LABEL_FILTER, passesLabelFilter, type LabelFilterValue } from '../labels/labelFilterModel';
+import { NO_PRIORITY_FILTER, passesPriorityFilter, type PriorityFilter } from './priorityFilter';
 import type { Label, TodoGroup, TodoItem } from '../../model';
 import { legacyBodyPlainText } from './todoBody';
 import { matchesStatusFilter, type SortMode, type StatusFilter } from './todoPreferences';
@@ -79,9 +81,25 @@ export function todoMatchesSearchQuery(item: TodoItem, query: string, labels?: R
   );
 }
 
-export type TodoFilters = { query: string; status: StatusFilter; labels: readonly string[]; labelsById?: ReadonlyMap<string, Label> };
+export type TodoFilters = {
+  query: string;
+  status: StatusFilter;
+  labels?: LabelFilterValue;
+  priorities?: PriorityFilter;
+  /** Tasks made under the label or priority filter that it had no single answer for: those two let them through. */
+  kept?: ReadonlySet<string>;
+  labelsById?: ReadonlyMap<string, Label>;
+};
 
-/** Whether the search, the status filter and the label filter all let a task through. */
+/** Whether the search, the status, label and priority filters all let a task through. */
 export function todoPassesFilters(item: TodoItem, f: TodoFilters): boolean {
-  return hasEveryLabel(item, f.labels) && todoMatchesSearchQuery(item, f.query, f.labelsById) && matchesStatusFilter(item.status, f.status);
+  return (
+    todoPassesNarrowing(item, f) && todoMatchesSearchQuery(item, f.query, f.labelsById) && matchesStatusFilter(item.status, f.status)
+  );
+}
+
+/** The label and priority filters alone (a task kept in sight passes them). */
+export function todoPassesNarrowing(item: TodoItem, f: Pick<TodoFilters, 'labels' | 'priorities' | 'kept'>): boolean {
+  if (f.kept?.has(item.id)) return true;
+  return passesLabelFilter(item, f.labels ?? NO_LABEL_FILTER) && passesPriorityFilter(item, f.priorities ?? NO_PRIORITY_FILTER);
 }

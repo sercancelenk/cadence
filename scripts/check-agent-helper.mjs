@@ -481,6 +481,9 @@ if (process.platform === 'linux') {
     const lock = path.join(base, 'SingletonLock');
     const other = spawn(path.join(inside, 'Cadence'), ['-e', 'setInterval(() => {}, 1000)']);
     fs.symlinkSync(`mac-${other.pid}`, lock);
+    // Started long ago: nobody is about to unlock it, so the question does not wait.
+    const earlier = Date.now() / 1000 - 600;
+    fs.lutimesSync(lock, earlier, earlier);
     // A socket file nobody listens on, as after a crash.
     const { createServer } = await import('node:net');
     const gone = createServer();
@@ -498,6 +501,26 @@ if (process.platform === 'linux') {
     fs.symlinkSync(`mac-${process.pid}`, lock);
     mark('unlocked');
     expect(!(await agent.call('cadence_lists', {}, 40_000)).error && opened() === 1, 'it is not opened after a crash');
+  });
+
+  await checkOpening('after an update restarted Cadence: a question waits for the unlock, and Cadence learns that one waits', async ({ expect }) => {
+    permit().set([client.clientId]);
+    const agent = startAgent();
+    await agent.open();
+    const waiting = path.join(root, 'waiting');
+    fs.rmSync(waiting, { force: true });
+    // Nobody opened it for an assistant: macOS's updater did.
+    spawn(path.join(inside, 'Cadence'), [fileURLToPath(import.meta.url), AS_CADENCE, base], { detached: true, stdio: 'ignore' }).unref();
+    expect(await until(() => fs.readdirSync(base).includes('SingletonLock')), 'the stand-in does not run');
+    const before = Date.now();
+    const call = agent.call('cadence_lists', {}, 40_000);
+    expect(await until(() => fs.existsSync(waiting)), 'Cadence does not learn of it');
+    const { mode, mtimeMs, size } = fs.statSync(waiting);
+    expect((mode & 0o077) === 0 && mtimeMs >= before - 1000 && size === 0, `the file: ${mode.toString(8)}, ${mtimeMs - before} ms, ${size} bytes`);
+    await wait(2000);
+    mark('unlocked');
+    const said = await call;
+    expect(!said.error && opened() === 0, `opened ${opened()} times, it says: ${said.text}`);
   });
 
   await checkOpening('a change taken back while Cadence was locked is not made after the unlock', async ({ expect }) => {

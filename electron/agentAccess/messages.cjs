@@ -7,7 +7,7 @@ const REFUSALS = Object.freeze({
   client_paused:
     'Cadence paused this client because the user said no twice. The user can resume it in Settings > Integrations > Agent access.',
   pin_missing: 'Agent access needs a PIN in Cadence. The user can set one in Settings > Account & security.',
-  locked: 'Cadence is locked. Ask the user to unlock it, then try again.',
+  locked: 'Cadence is locked, so nothing was read or changed. Ask the user to enter their PIN in Cadence, then try again. Do not ask for the PIN yourself.',
   denied: 'The user said no in Cadence. Do not try again unless they ask you to.',
   waiting: 'Cadence is asking the user for permission. Ask them to answer in the Cadence window, then try again.',
   no_answer: 'Nobody answered the question in Cadence. Ask the user to watch for it, then try again.',

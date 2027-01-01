@@ -11,7 +11,7 @@ type FocusSetters = {
   setShowArchived: (v: boolean) => void;
   setItemViewMode: (mode: TodoItemViewMode) => void;
   setSectionOpenMap: Dispatch<SetStateAction<Record<string, boolean>>>;
-  /** Drops a label filter that would hide this task. */
+  /** Drops a label or priority filter that would hide this task. */
   revealLabels?: (target: TodoItem) => void;
 };
 

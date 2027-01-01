@@ -24,7 +24,10 @@ import {
 } from '../features/todos';
 import { useTodoSubtaskFlows } from '../features/todos/useTodoSubtaskFlows';
 import { RecordLabelPicker } from '../features/labels/RecordLabels';
-import { useLabelFilter } from '../features/labels/useLabelFilter';
+import { useKeptWhileFiltered, useLabelFilter } from '../features/labels/useLabelFilter';
+import { labelFilterOn, labelsForNewRecord } from '../features/labels/labelFilterModel';
+import { NO_PRIORITY_FILTER, passesPriorityFilter, priorityForNewTask, type PriorityFilter } from '../features/todos/priorityFilter';
+import { updateTodoItem as patchTodoIn } from '../core/actions';
 import { useLabelActions, useLabels } from '../features/labels/useLabels';
 import { changeLabels } from '../core/actions/labels';
 import { uuid } from '../lib/uuid';
@@ -107,6 +110,10 @@ export function TodosPage() {
   const [extractorOpen, setExtractorOpen] = useState(false);
   const { labels, byId: labelsById } = useLabels();
   const labelFilter = useLabelFilter(labelsById);
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>(NO_PRIORITY_FILTER);
+  // Tasks made under the label or priority filter that it had no single answer for: kept in sight until it changes.
+  const narrowing = useMemo(() => ({ labels: labelFilter.value, priorities: priorityFilter }), [labelFilter.value, priorityFilter]);
+  const { kept: keptIds, keep: keepTask } = useKeptWhileFiltered(narrowing);
   const { open: openLabel } = useLabelActions();
   const [labelsFor, setLabelsFor] = useState<{ todoIds: string[]; anchor: { current: HTMLElement | null }; near: HTMLElement[] } | null>(null);
 
@@ -136,24 +143,43 @@ export function TodosPage() {
   const { features: appFeatures } = useFeatures();
   const aiEnabled = appFeatures.ai && hasUsableConnection(workspace.aiSettings);
 
-  // The tasks it makes have no labels, so with a label filter on they would not be seen.
-  const { setIds: setLabelFilter, matches: matchesLabels, ids: filterIds } = labelFilter;
+  const { set: setLabelFilter, clear: clearLabelFilter, matches: matchesLabels, value: labelFilterValue } = labelFilter;
+  const clearNarrowing = useCallback(() => {
+    clearLabelFilter();
+    setPriorityFilter(NO_PRIORITY_FILTER);
+  }, [clearLabelFilter]);
+  // The tasks it makes have no labels and priorities of their own choosing, so with those filters on they would not be seen.
   const openExtractor = useCallback(() => {
-    setLabelFilter([]);
+    clearNarrowing();
     setExtractorOpen(true);
-  }, [setLabelFilter]);
-  // What is added while the page is narrowed to a label gets it; it would be missing from the page otherwise.
+  }, [clearNarrowing]);
+  // What is added while the page is narrowed by label or priority stays in sight: it gets what the filter asks for when
+  // that is one clear answer, and is kept in sight otherwise (or when that write is refused). Never an excluded label.
   const labelNew = useCallback(
     (id: string) => {
-      if (filterIds.length) update((d) => changeLabels(d, { todoIds: [id] }, { add: filterIds }));
+      const labels = labelFilterOn(labelFilterValue) ? labelsForNewRecord(labelFilterValue) : [];
+      const priority = priorityForNewTask(priorityFilter);
+      const add = labels ?? [];
+      const set = priority?.priority;
+      let kept = labels === null || priority === null;
+      if (add.length > 0 || set) {
+        const saved = update((d) => {
+          const labelled = add.length > 0 ? changeLabels(d, { todoIds: [id] }, { add }) : d;
+          return set ? patchTodoIn(labelled, id, { priority: set }) : labelled;
+        });
+        if (!saved) kept = true;
+      }
+      if (kept) keepTask(id);
     },
-    [filterIds, update],
+    [labelFilterValue, priorityFilter, keepTask, update],
   );
   const revealLabels = useCallback(
     (target: TodoItem) => {
-      if (!matchesLabels(target)) setLabelFilter([]);
+      if (keptIds.has(target.id)) return;
+      if (!matchesLabels(target)) clearLabelFilter();
+      if (!passesPriorityFilter(target, priorityFilter)) setPriorityFilter(NO_PRIORITY_FILTER);
     },
-    [matchesLabels, setLabelFilter],
+    [keptIds, matchesLabels, clearLabelFilter, priorityFilter],
   );
   const editLabels = useCallback((id: string, anchor: HTMLElement | null) => {
     // Where focus goes when the filter hides the row meanwhile: the rows after it, else the ones before it, nearest first.
@@ -250,14 +276,26 @@ export function TodosPage() {
   const tones = useMemo(() => listTones(allGroupsSorted), [allGroupsSorted]);
 
   const openTask = useCallback((id: string) => navigate(`/todos?focus=${encodeURIComponent(id)}`), [navigate]);
-  // The label filter alone empties the page: without it something would show.
-  const nothingLabelled = useMemo(() => {
-    if (!labelFilter.on) return false;
+  // The label or priority filter alone empties the page: without them something would show.
+  const nothingNarrowed = useMemo((): 'label' | 'priority' | 'both' | null => {
+    const byLabel = labelFilter.on;
+    const byPriority = priorityFilter.length > 0;
+    if (!byLabel && !byPriority) return null;
     const shown = new Set(visibleGroups.map((g) => g.id));
-    const passes = (labels: readonly string[]) =>
-      visibleTodoItems.some((it) => shown.has(it.groupId) && todoPassesFilters(it, { query: deferredSearch, status: statusFilter, labels, labelsById }));
-    return !passes(filterIds) && passes([]);
-  }, [labelFilter.on, visibleGroups, visibleTodoItems, filterIds, deferredSearch, labelsById, statusFilter]);
+    const passes = (narrow: boolean) =>
+      visibleTodoItems.some(
+        (it) =>
+          shown.has(it.groupId) &&
+          todoPassesFilters(it, {
+            query: deferredSearch,
+            status: statusFilter,
+            labelsById,
+            ...(narrow ? { labels: labelFilterValue, priorities: priorityFilter, kept: keptIds } : {}),
+          }),
+      );
+    if (passes(true) || !passes(false)) return null;
+    return byLabel && byPriority ? 'both' : byLabel ? 'label' : 'priority';
+  }, [labelFilter.on, priorityFilter, visibleGroups, visibleTodoItems, labelFilterValue, keptIds, deferredSearch, labelsById, statusFilter]);
 
   const listActions = useMemo(
     () => ({
@@ -361,8 +399,8 @@ export function TodosPage() {
         newGroupName={newGroupName}
         onNewGroupNameChange={setNewGroupName}
         onCreateList={(name) => {
-          // A new list is empty, so a label filter would hide it.
-          setLabelFilter([]);
+          // A new list is empty, so a label or priority filter would hide it.
+          clearNarrowing();
           addTodoGroup(name);
           setNewGroupName('');
           setNewListOpen(false);
@@ -393,11 +431,13 @@ export function TodosPage() {
         onOpenExtractor={openExtractor}
         labels={labels}
         labelsById={labelsById}
-        labelFilter={filterIds}
+        labelFilter={labelFilterValue}
         onLabelFilterChange={setLabelFilter}
+        priorityFilter={priorityFilter}
+        onPriorityFilterChange={setPriorityFilter}
       />
 
-      {nothingLabelled ? <TodosNoLabelMatchHint onClear={() => setLabelFilter([])} /> : null}
+      {nothingNarrowed ? <TodosNoLabelMatchHint by={nothingNarrowed} onClear={clearNarrowing} /> : null}
 
       {itemViewMode === 'archived' && archivedItemCount === 0 ? <TodosArchivedEmptyHint /> : null}
 
@@ -442,7 +482,9 @@ export function TodosPage() {
           linksByTodo={linksByTodo}
           attachmentUserId={user?.id ?? 'anonymous'}
           labelsById={labelsById}
-          labelFilter={filterIds}
+          labelFilter={labelFilterValue}
+          priorityFilter={priorityFilter}
+          keptIds={keptIds}
           totalGroupCount={workspace.todoGroups.length}
           isGroupDragSrc={dragGroupId === g.id}
           isGroupDropTgt={dropTargetId === g.id && dragGroupId !== null && dragGroupId !== g.id}

@@ -39,6 +39,7 @@ Günlük kullanım, yedekler, kurtarma ve depolama için pratik bir kılavuz. Ku
 - **Notun içinde:** bloklar için `/` yazın, biçim balonu için metin seçin, bir görseli büyütmek için çift tıklayın, bir bağlantıyı açmak için **⌘-tıklayın** (Windows'ta **Ctrl+tıklama**).
 - Bir notu listesi içinde yeniden sıralamak için **sürükleyin** (bu, sıralamayı **Elle** yapar); başka bir listeye taşımak için o listenin üzerine bırakın.
 - **Listelerinizi sıralayın:** bir listeyi sürükleyin, sağ tıklayıp **Yukarı taşı** / **Aşağı taşı** seçin ya da listeye odaklanıp **⌥↑** / **⌥↓** (Windows'ta **Alt+↑** / **Alt+↓**) tuşlarına basın. Liste, yanındaki listeler arasında alt listeleri ve notlarıyla birlikte yer değiştirir; başka bir listenin içine koymak için **Taşı** komutunu kullanın. Yeni listeler yine en üstte başlar.
+- **Başlık**: bir notun ilk satırı onun başlığıdır. Kendi başlığıyla gelen bir not (içe aktarılan dosya, Araçlar'dan taşınan sekme, yapay zekâ özelliğinin kaydettiği metin) bu başlığı metnin üstünde gösterir ve siz yazarken korur. Oradan değiştirebilirsiniz; boş bırakırsanız ilk satır yeniden başlık olur.
 - Hassas notları **Notu kilitle** komutuyla, Notlar parolasıyla kilitleyin (PBKDF2 → AES-256-GCM). Kilit notun metnini korur, başlığını, etiketlerini ve ekli dosyalarını korumaz. **Hesap parolamla kurtarmayı aç** seçeneğini açık bırakırsanız kilitli notları hesap parolanız da açar: Cadence Notlar parolasını sorduğunda **Parolayı mı unuttunuz?** düğmesini kullanın. Bu seçenek kapalıysa, parolasını unuttuğunuz notlar bir daha açılamaz.
 - **Sürüm geçmişi** (masaüstü): bir nottaki saat simgesini açarak önceki sürümlere göz atın ve geri dönün.
 - **Yapışkan notlar** (macOS masaüstü uygulaması): **Masaüstüne sabitle** (not başlığındaki yapışkan not simgesi ya da listede nota sağ tıklama), notu masaüstünüzde, her Space'te görünen küçük bir pencere olarak gösterir. Yapışkan not, notu salt okunur gösterir; içindeki görev kutularını işaretleyebilirsiniz; çift tıklama ya da **Cadence'te aç** notu Cadence'te açar. En fazla 8 not sabitlenebilir; kilitli notlar sabitlenemez. Yapışkan notun yeri, boyutu ve rengi yalnızca bu Mac'te hatırlanır ve çalışma alanınızın parçası değildir. Cadence kilitliyken tüm yapışkan notlar gizlenir ve içleri boşaltılır. En son eski markdown biçiminde kaydedilmiş bir not, Cadence'te bir kez düzenlenene kadar görev kutularını salt okunur gösterir. **⌘H** (**Cadence'i Gizle**) ve **Diğerlerini Gizle** yapışkan notları da gizler.
@@ -49,7 +50,8 @@ Etiketler, notları ve görevleri listelerden bağımsız olarak bir araya getir
 
 - **Eklemek ya da kaldırmak için:** açık notta metnin üstündeki **Etiket ekle** düğmesini, seçili bir ya da daha çok notta sağ tıklayıp **Etiketler…** seçeneğini, görevde **T** tuşunu ya da ⋯ → **Etiketler…** seçeneğini kullanın. Yazarak arayın; olmayan bir ad yazarsanız yeni etiket oluşur.
 - **Bir etiketi taşıyan her şeyi görmek için:** etiketi **Etiketler** sayfasında (kenar çubuğu), bir görevde, açık notta ya da ⌘K ile seçin. Notlar ve görevler orada bir arada durur; **Arşivdekileri göster** arşivdekileri de ekler.
-- **Listeyi filtrelemek için:** notların üstündeki etiket düğmesini ya da Yapılacaklar'da aramanın yanındaki **Etiketler** düğmesini kullanın. Birden çok etiket seçerseniz yalnızca hepsini taşıyanlar görünür. Bu sırada eklediğiniz not ya da görev de o etiketleri alır. *Tümünü tamamla* ve *Kapananları sil* listenin tamamına uygulandığı için filtreyi temizleyene kadar bekler. Filtre hatırlanmaz; yeni bir liste oluşturduğunuzda da temizlenir. Yapılacaklar'daki arama ve ⌘K, etiket adlarını da bulur.
+- **Listeyi filtrelemek için:** notların üstündeki etiket düğmesini ya da Yapılacaklar'da aramanın yanındaki **Etiketler** düğmesini kullanın. Birden çok etiket seçerseniz yalnızca hepsini taşıyanlar görünür; en az birini taşıyanları görmek için seçicide **Herhangi biri**'ni seçin. Bir etiketin yanındaki göz (ya da ⇧ Enter) o etiketi taşıyanları gizler. Aramanın altındaki satır neyin gösterildiğini söyler, örneğin *Yalnızca: Ada veya Baskı · Hariç: Fikir*; × bir etiketi filtreden çıkarır. Bu sırada eklediğiniz not ya da görev, filtre tam olarak hangi etiketleri istiyorsa onları alır; birkaç etiketten *herhangi biri* seçiliyken hiçbir etiket almaz ve filtreyi değiştirene kadar görünür kalır. Hariç tutulan bir etiket hiçbir zaman eklenmez. *Tümünü tamamla* ve *Kapananları sil* listenin tamamına uygulandığı için, arama ya da bir filtre bu işlemlerin değiştireceği bir görevi gizlediği sürece bekler. Filtre hatırlanmaz; yeni bir liste oluşturduğunuzda da temizlenir. Yapılacaklar'daki arama ve ⌘K, etiket adlarını da bulur.
+- **Önceliğe göre filtrelemek için (Yapılacaklar):** **Filtreler** → *Öncelik*: Acil, Yüksek, Normal ve Düşük'ten bir ya da birkaçını seçin. Önceliği olmayan görev Normal sayılır. Seçtikleriniz aramanın altında, her biri kendi ×'iyle görünür kalır. Tek bir öncelik seçiliyken eklenen görev o önceliği alır; birkaçı seçiliyken hiçbirini almaz ve filtreyi değiştirene kadar görünür kalır. Etiket filtresi gibi bu da hatırlanmaz.
 - **Ad ve renk değiştirme, silme:** Etiketler sayfasındadır. Bir etiketi silmek onu notlardan ve görevlerden kaldırır, hiçbirini silmez; **Geri al** etiketi yerine koyar.
 - Kilitli bir notun etiketleri, başlığı gibi, kilidi açmadan okunabilir. Hızlı not ve hızlı ekleme pencerelerinde etiket alanı yoktur; etiketi sonradan ekleyin.
 
@@ -227,6 +229,14 @@ Cadence, **mevcut kullanıcıların hiçbir zaman taşımaya zorlanmaması** iç
   o sürümün `.dmg` dosyasını elle yükleyin.
 - İndirilmiş bir beta, Cadence kapanınca yine de yüklenir; ekranda bu yazar. İndirilmekte olan bir beta durdurulur.
 
+### Yenilikler
+
+Masaüstü uygulama bir güncellemeden sonra, oturumunuz açıkken ve bir işle meşgul değilken, önceki sürümünüzden bu yana
+nelerin değiştiğini bir kez gösterir; en yeni sürüm en üstte. Aynı sürüm için yeniden açılmaz. İstediğiniz zaman
+**Ayarlar → Hakkında → Uygulama sürümü → Yenilikler** ile yeniden açabilirsiniz (web uygulamasında: **Web uygulaması
+sürümü**). Sürüm notları İngilizcedir ve internet olmadan da açılır; tüm liste web sitesindeki What's new sayfasındadır.
+Kararlı bir kurulum kararlı sürümleri, beta bir kurulum beta sürümleri de gösterir.
+
 ---
 
 ## Depolama (masaüstü)
@@ -318,6 +328,8 @@ Bilmeniz gerekenler:
 - Kilitli notlar, arşivlenmiş notlar, bitmemiş arşivlenmiş görevler, kişiler, ekipler, görseller ve sürüm geçmişi hiçbir zaman verilmez. Cadence kilitliyken asistanlar hiçbir şey alamaz.
 - Açık bir listeye taşıdığınız not ya da görev okunabilir hâle gelir. Açık bir listenin içinde oluşturduğunuz liste kapalı başlar.
 - **Cadence kapalıyken:** Pencereyi kapatmak bir şeyi değiştirmez, Cadence menü çubuğunda çalışmayı sürdürür. Cadence'ten çıktıktan sonra bir asistan soru sorarsa Cadence arka planda, pencere göstermeden yeniden açılır. O sırada kilitlidir: bir bildirim bunu söyler, PIN'inizi girince asistan devam eder. Çıktıktan sonraki ilk yarım dakikada kapalı kalır; asistan için açılan Cadence'ten hiç bakmadan çıkarsanız bir saat. Siz açana kadar kapalı kalmasını isterseniz **Ayarlar → Arka plan ve menü çubuğu** bölümünde *Bir asistan sorduğunda Cadence'i aç* seçeneğini kapatın.
+- **Bir güncellemeden ya da yeniden başlatmadan sonra** Cadence önce PIN'inizi sorar; siz girene kadar asistanlar hiçbir şey alamaz, bu arada soru soran bir sohbete Cadence'in kilitli olduğu söylenir. Cadence kilitliyken bir asistan soru sorduysa kilit ekranı ve menü çubuğu menüsü bunu, neyi sorduğunu göstermeden, tek satırla belirtir.
+- *Asistanlar* altındaki **Bağlantıyı yenile**, kullanılmayan bağlantıları bırakır, yardımcı programla Cadence'e giden yolu dener ve asistanların Cadence'e ulaşıp ulaşamadığını ya da ne yapmanız gerektiğini tek satırla söyler. Hiçbir ayarı değiştirmez, süren bir soruyu kesmez. Ardından bir sohbet hâlâ Cadence'e ulaşamıyorsa o asistanda yeni bir sohbet başlatın.
 - İki kez hayır derseniz, siz sürdürene kadar o asistan duraklatılır. Kısa sürede çok fazla not ya da değişiklik olursa Cadence devam etmeden önce sorar.
 - *Diğer* altındaki **Tümünü duraklat** ve **Asistan erişimini kapat** hemen etkili olur; **Asistan erişimini duraklat** menü çubuğu menüsünde de vardır. Bir asistanın önceden okuduğu bilgiler onda kalır.
 - Bir yedeği geri yükledikten sonra, listeleri yeniden onaylayana kadar asistanlar hiçbir şey alamaz.

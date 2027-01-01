@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyData, normalizeData, type AppData, type Note, type NoteGroup } from '../../core/model';
 import { registerNoteEditorBusyProbe } from '../noteEditorBusy';
 import type { RichTextDoc } from '../richText';
+import { plainTextFromBodyFields } from '../richTextBody';
 import { createRichTextExtensions } from '../richTextEditorExtensions';
 import { hiddenValues } from './mask';
 import { agentNoteBody, agentTaskBody } from './noteBody';
@@ -85,10 +86,11 @@ describe('editing a note', () => {
     expect(after(o).bodyPlainText!.split('\n')[0]).toBe('Agenda');
   });
 
-  it('leaves a stored title that is not the first line alone, and does not rename over other text', () => {
+  it('leaves a title that is not the first line alone, and renames it without touching the text', () => {
     const d = data(note('a', { title: 'Old name' }));
+    const text = d.notes[0]!.body;
     expect(after(ok(edit(d, { id: 'a', appendText: 'more' }))).title).toBe('Old name');
-    expect(edit(d, { id: 'a', title: 'New' })).toEqual({ ok: false, error: 'title_not_plain' });
+    expect(after(ok(edit(d, { id: 'a', title: 'New' })))).toMatchObject({ title: 'New', body: text });
   });
 
   it.each([
@@ -97,8 +99,9 @@ describe('editing a note', () => {
     ['code', { type: 'codeBlock', content: [t('Plan')] }],
     ['a date', p({ type: 'dateChip', attrs: { label: 'Plan' } })],
   ])('does not rename a note that starts with %s', (_n, first) => {
-    const d = data(note('a', rich(first, p(t('text')))));
-    expect(edit(d, { id: 'a', title: 'New' })).toEqual({ ok: false, error: 'title_not_plain' });
+    const made = rich(first, p(t('text')));
+    const title = plainTextFromBodyFields(made).split('\n')[0]!.trim();
+    expect(edit(data(note('a', { ...made, title })), { id: 'a', title: 'New' })).toEqual({ ok: false, error: 'title_not_plain' });
   });
 
   it('puts the title above the first text of an empty note, unless it has none', () => {

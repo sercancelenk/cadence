@@ -53,6 +53,13 @@ async function main() {
     console.log(`✓ ${t.dir}/${t.out} (${t.size}×${t.size})`);
   }
 
+  // The macOS menu bar icon has a drawing of its own, for 16 points and its retina size.
+  const tray = await readFile(join(root, 'build', 'trayTemplate.svg'));
+  for (const [out, size] of [['trayTemplate.png', 16], ['trayTemplate@2x.png', 32]]) {
+    await sharp(tray, { density: 96 * 16 }).resize(size, size, { kernel: 'mitchell' }).png().toFile(join(root, 'build', out));
+    console.log(`✓ build/${out} (${size}×${size})`);
+  }
+
   // Maskable icon: 512×512 with 10% safe-zone padding all around so the OS
   // can crop it into a circle/squircle without clipping the mark. The
   // background colour must match the icon's plate so the safe-zone padding

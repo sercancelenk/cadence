@@ -201,6 +201,8 @@ const api = {
   checkForUpdates: () => ipcRenderer.invoke('app:checkUpdates'),
   getBetaChoice: () => ipcRenderer.invoke('app:getBetaChoice'),
   setBetaChoice: (wantsBetas) => ipcRenderer.invoke('app:setBetaChoice', wantsBetas),
+  getWhatsNew: () => ipcRenderer.invoke('app:getWhatsNew'),
+  markWhatsNewSeen: () => ipcRenderer.invoke('app:markWhatsNewSeen'),
   aiGatewayChat: (req) => ipcRenderer.invoke('ai:gatewayChat', req),
   // Streamed reply: `onChunk` gets each piece as the main process reads it; resolves like aiGatewayChat.
   aiGatewayStream: (req, onChunk) => {
@@ -321,6 +323,15 @@ const api = {
     revoke: (payload) => ipcRenderer.invoke('agentAccess:revoke', payload),
     resumeClient: (payload) => ipcRenderer.invoke('agentAccess:resumeClient', payload),
     setPaused: (payload) => ipcRenderer.invoke('agentAccess:setPaused', payload),
+    /** Lets idle connections go and checks the whole way with the real helper: { ok, result, status }. Changes no setting. */
+    refreshConnection: () => ipcRenderer.invoke('agentAccess:refreshConnection'),
+    /** Whether an assistant asked while Cadence was locked: { waiting }. Nothing about the question. */
+    waiting: () => ipcRenderer.invoke('agentAccess:waiting'),
+    onWaiting: (cb) => {
+      const listener = (_event, waiting) => cb(waiting === true);
+      ipcRenderer.on('agent-access:waiting', listener);
+      return () => ipcRenderer.removeListener('agent-access:waiting', listener);
+    },
     activity: () => ipcRenderer.invoke('agentAccess:activity'),
     undone: (payload) => ipcRenderer.invoke('agentAccess:undone', payload),
     /** Before a change is made: what it replaces, sealed by main under the change's key. */
