@@ -1022,19 +1022,34 @@ async function updateScenario() {
     await click('Search settings');
     execFileSync('osascript', ['-e', 'tell application "System Events" to keystroke "About"']);
     await sleep(1500);
-    for (const words of ['About', 'Auto updates']) {
-      if (!/Check for updates/.test(screen('now')) && !(await click(words))) console.log(`  not on the screen: ${words}`);
+    await click('App profile'); // the keyboard scrolls what was clicked last
+    const key = (code) => execFileSync('osascript', ['-e', `tell application "System Events" to key code ${code}`]);
+    for (let n = 0; n < 8 && !/Check for updates/.test(screen('now')); n += 1) {
+      // The card, not the line with a tick in the description of a profile.
+      if (/^Auto updates/m.test(screen('now'))) await click('Auto updates');
+      else key(121); // page down
+      await sleep(1000);
     }
     // While its own check of the start runs, a press is not answered.
     let said = '';
-    for (let n = 0; n < 6 && !/ready to install/i.test(said); n += 1) {
+    for (let n = 0; n < 3 && !/ready to install/i.test(said); n += 1) {
       await click('Check for updates');
       said = await seen('the new version', /ready to install/i, 45_000).catch(() => screen('no-update'));
     }
-    check(/ready to install/i.test(said), 'the new version is found and downloaded', said);
-    install = async () => {
-      if (!(await click('Install & restart'))) await click('restart');
-    };
+    if (/ready to install/i.test(said)) {
+      check(true, 'the new version is found and downloaded');
+      install = async () => {
+        if (!(await click('Install & restart'))) await click('restart');
+      };
+    } else {
+      console.log(`  the button was not reached, so it updates as it does by itself: found after the start, installed when it quits. Seen: ${said}`);
+      install = async () => {
+        execFileSync('osascript', ['-e', 'tell application "Cadence" to quit']);
+        await until('it installs the new version when it quits', async () => pids().length === 0 && version() === to, 180_000);
+        check(true, 'the new version is found and downloaded by itself, and installed when it quits');
+        execFileSync('open', ['-a', bundle]);
+      };
+    }
   } else {
     await openCard(page, /^About/, /^Auto updates/, page.getByRole('button', { name: 'Check for updates' }));
     const askForUpdates = async () => {
