@@ -6,6 +6,17 @@
   min-height: 100%;
   /* The window takes a soft tint; the sidebar and the page sit on it as rounded panels. */
   background: var(--shell-bg);
+  /* The window itself never scrolls, only the panels in it do. An absolutely placed element (the `.sr-only` texts) is
+     laid out from its nearest positioned ancestor; without one it counted as part of the document, far below the
+     window's edge in a long page, and the whole window could be scrolled away with the top bar and the sidebar. */
+  position: relative;
+  overflow: clip;
+}
+
+/* Nor does anything drawn straight into <body> (menus) make the document scroll. Sign-in and the small windows have no
+   shell and keep scrolling. */
+html:has(> body > #root > .app-shell) {
+  overflow: hidden;
 }
 
 .app-shell__body {
