@@ -22,9 +22,7 @@ import {
   runBeforeFlushHooks,
 } from '../../lib/pendingSaveFlush';
 import type { SaveKind } from '../../lib/saveTiming';
-import { ownNoteTitle } from '../../lib/noteTitle';
-import { deriveStoredTitleFromPlainText } from './noteDisplay';
-import { notePlainText } from './notePlainText';
+import { deriveStoredTitleFromPlainText, noteOwnTitle } from './noteDisplay';
 import { t } from '../../lib/i18n';
 
 /**
@@ -230,24 +228,28 @@ export function useNotesEditor(
   }, [selected, decrypted]);
 
   /**
-   * Whether the title a note had last is its own, apart from the first line (lib/noteTitle.ts). Kept while the page is
-   * open: it stays its own when the first line comes to read the same for a moment while typing, and the text of a locked
-   * note is not there any more when its last edit arrives.
+   * What this page last knew about a note's title: whether it is its own, apart from the first line (lib/noteTitle.ts).
+   * `titles`: the one it had and the one written, since the page may not have drawn the newest yet, or the write may have
+   * been refused. `body`: the text it was known with, so a note replaced from outside is looked at anew.
    */
-  const titleIsOwnRef = useRef(new Map<string, { title: string; own: boolean }>());
+  const titleRef = useRef(new Map<string, { titles: string[]; body: string | undefined; own: boolean }>());
   const ownsTitle = useCallback((note: Note): boolean => {
     const title = note.title ?? '';
-    const known = titleIsOwnRef.current.get(note.id);
-    const same = known?.title === title ? known.own : undefined;
-    // Never seen unlocked: then nothing says that the title may go.
-    if (note.locked) return same ?? true;
-    return same === true || ownNoteTitle(title, notePlainText(note)) !== null;
+    const known = titleRef.current.get(note.id);
+    const same = known?.titles.includes(title) ? known : undefined;
+    // The text of a locked note may be gone again when its last edit arrives. Never seen open: nothing says the title may go.
+    if (note.locked) return same?.own ?? true;
+    // It stays its own when the first line comes to read the same for a moment while typing.
+    return noteOwnTitle(note) !== null || (same?.own === true && same.body === note.body);
   }, []);
   useEffect(() => {
     if (!selected?.locked || !decryptedForSelected) return;
-    const title = selected.title ?? '';
-    if (titleIsOwnRef.current.get(selected.id)?.title === title) return;
-    titleIsOwnRef.current.set(selected.id, { title, own: ownNoteTitle(title, notePlainText(selected, decryptedForSelected)) !== null });
+    if (titleRef.current.get(selected.id)?.body === decryptedForSelected.body) return;
+    titleRef.current.set(selected.id, {
+      titles: [selected.title ?? ''],
+      body: decryptedForSelected.body,
+      own: noteOwnTitle(selected, decryptedForSelected) !== null,
+    });
   }, [selected, decryptedForSelected]);
 
   const editorReady = !!selected && (!selected.locked || !!decryptedForSelected);
@@ -360,13 +362,14 @@ export function useNotesEditor(
     const own = ownsTitle(selected);
     const nextTitle = own ? (selected.title ?? '') : deriveStoredTitleFromPlainText(payload.plainText);
     const titleChanged = (selected.title ?? '') !== nextTitle;
-    titleIsOwnRef.current.set(selected.id, { title: nextTitle, own });
+    const rememberTitle = () => titleRef.current.set(selected.id, { titles: [selected.title ?? '', nextTitle], body: fields.body, own });
     if (noteBodyPatchIsNoOp(selected, fields, { nextBodyIsCanonical: true }) && !titleChanged) {
       return;
     }
     latestBodyFieldsRef.current = { noteId: selected.id, ...fields };
     const prev = selected;
     if (!selected.locked) {
+      rememberTitle();
       const nextNote = noteForRevisionSnapshot(
         { ...selected, title: nextTitle },
         fields,
@@ -388,6 +391,7 @@ export function useNotesEditor(
       onEncryptErrorRef.current?.(ENCRYPT_FAIL_MESSAGE);
       return;
     }
+    rememberTitle();
     setDecrypted({ noteId: selected.id, ...fields });
     if (titleChanged) {
       patchNote(selected.id, { title: nextTitle });

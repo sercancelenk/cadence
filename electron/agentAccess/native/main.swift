@@ -384,9 +384,9 @@ struct Opener {
     /// Cadence does not listen before it is unlocked, so it cannot know that somebody asked. An empty file tells it
     /// (../index.cjs, `watchForWaiting`), and the lock screen says that an assistant waits; never which, or for what.
     private func sayWaiting() {
-        let file = Darwin.open(folder + "/waiting", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        let file = Darwin.open(folder + "/waiting", O_WRONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
         guard file >= 0 else { return }
-        // Creating or emptying it is not enough: an empty file stays as old as it is.
+        // Opening it is not enough: it would stay as old as it is.
         _ = futimes(file, nil)
         close(file)
     }

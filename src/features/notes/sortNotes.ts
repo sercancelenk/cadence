@@ -32,10 +32,14 @@ export function sortNotes(notes: Note[], sortMode: NoteSortMode, heldNote?: Note
   const cmpCreated = (a: Note, b: Note) => (b.createdAt || '').localeCompare(a.createdAt || '');
   const cmpOpened = (a: Note, b: Note) =>
     (b.lastOpenedAt || b.updatedAt || '').localeCompare(a.lastOpenedAt || a.updatedAt || '');
-  const cmpTitle = (a: Note, b: Note) =>
-    noteDisplayTitle(a).localeCompare(noteDisplayTitle(b), undefined, {
-      sensitivity: 'base',
-    });
+  // Once per note, not once per comparison.
+  const titles = new Map<Note, string>();
+  const titleOf = (note: Note) => {
+    let title = titles.get(note);
+    if (title === undefined) titles.set(note, (title = noteDisplayTitle(note)));
+    return title;
+  };
+  const cmpTitle = (a: Note, b: Note) => titleOf(a).localeCompare(titleOf(b), undefined, { sensitivity: 'base' });
   // Stable, edit-invariant tie-break for manual order. Using `updatedAt` here
   // made notes jump position whenever they were edited; `createdAt` + `id`
   // never change, so equal/absent sortOrder values resolve deterministically.

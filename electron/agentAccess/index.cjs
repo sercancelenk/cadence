@@ -244,16 +244,19 @@ function createDesktopAgentAccess(deps) {
     if (watched || deps.platform !== 'darwin' || deps.gate.contentAllowed()) return;
     const file = waitingFile();
     const since = deps.startedAt?.() ?? performance.timeOrigin;
-    const look = (found) => {
-      if (waiting || deps.gate.contentAllowed() || !(found.mtimeMs >= since)) return;
+    const say = () => {
+      if (waiting || deps.gate.contentAllowed()) return;
       setWaiting(true);
       onWaiting();
     };
     watched = file;
     // One look at one file every two seconds, and only until the unlock.
-    nodeFs.watchFile(file, { interval: 2000, persistent: false }, look);
+    // Any new time counts from here on, also an earlier one: the clock may be set back meanwhile.
+    nodeFs.watchFile(file, { interval: 2000, persistent: false }, (now, before) => {
+      if (now.mtimeMs > 0 && now.mtimeMs !== before.mtimeMs) say();
+    });
     try {
-      look(nodeFs.lstatSync(file));
+      if (nodeFs.lstatSync(file).mtimeMs >= since) say();
     } catch {
       /* nobody asked yet */
     }
@@ -458,7 +461,8 @@ function createDesktopAgentAccess(deps) {
   const runHelper =
     deps.runHelper ??
     ((args) =>
-      childProcess.spawn(getLink().path, args, {
+      // The link was checked just before; what it leads to is started directly, so nothing can be put in its place meanwhile.
+      childProcess.spawn(deps.helperPath(), args, {
         stdio: ['pipe', 'pipe', 'ignore'],
         env: { ...Object.fromEntries(['HOME', 'USER', 'LOGNAME', 'TMPDIR'].filter((k) => process.env[k]).map((k) => [k, process.env[k]])), PATH: '/usr/bin:/bin' },
       }));

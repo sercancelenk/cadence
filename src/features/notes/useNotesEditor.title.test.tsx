@@ -8,7 +8,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyData, type AppData, type Note } from '../../model';
 import type { NotesUnlockApi } from '../../providers/NotesUnlockContext';
 import { patchNote as patch } from '../../core/actions';
+import { ownNoteTitle } from '../../lib/noteTitle';
 import { NoteTitleField } from './NoteTitleField';
+import { plainTextFromBodyFields } from '../../lib/richTextBody';
+import { noteDisplayTitle } from './noteDisplay';
 import { useNotesEditor } from './useNotesEditor';
 
 vi.mock('../../lib/notesCrypto', async (orig) => ({
@@ -69,6 +72,42 @@ describe('the title while the text is edited', () => {
     expect(e.title()).toBe('Milk, eggs');
   });
 
+  it('a version whose title is its own first line is put back: the title follows again', async () => {
+    const e = open(make('Groceries', 'Milk'));
+    await e.type('Milk!');
+    act(() => e.result.current.setData((d) => patch(d, 'n', { ...make('Groceries', 'Groceries\nMilk') })));
+    await e.type('Groceries for June\nMilk');
+    expect(e.title()).toBe('Groceries for June');
+  });
+
+  it('two edits of a locked note before the page is drawn again: the title goes on following', async () => {
+    const e = open(make('Milk', '', { locked: true, cipher: { ivB64: 'a', cipherB64: 'b' } }));
+    act(() => e.result.current.setDecrypted({ noteId: 'n', body: JSON.stringify(doc('Milk')), bodyFormat: 'prosemirror', bodyPlainText: 'Milk' }));
+    await act(async () => {
+      for (const text of ['Milk1', 'Milk12']) e.result.current.onChangeBody({ doc: doc(text), plainText: text });
+    });
+    await e.type('Milk123');
+    expect(e.title()).toBe('Milk123');
+  });
+
+  /** What the editor reads and what is read from the stored text differ here; both can be the title. */
+  it.each([
+    ['a code block', 'hunter2', { type: 'codeBlock', content: [{ type: 'text', text: 'hunter2' }] }],
+    ['a line break', 'Milk', { type: 'paragraph', content: [{ type: 'text', text: 'Milk' }, { type: 'hardBreak' }, { type: 'text', text: 'eggs' }] }],
+    ['a date', 'Due', { type: 'paragraph', content: [{ type: 'text', text: 'Due ' }, { type: 'dateChip', attrs: { label: 'Jan 1' } }] }],
+    ['a picture', 'x', { type: 'image', attrs: { src: 'cadence-attachment://i', alt: 'photo.png' } }],
+  ])('a first line with %s is no title of its own, so a locked note does not keep the old one', async (_what, title, first) => {
+    const body = JSON.stringify({ type: 'doc', content: [first, ...doc('x').content] });
+    const e = open(make(title, '', { locked: true, cipher: { ivB64: 'a', cipherB64: 'b' } }));
+    // Decrypted text carries no plain text of its own.
+    act(() => e.result.current.setDecrypted({ noteId: 'n', body, bodyFormat: 'prosemirror' }));
+    await e.type('shopping');
+    expect(e.title()).toBe('shopping');
+    // Taken out of the lock, the plain text is made from the stored one.
+    const unlocked = make(title, 'x', { body, bodyPlainText: plainTextFromBodyFields({ body, bodyFormat: 'prosemirror' }) });
+    expect(noteDisplayTitle(unlocked)).toBe(unlocked.bodyPlainText!.split('\n')[0]);
+  });
+
   it('a late edit of the note that was open before keeps to that note and its title', async () => {
     const e = open(make('Groceries', 'Milk'), [make('B', 'B', { id: 'b' })]);
     act(() => e.result.current.select('b'));
@@ -92,9 +131,10 @@ describe('the title while the text is edited', () => {
 });
 
 describe('NoteTitleField', () => {
+  const edited = vi.fn();
   function Field({ title: first, text }: { title: string; text: string }) {
     const [title, setTitle] = useState(first);
-    return <><NoteTitleField title={title} plainText={text} onChange={setTitle} /><output>{title}</output></>;
+    return <><NoteTitleField title={title} own={ownNoteTitle(title, text) !== null} plainText={text} onChange={setTitle} onEdited={edited} /><output>{title}</output></>;
   }
   it('shows only a title of its own; emptied, the first line is the title again', () => {
     const { unmount } = render(<Field title="Milk" text={'Milk\nbread'} />);
@@ -109,5 +149,18 @@ describe('NoteTitleField', () => {
     fireEvent.blur(field);
     expect(screen.getByRole('status').textContent).toBe('Milk');
     expect(screen.queryByRole('textbox')).toBeNull();
+    // The old title goes into the version history once, before the first change.
+    expect(edited.mock.calls).toEqual([['Milk']]);
+  });
+
+  it('Escape puts back the title it was entered with', () => {
+    render(<Field title="Groceries" text={'Milk\nbread'} />);
+    const field = screen.getByRole('textbox');
+    act(() => field.focus());
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.getByRole('status').textContent).toBe('Groceries');
+    expect(document.activeElement).not.toBe(field);
+    expect(screen.getByRole('textbox')).toBeTruthy();
   });
 });

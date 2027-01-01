@@ -337,7 +337,7 @@ button.label-chip:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 6px 14px;
   margin-top: 10px;
 }
 
@@ -481,11 +481,6 @@ button.label-chip:hover {
 .label-filter-row__join {
   color: var(--muted);
   font-size: 12px;
-}
-
-.label-filter-row__lead--then::before {
-  content: '·';
-  margin: 0 6px 0 2px;
 }
 
 .label-chip--excluded .label-chip__name {

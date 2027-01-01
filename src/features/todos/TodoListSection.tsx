@@ -43,7 +43,7 @@ export type TodoListSectionCallbacks = {
   updateTodoGroupPriority: (id: string, priority: Priority | undefined) => void;
   moveTodoGroup: (id: string, dir: 'up' | 'down') => void;
   removeTodoGroup: (id: string) => void;
-  clearCompletedInGroup: (groupId: string) => void;
+  clearCompletedInGroup: (groupId: string, asked?: readonly string[]) => void;
   markAllCompleteInGroup: (groupId: string) => void;
   reorderTodoGroup: (sourceId: string, targetId: string | null) => void;
   onOpenSourceNote: (noteId: string) => void;
@@ -672,7 +672,7 @@ export function TodoListSection(props: TodoListSectionProps) {
               title={clearHides ? hiddenTitle : t('Removes the done and cancelled tasks from this list')}
               onClick={async () => {
                 if (await confirm(clearClosedQuestion(g.name, clearable, allItems, g.id))) {
-                  actions.clearCompletedInGroup(g.id);
+                  actions.clearCompletedInGroup(g.id, clearable.map((x) => x.id));
                 }
               }}
             >

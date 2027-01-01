@@ -222,7 +222,7 @@ export function TodosToolbar({
               </Fragment>
             );
           })}
-          <button ref={priorityClear} type="button" className="label-filter-row__clear" onClick={() => onPriorityFilterChange(NO_PRIORITY_FILTER)}>
+          <button ref={priorityClear} type="button" className="label-filter-row__clear" aria-label={t('Clear filter: priority')} onClick={() => onPriorityFilterChange(NO_PRIORITY_FILTER)}>
             {t('Clear filter')}
           </button>
         </div>

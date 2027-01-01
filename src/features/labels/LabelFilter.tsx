@@ -67,8 +67,8 @@ export function LabelFilterButton({
 }
 
 /**
- * What the filter is set to, always in sight while it hides something. It reads as a sentence: "Only: Ada or Baskı ·
- * Without: Fikir". An excluded label carries an eye mark and a line through it, not only a colour.
+ * What the filter is set to, always in sight while it hides something. It reads as a sentence: "Only: Website or Print
+ * Without: Idea". An excluded label carries an eye mark and a line through it, not only a colour.
  */
 export function LabelFilterRow({
   byId,
@@ -112,11 +112,11 @@ export function LabelFilterRow({
       ) : null}
       {excluded.length > 0 ? (
         <span className="label-filter-row__part">
-          <span className={`label-filter-row__lead${included.length > 0 ? ' label-filter-row__lead--then' : ''}`}>{t('Without:')}</span>
+          <span className="label-filter-row__lead">{t('Without:')}</span>
           {excluded.map((l) => chip(l, true))}
         </span>
       ) : null}
-      <button ref={clear} type="button" className="label-filter-row__clear" onClick={() => onChange(NO_LABEL_FILTER)}>
+      <button ref={clear} type="button" className="label-filter-row__clear" aria-label={t('Clear filter: labels')} onClick={() => onChange(NO_LABEL_FILTER)}>
         {t('Clear filter')}
       </button>
     </div>

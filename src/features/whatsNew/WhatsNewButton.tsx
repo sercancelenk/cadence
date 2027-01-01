@@ -14,7 +14,8 @@ type Shown = { Dialog: ComponentType<WhatsNewDialogProps>; notes: ReleaseNote[] 
  */
 export function WhatsNewButton({ appVersion }: { appVersion: string }) {
   const [shown, setShown] = useState<Shown | null>(null);
-  const [busy, setBusy] = useState(false);
+  // Not `disabled` meanwhile: the button would lose the focus it gets back when the dialog closes.
+  const busy = useRef(false);
   const alive = useRef(true);
   useEffect(
     () => () => {
@@ -24,8 +25,8 @@ export function WhatsNewButton({ appVersion }: { appVersion: string }) {
   );
 
   const open = async () => {
-    if (busy) return;
-    setBusy(true);
+    if (busy.current) return;
+    busy.current = true;
     try {
       const [{ loadCandidates }, { notesForAbout, parseVersion, compareVersions }, { WhatsNewDialog }] = await Promise.all([
         import('./notesSource'),
@@ -42,13 +43,13 @@ export function WhatsNewButton({ appVersion }: { appVersion: string }) {
     } catch (err) {
       console.warn("[cadence] what's new could not be opened", err instanceof Error ? err.message : err);
     } finally {
-      if (alive.current) setBusy(false);
+      busy.current = false;
     }
   };
 
   return (
     <>
-      <Button type="button" variant="secondary" icon={<IcSparkles size={17} />} onClick={() => void open()} disabled={busy}>
+      <Button type="button" variant="secondary" icon={<IcSparkles size={17} />} onClick={() => void open()}>
         {t("What's new")}
       </Button>
       {shown ? <shown.Dialog notes={shown.notes} onClose={() => setShown(null)} /> : null}

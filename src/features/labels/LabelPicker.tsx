@@ -137,7 +137,7 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
     const label = found[index];
     if (label && filter) filter.onExclude(label.id, !filter.excluded(label.id));
   };
-  /** Tab goes through the search field, the all/any choice and *Manage labels*, then closes; Shift+Tab closes. */
+  /** Tab goes through the search field, the all/any choice and *Manage labels*, then closes; Shift+Tab goes back the same way. */
   const focusables = () =>
     [input.current, ...Array.from(panel.current?.querySelectorAll<HTMLElement>('.label-picker__match-btn') ?? []), manageButton.current].filter(
       (el): el is HTMLElement => !!el,
@@ -153,8 +153,9 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
     e.stopPropagation();
     if (e.nativeEvent.isComposing) return;
     const chain = focusables();
-    const next = chain[chain.indexOf(e.target as HTMLElement) + 1];
-    if (e.key === 'Tab' && !e.shiftKey && chain.includes(e.target as HTMLElement) && next) {
+    const here = chain.indexOf(e.target as HTMLElement);
+    const next = here === -1 ? undefined : chain[here + (e.shiftKey ? -1 : 1)];
+    if (e.key === 'Tab' && next) {
       e.preventDefault();
       next.focus();
     } else if (e.key === 'Escape' || e.key === 'Tab') {
@@ -210,7 +211,7 @@ export function LabelPicker({ anchor, labels, stateOf, onToggle, onCreate, onMan
         aria-expanded
         aria-controls={listId}
         aria-activedescendant={count ? `${listId}-${current}` : undefined}
-        aria-describedby={filter ? hintId : undefined}
+        aria-describedby={filter && found.length > 0 ? hintId : undefined}
         aria-label={onCreate ? t('Find a label or type a new name') : t('Find a label')}
         placeholder={onCreate ? t('Find a label or type a new name…') : t('Find a label…')}
         autoComplete="off"

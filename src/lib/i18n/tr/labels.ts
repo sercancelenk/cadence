@@ -16,6 +16,8 @@ export const labels: Readonly<Record<string, string>> = {
   'Only:': 'Yalnızca:',
   'Remove {name} from the filter': '{name} etiketini filtreden çıkar',
   'Clear filter': 'Filtreyi temizle',
+  'Clear filter: labels': 'Filtreyi temizle: etiketler',
+  'Clear filter: priority': 'Filtreyi temizle: öncelik',
   'Find a label or type a new name': 'Etiket arayın ya da yeni bir ad yazın',
   'Find a label or type a new name…': 'Etiket arayın ya da yeni ad yazın…',
   'Find a label': 'Etiket arayın',

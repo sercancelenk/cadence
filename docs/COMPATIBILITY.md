@@ -18,6 +18,10 @@ build by hand. None of that may cost them notes, tasks or the images their notes
 Breaking any of these needs a tested migration, a note in `CHANGELOG.md` and **an explicit decision by the owner**.
 "Nobody uses that" is not a reason.
 
+**Known, weighed (2027.1.110):** a note's title of its own (an import, a moved tab) is kept and shown since this version.
+An older release shows the first line instead and replaces the title with it at the first edit, as it always did. The text
+is not touched.
+
 ## The window is a list
 
 `electron/compat/releases.json` names the releases in the window and `electron/compat/fixtures/<label>/` holds the

@@ -68,6 +68,7 @@ import type { AppData, Note } from '../model';
 import { isNoteEffectivelyArchived } from '../model';
 import { PATH_ARCHIVE } from '../lib/routes';
 import { stickyPinFailureMessage, useStickyPinAction, type StickyPinAction } from '../features/stickies/useStickyPinAction';
+import { noteOwnTitle } from '../features/notes/noteDisplay';
 import { NoteTitleField } from '../features/notes/NoteTitleField';
 import type { NotesStickyAction } from '../features/notes/NotesDetailHeader';
 import { t, tn } from '../lib/i18n';
@@ -852,7 +853,9 @@ export function NotesPage() {
               <NoteTitleField
                 key={selected.id}
                 title={selected.title ?? ''}
+                own={noteOwnTitle(selected, decryptedForSelected) !== null}
                 plainText={notePlainText(selected, decryptedForSelected)}
+                onEdited={(title) => captureAfterSave(selected, { ...selected, title }, 'autosave', { force: true })}
                 onChange={(title) => patchNote(selected.id, { title }, { typing: true })}
                 onDone={() => document.querySelector<HTMLElement>('.notes-page__editor .ProseMirror')?.focus()}
               />

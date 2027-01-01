@@ -2,8 +2,13 @@ import { localCalendarDayKey } from '../../lib/planningMatrix';
 import type { Note } from '../../model';
 import { notePlainText, type DecryptedNoteBody } from './notePlainText';
 import { displayNoteTitle, PLACEHOLDER_TITLE } from './notePreferences';
-import { ownNoteTitle } from '../../lib/noteTitle';
+import { ownTitleOver } from '../../lib/noteTitle';
 import { displayLocale, t } from '../../lib/i18n';
+
+/** The note's own title apart from its first line (lib/noteTitle.ts), or null. */
+export function noteOwnTitle(note: Note, decryptedBody?: DecryptedNoteBody | null): string | null {
+  return ownTitleOver(note.title, note.locked && decryptedBody?.noteId === note.id ? decryptedBody : note, notePlainText(note, decryptedBody));
+}
 
 /** Split plain note text into macOS-Notes-style title (first line) + remainder. */
 export function splitNotePlainText(plainText: string): { titleLine: string; bodyText: string } {
@@ -26,7 +31,7 @@ export function noteDisplayTitle(
 ): string {
   const plain = notePlainText(note, decryptedBody);
   if (plain.trim()) {
-    const own = ownNoteTitle(note.title, plain);
+    const own = noteOwnTitle(note, decryptedBody);
     if (own) return own;
     const { titleLine } = splitNotePlainText(plain);
     if (titleLine) return titleLine;
@@ -44,7 +49,7 @@ export function noteSidebarPreview(
   }
   const plain = notePlainText(note, decryptedBody);
   if (plain.trim()) {
-    const bodyText = ownNoteTitle(note.title, plain) ? plain : splitNotePlainText(plain).bodyText;
+    const bodyText = noteOwnTitle(note, decryptedBody) ? plain : splitNotePlainText(plain).bodyText;
     return bodyText.replace(/\s+/g, ' ').trim();
   }
   return '';

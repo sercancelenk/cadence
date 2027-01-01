@@ -169,7 +169,7 @@ describe('To-dos', () => {
     await filterBy('Ada');
     expect(taskRows()).toEqual([]);
     expect(screen.getByText('No tasks match the label filter')).toBeTruthy();
-    await press(within(screen.getByRole('group', { name: 'Label filter' })).getByRole('button', { name: 'Clear filter' }));
+    await press(within(screen.getByRole('group', { name: 'Label filter' })).getByRole('button', { name: 'Clear filter: labels' }));
     expect(taskRows()).toEqual(['p', 'a', 'g', 'b', 'c'].filter((id) => taskRows().includes(id)).sort((x, y) => taskRows().indexOf(x) - taskRows().indexOf(y)));
     expect(taskRows()).toHaveLength(5);
   });
@@ -288,7 +288,7 @@ describe('Notes', () => {
     // Folding a list now is not remembered.
     await press(button(/^Launch/));
     expect(noteRows()).toEqual([]);
-    await press(button('Clear filter'));
+    await press(button('Clear filter: labels'));
     expect(noteRows()).toEqual(expect.arrayContaining(['plan', 'mail', 'cake', 'safe']));
   });
 
@@ -399,7 +399,7 @@ describe('the picker', () => {
     expect(taskRows()).toEqual([]);
     await key(search(), 'Escape');
     expect(document.activeElement).not.toBe(document.body);
-    const clear = within(screen.getByRole('group', { name: 'Label filter' })).getByRole('button', { name: 'Clear filter' });
+    const clear = within(screen.getByRole('group', { name: 'Label filter' })).getByRole('button', { name: 'Clear filter: labels' });
     clear.focus();
     await press(clear);
     expect(document.activeElement!.getAttribute('title')).toBe('Filter by label');
@@ -574,7 +574,13 @@ describe('filters with "any", "not" and priority', () => {
     expect(document.activeElement!.textContent).toBe('Any of them');
     await key(document.activeElement!, 'Tab');
     expect(document.activeElement!.textContent).toBe('Manage labels');
-    await key(document.activeElement!, 'Tab');
+    for (const back of ['Any of them', 'All of them']) {
+      await key(document.activeElement!, 'Tab', { shiftKey: true });
+      expect(document.activeElement!.textContent).toBe(back);
+    }
+    await key(document.activeElement!, 'Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(search());
+    await key(search(), 'Tab', { shiftKey: true });
     expect(picker()).toBeNull();
   });
 

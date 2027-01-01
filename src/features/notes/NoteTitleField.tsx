@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ownNoteTitle } from '../../lib/noteTitle';
+import { useRef, useState } from 'react';
+import { firstLineOf } from '../../lib/noteTitle';
 import { t } from '../../lib/i18n';
 
 /** Long enough for any title; a pasted page of text is cut here. */
@@ -11,19 +11,28 @@ const TITLE_MAX = 200;
  */
 export function NoteTitleField({
   title,
+  own,
   plainText,
   onChange,
+  onEdited,
   onDone,
 }: {
   title: string;
+  /** Whether the note has a title of its own. */
+  own: boolean;
   plainText: string;
   onChange: (title: string) => void;
+  /** The first change since the field was entered, before it is made: the version history takes the old title. */
+  onEdited?: (next: string) => void;
   /** Enter: on to the text. */
   onDone?: () => void;
 }) {
   // While it is being typed it may read like the first line, or be empty, for a moment.
   const [editing, setEditing] = useState(false);
-  if (!editing && ownNoteTitle(title, plainText) === null) return null;
+  const entered = useRef(title);
+  const changed = useRef(false);
+  const undone = useRef(false);
+  if (!editing && !own) return null;
   return (
     <input
       className="notes-page__own-title"
@@ -32,17 +41,34 @@ export function NoteTitleField({
       maxLength={TITLE_MAX}
       aria-label={t('Note title')}
       placeholder={t('Empty: the first line becomes the title')}
-      onFocus={() => setEditing(true)}
-      onChange={(e) => onChange(e.target.value)}
+      onFocus={() => {
+        entered.current = title;
+        changed.current = false;
+        undone.current = false;
+        setEditing(true);
+      }}
+      onChange={(e) => {
+        if (!changed.current) onEdited?.(e.target.value);
+        changed.current = true;
+        onChange(e.target.value);
+      }}
       onKeyDown={(e) => {
-        if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-        e.preventDefault();
-        onDone?.();
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          onDone?.();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          undone.current = true;
+          if (title !== entered.current) onChange(entered.current);
+          e.currentTarget.blur();
+        }
       }}
       onBlur={() => {
         setEditing(false);
-        const trimmed = title.trim();
-        const next = trimmed || (plainText.trim().split(/\r?\n/)[0] ?? '').trim();
+        if (undone.current || !changed.current) return;
+        const next = title.trim() || firstLineOf(plainText);
         if (next !== title) onChange(next);
       }}
     />

@@ -343,7 +343,7 @@ type Api = {
   ) => boolean;
   moveTodoGroup: (groupId: string, direction: 'up' | 'down') => void;
   reorderTodoGroup: (groupId: string, beforeGroupId: string | null) => void;
-  clearCompletedInGroup: (groupId: string) => void;
+  clearCompletedInGroup: (groupId: string, asked?: readonly string[]) => void;
   markAllCompleteInGroup: (groupId: string) => void;
   removeTodoGroup: (groupId: string) => void;
   addTodoItem: (
@@ -2116,7 +2116,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       moveTodoGroup: (groupId, direction) => update((x) => moveTodoGroupFn(x, groupId, direction)),
       reorderTodoGroup: (groupId, beforeGroupId) =>
         update((x) => reorderTodoGroupFn(x, groupId, beforeGroupId)),
-      clearCompletedInGroup: (groupId) => removeByUser((x) => clearCompletedInGroupFn(x, groupId)),
+      clearCompletedInGroup: (groupId, asked) => removeByUser((x) => clearCompletedInGroupFn(x, groupId, asked)),
       markAllCompleteInGroup: (groupId) => update((x) => markAllCompleteInGroupFn(x, groupId)),
       removeTodoGroup: (groupId) => update((x) => removeTodoGroupFn(x, groupId)),
       addTodoItem: (groupId, title, extras) => update((x) => addTodoItemFn(x, groupId, title, extras)),
@@ -2361,7 +2361,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         actionsBridgeRef.current.moveTodoGroup(groupId, direction),
       reorderTodoGroup: (groupId: string, beforeGroupId: string | null) =>
         actionsBridgeRef.current.reorderTodoGroup(groupId, beforeGroupId),
-      clearCompletedInGroup: (groupId: string) => actionsBridgeRef.current.clearCompletedInGroup(groupId),
+      clearCompletedInGroup: (groupId: string, asked?: readonly string[]) => actionsBridgeRef.current.clearCompletedInGroup(groupId, asked),
       markAllCompleteInGroup: (groupId: string) => actionsBridgeRef.current.markAllCompleteInGroup(groupId),
       removeTodoGroup: (groupId: string) => actionsBridgeRef.current.removeTodoGroup(groupId),
       addTodoItem: (

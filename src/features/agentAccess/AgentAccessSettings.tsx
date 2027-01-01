@@ -489,8 +489,13 @@ export function AgentAccessSettings() {
   /** One plain line: what works, or what the user has to do. */
   const checkLine = (r: AgentAccessCheck): string => {
     switch (r.result) {
-      case 'works':
+      case 'works': {
+        const paused = r.status.clients.find((c) => c.paused);
+        const unfinished = r.status.clients.find((c) => c.entry === 'pending');
+        if (paused) return t('The connection works, but {name} is paused. Resume it above.', { name: nameOf(paused) });
+        if (unfinished) return t('The connection works. Finish setting up {name} above.', { name: nameOf(unfinished) });
         return t('Assistants can reach Cadence. If a chat still cannot, start a new chat there.');
+      }
       case 'paused':
         return t('The connection works. Assistants are paused, so they read nothing until you resume them.');
       case 'locked':
@@ -608,6 +613,9 @@ export function AgentAccessSettings() {
     notice = <p role="status">{t('Paused. Assistants can read nothing until you resume.')}</p>;
   }
 
+  /** The notice says what to do first; renewing the connection would change nothing about it. */
+  const needsUser = status.enabled && (!status.pinSet || stale || blocked !== null);
+
   return (
     <CollapsibleCard id="agent-access" title={t('Agent access')} defaultOpen={false} badge={badge}>
       <div className="stack agent-access">
@@ -623,14 +631,14 @@ export function AgentAccessSettings() {
                 {assistants.length === 0 ? t('Connect an assistant') : t('Connect another')}
               </Button>
               {status.clients.length > 0 ? (
-                <Button type="button" variant="secondary" disabled={checking} aria-busy={checking} onClick={() => void refreshConnection()}>
+                <Button type="button" variant="secondary" disabled={checking || needsUser} aria-busy={checking} onClick={() => void refreshConnection()}>
                   {t('Refresh connection')}
                 </Button>
               ) : null}
             </div>
             {status.clients.length > 0 ? (
               <p className={checked?.ok === false ? 'small' : 'muted small'} role="status">
-                {checking ? t('Checking the connection…') : (checked?.line ?? '')}
+                {checking ? t('Checking the connection…') : needsUser ? '' : (checked?.line ?? '')}
               </p>
             ) : null}
 

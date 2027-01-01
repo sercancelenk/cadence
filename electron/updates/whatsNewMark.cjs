@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('path');
+const { createDurableJsonWriter } = require('../persistence/durableWrite.cjs');
 const { readTextIfPresent } = require('../persistence/readIfPresent.cjs');
 
 /**
@@ -78,21 +79,13 @@ function readMark(fsImpl, file) {
   return { readable: true, broken: false, seen: parsed.seen, exists: true, raw: parsed };
 }
 
-/** tmp + rename, so a crash mid-write leaves the old file whole. */
+/** The app's own durable writer: a crash or a power cut leaves the old file or the new one, never an empty one. */
 function writeMark(fsImpl, file, current, seen) {
-  const tmp = `${file}.tmp`;
   try {
     fsImpl.mkdirSync(path.dirname(file), { recursive: true });
     if (current.broken) fsImpl.copyFileSync(file, `${file}.unreadable`);
-    fsImpl.writeFileSync(tmp, `${JSON.stringify({ ...current.raw, seen }, null, 2)}\n`, 'utf8');
-    fsImpl.renameSync(tmp, file);
-    return true;
+    return createDurableJsonWriter({ fs: fsImpl, path })(file, `${JSON.stringify({ ...current.raw, seen }, null, 2)}\n`).ok === true;
   } catch {
-    try {
-      fsImpl.rmSync(tmp, { force: true });
-    } catch {
-      /* the tmp file may not exist */
-    }
     return false;
   }
 }

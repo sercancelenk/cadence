@@ -558,6 +558,15 @@ describe('todo groups', () => {
     expect(after).not.toBe(before);
   });
 
+  it('clearCompletedInGroup deletes only what was asked about, not a task closed while the question was open', () => {
+    let d = emptyData();
+    const gid = d.todoGroups[0]!.id;
+    for (const title of ['asked', 'later']) d = addTodoItem(d, gid, title);
+    d = { ...d, todoItems: d.todoItems.map((x) => ({ ...x, status: 'done' as const, done: true })) };
+    const asked = d.todoItems.find((x) => x.title === 'asked')!.id;
+    expect(clearCompletedInGroup(d, gid, [asked]).todoItems.map((x) => x.title)).toEqual(['later']);
+  });
+
   it('clearCompletedInGroup removes done and cancelled only in target list', () => {
     const base = emptyData();
     const gid = firstGroupId(base);

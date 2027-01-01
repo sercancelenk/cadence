@@ -221,6 +221,8 @@ export const agentAccess: Readonly<Record<string, string>> = {
   'They can edit the notes in: {lists} and {n} more. Undo is under More.': 'Notları düzenleyebilecekleri listeler: {lists} ve {n} liste daha. Geri almak için Diğer bölümüne bakın.',
   'They can edit the notes in: {lists}. Undo is under More.': 'Notları düzenleyebilecekleri listeler: {lists}. Geri almak için Diğer bölümüne bakın.',
   'This note is open in the editor. Open another page first, then try again.': 'Bu not düzenleyicide açık. Önce başka bir sayfaya geçin, sonra yeniden deneyin.',
+  'The connection works, but {name} is paused. Resume it above.': 'Bağlantı çalışıyor ama {name} duraklatılmış. Yukarıdan devam ettirin.',
+  'The connection works. Finish setting up {name} above.': 'Bağlantı çalışıyor. Yukarıdan {name} kurulumunu tamamlayın.',
   'Refresh connection': 'Bağlantıyı yenile',
   'Checking the connection…': 'Bağlantı denetleniyor…',
   'Assistants can reach Cadence. If a chat still cannot, start a new chat there.': "Asistanlar Cadence'e ulaşabiliyor. Bir sohbet hâlâ ulaşamıyorsa o asistanda yeni bir sohbet başlatın.",

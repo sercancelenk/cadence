@@ -115,9 +115,9 @@ describe("what's new mark", () => {
 
   it('a mark that cannot be written says so (the window then opens nothing)', () => {
     const readOnly = Object.assign(Object.create(fs) as typeof fs, {
-      writeFileSync: (() => {
+      openSync: (() => {
         throw Object.assign(new Error('EROFS'), { code: 'EROFS' });
-      }) as typeof fs.writeFileSync,
+      }) as typeof fs.openSync,
     });
     const mark = make('2027.1.110', true, readOnly);
     expect(mark.markSeen()).toEqual({ ok: false });
@@ -127,9 +127,9 @@ describe("what's new mark", () => {
 
   it('a fresh install whose first write fails shows nothing now (and this version once, at a later start)', () => {
     const readOnly = Object.assign(Object.create(fs) as typeof fs, {
-      writeFileSync: (() => {
+      openSync: (() => {
         throw Object.assign(new Error('EROFS'), { code: 'EROFS' });
-      }) as typeof fs.writeFileSync,
+      }) as typeof fs.openSync,
     });
     expect(make('2027.1.110', false, readOnly).describe()).toEqual({ ok: true, version: '2027.1.110', seen: '2027.1.110' });
   });

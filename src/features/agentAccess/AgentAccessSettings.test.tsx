@@ -167,6 +167,23 @@ describe('AgentAccessSettings', () => {
     expect(api.setGrants).not.toHaveBeenCalled();
   });
 
+  it('"Refresh connection" names who cannot read yet, and waits while the notice above says what to do first', async () => {
+    for (const [extra, said] of [
+      [{ paused: true }, /^The connection works, but .+ is paused/],
+      [{ entry: 'pending' as const }, /^The connection works\. Finish setting up .+ above\.$/],
+    ] as const) {
+      status = { ...status, clients: [client({ connected: true, ...extra })] };
+      api.refreshConnection = vi.fn(async () => ({ ok: true, result: 'works', status }));
+      await show();
+      press('Refresh connection');
+      await waitFor(() => expect(screen.getAllByRole('status').some((el) => said.test(el.textContent!))).toBe(true));
+      cleanup();
+    }
+    status = { ...status, pinSet: false, clients: [client({ connected: true })] };
+    await show();
+    expect(screen.getByRole('button', { name: 'Refresh connection' })).toHaveProperty('disabled', true);
+  });
+
   it('opens a list with its sub-lists after the PIN, then ties the workspace to the new settings and saves', async () => {
     await show();
     expect(screen.getByText(/Nothing yet/)).toBeTruthy();

@@ -113,7 +113,8 @@ export function TodosPage() {
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>(NO_PRIORITY_FILTER);
   // Tasks made under the label or priority filter that it had no single answer for: kept in sight until it changes.
   const narrowing = useMemo(() => ({ labels: labelFilter.value, priorities: priorityFilter }), [labelFilter.value, priorityFilter]);
-  const { kept: keptIds, keep: keepTask } = useKeptWhileFiltered(narrowing);  const { open: openLabel } = useLabelActions();
+  const { kept: keptIds, keep: keepTask } = useKeptWhileFiltered(narrowing);
+  const { open: openLabel } = useLabelActions();
   const [labelsFor, setLabelsFor] = useState<{ todoIds: string[]; anchor: { current: HTMLElement | null }; near: HTMLElement[] } | null>(null);
 
   const prefs = useTodoPagePreferences(userId);
