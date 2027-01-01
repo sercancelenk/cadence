@@ -803,6 +803,22 @@ describe.skipIf(process.platform === 'win32')('agent access in the app', () => {
     expect(JSON.stringify(await client.tool('cadence_search', { query: 'kafka' }))).toContain('Kafka');
   });
 
+  it('locked since it started, as after an update: the helper’s empty file says that an assistant waits; an old one says nothing', async () => {
+    safeStorage = fakeKeychain();
+    await connect();
+    const file = path.join(dir, 'data', 'agent-access', 'waiting');
+    const earlier = performance.timeOrigin / 1000 - 60;
+    fs.writeFileSync(file, '');
+    fs.utimesSync(file, earlier, earlier);
+    await restart();
+    expect(waitingSaid).toEqual([]);
+    fs.utimesSync(file, Date.now() / 1000, Date.now() / 1000);
+    await vi.waitFor(() => expect(waitingSaid).toEqual([true]), { timeout: 8000 });
+    expect((await h.invoke('auth:verify', { pin: '1234' })).ok).toBe(true);
+    await vi.waitFor(() => expect(waitingSaid).toEqual([true, false]));
+    expect(fs.existsSync(file)).toBe(false);
+  }, 15_000);
+
   describe('"Refresh connection"', () => {
     let started: string[][];
     /** What the link to the helper starts; the native helper is only built on a Mac. */

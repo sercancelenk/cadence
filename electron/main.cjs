@@ -8139,6 +8139,8 @@ app.whenReady().then(() => {
     askToUnlockForAgent();
     agentAccess.markWaiting();
   }
+  // Started in any other way and not unlocked yet (an update restarts the app): say so once an assistant asks.
+  else agentAccess.watchForWaiting(askToUnlockForAgent);
   // Whoever may no longer open Cadence is taken off the list now, not only once the user has unlocked it.
   agentAccess.keepStartPermit();
   const launchUrl = process.argv.find((arg) => typeof arg === 'string' && arg.startsWith('cadence://'));

@@ -72,8 +72,9 @@ function listAgentAccessFiles(dataDir, accountId, fs = nodeFs) {
  *   patienceMs?: number;
  *   runHelper?: (args: string[]) => import('child_process').ChildProcess;
  *   probeMs?: number;
+ *   startedAt?: () => number;
  * }} deps writeFile replaces a file whole and only says true once it is on disk. runHelper: starts the helper as an
- *   agent would (tests put a stand-in there).
+ *   agent would (tests put a stand-in there). startedAt: when this copy started, in ms.
  */
 function createDesktopAgentAccess(deps) {
   const fs = deps.fs ?? nodeFs;
@@ -231,6 +232,41 @@ function createDesktopAgentAccess(deps) {
     if (waiting === next) return;
     waiting = next;
     deps.sendToMain('agent-access:waiting', next);
+  }
+  /**
+   * Locked since it started, as after an update, Cadence does not listen, so nobody can ask it. The helper then touches
+   * this empty file (native/main.swift, `sayWaiting`). Anyone who can write here runs as the user already, and all it does
+   * is show the line.
+   */
+  const waitingFile = () => path.join(rootDir(), 'waiting');
+  let watched = null;
+  function watchForWaiting(onWaiting = () => {}) {
+    if (watched || deps.platform !== 'darwin' || deps.gate.contentAllowed()) return;
+    const file = waitingFile();
+    const since = deps.startedAt?.() ?? performance.timeOrigin;
+    const look = (found) => {
+      if (waiting || deps.gate.contentAllowed() || !(found.mtimeMs >= since)) return;
+      setWaiting(true);
+      onWaiting();
+    };
+    watched = file;
+    // One look at one file every two seconds, and only until the unlock.
+    nodeFs.watchFile(file, { interval: 2000, persistent: false }, look);
+    try {
+      look(nodeFs.lstatSync(file));
+    } catch {
+      /* nobody asked yet */
+    }
+  }
+  function unwatchWaiting() {
+    if (!watched) return;
+    nodeFs.unwatchFile(watched);
+    try {
+      nodeFs.rmSync(watched, { force: true });
+    } catch {
+      /* too old to count the next time */
+    }
+    watched = null;
   }
   /** Notes a refusal for the lock on the way out, the answer unchanged. */
   const noteLocked = (answer) => {
@@ -522,7 +558,10 @@ function createDesktopAgentAccess(deps) {
 
   return {
     refresh: () => {
-      if (deps.gate.contentAllowed()) setWaiting(false);
+      if (deps.gate.contentAllowed()) {
+        setWaiting(false);
+        unwatchWaiting();
+      }
       void access
         .refresh()
         .then(() => {
@@ -555,6 +594,7 @@ function createDesktopAgentAccess(deps) {
     isOn: access.isOn,
     isPaused: access.isPaused,
     isWaiting: () => waiting,
+    watchForWaiting,
     /** Opened for an assistant: it waits for the unlock. */
     markWaiting: () => {
       if (!deps.gate.contentAllowed()) setWaiting(true);
