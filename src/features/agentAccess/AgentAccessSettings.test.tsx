@@ -137,6 +137,36 @@ describe('AgentAccessSettings', () => {
     expect(agentAccessAvailable()).toBe(false);
   });
 
+  it('"Refresh connection" checks once at a time and says in one line what works or what to do', async () => {
+    expect(api.refreshConnection).toBeUndefined();
+    await show();
+    expect(screen.queryByRole('button', { name: 'Refresh connection' })).toBeNull();
+    cleanup();
+    status = { ...status, clients: [client({ connected: true })] };
+    let finish: (r: object) => void = () => {};
+    api.refreshConnection = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+    await show();
+    const line = screen.getAllByRole('status').find((el) => el.textContent === '')!;
+    press('Refresh connection');
+    press('Refresh connection');
+    expect(api.refreshConnection).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Refresh connection' })).toHaveProperty('disabled', true);
+    expect(line.textContent).toBe('Checking the connection…');
+    await act(async () => finish({ ok: true, result: 'works', status }));
+    expect(line.textContent).toBe('Assistants can reach Cadence. If a chat still cannot, start a new chat there.');
+    expect(screen.getByRole('button', { name: 'Refresh connection' })).toHaveProperty('disabled', false);
+    for (const [result, said] of [
+      ['paused', 'The connection works. Assistants are paused, so they read nothing until you resume them.'],
+      ['no_answer', 'The helper program did not answer. Quit Cadence and open it again, then refresh once more.'],
+    ]) {
+      api.refreshConnection = vi.fn(async () => ({ ok: result === 'paused', result, status }));
+      press('Refresh connection');
+      await waitFor(() => expect(line.textContent).toBe(said));
+    }
+    expect(api.setPaused).toBeUndefined();
+    expect(api.setGrants).not.toHaveBeenCalled();
+  });
+
   it('opens a list with its sub-lists after the PIN, then ties the workspace to the new settings and saves', async () => {
     await show();
     expect(screen.getByText(/Nothing yet/)).toBeTruthy();

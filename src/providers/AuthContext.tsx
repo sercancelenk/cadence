@@ -119,8 +119,33 @@ export function useSession(): Ctx {
   return x;
 }
 
+/**
+ * Whether an assistant asked while Cadence was locked (electron/agentAccess/index.cjs). Main says only that, never who
+ * or what, and forgets it at the unlock.
+ */
+function useAssistantWaiting(locked: boolean): boolean {
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    setWaiting(false);
+    const api = window.cadence?.agentAccess;
+    if (!locked || !api?.onWaiting) return;
+    let current = true;
+    const off = api.onWaiting((next) => setWaiting(next));
+    void api.waiting?.().then(
+      (r) => current && setWaiting(r.waiting === true),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+      off();
+    };
+  }, [locked]);
+  return waiting;
+}
+
 export function AuthGate({ children }: { children: ReactNode }) {
   const { phase, lockNotice, unlockWithPin, openSession, refresh } = useSession();
+  const assistantWaiting = useAssistantWaiting(phase === 'locked');
   const [pin, setPin] = useState('');
   const [err, setErr] = useState('');
   const [attempts, setAttempts] = useState(0);
@@ -239,6 +264,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
           {!recovering ? (
             <>
               <p className="muted">{t('PIN protection is enabled on this device. Enter your PIN to continue.')}</p>
+              {assistantWaiting ? (
+                <p className="muted small" role="status">
+                  {t('An assistant is waiting. It can go on once you unlock Cadence.')}
+                </p>
+              ) : null}
               {lockNotice === 'pin-file-changed' ? (
                 <p className="muted small" role="status">
                   {t(

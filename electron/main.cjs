@@ -875,7 +875,7 @@ function getTrayMenuState() {
       toggleStickies: shortcuts.registeredGlobalAccelerator('toggleStickies'),
     },
     stickies: stickies.menuState(),
-    agentAccess: { on: agentAccess.isOn(), paused: agentAccess.isPaused() },
+    agentAccess: { on: agentAccess.isOn(), paused: agentAccess.isPaused(), waiting: agentAccess.isWaiting() },
   };
 }
 
@@ -8135,7 +8135,10 @@ app.whenReady().then(() => {
   const startHidden = OPENED_FOR_AGENT || shouldStartHidden();
   applyInitialDock(!startHidden);
   createWindow({ startHidden });
-  if (OPENED_FOR_AGENT) askToUnlockForAgent();
+  if (OPENED_FOR_AGENT) {
+    askToUnlockForAgent();
+    agentAccess.markWaiting();
+  }
   // Whoever may no longer open Cadence is taken off the list now, not only once the user has unlocked it.
   agentAccess.keepStartPermit();
   const launchUrl = process.argv.find((arg) => typeof arg === 'string' && arg.startsWith('cadence://'));

@@ -461,6 +461,13 @@ export type AgentAccessStatus = {
   command: { name: string; installed: boolean; path: string };
 };
 export type UnfinishedImport = { id: string; kind: 'zip' | 'folder' | 'snapshot'; name: string; startedAt: string };
+/** What "Refresh connection" found; `ok` when an assistant can reach Cadence now. */
+export type AgentAccessCheck = {
+  ok: boolean;
+  result: 'works' | 'paused' | 'off' | 'locked' | 'helper_missing' | 'misplaced' | 'not_listening' | 'no_answer';
+  status: AgentAccessStatus;
+};
+
 export type AgentAccessResult =
   /** `byHand`: entries the user has to delete from an agent's settings. */
   | { ok: true; status: AgentAccessStatus; clientId?: string; byHand?: { agent: string; where: string; text: string }[] }
@@ -512,6 +519,10 @@ export type AgentAccessApi = {
   revoke: (p: { clientId: string }) => Promise<AgentAccessResult>;
   resumeClient: (p: { clientId: string }) => Promise<AgentAccessResult>;
   setPaused: (p: { paused: boolean }) => Promise<AgentAccessResult>;
+  refreshConnection: () => Promise<AgentAccessCheck>;
+  /** Whether an assistant asked while Cadence was locked; nothing about the question. */
+  waiting?: () => Promise<{ waiting: boolean }>;
+  onWaiting?: (cb: (waiting: boolean) => void) => () => void;
   activity: () => Promise<{ rows: AgentActivityRow[] }>;
   /** Marks a change as taken back. The workspace is changed by this window. */
   undone: (p: { key: string; step?: { from: string; to: string } }) => Promise<{ ok: boolean; error?: string }>;

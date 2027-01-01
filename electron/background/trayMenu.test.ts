@@ -56,6 +56,14 @@ describe('buildTrayMenuTemplate', () => {
     for (const title of secretTitles) expect(labels(items)).not.toContain(title);
   });
 
+  it('locked with an assistant waiting: says so, and nothing of the question', () => {
+    const state = { signedIn: true, contentAllowed: false, showFocusInMenu: true, focusItems: focus(3), agentAccess: { on: true, paused: false, waiting: true } };
+    const items = buildTrayMenuTemplate(state, () => undefined);
+    expect(labels(items)).toEqual(['Cadence is locked', 'An assistant is waiting for you to unlock', 'Open Cadence', '---', 'Quit Cadence']);
+    expect(items[1].enabled).toBe(false);
+    expect(labels(buildTrayMenuTemplate({ ...state, signedIn: false }, () => undefined))).toEqual(['Signed out', 'Open Cadence', '---', 'Quit Cadence']);
+  });
+
   it('signed out: no content', () => {
     const items = buildTrayMenuTemplate(
       { signedIn: false, contentAllowed: false, showFocusInMenu: true, focusItems: focus(3) },

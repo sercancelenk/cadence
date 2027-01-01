@@ -42,6 +42,7 @@ module.exports = Object.freeze({
   "Cadence does not open this kind of file. Save a copy instead.": "Cadence bu tür dosyaları açmaz. Bunun yerine bir kopyasını kaydedin.",
   "Cadence is importing a backup": "Cadence bir yedeği içe aktarıyor",
   "Cadence is locked": "Cadence kilitli",
+  "An assistant is waiting for you to unlock": "Bir asistan kilidi açmanızı bekliyor",
   "Cadence is still saving your last changes": "Cadence son değişikliklerinizi hâlâ kaydediyor",
   "Cadence quits by itself as soon as they are saved. If you quit now, your last changes may be lost, also those in an open file.": "Kaydetme biter bitmez Cadence kendiliğinden kapanır. Şimdi çıkarsanız açık bir dosyadakiler de dahil son değişiklikleriniz kaybolabilir.",
   "Cadence quits by itself when the import is done. If you quit now, some images, files or older versions are missing until you finish the import; Cadence offers that the next time you open it.": "İçe aktarma bitince Cadence kendiliğinden kapanır. Şimdi çıkarsanız içe aktarmayı tamamlayana kadar bazı görseller, dosyalar ya da eski sürümler eksik kalır. Cadence bir sonraki açılışta içe aktarmayı tamamlamayı önerir.",
