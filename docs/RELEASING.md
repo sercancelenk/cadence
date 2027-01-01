@@ -146,7 +146,8 @@ supported release. It then puts the app into `/Applications`, quits it and lets 
 published, run it again with its tag in `release`**: it then takes the published, signed `.dmg`, checks signature and
 notarization, and does all of the above with it (signed again without an identity before the clicking starts: what users get
 cannot be driven from outside). **Then a third time, with the tag of the latest stable in `update_from` as well**: that version,
-as users have it, finds the new one, installs it and starts again, and the note, the PIN and the kept sign-in are still there. The runs do not cover Touch ID, the native question sheet, a notification on screen or a real
+as users have it, finds the new one, installs it and starts again, and the note, the PIN and the kept sign-in are still there. With the tag of the latest beta it does the same from
+that one (2026.12.106 makes the data, because later versions cannot be driven). The runs do not cover Touch ID, the native question sheet, a notification on screen or a real
 AI agent.
 
 ## Windows is switched off

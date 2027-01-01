@@ -437,10 +437,21 @@ jobs:
       - run: npm ci --no-audit --no-fund --prefer-offline
       - name: Install the older one
         run: |
-          gh release download "$FROM" --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir dmg
-          volume=$(hdiutil attach -nobrowse -readonly dmg/*.dmg | grep -o '/Volumes/.*')
-          ditto "$volume/Cadence.app" /Applications/Cadence.app
-          hdiutil detach "$volume"
+          fetch() { # tag, where to
+            gh release download "$1" --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir "dmg-$1"
+            volume=$(hdiutil attach -nobrowse -readonly "dmg-$1"/*.dmg | grep -o '/Volumes/.*')
+            ditto "$volume/Cadence.app" "$2"
+            hdiutil detach "$volume"
+          }
+          # Since 2026.12.109 no script can drive what users get. 2026.12.106, which one still can, makes the data first.
+          first="$FROM"
+          if [ "$(printf '%s\n' v2026.12.107 "$FROM" | sort -V | head -1)" = v2026.12.107 ]; then
+            first=v2026.12.106
+            mkdir -p "$RUNNER_TEMP/via"
+            fetch "$FROM" "$RUNNER_TEMP/via/Cadence.app"
+            echo "CADENCE_SMOKE_UPDATE_VIA=$RUNNER_TEMP/via/Cadence.app" >> "$GITHUB_ENV"
+          fi
+          fetch "$first" /Applications/Cadence.app
         env:
           GH_TOKEN: ${{ github.token }}
           FROM: ${{ inputs.update_from }}

@@ -935,6 +935,16 @@ async function updateScenario() {
     return execFileSync(reader, [file], { encoding: 'utf8' });
   };
   const seen = (what, pattern, ms = 60_000) => until(what, async () => (pattern.test(screen('now')) ? screen(what.replace(/\W+/g, '-')) : ''), ms);
+  const click = async (words) => {
+    screen('now');
+    const r = spawnSync(reader, ['click', path.join(folder, 'update-now.png'), words], { encoding: 'utf8' });
+    await sleep(1500);
+    return r.status === 0;
+  };
+  const typePin = () => execFileSync('osascript', [
+    '-e', 'tell application "Cadence" to activate', '-e', 'delay 1',
+    '-e', `tell application "System Events" to keystroke "${PIN}"`, '-e', 'delay 0.5', '-e', 'tell application "System Events" to key code 36',
+  ]);
   const version = () => execFileSync('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', path.join(bundle, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
   const pids = () => {
     try {
@@ -955,8 +965,10 @@ async function updateScenario() {
     return fs.existsSync(reports) ? fs.readdirSync(reports).filter((name) => /^cadence/i.test(name)) : [];
   };
 
-  const from = version();
-  const helpersBefore = helpers();
+  // Versions whose doors are closed cannot be driven from outside: the one installed first then only makes the data.
+  const via = process.env.CADENCE_SMOKE_UPDATE_VIA;
+  let from = version();
+  let helpersBefore = helpers();
   const { page, app } = await launch(null);
   await register(page);
   check((await page.evaluate(() => window.cadence.accountGetRememberMe())).enabled, 'stay signed in is on');
@@ -987,33 +999,68 @@ async function updateScenario() {
   await createPin(page);
   const [entry] = Object.values(JSON.parse(await connectByHand(page, ['Open list'])).mcpServers);
 
-  await openCard(page, /^About/, /^Auto updates/, page.getByRole('button', { name: 'Check for updates' }));
-  const askForUpdates = async () => {
-    await page.getByRole('button', { name: 'Check for updates' }).click();
-    const modal = page.locator('.updater-backdrop');
-    await modal.getByText(/ready to install|latest version|could not|failed/i).first().waitFor({ timeout: 10 * 60_000 });
-    return modal;
-  };
-  const betas = page.getByRole('radio', { name: 'Stable and beta versions' });
-  if (to.includes('-beta')) {
-    const modal = await askForUpdates();
-    const said = await modal.innerText();
-    check(/latest version/i.test(said), 'with stable versions only it is offered nothing', said);
-    await modal.getByRole('button', { name: 'OK' }).click();
-    // It moves once the main process has kept the choice, so Playwright's check(), which looks at once, would call it broken.
-    await betas.click();
-    await until('betas are chosen', () => betas.isChecked());
-    await sleep(3000);
-  }
-  const modal = await askForUpdates();
-  // The dialog opens on the answer of the check before; the new one follows by itself.
-  await modal.getByText(/ready to install|could not|failed/i).first().waitFor({ timeout: 10 * 60_000 }).catch(() => undefined);
-  const said = await modal.innerText();
-  check(/ready to install/i.test(said), 'the new version is found and downloaded', said);
   const before = await page.evaluate(async () => {
     const d = await window.cadence.loadData();
     return { notes: d.notes.length, lists: d.noteGroups?.length, tasks: d.todoItems.length };
   });
+  let install;
+  if (via) {
+    await app.close();
+    await until('it quits', async () => pids().length === 0, 30_000);
+    fs.rmSync(bundle, { recursive: true });
+    execFileSync('ditto', [via, bundle]);
+    from = version();
+    helpersBefore = helpers();
+    execFileSync('open', ['-a', bundle]);
+    await seen('lock screen of the version in between', /Unlock/);
+    typePin();
+    await sleep(5000);
+    if (/find\s+devices on local networks/.test(screen('now'))) (await click("Don't Allow")) || (await click('Don’t Allow'));
+    execFileSync('osascript', ['-e', 'tell application "System Events" to keystroke "," using command down']);
+    await sleep(3000);
+    for (const words of ['About', 'Auto updates']) {
+      if (!/Check for updates/.test(screen('now')) && !(await click(words))) console.log(`  not on the screen: ${words}`);
+    }
+    // While its own check of the start runs, a press is not answered.
+    let said = '';
+    for (let n = 0; n < 6 && !/ready to install/i.test(said); n += 1) {
+      await click('Check for updates');
+      said = await seen('the new version', /ready to install/i, 45_000).catch(() => screen('no-update'));
+    }
+    check(/ready to install/i.test(said), 'the new version is found and downloaded', said);
+    install = async () => {
+      if (!(await click('Install & restart'))) await click('restart');
+    };
+  } else {
+    await openCard(page, /^About/, /^Auto updates/, page.getByRole('button', { name: 'Check for updates' }));
+    const askForUpdates = async () => {
+      await page.getByRole('button', { name: 'Check for updates' }).click();
+      const modal = page.locator('.updater-backdrop');
+      await modal.getByText(/ready to install|latest version|could not|failed/i).first().waitFor({ timeout: 10 * 60_000 });
+      return modal;
+    };
+    const betas = page.getByRole('radio', { name: 'Stable and beta versions' });
+    if (to.includes('-beta')) {
+      const modal = await askForUpdates();
+      const said = await modal.innerText();
+      check(/latest version/i.test(said), 'with stable versions only it is offered nothing', said);
+      await modal.getByRole('button', { name: 'OK' }).click();
+      // It moves once the main process has kept the choice, so Playwright's check(), which looks at once, would call it broken.
+      await betas.click();
+      await until('betas are chosen', () => betas.isChecked());
+      await sleep(3000);
+    }
+    const modal = await askForUpdates();
+    // The dialog opens on the answer of the check before; the new one follows by itself.
+    await modal.getByText(/ready to install|could not|failed/i).first().waitFor({ timeout: 10 * 60_000 }).catch(() => undefined);
+    const said = await modal.innerText();
+    check(/ready to install/i.test(said), 'the new version is found and downloaded', said);
+    install = async () => {
+      const closed = app.waitForEvent('close', { timeout: 120_000 });
+      await modal.getByRole('button', { name: 'Install & restart' }).click();
+      await closed;
+    };
+  }
   console.log(`  before: ${from}, ${JSON.stringify(before)}`);
   const [old] = pids();
   // A chat that stays open through the update, as agent apps keep theirs: its helper is the old version's program.
@@ -1021,9 +1068,8 @@ async function updateScenario() {
   await kept.open();
   const keptBefore = await kept.call('cadence_search', { query: 'Smoke' }, 60_000);
   check(keptBefore.text.includes('Smoke open note'), 'before the update, the chat that stays open reads the note', keptBefore.text);
-  const closed = app.waitForEvent('close', { timeout: 120_000 });
-  await modal.getByRole('button', { name: 'Install & restart' }).click();
-  await closed;
+  await install();
+  await until('the old version is closed', async () => !pids().includes(old), 120_000);
   const during = await kept.call('cadence_search', { query: 'Smoke' }, 60_000).catch((err) => ({ error: true, text: err.message }));
   console.log(`  during the update it hears: ${during.text}`);
   check(during.error && /nothing was read or changed|may or may not have been made/i.test(during.text), 'during the update, the open chat hears why, and whether anything was done', during.text);
@@ -1043,10 +1089,6 @@ async function updateScenario() {
   const helpersNow = helpers();
   check(JSON.stringify(helpersNow) === JSON.stringify(helpersBefore), 'its helpers start and say what they said before', JSON.stringify([helpersBefore, helpersNow]));
 
-  const typePin = () => execFileSync('osascript', [
-    '-e', 'tell application "Cadence" to activate', '-e', 'delay 1',
-    '-e', `tell application "System Events" to keystroke "${PIN}"`, '-e', 'delay 0.5', '-e', 'tell application "System Events" to key code 36',
-  ]);
   /** Through the signed helper of the new version, with the key the old one kept in the keychain. */
   const readsTheNote = async (when) => {
     const agent = startAgent(entry.command, entry.args[1]);
@@ -1077,12 +1119,6 @@ async function updateScenario() {
     // The assistant's answer can be faster than the window.
     await sleep(3000);
     if (when === 'after the update') {
-      const click = async (words) => {
-        screen('now');
-        const r = spawnSync(reader, ['click', path.join(folder, 'update-now.png'), words], { encoding: 'utf8' });
-        await sleep(1500);
-        return r.status === 0;
-      };
       // GitHub's own program on this machine asks for something of its own, right over the note.
       if (/find\s+devices on local networks/.test(screen('now'))) (await click("Don't Allow")) || (await click('Don’t Allow'));
       // Versions from 2027.1.110 on show their notes once, in front of everything.
