@@ -1018,6 +1018,10 @@ async function updateScenario() {
     if (/find\s+devices on local networks/.test(screen('now'))) (await click("Don't Allow")) || (await click('Don’t Allow'));
     execFileSync('osascript', ['-e', 'tell application "System Events" to keystroke "," using command down']);
     await sleep(3000);
+    // About is below what the screen shows; the search brings it up.
+    await click('Search settings');
+    execFileSync('osascript', ['-e', 'tell application "System Events" to keystroke "About"']);
+    await sleep(1500);
     for (const words of ['About', 'Auto updates']) {
       if (!/Check for updates/.test(screen('now')) && !(await click(words))) console.log(`  not on the screen: ${words}`);
     }
