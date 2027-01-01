@@ -1,5 +1,7 @@
 /** Turkish texts: Notes page, note lists, note lock and Notes passphrase, version history, sticky notes, note files. */
 export const notes: Readonly<Record<string, string>> = {
+  'Note title': 'Not başlığı',
+  'Empty: the first line becomes the title': 'Boş bırakırsanız ilk satır başlık olur',
   'Deleted todo': 'Silinmiş görev',
   'Linked todos': 'Bağlı görevler',
   'Link todo': 'Görev bağla',

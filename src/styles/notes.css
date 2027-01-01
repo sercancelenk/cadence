@@ -645,6 +645,30 @@
   overflow: visible;
 }
 
+/* The title of a note that has one apart from its first line. */
+.notes-page__own-title {
+  flex-shrink: 0;
+  width: 100%;
+  padding: 12px 16px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+}
+
+.notes-page__own-title::placeholder {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.notes-page__own-title:focus-visible {
+  outline-offset: -3px;
+  border-radius: 8px;
+}
+
 .notes-page__editor {
   flex: 1;
   min-height: 0;

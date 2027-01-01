@@ -39,7 +39,7 @@ describe('splitNotePlainText', () => {
 });
 
 describe('noteDisplayTitle', () => {
-  it('prefers the first body line over stored title', () => {
+  it('shows a title the note was given, apart from its first line', () => {
     const n = note({
       title: 'Old title',
       body: JSON.stringify({
@@ -58,7 +58,11 @@ describe('noteDisplayTitle', () => {
       bodyFormat: 'prosemirror',
       bodyPlainText: 'From body\nMore',
     });
-    expect(noteDisplayTitle(n)).toBe('From body');
+    expect(noteDisplayTitle(n)).toBe('Old title');
+    expect(noteSidebarPreview(n)).toBe('From body More');
+    expect(noteDisplayTitle({ ...n, title: 'From body' })).toBe('From body');
+    expect(noteSidebarPreview({ ...n, title: 'From body' })).toBe('More');
+    expect(noteDisplayTitle({ ...n, title: 'Untitled 3' })).toBe('From body');
   });
 
   it('falls back to stored title for legacy title-only notes', () => {

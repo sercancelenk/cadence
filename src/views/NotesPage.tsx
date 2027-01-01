@@ -68,6 +68,7 @@ import type { AppData, Note } from '../model';
 import { isNoteEffectivelyArchived } from '../model';
 import { PATH_ARCHIVE } from '../lib/routes';
 import { stickyPinFailureMessage, useStickyPinAction, type StickyPinAction } from '../features/stickies/useStickyPinAction';
+import { NoteTitleField } from '../features/notes/NoteTitleField';
 import type { NotesStickyAction } from '../features/notes/NotesDetailHeader';
 import { t, tn } from '../lib/i18n';
 
@@ -846,6 +847,16 @@ export function NotesPage() {
               onSaveToFile={fileActions.available ? () => void fileActions.saveSelected() : undefined}
               stickyAction={toStickyMenuAction(selectedStickyAction)}
             />
+
+            {editorReady ? (
+              <NoteTitleField
+                key={selected.id}
+                title={selected.title ?? ''}
+                plainText={notePlainText(selected, decryptedForSelected)}
+                onChange={(title) => patchNote(selected.id, { title }, { typing: true })}
+                onDone={() => document.querySelector<HTMLElement>('.notes-page__editor .ProseMirror')?.focus()}
+              />
+            ) : null}
 
             {selected.locked && !editorReady ? (
               <NotesLockedView busy={lock.busy} onRequestAction={lock.requestAction} labels={noteLabels} />
