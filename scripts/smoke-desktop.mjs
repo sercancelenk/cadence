@@ -1085,6 +1085,13 @@ async function updateScenario() {
       };
       // GitHub's own program on this machine asks for something of its own, right over the note.
       if (/find\s+devices on local networks/.test(screen('now'))) (await click("Don't Allow")) || (await click('Don’t Allow'));
+      // Versions from 2027.1.110 on show their notes once, in front of everything.
+      if (/What.s new in Cadence/.test(screen('whats-new'))) {
+        check(true, 'after the update it shows what is new');
+        await click('Close');
+        const left = screen('closed');
+        check(!/What.s new in Cadence/.test(left), 'and closes', left);
+      }
       if (!/Smoke picture note/.test(screen('open'))) await click('Notes');
       await click('Smoke picture note');
       const shown = screen('picture');
@@ -1100,6 +1107,9 @@ async function updateScenario() {
       execFileSync('osascript', ['-e', 'tell application "Cadence" to quit']);
       await until('it quits', async () => pids().length === 0, 30_000);
       execFileSync('open', ['-a', bundle]);
+    } else {
+      const again = screen('again');
+      check(!/What.s new in Cadence/.test(again), `${when}: what is new is not shown a second time`, again);
     }
   }
   execFileSync('osascript', ['-e', 'tell application "Cadence" to quit']);
