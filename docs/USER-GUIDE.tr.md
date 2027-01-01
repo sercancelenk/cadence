@@ -227,6 +227,14 @@ Cadence, **mevcut kullanıcıların hiçbir zaman taşımaya zorlanmaması** iç
   o sürümün `.dmg` dosyasını elle yükleyin.
 - İndirilmiş bir beta, Cadence kapanınca yine de yüklenir; ekranda bu yazar. İndirilmekte olan bir beta durdurulur.
 
+### Yenilikler
+
+Masaüstü uygulama bir güncellemeden sonra, oturumunuz açıkken ve bir işle meşgul değilken, önceki sürümünüzden bu yana
+nelerin değiştiğini bir kez gösterir; en yeni sürüm en üstte. Aynı sürüm için yeniden açılmaz. İstediğiniz zaman
+**Ayarlar → Hakkında → Uygulama sürümü → Yenilikler** ile yeniden açabilirsiniz (web uygulamasında: **Web uygulaması
+sürümü**). Sürüm notları İngilizcedir ve internet olmadan da açılır; tüm liste web sitesindeki What's new sayfasındadır.
+Kararlı bir kurulum kararlı sürümleri, beta bir kurulum beta sürümleri de gösterir.
+
 ---
 
 ## Depolama (masaüstü)
