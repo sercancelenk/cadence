@@ -529,7 +529,8 @@ describe('filters with "any", "not" and priority', () => {
     await key(search(), 'Escape');
 
     const row = filterRow();
-    expect(Array.from(row.children).map((el) => el.querySelector('.label-chip__name')?.textContent ?? el.textContent)).toEqual([
+    const words = row.querySelectorAll('.label-filter-row__lead, .label-filter-row__join, .label-chip__name, .label-filter-row__clear');
+    expect(Array.from(words).map((el) => el.textContent)).toEqual([
       'Only:',
       'Baskı',
       'or',

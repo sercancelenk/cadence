@@ -98,17 +98,24 @@ export function LabelFilterRow({
   );
   return (
     <div className={`label-filter-row${className ? ` ${className}` : ''}`} role="group" aria-label={t('Label filter')}>
-      {included.length > 0 ? <span className="label-filter-row__lead">{t('Only:')}</span> : null}
-      {included.map((l, i) => (
-        <Fragment key={l.id}>
-          {i > 0 ? <span className="label-filter-row__join">{join}</span> : null}
-          {chip(l, false)}
-        </Fragment>
-      ))}
-      {excluded.length > 0 ? (
-        <span className={`label-filter-row__lead${included.length > 0 ? ' label-filter-row__lead--then' : ''}`}>{t('Without:')}</span>
+      {/* Each part keeps its lead word with its chips when the row wraps. */}
+      {included.length > 0 ? (
+        <span className="label-filter-row__part">
+          <span className="label-filter-row__lead">{t('Only:')}</span>
+          {included.map((l, i) => (
+            <Fragment key={l.id}>
+              {i > 0 ? <span className="label-filter-row__join">{join}</span> : null}
+              {chip(l, false)}
+            </Fragment>
+          ))}
+        </span>
       ) : null}
-      {excluded.map((l) => chip(l, true))}
+      {excluded.length > 0 ? (
+        <span className="label-filter-row__part">
+          <span className={`label-filter-row__lead${included.length > 0 ? ' label-filter-row__lead--then' : ''}`}>{t('Without:')}</span>
+          {excluded.map((l) => chip(l, true))}
+        </span>
+      ) : null}
       <button ref={clear} type="button" className="label-filter-row__clear" onClick={() => onChange(NO_LABEL_FILTER)}>
         {t('Clear filter')}
       </button>

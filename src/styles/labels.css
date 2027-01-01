@@ -470,6 +470,14 @@ button.label-chip:hover {
   }
 }
 
+.label-filter-row__part {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .label-filter-row__join {
   color: var(--muted);
   font-size: 12px;
