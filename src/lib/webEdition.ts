@@ -5,6 +5,8 @@ const REPO_BLOB = 'https://github.com/sercancelenk/cadence/blob/main';
 export const PRIVACY_URL = `${REPO_BLOB}/PRIVACY.md`;
 export const TERMS_URL = `${REPO_BLOB}/TERMS.md`;
 export const README_URL = `${REPO_BLOB}/README.md`;
+/** The website's list of every version, made from the same docs/release-notes files as the app's What's new. */
+export const WHATS_NEW_URL = 'https://sercancelenk.github.io/cadence/whats-new/';
 
 /**
  * The landing page's download section. The app is served one level below the landing page

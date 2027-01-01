@@ -36,6 +36,7 @@ import { AppearanceSettingsSection } from '../components/settings/AppearanceSett
 import { PreferencesShell } from '../components/settings/PreferencesShell';
 import { BackgroundSettingsSection, backgroundSettingsPlatform } from '../components/settings/BackgroundSettingsSection';
 import { UpdateChannelChoice } from '../components/settings/UpdateChannelChoice';
+import { WhatsNewButton } from '../features/whatsNew/WhatsNewButton';
 import { AgentAccessSettings, agentAccessAvailable } from '../features/agentAccess/AgentAccessSettings';
 import { ShortcutsSettingsSection } from '../components/settings/ShortcutsSettingsSection';
 import { SidebarSettingsSection } from '../components/settings/SidebarSettingsSection';
@@ -650,6 +651,9 @@ export function Settings() {
                   badge={formatAppVersion(appVersion).label}
                 >
                   <AppVersionDetails appVersion={appVersion} schemaVersion={data.version} />
+                  <div className="row" style={{ marginTop: 12 }}>
+                    <WhatsNewButton appVersion={appVersion} />
+                  </div>
                 </CollapsibleCard>
               ) : (
                 <WebVersionCard schemaVersion={data.version} />

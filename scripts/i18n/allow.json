@@ -884,5 +884,10 @@
   "ISO",
   "ISO → epoch"
  ],
- "electron/updates/betaChoice.cjs": "*"
+ "electron/updates/betaChoice.cjs": "*",
+ "electron/updates/whatsNewMark.cjs": "*",
+ "src/features/whatsNew/releaseNotes.ts": "*",
+ "src/features/whatsNew/WhatsNewDialog.tsx": [
+  "noopener noreferrer"
+ ]
 }
